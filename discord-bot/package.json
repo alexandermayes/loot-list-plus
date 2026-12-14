@@ -8,7 +8,7 @@
     "dev": "node bot.js"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "keywords": ["discord", "bot", "lootlist"],
   "author": "",
