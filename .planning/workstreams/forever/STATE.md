@@ -36,7 +36,7 @@ Research: `.planning/research/SUMMARY.md`
 Phase: 04 (Discovery Lists and Score Split) — EXECUTING
 Plan: 21 of 21
 Status: Phase complete — ready for verification
-Last activity: 2026-12-15 - Completed quick task 261215-gzy: live Forever raid data, guild logo refresh and reserve picker fix on fix/forever-support (PR #530); six Forever guilds without raids filled on the live database
+Last activity: 2026-12-15 - Completed quick task 261215-rlv: raid loot view on Loot Lists for Forever guilds on feat/forever-raid-loot (PR #533)
 
 Progress: [████░░░░░░] 3/8 phases ([████████████████████] 41/41 plans, [███░░░░░░░] 25% of planned); Phase 01: 9/9 plans, UAT 4/4 passed, 45/45 threats closed; Phase 02: 13/13 plans, UAT 5/5 passed, 63/63 threats closed, code review 0 critical / 6 warning; Phase 03: 19/19 plans, UAT 4/4 passed (human_needed), code in PR #477; Phase 04: 1/21 plans, executing
 
@@ -254,6 +254,7 @@ Progress: [████░░░░░░] 3/8 phases ([████████
 | 261112-lef | WR-08 decision recorded: the Reward attendance preset keeps its six officer-bonus flags off at creation and D-17 in 04-CONTEXT.md records that every new guild starts with officer bonuses off (a change from the column defaults, every game); 04-REVIEW.md WR-08 closed with the wording check (PriorityListTab and ScoreBreakdownModal show nothing while the flag is off); CreateGuildModal comment corrected, no behaviour change | 2026-11-12 | c4dba661 (branch fix/wr-08-create-guild-default-comment from 71b70fdf, PR #513) | [261112-lef-record-the-wr-08-decision-keep-the-rewar](./quick/261112-lef-record-the-wr-08-decision-keep-the-rewar/) |
 | 261112-u5j | T-04-07-03 closed (Phase 4 security review, the one medium left open below the threshold): POST /api/prio-list/bulk refuses a batch holding a need row with 400 and NEED_ROW_FIXED_ERROR before the upsert (ids read in chunks of IN_FILTER_CHUNK_SIZE, a failed read answers 500); the addon export-string and guild-data readers drop need-row priorities after the read as GET /api/prio-list does; new bulk route tests and one N6 case per addon reader; addon web fixtures unchanged; 04-SECURITY.md shows 76 of 76 closed, nothing below the threshold | 2026-11-12 | aac3a3af (branch fix/t-04-07-03-need-row-priority from f73eea33, PR #517) | [261112-u5j-close-t-04-07-03-need-row-refusal-in-the](./quick/261112-u5j-close-t-04-07-03-need-row-refusal-in-the/) |
 | 261215-gzy | Forever raid data from the live build, dead guild logos refreshed, reserve picker limited to Known raids (PR #530); six Forever guilds without raids filled on the live database | 2026-12-15 | c082173f, 48bd7f6c, 4e4f49a7 (fix/forever-support) | [261215-gzy-forever-raid-data-refresh-guild-logo-fal](./quick/261215-gzy-forever-raid-data-refresh-guild-logo-fal/) |
+| 261215-rlv | Raid loot view on Loot Lists for Forever guilds: 301 reported drops by raid and boss, read only (PR #533) | 2026-12-15 | 07fb841d, ec0853d8 (feat/forever-raid-loot) | [261215-rlv-forever-raid-loot-view](./quick/261215-rlv-forever-raid-loot-view/) |
 
 ## Deferred Items
 
