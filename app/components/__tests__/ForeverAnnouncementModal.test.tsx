@@ -23,13 +23,13 @@ vi.mock('@/utils/analytics/client', () => ({
   trackClientEvent: vi.fn(),
 }))
 
-// Approved copy (D-01), copied verbatim from the plan's Approved copy table.
+// Approved copy (D-01), kept verbatim so a wording change is always deliberate.
 const APPROVED = {
   title: 'WoW Forever is here',
   paragraph1:
     'You can now set up a LootList+ guild for World of Warcraft: Forever. Pick WoW Forever when you create a guild, then choose your region and ruleset instead of a realm.',
   paragraph2:
-    "Forever raids aren't in LootList+ yet. We'll keep updating as we learn more. In the meantime, you can get your guild, roster and characters ready.",
+    "Barrow Deeps, Hyjal Summit and Onyxia's Lair are ready to use. Once your guild is set up, raiders can pick the five gear needs they want most.",
   cta: 'Create a Forever guild',
   dismiss: 'Not now',
 }

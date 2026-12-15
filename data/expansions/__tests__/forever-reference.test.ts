@@ -8,7 +8,7 @@ import {
   canonicalSnapshotPayload,
   type ReferenceSnapshot,
 } from '@/domain/expansion/reference-snapshot-schema'
-import type { ExpansionManifest } from '@/domain/expansion/manifest-schema'
+import type { ExpansionManifest, ManifestBoss } from '@/domain/expansion/manifest-schema'
 import { FOREVER_MANIFEST } from '../forever/manifest'
 import {
   PROVISIONAL_CEILING,
@@ -18,13 +18,12 @@ import {
   type ProvisionalAllowlistEntry,
 } from '../forever/reference-check'
 
-// Why this test exists: the Forever boss names came from third-party guides and
-// are not in wago DungeonEncounter yet (D-12), and the wago service answered 503 on
-// every 2026-10-12 probe, so nothing in this phase may wait on it (D-14). The
-// committed snapshot starts as a placeholder (build null, empty tables) that
-// this test validates strictly; the first successful refresh (plan 02-08/02-09)
-// replaces it with real rows. The snapshot is data-only JSON, never generated
-// TypeScript, and this file never touches the network.
+// Why this test exists: the Forever boss names first came from third-party
+// guides (D-12) and were only confirmed once the raids opened and their rows
+// reached wago DungeonEncounter. The committed snapshot is the evidence behind
+// every verified boss, so this file checks the two against each other. The
+// snapshot is data-only JSON, never generated TypeScript, and this file never
+// touches the network (D-14).
 
 const REFERENCE_DIR = path.join(__dirname, '..', 'forever', 'reference')
 const SNAPSHOT_PATH = path.join(REFERENCE_DIR, 'wago.json')
@@ -67,7 +66,7 @@ function failureMessages(candidate: unknown): string[] {
   return result.success ? [] : result.error.issues.map((issue) => issue.message)
 }
 
-describe('committed snapshot (a D-14 placeholder until the first refresh landed)', () => {
+describe('committed snapshot', () => {
   it('parses under ReferenceSnapshotSchema', () => {
     const result = ReferenceSnapshotSchema.safeParse(readCommittedSnapshot())
     expect(result.success).toBe(true)
@@ -290,104 +289,104 @@ function snapshotWithOnyxia(name = 'Onyxia'): ReferenceSnapshot {
   }
 }
 
-describe('provisional allowlist ratchet (D-15)', () => {
-  it('holds exactly the eight provisional manifest bosses, in manifest order', () => {
-    const allowlist = readAllowlist()
-    expect(allowlist).toHaveLength(8)
-    expect(allowlist).toEqual(provisionalBosses(FOREVER_MANIFEST))
-    expect(allowlist.every((entry) => entry.raid && entry.bossKey && entry.name)).toBe(true)
-  })
+function asProvisional(boss: ManifestBoss): ManifestBoss {
+  const copy: ManifestBoss = { ...boss, verification: 'provisional', encounterId: null }
+  delete copy.verifiedBy
+  return copy
+}
 
-  it('PROVISIONAL_CEILING equals the allowlist size today', () => {
-    expect(PROVISIONAL_CEILING).toBe(8)
-    expect(readAllowlist()).toHaveLength(PROVISIONAL_CEILING)
-  })
-
-  it('passes for the committed manifest and allowlist', () => {
+describe('committed provisional allowlist', () => {
+  it('is empty with a ceiling of 0: the live build confirmed every boss', () => {
+    expect(provisionalBosses(FOREVER_MANIFEST)).toEqual([])
+    expect(readAllowlist()).toEqual([])
+    expect(PROVISIONAL_CEILING).toBe(0)
     expect(checkProvisionalAllowlist(FOREVER_MANIFEST, readAllowlist())).toEqual([])
+  })
+})
+
+describe('provisional allowlist ratchet (D-15)', () => {
+  // No committed boss is provisional any more, so the ratchet is exercised on a
+  // copy of the manifest whose Barrow Deeps bosses are.
+  const manifest = withRaidBosses('Barrow Deeps', (bosses) => bosses.map(asProvisional))
+  const allowlist = provisionalBosses(manifest)
+  const ceiling = allowlist.length
+
+  const promote = (bossKey: string): ExpansionManifest => ({
+    ...manifest,
+    raids: manifest.raids.map((raid) => ({
+      ...raid,
+      bosses: raid.bosses.map((boss) =>
+        boss.key === bossKey
+          ? { ...boss, verification: 'verified' as const, verifiedBy: 'wago-dungeon-encounter' as const, encounterId: 4242 }
+          : boss,
+      ),
+    })),
+  })
+
+  it('passes when the allowlist and the ceiling match the provisional bosses', () => {
+    expect(ceiling).toBe(9)
+    expect(checkProvisionalAllowlist(manifest, allowlist, ceiling)).toEqual([])
   })
 
   it('names a provisional boss that was dropped from the allowlist', () => {
-    const allowlist = readAllowlist()
     const dropped = allowlist[2]
     const errors = checkProvisionalAllowlist(
-      FOREVER_MANIFEST,
+      manifest,
       allowlist.filter((entry) => entry !== dropped),
+      ceiling,
     )
     expect(errors.some((error) => error.includes(dropped.bossKey))).toBe(true)
   })
 
   it('rejects a stale entry for a boss that is not in the manifest', () => {
     const stale = { raid: 'Barrow Deeps', bossKey: 'not-a-boss', name: 'Not A Boss' }
-    const errors = checkProvisionalAllowlist(FOREVER_MANIFEST, [...readAllowlist(), stale])
+    const errors = checkProvisionalAllowlist(manifest, [...allowlist, stale], ceiling)
     expect(errors.some((error) => error.includes('not-a-boss'))).toBe(true)
   })
 
   it('rejects an allowlist entry for a boss that has been promoted to verified', () => {
-    const promoted = withRaidBosses('Barrow Deeps', (bosses) =>
-      bosses.map((boss) =>
-        boss.key === 'amethrax'
-          ? { ...boss, verification: 'verified' as const, verifiedBy: 'wago-dungeon-encounter' as const, encounterId: 4242 }
-          : boss,
-      ),
-    )
-    const errors = checkProvisionalAllowlist(promoted, readAllowlist())
+    const errors = checkProvisionalAllowlist(promote('amethrax'), allowlist, ceiling)
     expect(errors.some((error) => error.includes('amethrax'))).toBe(true)
   })
 
-  it('rejects a nine-entry allowlist against the ceiling of 8', () => {
-    const extra = { raid: 'Barrow Deeps', bossKey: 'extra', name: 'Extra' }
-    const errors = checkProvisionalAllowlist(FOREVER_MANIFEST, [...readAllowlist(), extra])
-    expect(errors.some((error) => error.includes('PROVISIONAL_CEILING'))).toBe(true)
-  })
-
-  it('tells the author to lower the ceiling to 7 after one more promotion', () => {
-    const promoted = withRaidBosses('Barrow Deeps', (bosses) =>
-      bosses.map((boss) =>
-        boss.key === 'amethrax'
-          ? { ...boss, verification: 'verified' as const, verifiedBy: 'wago-dungeon-encounter' as const, encounterId: 4242 }
-          : boss,
-      ),
-    )
-    const allowlist = readAllowlist().filter((entry) => entry.bossKey !== 'amethrax')
-    expect(allowlist).toHaveLength(7)
-    const errors = checkProvisionalAllowlist(promoted, allowlist)
+  it('tells the author to lower the ceiling after a promotion', () => {
+    const promoted = promote('amethrax')
+    const shorter = allowlist.filter((entry) => entry.bossKey !== 'amethrax')
+    expect(shorter).toHaveLength(8)
+    const errors = checkProvisionalAllowlist(promoted, shorter, ceiling)
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toContain('PROVISIONAL_CEILING')
-    expect(errors[0]).toContain('7')
+    expect(errors[0]).toContain('lower PROVISIONAL_CEILING to 8')
     // Lowering the ceiling in the same PR clears it.
-    expect(checkProvisionalAllowlist(promoted, allowlist, 7)).toEqual([])
+    expect(checkProvisionalAllowlist(promoted, shorter, 8)).toEqual([])
   })
 
-  it('allows the D-15 growth exception only with a reviewed ceiling raise', () => {
-    const grown = withRaidBosses('Hyjal Summit', () => [
+  it('allows a new provisional boss only with a reviewed ceiling raise', () => {
+    const grown = withRaidBosses('Hyjal Summit', (bosses) => [
+      ...bosses,
       {
         key: 'new-hyjal-boss',
         name: 'New Hyjal Boss',
         verification: 'provisional' as const,
-        source: 'owner input 2026-10-21',
+        source: 'a guide',
         encounterId: null,
       },
     ])
-    const allowlist = [...readAllowlist(), { raid: 'Hyjal Summit', bossKey: 'new-hyjal-boss', name: 'New Hyjal Boss' }]
-    expect(allowlist).toHaveLength(9)
-    expect(checkProvisionalAllowlist(grown, allowlist, 9)).toEqual([])
-    const unraised = checkProvisionalAllowlist(grown, allowlist)
-    expect(unraised.length).toBeGreaterThan(0)
+    const entry = { raid: 'Hyjal Summit', bossKey: 'new-hyjal-boss', name: 'New Hyjal Boss' }
+    expect(checkProvisionalAllowlist(grown, [entry], 1)).toEqual([])
+    const unraised = checkProvisionalAllowlist(grown, [entry])
     expect(unraised.some((error) => error.includes('PROVISIONAL_CEILING'))).toBe(true)
   })
 })
 
 describe('promotion forced by a snapshot (D-15)', () => {
   // Onyxia was promoted from the first real snapshot, so the synthetic cases
-  // below rebuild the pre-promotion state: Onyxia provisional and allowlisted.
-  const onyxiaProvisional = withRaidBosses("Onyxia's Lair", (bosses) =>
-    bosses.map((boss) => {
-      const copy = { ...boss, verification: 'provisional' as const, encounterId: null }
-      delete copy.verifiedBy
-      return copy
-    }),
-  )
+  // below rebuild the pre-promotion state: Onyxia provisional, allowlisted and
+  // on no pinned map, so her raid is still joined to a map by name.
+  const onyxiaPinned = withRaidBosses("Onyxia's Lair", (bosses) => bosses.map(asProvisional))
+  const onyxiaProvisional: ExpansionManifest = {
+    ...onyxiaPinned,
+    raids: onyxiaPinned.raids.map((raid) => ({ ...raid, mapId: null })),
+  }
   const allowlistWithOnyxia = [...readAllowlist(), { raid: "Onyxia's Lair", bossKey: 'onyxia', name: 'Onyxia' }]
 
   it('no allowlisted boss is promotable against the committed snapshot', () => {
@@ -471,14 +470,11 @@ describe('promotion forced by a snapshot (D-15)', () => {
 })
 
 describe('checkVerifiedEncounters', () => {
-  const verifiedOnyxia = withRaidBosses("Onyxia's Lair", (bosses) =>
-    bosses.map((boss) => ({
-      ...boss,
-      verification: 'verified' as const,
-      verifiedBy: 'wago-dungeon-encounter' as const,
-      encounterId: 1084,
-    })),
-  )
+  // Only Onyxia's raid, so the synthetic one-row snapshots below are complete.
+  const verifiedOnyxia: ExpansionManifest = {
+    ...FOREVER_MANIFEST,
+    raids: FOREVER_MANIFEST.raids.filter((raid) => raid.name === "Onyxia's Lair"),
+  }
 
   it('passes when the snapshot holds the verified boss encounter ID', () => {
     expect(checkVerifiedEncounters(verifiedOnyxia, snapshotWithOnyxia())).toEqual([])
@@ -508,9 +504,23 @@ describe('checkVerifiedEncounters', () => {
     expect(checkVerifiedEncounters(verifiedOnyxia, snapshotWithOnyxia('  ONYXIA '))).toEqual([])
   })
 
-  it('passes against the committed snapshot, which names the verified Onyxia encounter on its map', () => {
+  it('passes for the committed manifest against the committed snapshot', () => {
     const committed = ReferenceSnapshotSchema.parse(readCommittedSnapshot())
-    expect(checkVerifiedEncounters(verifiedOnyxia, committed)).toEqual([])
+    expect(checkVerifiedEncounters(FOREVER_MANIFEST, committed)).toEqual([])
+  })
+
+  // Hyjal Summit sat empty after its encounters went live because nothing
+  // compared the two lists. A refresh that adds, drops or reorders an encounter
+  // on a raid's map now fails here until the manifest follows.
+  it('lists exactly the committed snapshot encounters of each raid map, in encounter order', () => {
+    const { DungeonEncounter } = ReferenceSnapshotSchema.parse(readCommittedSnapshot()).tables
+    for (const raid of FOREVER_MANIFEST.raids) {
+      const live = DungeonEncounter.filter((row) => row.MapID === raid.mapId)
+        .sort((a, b) => a.OrderIndex - b.OrderIndex)
+        .map((row) => ({ encounterId: row.ID, name: row.Name_lang }))
+      expect(live.length, `${raid.name} has no encounter rows`).toBeGreaterThan(0)
+      expect(raid.bosses.map(({ encounterId, name }) => ({ encounterId, name })), raid.name).toEqual(live)
+    }
   })
 
   it('fails against an empty placeholder snapshot', () => {
@@ -528,12 +538,13 @@ describe('checkVerifiedEncounters', () => {
   })
 
   it('ignores provisional bosses and owner-verified bosses', () => {
-    const ownerVerified = withRaidBosses("Onyxia's Lair", (bosses) =>
-      bosses.map((boss) => ({ ...boss, verification: 'verified' as const, verifiedBy: 'owner' as const })),
-    )
-    const empty = ReferenceSnapshotSchema.parse(readCommittedSnapshot())
-    expect(checkVerifiedEncounters(FOREVER_MANIFEST, empty)).toEqual([])
-    expect(checkVerifiedEncounters(ownerVerified, empty)).toEqual([])
+    const withBosses = (edit: (boss: ManifestBoss) => ManifestBoss) => ({
+      ...verifiedOnyxia,
+      raids: verifiedOnyxia.raids.map((raid) => ({ ...raid, bosses: raid.bosses.map(edit) })),
+    })
+    const unrelated = snapshotWithOnyxia('Nefarian')
+    expect(checkVerifiedEncounters(withBosses(asProvisional), unrelated)).toEqual([])
+    expect(checkVerifiedEncounters(withBosses((boss) => ({ ...boss, verifiedBy: 'owner' as const })), unrelated)).toEqual([])
   })
 })
 

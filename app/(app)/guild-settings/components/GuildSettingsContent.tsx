@@ -212,24 +212,24 @@ export default function GuildSettingsContent() {
     setSaving(true)
 
     try {
-      // Check if Discord Server ID changed and we should auto-fetch the icon
-      const serverIdChanged = discordServerId.trim() && discordServerId.trim() !== activeGuild.discord_server_id
-      const shouldFetchIcon = discordServerId.trim() && (!guildIconUrl || serverIdChanged)
-      let finalIconUrl = guildIconUrl
+      const serverId = discordServerId.trim()
+      const serverIdChanged = serverId !== '' && serverId !== activeGuild.discord_server_id
+      // Undefined until Discord answers, and then left out of the save, so a
+      // failed read never writes back a URL that may already be dead.
+      let freshIconUrl: string | null | undefined
 
-      // Auto-fetch icon if server ID exists and icon is missing or changed
-      if (shouldFetchIcon) {
-        showNotification('info', 'Saving and fetching Discord icon...')
+      // Read on every save: a server that changes its icon kills the saved URL.
+      if (serverId) {
+        if (!guildIconUrl || serverIdChanged) {
+          showNotification('info', 'Saving and fetching Discord icon...')
+        }
 
         try {
-          const response = await fetch(`/api/discord/guild-icon?serverId=${discordServerId.trim()}`)
+          const response = await fetch(`/api/discord/guild-icon?serverId=${serverId}`)
 
           if (response.ok) {
             const data = await response.json()
-            if (data.iconUrl) {
-              finalIconUrl = data.iconUrl
-              setGuildIconUrl(data.iconUrl)
-            }
+            freshIconUrl = data.iconUrl ?? null
           }
           // Don't fail the save if icon fetch fails, just continue
         } catch (iconError) {
@@ -246,8 +246,8 @@ export default function GuildSettingsContent() {
           name: guildName.trim(),
           realm: realm.trim(),
           faction,
-          discord_server_id: discordServerId.trim() || null,
-          icon_url: finalIconUrl
+          discord_server_id: serverId || null,
+          icon_url: freshIconUrl
         })
       })
 
@@ -256,7 +256,9 @@ export default function GuildSettingsContent() {
         throw new Error(data.error || 'Couldn\'t update guild information. Try again.')
       }
 
-      showNotification('success', 'Guild settings saved.' + (shouldFetchIcon && finalIconUrl ? ' Discord icon updated.' : ''))
+      const iconUpdated = Boolean(freshIconUrl) && freshIconUrl !== guildIconUrl
+      if (freshIconUrl !== undefined) setGuildIconUrl(freshIconUrl)
+      showNotification('success', 'Guild settings saved.' + (iconUpdated ? ' Discord icon updated.' : ''))
 
       // Reload page to show updated guild info in sidebar
       setTimeout(() => {

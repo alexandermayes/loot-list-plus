@@ -2,10 +2,10 @@
 
 import { useState, useEffect, useCallback, useId } from 'react'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
 import { createClient } from '@/utils/supabase/client'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getGuildGame, type RaidTierStatus } from '@/domain/expansion/game'
+import { GuildIcon } from '@/app/components/GuildIcon'
 import { Button } from '@/components/ui/button'
 import { HugeiconsIcon } from '@hugeicons/react'
 import type { IconSvgElement } from '@hugeicons/react'
@@ -53,6 +53,13 @@ function formatOpensOn(isoDate: string): string {
   }).format(new Date(`${isoDate}T00:00:00Z`))
 }
 
+// An opening date is only news until it passes: "Raids open Dec 9" reads as
+// wrong from Dec 10 on. ISO dates compare correctly as strings.
+function upcomingOpensOn(isoDate: string | null): string | null {
+  const todayUtc = new Date().toISOString().slice(0, 10)
+  return isoDate !== null && isoDate >= todayUtc ? isoDate : null
+}
+
 // D-01, D-02, D-07: bosses are manifest-only, so each guild tier name is
 // resolved to its manifest raid here. Only manifest strings are rendered; the
 // tier names are used for matching and never displayed.
@@ -62,10 +69,8 @@ function ForeverRaidList({ tierNames }: { tierNames: readonly string[] }) {
   if (matches.length === 0) return null
 
   const firstOpensOn = matches[0].raid.opens_on
-  const sharedOpensOn =
-    firstOpensOn !== null && matches.every(({ raid }) => raid.opens_on === firstOpensOn)
-      ? firstOpensOn
-      : null
+  const allOpenTogether = matches.every(({ raid }) => raid.opens_on === firstOpensOn)
+  const sharedOpensOn = allOpenTogether ? upcomingOpensOn(firstOpensOn) : null
 
   return (
     <section aria-labelledby={headingId} className="border-t border-border px-5 pt-4 pb-5">
@@ -80,15 +85,16 @@ function ForeverRaidList({ tierNames }: { tierNames: readonly string[] }) {
       <ul className="mt-3 space-y-4">
         {matches.map(({ raid, index }) => {
           const hasProvisional = raid.bosses.some(boss => boss.verification === 'provisional')
+          const ownOpensOn = allOpenTogether ? null : upcomingOpensOn(raid.opens_on)
           return (
             <li key={index}>
               <div className="flex items-baseline gap-2">
                 <span className="text-13 font-medium text-foreground">{raid.name}</span>
                 <span className="text-11 text-muted-foreground">{raidSizeLabel(raid.size)}</span>
               </div>
-              {!sharedOpensOn && raid.opens_on && (
+              {ownOpensOn && (
                 <p className="text-11 text-muted-foreground">
-                  {`${FOREVER_RAID_OPENS_PREFIX} ${formatOpensOn(raid.opens_on)}`}
+                  {`${FOREVER_RAID_OPENS_PREFIX} ${formatOpensOn(ownOpensOn)}`}
                 </p>
               )}
               {raid.bosses.length === 0 ? (
@@ -325,18 +331,19 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
   }
 
   // Guild icon or fallback
-  const guildAvatar = guildIconUrl ? (
-    <Image
+  const guildAvatar = (
+    <GuildIcon
+      guildId={guildId}
       src={guildIconUrl}
       alt=""
-      width={40}
-      height={40}
+      size={40}
       className="w-10 h-10 rounded-lg shrink-0 outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+      fallback={
+        <div className="w-10 h-10 rounded-lg shrink-0 bg-accent/15 flex items-center justify-center outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
+          <span className="text-accent font-bold text-16">{guildName.charAt(0).toUpperCase()}</span>
+        </div>
+      }
     />
-  ) : (
-    <div className="w-10 h-10 rounded-lg shrink-0 bg-accent/15 flex items-center justify-center outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
-      <span className="text-accent font-bold text-16">{guildName.charAt(0).toUpperCase()}</span>
-    </div>
   )
 
   // Celebration state
@@ -345,19 +352,18 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
       <div className="relative bg-background-elevated border border-accent/20 rounded-xl overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-accent/[0.04] to-transparent pointer-events-none" />
         <div className="relative px-6 py-8 flex flex-col items-center text-center">
-          {guildIconUrl ? (
-            <Image
-              src={guildIconUrl}
-              alt=""
-              width={56}
-              height={56}
-              className="w-14 h-14 rounded-xl mb-4 outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-            />
-          ) : (
-            <div className="w-14 h-14 rounded-xl bg-accent/15 flex items-center justify-center mb-4">
-              <HugeiconsIcon icon={SparklesIcon} size={28} className="text-accent" />
-            </div>
-          )}
+          <GuildIcon
+            guildId={guildId}
+            src={guildIconUrl}
+            alt=""
+            size={56}
+            className="w-14 h-14 rounded-xl mb-4 outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+            fallback={
+              <div className="w-14 h-14 rounded-xl bg-accent/15 flex items-center justify-center mb-4">
+                <HugeiconsIcon icon={SparklesIcon} size={28} className="text-accent" />
+              </div>
+            }
+          />
           <h2 className="text-20 font-bold text-foreground">
             {guildName} is ready for loot
           </h2>

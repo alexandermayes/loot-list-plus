@@ -36,22 +36,39 @@ import {
 // unknown key must fail CI here rather than reach a guild. Plan 02-06 extends
 // this file with the cross-catalog rules from data/expansions/validate.ts.
 //
-// The expected names, sizes and boss order below are transcribed by hand from
-// the plan and the 2026-09-13 todo, not read back from the manifest, so this is
-// a real guard rather than a restatement of the data (same pattern as
-// data/__tests__/classic-wow-raids.test.ts).
+// The expected names, sizes, map ids and boss order below are transcribed by
+// hand from the live game data (build 1.60.1.71427), not read back from the
+// manifest, so this is a real guard rather than a restatement of the data (same
+// pattern as data/__tests__/classic-wow-raids.test.ts).
 
 const EXPECTED_RAID_NAMES = ['Barrow Deeps', 'Hyjal Summit', "Onyxia's Lair"]
 const EXPECTED_RAID_SIZES = [10, 20, 40]
+const EXPECTED_MAP_IDS = [3052, 2981, 249]
 const EXPECTED_BARROW_DEEPS_BOSSES = [
-  'Deepscar Matriarch',
-  'Khalith the Dreadspinner',
-  'Amethrax',
-  'Ravus and Darlissa',
-  'Elder Tangleclaw',
+  'Chillhowl',
   'Well of Sorrow',
+  'Amethrax',
+  'Khalith the Dreadspinner',
+  'Elder Tangleclaw',
+  'Torment of the Sayaad',
   "Del'lynar Songwood",
   'Sonya Darkhallow',
+  'Umbrinoth',
+]
+const EXPECTED_HYJAL_SUMMIT_BOSSES = [
+  'Bandalar, Summit Guardian',
+  'Old Gloomlurker',
+  'Time-Lost Battalion',
+  'Sylvestris and Stormwraith',
+  'Priestess of the Eclipse',
+  "The Restoration of Ala'ro",
+  'Tracker Stillwind',
+  'Ancient of Decay',
+  'Gharalis the Abyssal',
+  'Kathris the Haunted',
+  'Council of Thorns',
+  'Nythus the Dreambound',
+  'The Wild King',
 ]
 
 const EM_DASH = String.fromCharCode(0x2014)
@@ -77,14 +94,14 @@ describe('FOREVER_MANIFEST content', () => {
     expect(FOREVER_MANIFEST.raids.map((raid) => raid.size)).toEqual(EXPECTED_RAID_SIZES)
   })
 
-  it('carries the eight guide-sourced Barrow Deeps bosses in guide order', () => {
+  it('carries the nine Barrow Deeps bosses in encounter order', () => {
     const barrowDeeps = FOREVER_MANIFEST.raids[0]
     expect(barrowDeeps.bosses.map((boss) => boss.name)).toEqual(EXPECTED_BARROW_DEEPS_BOSSES)
   })
 
-  it('gives Hyjal Summit no bosses and Onyxia\'s Lair a single Onyxia', () => {
+  it('carries the thirteen Hyjal Summit bosses in encounter order, and a single Onyxia', () => {
     const [, hyjal, onyxia] = FOREVER_MANIFEST.raids
-    expect(hyjal.bosses).toEqual([])
+    expect(hyjal.bosses.map((boss) => boss.name)).toEqual(EXPECTED_HYJAL_SUMMIT_BOSSES)
     expect(onyxia.bosses.map((boss) => boss.name)).toEqual(['Onyxia'])
   })
 
@@ -112,11 +129,14 @@ describe('FOREVER_MANIFEST content', () => {
     }
   })
 
-  it('stores opens_on as data only, with empty previous names and no map id yet', () => {
+  it('pins the map id of every raid', () => {
+    expect(FOREVER_MANIFEST.raids.map((raid) => raid.mapId)).toEqual(EXPECTED_MAP_IDS)
+  })
+
+  it('stores opens_on as data only, with empty previous names', () => {
     for (const raid of FOREVER_MANIFEST.raids) {
       expect(raid.opens_on).toBe('2026-12-09')
       expect(raid.previousNames).toEqual([])
-      expect(raid.mapId).toBeNull()
     }
   })
 
@@ -157,7 +177,7 @@ describe('ExpansionManifestSchema strictness', () => {
 
   it('rejects a verified boss without verifiedBy', () => {
     const copy = clone() as unknown as { raids: { bosses: Record<string, unknown>[] }[] }
-    copy.raids[0].bosses[0].verification = 'verified'
+    delete copy.raids[0].bosses[0].verifiedBy
     expect(failureCodes(copy)).toContain('custom')
   })
 
@@ -170,7 +190,7 @@ describe('ExpansionManifestSchema strictness', () => {
 
   it('rejects a provisional boss that carries verifiedBy', () => {
     const copy = clone() as unknown as { raids: { bosses: Record<string, unknown>[] }[] }
-    copy.raids[0].bosses[0].verifiedBy = 'owner'
+    copy.raids[0].bosses[0].verification = 'provisional'
     expect(failureCodes(copy)).toContain('custom')
   })
 
@@ -705,10 +725,11 @@ describe('shipped-name-changed (D-09)', () => {
 })
 
 describe('[E-EXPN-04 empty] raids with no bosses', () => {
-  it('Hyjal Summit has zero bosses and produces no error anywhere in the gate', () => {
-    const hyjal = FOREVER_MANIFEST.raids.find((raid) => raid.name === 'Hyjal Summit')
-    expect(hyjal?.bosses).toEqual([])
-    expect(validateExpansion('Forever')).toEqual([])
+  it('a raid with zero bosses produces no error anywhere in the gate', () => {
+    const copy = manifestCopy()
+    copy.raids[1].bosses = []
+    expect(ExpansionManifestSchema.safeParse(copy).success).toBe(true)
+    expect(validateExpansion('Forever', { manifest: copy })).toEqual([])
   })
 
   it('a manifest with zero raids fails the schema', () => {

@@ -126,6 +126,9 @@ function renderLiveForever() {
 
 describe('SetupGuide', () => {
   beforeEach(() => {
+    // Only Date is faked, so waitFor and userEvent keep their real timers.
+    // The default is before the raids opened, when the opening date shows.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T12:00:00Z') })
     localStorage.clear()
     state.guild = null
     state.activeCharacter = null
@@ -149,6 +152,7 @@ describe('SetupGuide', () => {
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it('Test 1: progress is one continuous fill by count (2 of 5, 40%)', async () => {
@@ -351,7 +355,7 @@ describe('SetupGuide', () => {
   })
 
   // Tracer for plan 02-11 (EXPN-01 visible half, D-01 to D-03, D-06, D-07).
-  it('Tracer: a Forever guild with tiers lists its raids and bosses, Barrow Deeps bosses Unconfirmed and Onyxia confirmed', async () => {
+  it('Tracer: a Forever guild with tiers lists its raids and every confirmed boss', async () => {
     renderGuide({
       game: 'forever',
       raidTierStatus: 'available',
@@ -373,25 +377,14 @@ describe('SetupGuide', () => {
     expect(within(region).getByText('20-player')).toBeInTheDocument()
     expect(within(region).getByText('40-player')).toBeInTheDocument()
 
-    for (const boss of [
-      'Deepscar Matriarch',
-      'Khalith the Dreadspinner',
-      'Amethrax',
-      'Ravus and Darlissa',
-      'Elder Tangleclaw',
-      'Well of Sorrow',
-      "Del'lynar Songwood",
-      'Sonya Darkhallow',
-      'Onyxia',
-    ]) {
+    for (const boss of ['Chillhowl', 'Umbrinoth', 'Bandalar, Summit Guardian', 'The Wild King', 'Onyxia']) {
       expect(within(region).getByText(boss)).toBeInTheDocument()
     }
 
-    // The word, not colour, marks provisional bosses (the 8 Barrow Deeps bosses;
-    // Onyxia was confirmed by the first wago snapshot, so her raid carries no note).
-    expect(within(region).getAllByText('Unconfirmed')).toHaveLength(8)
-    expect(within(region).getAllByText('Boss names are confirmed when the raid opens.')).toHaveLength(1)
-    expect(within(region).getAllByText('Bosses to be announced')).toHaveLength(1)
+    // Every boss is confirmed by the live build, so no pre-launch note is left.
+    expect(within(region).queryByText('Unconfirmed')).not.toBeInTheDocument()
+    expect(within(region).queryByText('Boss names are confirmed when the raid opens.')).not.toBeInTheDocument()
+    expect(within(region).queryByText('Bosses to be announced')).not.toBeInTheDocument()
     expect(within(region).getAllByText('Raids open Dec 9')).toHaveLength(1)
 
     // The steps list and the waiting-row logic are untouched.
@@ -553,6 +546,34 @@ describe('SetupGuide', () => {
         if (originalTz === undefined) delete process.env.TZ
         else process.env.TZ = originalTz
       }
+    })
+
+    it('shows the opening date through opening day and drops it the day after', async () => {
+      for (const [now, shown] of [
+        ['2026-12-09T23:59:00Z', true],
+        ['2026-12-10T00:00:00Z', false],
+      ] as const) {
+        vi.setSystemTime(new Date(now))
+        const { unmount } = forever()
+        await screen.findByText('2 of 5 steps done')
+        expect(within(raidsRegion()).queryAllByText(/open/i)).toHaveLength(shown ? 1 : 0)
+        expect(within(raidsRegion()).getByText('Barrow Deeps')).toBeInTheDocument()
+        unmount()
+      }
+    })
+
+    it("drops only the passed date when the raids' opening dates differ", async () => {
+      vi.setSystemTime(new Date('2026-12-10T12:00:00Z'))
+      const real = (await vi.importActual<typeof import('@/data/expansions/forever/lookup')>(
+        '@/data/expansions/forever/lookup'
+      )).foreverRaidsForTierNames(ALL_TIERS)
+      const opens = ['2026-12-09', '2026-12-16', null]
+      lookupState.override = () =>
+        real.map(({ raid, index }, i) => ({ raid: { ...raid, opens_on: opens[i] }, index }))
+
+      forever()
+      await screen.findByText('2 of 5 steps done')
+      expect(within(raidsRegion()).getAllByText(/^Opens /).map(el => el.textContent)).toEqual(['Opens Dec 16'])
     })
 
     it("shows each raid's own 'Opens' line when the opening dates differ, and none when a raid has no date", async () => {

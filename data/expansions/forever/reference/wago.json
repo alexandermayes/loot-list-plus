@@ -2,9 +2,9 @@
   "source": "https://wago.tools/db2/{table}/csv?build={build}",
   "product": "wowf",
   "buildPrefix": "1.60.",
-  "build": "1.60.1.70888",
-  "fetchedAt": "2026-11-10T19:16:41.682Z",
-  "sha256": "bfd8ee4c7f828698386eedc78e2d95be66fccb4d133a46362d9198ed23710663",
+  "build": "1.60.1.71427",
+  "fetchedAt": "2026-12-15T20:18:34.341Z",
+  "sha256": "4dd4d583e0c7bdad5dadd3be7d705f600df5eb2146e17af210ee7171d9607ff3",
   "tables": {
     "DungeonEncounter": [
       {
@@ -12,6 +12,160 @@
         "Name_lang": "Onyxia",
         "MapID": 249,
         "OrderIndex": 0,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3337,
+        "Name_lang": "Bandalar, Summit Guardian",
+        "MapID": 2981,
+        "OrderIndex": 0,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3338,
+        "Name_lang": "Old Gloomlurker",
+        "MapID": 2981,
+        "OrderIndex": 1000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3339,
+        "Name_lang": "Time-Lost Battalion",
+        "MapID": 2981,
+        "OrderIndex": 2000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3340,
+        "Name_lang": "Sylvestris and Stormwraith",
+        "MapID": 2981,
+        "OrderIndex": 3000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3341,
+        "Name_lang": "Priestess of the Eclipse",
+        "MapID": 2981,
+        "OrderIndex": 4000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3342,
+        "Name_lang": "The Restoration of Ala'ro",
+        "MapID": 2981,
+        "OrderIndex": 5000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3343,
+        "Name_lang": "Tracker Stillwind",
+        "MapID": 2981,
+        "OrderIndex": 6000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3344,
+        "Name_lang": "Ancient of Decay",
+        "MapID": 2981,
+        "OrderIndex": 7000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3345,
+        "Name_lang": "Gharalis the Abyssal",
+        "MapID": 2981,
+        "OrderIndex": 8000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3346,
+        "Name_lang": "Kathris the Haunted",
+        "MapID": 2981,
+        "OrderIndex": 9000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3347,
+        "Name_lang": "Council of Thorns",
+        "MapID": 2981,
+        "OrderIndex": 10000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3348,
+        "Name_lang": "Nythus the Dreambound",
+        "MapID": 2981,
+        "OrderIndex": 11000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3349,
+        "Name_lang": "The Wild King",
+        "MapID": 2981,
+        "OrderIndex": 12000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3483,
+        "Name_lang": "Well of Sorrow",
+        "MapID": 3052,
+        "OrderIndex": 0,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3484,
+        "Name_lang": "Amethrax",
+        "MapID": 3052,
+        "OrderIndex": 1000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3485,
+        "Name_lang": "Torment of the Sayaad",
+        "MapID": 3052,
+        "OrderIndex": 2000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3486,
+        "Name_lang": "Elder Tangleclaw",
+        "MapID": 3052,
+        "OrderIndex": 1750,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3487,
+        "Name_lang": "Del'lynar Songwood",
+        "MapID": 3052,
+        "OrderIndex": 4000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3488,
+        "Name_lang": "Umbrinoth",
+        "MapID": 3052,
+        "OrderIndex": 9000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3489,
+        "Name_lang": "Khalith the Dreadspinner",
+        "MapID": 3052,
+        "OrderIndex": 1500,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3490,
+        "Name_lang": "Sonya Darkhallow",
+        "MapID": 3052,
+        "OrderIndex": 7000,
+        "DifficultyID": 0
+      },
+      {
+        "ID": 3491,
+        "Name_lang": "Chillhowl",
+        "MapID": 3052,
+        "OrderIndex": -1000,
         "DifficultyID": 0
       }
     ],
@@ -22,6 +176,20 @@
         "InstanceType": 2,
         "ExpansionID": 0,
         "Directory": "OnyxiaLairInstance"
+      },
+      {
+        "ID": 2981,
+        "MapName_lang": "Hyjal Summit",
+        "InstanceType": 2,
+        "ExpansionID": 0,
+        "Directory": "2981"
+      },
+      {
+        "ID": 3052,
+        "MapName_lang": "The Barrow Deeps",
+        "InstanceType": 2,
+        "ExpansionID": 0,
+        "Directory": "3052"
       }
     ],
     "ItemSparse": []

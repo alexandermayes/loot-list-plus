@@ -3,6 +3,7 @@
 import { useRouter, usePathname } from 'next/navigation'
 import { useGuildContext } from '../contexts/GuildContext'
 import Image from 'next/image'
+import { GuildIcon } from '@/app/components/GuildIcon'
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import dynamic from 'next/dynamic'
 import { CharacterSelector } from './CharacterSelector'
@@ -391,17 +392,18 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setGuildDropdownOpen(!guildDropdownOpen) }}
               className="w-full bg-background-elevated border border-muted rounded-xl px-3.5 py-2 flex items-center gap-3 hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              {activeGuild.icon_url ? (
-                <Image
-                  src={activeGuild.icon_url}
-                  alt="Guild icon"
-                  width={20}
-                  height={20}
-                  className="w-5 h-5 rounded-[4px] shrink-0 border border-border"
-                />
-              ) : (
-                <div className="w-5 h-5 bg-muted-foreground rounded-[4px] shrink-0 border border-border" />
-              )}
+              <GuildIcon
+                guildId={activeGuild.id}
+                src={activeGuild.icon_url}
+                alt="Guild icon"
+                size={20}
+                className="w-5 h-5 rounded-[4px] shrink-0 border border-border"
+                fallback={
+                  <div className="w-5 h-5 bg-accent/20 rounded-[4px] shrink-0 border border-accent/30 flex items-center justify-center">
+                    <span className="text-accent text-11 font-bold leading-none">{activeGuild.name.charAt(0)}</span>
+                  </div>
+                }
+              />
               <div className="flex-1 text-left leading-[normal] min-w-0">
                 <p className="font-poppins font-medium text-13 text-foreground w-full truncate">
                   {activeGuild.name}
@@ -454,17 +456,18 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
                       onClick={() => handleSwitchGuild(g.guild.id)}
                       className="flex-1 min-w-0 px-[14px] py-2 h-auto flex items-center gap-3 text-left !rounded-none hover:bg-transparent"
                     >
-                      {g.guild.icon_url ? (
-                        <Image
-                          src={g.guild.icon_url}
-                          alt="Guild icon"
-                          width={20}
-                          height={20}
-                          className="w-5 h-5 rounded-[4px] shrink-0 border border-border"
-                        />
-                      ) : (
-                        <div className="w-5 h-5 bg-muted-foreground rounded-[4px] shrink-0 border border-border" />
-                      )}
+                      <GuildIcon
+                        guildId={g.guild.id}
+                        src={g.guild.icon_url}
+                        alt="Guild icon"
+                        size={20}
+                        className="w-5 h-5 rounded-[4px] shrink-0 border border-border"
+                        fallback={
+                          <div className="w-5 h-5 bg-accent/20 rounded-[4px] shrink-0 border border-accent/30 flex items-center justify-center">
+                            <span className="text-accent text-11 font-bold leading-none">{g.guild.name.charAt(0)}</span>
+                          </div>
+                        }
+                      />
                       <div className="flex-1 leading-[normal] min-w-0">
                         <p className="font-poppins font-medium text-13 text-foreground truncate">
                           {g.guild.name}

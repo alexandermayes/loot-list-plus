@@ -146,10 +146,13 @@ export function CreateReserveRunModal({ open, onClose }: CreateReserveRunModalPr
       setHardReserveIds([])
 
       if (isGuildMode && activeGuild) {
+        // Discovery raids have no items to reserve, and POST /api/reserve-runs
+        // refuses them, so they must not be offered here.
         const { data } = await supabase
           .from('raid_tiers')
           .select('id, name, phase')
           .eq('expansion_id', activeGuild.active_expansion_id!)
+          .eq('list_mode', 'known')
           .order('phase', { ascending: true })
 
         setRaidTiers(data || [])
@@ -354,7 +357,7 @@ export function CreateReserveRunModal({ open, onClose }: CreateReserveRunModalPr
                     ))}
                   </div>
                 ) : raidTiers.length === 0 ? (
-                  <Text color="muted" size="sm">{isForeverGuild ? 'WoW Forever has no raids open yet.' : 'No raid data available for this expansion yet.'}</Text>
+                  <Text color="muted" size="sm">{isForeverGuild ? 'Not available for WoW Forever yet' : 'No raid data available for this expansion yet.'}</Text>
                 ) : (
                   <div className="space-y-1.5">
                     {raidTiers.map(tier => {

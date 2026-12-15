@@ -427,17 +427,14 @@ describe('syncExpansionCatalog', () => {
     ])
   })
 
-  it('[E-EXPN-04 empty] Hyjal Summit, which has no bosses, is still seeded as a tier', async () => {
-    const hyjal = FOREVER_MANIFEST.raids.find(raid => raid.name === 'Hyjal Summit')
-    expect(hyjal?.bosses).toEqual([])
+  it('[E-EXPN-04 empty] a raid with no bosses is still seeded as a tier', () => {
+    const raids: ManifestRaid[] = FOREVER_MANIFEST.raids.map(raid =>
+      raid.name === 'Hyjal Summit' ? { ...raid, bosses: [] } : raid
+    )
 
-    const fake = createCatalogFake()
-    const result = await syncExpansionCatalog(fake.supabase, {
-      expansionId: EXP,
-      expansionName: 'Forever',
-    })
+    const plan = planCatalogSync({ expansionId: EXP, existingTiers: [], raids })
 
-    expect(result.inserted.map(row => row.name)).toContain('Hyjal Summit')
+    expect(plan.inserted.map(row => row.name)).toContain('Hyjal Summit')
   })
 
   it('leaves duplicates of a manifest tier and unmatched tiers untouched', async () => {
