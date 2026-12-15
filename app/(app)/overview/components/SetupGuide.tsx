@@ -28,8 +28,8 @@ import { foreverRaidsForTierNames } from '@/data/expansions/forever/lookup'
 
 // D-04: the only new visible string this plan adds. A Forever guild's
 // "submissions" and "raid" steps show this instead of becoming clickable
-// until a raid tier exists for the active expansion.
-const FOREVER_WAITING_NOTE = 'Not available for WoW Forever yet'
+// until the guild has a raid turned on.
+const FOREVER_WAITING_NOTE = 'Needs a raid turned on'
 
 // D-03, Hard Constraint 2: PROPOSED copy for the Forever raid list, awaiting
 // owner sign-off before the PR merges. No em dashes. If the owner changes a

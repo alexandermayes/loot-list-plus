@@ -1126,7 +1126,7 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
       {/* Empty state */}
       {raidTiers.length === 0 && (
         <Card className="p-8 text-center">
-          <p className="text-foreground-muted">{isForeverGuild ? 'WoW Forever has no raids open yet.' : 'No raid tiers found for this expansion'}</p>
+          <p className="text-foreground-muted">{isForeverGuild ? 'Your guild has no raids set up yet.' : 'No raid tiers found for this expansion'}</p>
         </Card>
       )}
 

@@ -206,7 +206,7 @@ describe('SetupGuide', () => {
     renderLiveForever()
     await screen.findByText('2 of 5 steps done')
 
-    expect(screen.getAllByText('Not available for WoW Forever yet')).toHaveLength(2)
+    expect(screen.getAllByText('Needs a raid turned on')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: /Get your first loot lists/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Log your first raid/ })).not.toBeInTheDocument()
 
@@ -243,7 +243,7 @@ describe('SetupGuide', () => {
 
     expect(await screen.findByText('3 of 5 steps done')).toBeInTheDocument()
     expect(document.querySelectorAll('[aria-current]')).toHaveLength(0)
-    expect(screen.getAllByText('Not available for WoW Forever yet')).toHaveLength(2)
+    expect(screen.getAllByText('Needs a raid turned on')).toHaveLength(2)
     expect(screen.queryByRole('heading', { name: /is ready for loot/ })).not.toBeInTheDocument()
   })
 
@@ -257,7 +257,7 @@ describe('SetupGuide', () => {
     })
 
     await screen.findByText('2 of 5 steps done')
-    expect(screen.queryByText('Not available for WoW Forever yet')).not.toBeInTheDocument()
+    expect(screen.queryByText('Needs a raid turned on')).not.toBeInTheDocument()
 
     const submissionsButton = screen.getByRole('button', { name: 'Get your first loot lists' })
     expect(submissionsButton).toHaveAttribute('aria-expanded', 'false')
@@ -298,7 +298,7 @@ describe('SetupGuide', () => {
     )
 
     expect(await screen.findByRole('heading', { name: /Set up/ })).toBeInTheDocument()
-    expect(screen.getAllByText('Not available for WoW Forever yet')).toHaveLength(2)
+    expect(screen.getAllByText('Needs a raid turned on')).toHaveLength(2)
   })
 
   it('Test 8: Classic guilds render unaffected by raidTierStatus', async () => {
@@ -312,7 +312,7 @@ describe('SetupGuide', () => {
       })
 
       expect(await screen.findByText('Choose your expansion')).toBeInTheDocument()
-      expect(screen.queryByText('Not available for WoW Forever yet')).not.toBeInTheDocument()
+      expect(screen.queryByText('Needs a raid turned on')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Get your first loot lists/ })).toBeInTheDocument()
 
       unmount()
@@ -389,7 +389,7 @@ describe('SetupGuide', () => {
 
     // The steps list and the waiting-row logic are untouched.
     expect(screen.getByRole('button', { name: 'Invite your raiders' })).toBeInTheDocument()
-    expect(screen.queryByText('Not available for WoW Forever yet')).not.toBeInTheDocument()
+    expect(screen.queryByText('Needs a raid turned on')).not.toBeInTheDocument()
   })
 
   it('Test 10: no em dash anywhere in the rendered guide', async () => {
@@ -489,7 +489,7 @@ describe('SetupGuide', () => {
 
       expect(queryRaidsRegion()).not.toBeInTheDocument()
       // Same assertions as Test 4: exact note, two rows, neither clickable.
-      expect(screen.getAllByText('Not available for WoW Forever yet')).toHaveLength(2)
+      expect(screen.getAllByText('Needs a raid turned on')).toHaveLength(2)
       expect(screen.queryByRole('button', { name: /Get your first loot lists/ })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Log your first raid/ })).not.toBeInTheDocument()
     })
