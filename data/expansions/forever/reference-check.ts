@@ -1,9 +1,10 @@
 /**
  * Pure reference checks for the Forever manifest (EXPN-06, EXPN-01; D-12, D-14, D-15).
  *
- * Every Forever boss ships provisional because its name came from third-party
- * guides and is not in wago DungeonEncounter yet. These checks keep that
- * visible and make a future wago hit force a promotion:
+ * The bosses first shipped provisional, from third-party guides, and were
+ * verified against wago DungeonEncounter once the raids opened. These checks
+ * keep any boss added without that evidence visible, and make a later wago hit
+ * force its promotion:
  *
  * - checkProvisionalAllowlist is the ratchet: the allowlist must list exactly
  *   the provisional manifest bosses, and its size must equal PROVISIONAL_CEILING.
@@ -35,21 +36,21 @@ export interface PromotableBoss extends ProvisionalAllowlistEntry {
 
 /**
  * D-15 as amended 2026-10-14. The ceiling records the allowlist size and only
- * moves down: lower it in the same PR as each promotion. The one explicit
- * exception is the owner's Oct 21 input (D-12), which may add provisional
- * bosses (Hyjal Summit has none today) only through a reviewed raise of this
- * constant in the same PR as the manifest edit.
+ * moves down: lower it in the same PR as each promotion. It reached 0 when the
+ * live build confirmed every boss. Adding a provisional boss again takes a
+ * reviewed raise of this constant in the same PR as the manifest edit.
  */
-export const PROVISIONAL_CEILING = 8
+export const PROVISIONAL_CEILING = 0
 
 type ManifestRaid = ExpansionManifest['raids'][number]
 type SnapshotTables = ReferenceSnapshot['tables']
 
 /**
  * The wago Map.IDs that count as this raid. A pinned manifest mapId is
- * authoritative and wins outright. Until one is pinned (all Forever raids are
- * null today) the raid's name or a previous name is joined to Map.MapName_lang.
- * Classic and Forever can share a map name, so pin mapId once it is known.
+ * authoritative and wins outright. Until one is pinned, the raid's name or a
+ * previous name is joined to Map.MapName_lang. Pin mapId once it is known:
+ * Classic and Forever can share a map name, and the game's map name can differ
+ * from the raid name ("The Barrow Deeps" never matched "Barrow Deeps").
  */
 export function raidMapIds(raid: ManifestRaid, maps: SnapshotTables['Map']): Set<number> {
   if (raid.mapId !== null) return new Set([raid.mapId])

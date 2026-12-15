@@ -1,6 +1,6 @@
 /**
- * The native WoW Forever manifest: three raids and their bosses, provisional
- * until a wago DungeonEncounter row on the raid's map confirms them (D-15).
+ * The native WoW Forever manifest: three raids and their bosses. Every boss is
+ * verified by a wago DungeonEncounter row on the raid's pinned map (D-15).
  *
  * Client-safe: the schema is imported type-only, so zod never reaches a client
  * bundle through this file. data/expansions/__tests__/manifest-gate.test.ts
@@ -11,21 +11,25 @@
  * output deep-equals this constant.
  *
  * Raid names are plain (D-04): a guild is one game version, so no "(Forever)"
- * suffix is needed to tell them apart from Classic raids.
- *
- * Owner input on boss names is due 2026-10-21 (Decision 26). Each answer lands
- * as a one-line edit to a boss entry here. Open question for the owner: is
- * "Well of Sorrow" a boss or a place? It reads like a place and ships
- * provisional either way.
+ * suffix is needed to tell them apart from Classic raids. They are also the
+ * stored raid_tiers names, so they stay as shipped even where the game's map
+ * name differs ("The Barrow Deeps"); mapId is what ties a raid to the game data.
  */
-import type { ExpansionManifest } from '@/domain/expansion/manifest-schema'
+import type { ExpansionManifest, ManifestBoss } from '@/domain/expansion/manifest-schema'
 import { FOREVER_EXPANSION_NAME } from '@/domain/expansion/game'
 
-const GUIDE_SOURCE =
-  '2026-09-13 todo, section "Day-one checklist results, checked 2026-09-25": names came from third-party guides and were not in wago DungeonEncounter on 2026-09-25'
+const WAGO_SOURCE = "wago DungeonEncounter row on the raid's map, build 1.60.1.71427"
 
-const ONYXIA_SOURCE =
-  'inferred from the raid name; awaits wago DungeonEncounter or owner confirmation'
+function wagoBoss(key: string, name: string, encounterId: number): ManifestBoss {
+  return {
+    key,
+    name,
+    verification: 'verified',
+    verifiedBy: 'wago-dungeon-encounter',
+    source: WAGO_SOURCE,
+    encounterId,
+  }
+}
 
 export const FOREVER_MANIFEST: ExpansionManifest = {
   slug: 'forever',
@@ -40,17 +44,18 @@ export const FOREVER_MANIFEST: ExpansionManifest = {
       previousNames: [],
       size: 10,
       opens_on: '2026-12-09',
-      mapId: null,
-      // Guide order, assumed to be encounter order. The owner confirms on 2026-10-21.
+      mapId: 3052,
+      // Encounter order: DungeonEncounter.OrderIndex on the raid's map.
       bosses: [
-        { key: 'deepscar-matriarch', name: 'Deepscar Matriarch', verification: 'provisional', source: GUIDE_SOURCE, encounterId: null },
-        { key: 'khalith-the-dreadspinner', name: 'Khalith the Dreadspinner', verification: 'provisional', source: GUIDE_SOURCE, encounterId: null },
-        { key: 'amethrax', name: 'Amethrax', verification: 'provisional', source: GUIDE_SOURCE, encounterId: null },
-        { key: 'ravus-and-darlissa', name: 'Ravus and Darlissa', verification: 'provisional', source: GUIDE_SOURCE, encounterId: null },
-        { key: 'elder-tangleclaw', name: 'Elder Tangleclaw', verification: 'provisional', source: GUIDE_SOURCE, encounterId: null },
-        { key: 'well-of-sorrow', name: 'Well of Sorrow', verification: 'provisional', source: GUIDE_SOURCE, encounterId: null },
-        { key: 'dellynar-songwood', name: "Del'lynar Songwood", verification: 'provisional', source: GUIDE_SOURCE, encounterId: null },
-        { key: 'sonya-darkhallow', name: 'Sonya Darkhallow', verification: 'provisional', source: GUIDE_SOURCE, encounterId: null },
+        wagoBoss('chillhowl', 'Chillhowl', 3491),
+        wagoBoss('well-of-sorrow', 'Well of Sorrow', 3483),
+        wagoBoss('amethrax', 'Amethrax', 3484),
+        wagoBoss('khalith-the-dreadspinner', 'Khalith the Dreadspinner', 3489),
+        wagoBoss('elder-tangleclaw', 'Elder Tangleclaw', 3486),
+        wagoBoss('torment-of-the-sayaad', 'Torment of the Sayaad', 3485),
+        wagoBoss('dellynar-songwood', "Del'lynar Songwood", 3487),
+        wagoBoss('sonya-darkhallow', 'Sonya Darkhallow', 3490),
+        wagoBoss('umbrinoth', 'Umbrinoth', 3488),
       ],
     },
     {
@@ -58,25 +63,31 @@ export const FOREVER_MANIFEST: ExpansionManifest = {
       previousNames: [],
       size: 20,
       opens_on: '2026-12-09',
-      mapId: null,
-      // No boss name exists in any repo artifact yet.
-      bosses: [],
+      mapId: 2981,
+      bosses: [
+        wagoBoss('bandalar-summit-guardian', 'Bandalar, Summit Guardian', 3337),
+        wagoBoss('old-gloomlurker', 'Old Gloomlurker', 3338),
+        wagoBoss('time-lost-battalion', 'Time-Lost Battalion', 3339),
+        wagoBoss('sylvestris-and-stormwraith', 'Sylvestris and Stormwraith', 3340),
+        wagoBoss('priestess-of-the-eclipse', 'Priestess of the Eclipse', 3341),
+        wagoBoss('the-restoration-of-alaro', "The Restoration of Ala'ro", 3342),
+        wagoBoss('tracker-stillwind', 'Tracker Stillwind', 3343),
+        wagoBoss('ancient-of-decay', 'Ancient of Decay', 3344),
+        wagoBoss('gharalis-the-abyssal', 'Gharalis the Abyssal', 3345),
+        wagoBoss('kathris-the-haunted', 'Kathris the Haunted', 3346),
+        wagoBoss('council-of-thorns', 'Council of Thorns', 3347),
+        wagoBoss('nythus-the-dreambound', 'Nythus the Dreambound', 3348),
+        wagoBoss('the-wild-king', 'The Wild King', 3349),
+      ],
     },
     {
       name: "Onyxia's Lair",
       previousNames: [],
       size: 40,
       opens_on: '2026-12-09',
-      mapId: null,
+      mapId: 249,
       bosses: [
-        {
-          key: 'onyxia',
-          name: 'Onyxia',
-          verification: 'verified',
-          verifiedBy: 'wago-dungeon-encounter',
-          source: ONYXIA_SOURCE,
-          encounterId: 1084,
-        },
+        wagoBoss('onyxia', 'Onyxia', 1084),
       ],
     },
   ],

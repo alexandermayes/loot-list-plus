@@ -6,26 +6,9 @@ import {
   canonicalSnapshotPayload,
   type ReferenceSnapshot,
 } from '@/domain/expansion/reference-snapshot-schema'
-import type { ExpansionManifest } from '@/domain/expansion/manifest-schema'
+import type { ExpansionManifest, ManifestBoss } from '@/domain/expansion/manifest-schema'
 import { FOREVER_MANIFEST } from '@/data/expansions/forever/manifest'
 
-// Onyxia was promoted from the first real snapshot. The refresh cases below
-// keep exercising promotion, so they run against a copy with Onyxia provisional.
-const MANIFEST_WITH_PROVISIONAL_ONYXIA = {
-  ...FOREVER_MANIFEST,
-  raids: FOREVER_MANIFEST.raids.map((raid) =>
-    raid.name === "Onyxia's Lair"
-      ? {
-          ...raid,
-          bosses: raid.bosses.map((boss) => {
-            const copy = { ...boss, verification: 'provisional' as const, encounterId: null }
-            delete copy.verifiedBy
-            return copy
-          }),
-        }
-      : raid,
-  ),
-}
 import type { ProvisionalAllowlistEntry } from '@/data/expansions/forever/reference-check'
 import {
   EXPECTED_HEADERS,
@@ -62,6 +45,32 @@ afterAll(() => {
   vi.unstubAllGlobals()
   expect(calls).toBe(0)
 })
+
+// The state before the raids opened: no pinned map id, and provisional bosses
+// whose names came from guides. It keeps the name join and the promotion path
+// covered now that the committed manifest is fully pinned and verified.
+const provisionalBoss = (key: string, name: string): ManifestBoss => ({
+  key,
+  name,
+  verification: 'provisional',
+  source: 'a guide',
+  encounterId: null,
+})
+const PRE_LAUNCH_BOSSES: Record<string, ManifestBoss[]> = {
+  'Barrow Deeps': [
+    provisionalBoss('deepscar-matriarch', 'Deepscar Matriarch'),
+    provisionalBoss('amethrax', 'Amethrax'),
+  ],
+  "Onyxia's Lair": [provisionalBoss('onyxia', 'Onyxia')],
+}
+const PRE_LAUNCH_MANIFEST: ExpansionManifest = {
+  ...FOREVER_MANIFEST,
+  raids: FOREVER_MANIFEST.raids.map((raid) => ({
+    ...raid,
+    mapId: null,
+    bosses: PRE_LAUNCH_BOSSES[raid.name] ?? [],
+  })),
+}
 
 const BUILDS_URL = `${WAGO_BASE_URL}/api/builds`
 const tableUrl = (table: string, build: string) =>
@@ -135,7 +144,7 @@ function makeDeps(overrides: Partial<RefreshDeps> & Pick<RefreshDeps, 'fetchImpl
     now: () => '2026-10-16T22:00:00.000Z',
     readCommitted: () => PLACEHOLDER,
     writeSnapshot,
-    manifest: MANIFEST_WITH_PROVISIONAL_ONYXIA,
+    manifest: PRE_LAUNCH_MANIFEST,
     allowlist: ALLOWLIST,
     log: vi.fn(),
     ...overrides,
@@ -230,12 +239,12 @@ describe('trimToManifest', () => {
   }
 
   it('keeps manifest boss names in any case or spacing and drops unrelated rows', () => {
-    const trimmed = trimToManifest(tables, FOREVER_MANIFEST)
+    const trimmed = trimToManifest(tables, PRE_LAUNCH_MANIFEST)
     expect(trimmed.DungeonEncounter.map((row) => row.ID)).toEqual([1001, 1002, 1003])
   })
 
   it('keeps Map rows by manifest raid name, curly apostrophe included', () => {
-    const trimmed = trimToManifest(tables, FOREVER_MANIFEST)
+    const trimmed = trimToManifest(tables, PRE_LAUNCH_MANIFEST)
     expect(trimmed.Map.map((row) => row.ID)).toEqual([249, 900])
   })
 
@@ -249,23 +258,23 @@ describe('trimToManifest', () => {
         { ID: 9001, Name_lang: 'Onyxia', MapID: 1, OrderIndex: 0, DifficultyID: 0 },
       ],
     }
-    const trimmed = trimToManifest(withCollision, FOREVER_MANIFEST)
+    const trimmed = trimToManifest(withCollision, PRE_LAUNCH_MANIFEST)
     expect(trimmed.DungeonEncounter.map((row) => row.ID)).toEqual([1001, 1002, 1003])
   })
 
   it('drops a boss-named encounter when no map matches its raid', () => {
     const noMaps = { ...tables, Map: [] }
-    expect(trimToManifest(noMaps, FOREVER_MANIFEST).DungeonEncounter).toEqual([])
+    expect(trimToManifest(noMaps, PRE_LAUNCH_MANIFEST).DungeonEncounter).toEqual([])
   })
 
   it('returns ItemSparse [] while the manifest has no items', () => {
-    expect(trimToManifest(tables, FOREVER_MANIFEST).ItemSparse).toEqual([])
+    expect(trimToManifest(tables, PRE_LAUNCH_MANIFEST).ItemSparse).toEqual([])
   })
 
   it('keeps rows by manifest mapId and item id', () => {
     const manifest = {
-      ...FOREVER_MANIFEST,
-      raids: FOREVER_MANIFEST.raids.map((raid, index) => (index === 1 ? { ...raid, mapId: 1 } : raid)),
+      ...PRE_LAUNCH_MANIFEST,
+      raids: PRE_LAUNCH_MANIFEST.raids.map((raid, index) => (index === 1 ? { ...raid, mapId: 1 } : raid)),
       // The schema forbids items today; a cast proves the rule is ready for them.
       items: { '17182': undefined as never },
     } satisfies ExpansionManifest
@@ -277,7 +286,25 @@ describe('trimToManifest', () => {
 
   it('sorts rows by ID', () => {
     const shuffled = { ...tables, Map: [...tables.Map].reverse() }
-    expect(trimToManifest(shuffled, FOREVER_MANIFEST).Map.map((row) => row.ID)).toEqual([249, 900])
+    expect(trimToManifest(shuffled, PRE_LAUNCH_MANIFEST).Map.map((row) => row.ID)).toEqual([249, 900])
+  })
+
+  it('keeps every encounter on a pinned map whose game name differs from the raid name', () => {
+    const live = {
+      ...tables,
+      DungeonEncounter: [
+        ...tables.DungeonEncounter,
+        { ID: 3491, Name_lang: 'Chillhowl', MapID: 3052, OrderIndex: -1000, DifficultyID: 0 },
+        { ID: 9999, Name_lang: 'Not In The Manifest', MapID: 3052, OrderIndex: 1, DifficultyID: 0 },
+      ],
+      Map: [
+        ...tables.Map,
+        { ID: 3052, MapName_lang: 'The Barrow Deeps', InstanceType: 2, ExpansionID: 0, Directory: 'BarrowDeeps' },
+      ],
+    }
+    const trimmed = trimToManifest(live, FOREVER_MANIFEST)
+    expect(trimmed.DungeonEncounter.map((row) => row.ID)).toEqual([1001, 3491, 9999])
+    expect(trimmed.Map.map((row) => row.ID)).toContain(3052)
   })
 })
 

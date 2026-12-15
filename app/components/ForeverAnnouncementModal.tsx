@@ -16,13 +16,14 @@ import {
   shouldShowForeverModal,
 } from '@/lib/announcements'
 
-// Approved copy (D-01), locked 2026-09-27. Kept as module-level string
+// Approved copy (D-01), locked 2026-09-27; PARAGRAPH_2 rewritten 2026-12-15
+// because the raids have opened. Kept as module-level string
 // constants with straight apostrophes so JSX needs no entity escaping.
 const TITLE = 'WoW Forever is here'
 const PARAGRAPH_1 =
   "You can now set up a LootList+ guild for World of Warcraft: Forever. Pick WoW Forever when you create a guild, then choose your region and ruleset instead of a realm."
 const PARAGRAPH_2 =
-  "Forever raids aren't in LootList+ yet. We'll keep updating as we learn more. In the meantime, you can get your guild, roster and characters ready."
+  "Barrow Deeps, Hyjal Summit and Onyxia's Lair are ready to use. Once your guild is set up, raiders can pick the five gear needs they want most."
 const CTA_LABEL = 'Create a Forever guild'
 const DISMISS_LABEL = 'Not now'
 
