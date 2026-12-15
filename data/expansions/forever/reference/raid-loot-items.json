@@ -1,0 +1,2476 @@
+{
+ "source": "https://nether.wowhead.com/forever/tooltip/item/{id}",
+ "fetchedAt": "2026-12-15T22:10:17.865Z",
+ "items": [
+  {
+   "id": 16665,
+   "name": "Tome of Tranquilizing Shot",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Hunter"
+   ]
+  },
+  {
+   "id": 17064,
+   "name": "Shard of the Scale",
+   "itemLevel": 68,
+   "slot": "Trinket",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 17067,
+   "name": "Ancient Cornerstone Grimoire",
+   "itemLevel": 70,
+   "slot": "Held In Off-hand",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 17068,
+   "name": "Deathbringer",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Axe",
+   "classes": []
+  },
+  {
+   "id": 17075,
+   "name": "Vis'kag the Bloodletter",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Sword",
+   "classes": []
+  },
+  {
+   "id": 17078,
+   "name": "Sapphiron Drape",
+   "itemLevel": 68,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 17966,
+   "name": "Onyxia Hide Backpack",
+   "itemLevel": 55,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 18202,
+   "name": "Eskhandar's Left Claw",
+   "itemLevel": 70,
+   "slot": "Off Hand",
+   "type": "Fist Weapon",
+   "classes": []
+  },
+  {
+   "id": 18203,
+   "name": "Eskhandar's Right Claw",
+   "itemLevel": 65,
+   "slot": "Main Hand",
+   "type": "Fist Weapon",
+   "classes": []
+  },
+  {
+   "id": 18204,
+   "name": "Eskhandar's Pelt",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 18205,
+   "name": "Eskhandar's Collar",
+   "itemLevel": 68,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 18423,
+   "name": "Head of Onyxia",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 18705,
+   "name": "Mature Black Dragon Sinew",
+   "itemLevel": 71,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Hunter"
+   ]
+  },
+  {
+   "id": 18813,
+   "name": "Ring of Binding",
+   "itemLevel": 68,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 21106,
+   "name": "Draconic for Dummies",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 22890,
+   "name": "Tome of Frost Ward V",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Mage"
+   ]
+  },
+  {
+   "id": 22891,
+   "name": "Grimoire of Shadow Ward IV",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Warlock"
+   ]
+  },
+  {
+   "id": 228162,
+   "name": "Deceit",
+   "itemLevel": 70,
+   "slot": "Main Hand",
+   "type": "Dagger",
+   "classes": []
+  },
+  {
+   "id": 228165,
+   "name": "Dragonslayer's Javelin",
+   "itemLevel": 70,
+   "slot": "Thrown",
+   "type": "Thrown",
+   "classes": []
+  },
+  {
+   "id": 228166,
+   "name": "Key to the Kingdom",
+   "itemLevel": 70,
+   "slot": "Two-Hand",
+   "type": "Staff",
+   "classes": []
+  },
+  {
+   "id": 266151,
+   "name": "Twisted Bough of the World Tree",
+   "itemLevel": 62,
+   "slot": "Two-Hand",
+   "type": "Staff",
+   "classes": [
+    "Priest",
+    "Shaman",
+    "Druid"
+   ]
+  },
+  {
+   "id": 272403,
+   "name": "Valiant's Waistguard",
+   "itemLevel": 60,
+   "slot": "Waist",
+   "type": "Plate",
+   "classes": [
+    "Warrior"
+   ]
+  },
+  {
+   "id": 277172,
+   "name": "Corrupted Chillhowl Shard",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 277174,
+   "name": "Corrupted Dreadspinner Shard",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 277175,
+   "name": "Corrupted Tangleclaw Shard",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 277178,
+   "name": "Corrupted Sorrowful Shard",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 277179,
+   "name": "Corrupted Amethrax Shard",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278202,
+   "name": "Dreampiercer",
+   "itemLevel": 65,
+   "slot": "Two-Hand",
+   "type": "Polearm",
+   "classes": []
+  },
+  {
+   "id": 278203,
+   "name": "Moonwoven Leggings",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278204,
+   "name": "Wildkeeper's Cord",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278205,
+   "name": "Longwatch Handguards",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278206,
+   "name": "Dreamcaller's Visage",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278207,
+   "name": "Ironoak Breastplate",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278208,
+   "name": "Seed of Eternity",
+   "itemLevel": 65,
+   "slot": "Trinket",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278209,
+   "name": "Bandalar's Grasp",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Fist Weapon",
+   "classes": []
+  },
+  {
+   "id": 278210,
+   "name": "Moonwake Bands",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278211,
+   "name": "Grovewalker Treads",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278212,
+   "name": "Mantle of the Greatstag",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278213,
+   "name": "Stormroot Bindings",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278214,
+   "name": "Rootbreaker Boots",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278215,
+   "name": "Drape of the Black Thorn",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278216,
+   "name": "Bulwark of Lost Seasons",
+   "itemLevel": 65,
+   "slot": "Off Hand",
+   "type": "Shield",
+   "classes": []
+  },
+  {
+   "id": 278217,
+   "name": "Wyr'raendor, the Rotcleaver",
+   "itemLevel": 70,
+   "slot": "Two-Hand",
+   "type": "Axe",
+   "classes": []
+  },
+  {
+   "id": 278218,
+   "name": "Rumination",
+   "itemLevel": 65,
+   "slot": "One-Hand",
+   "type": "Sword",
+   "classes": []
+  },
+  {
+   "id": 278219,
+   "name": "Featherstorm Longbow",
+   "itemLevel": 70,
+   "slot": "Ranged",
+   "type": "Bow",
+   "classes": []
+  },
+  {
+   "id": 278220,
+   "name": "Stormwraith's Talon",
+   "itemLevel": 65,
+   "slot": "One-Hand",
+   "type": "Fist Weapon",
+   "classes": []
+  },
+  {
+   "id": 278221,
+   "name": "Eventide Blade",
+   "itemLevel": 70,
+   "slot": "Main Hand",
+   "type": "Sword",
+   "classes": []
+  },
+  {
+   "id": 278222,
+   "name": "Beastbreaker",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Mace",
+   "classes": []
+  },
+  {
+   "id": 278224,
+   "name": "Yjn'raathma, Sword of the Still Wind",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Sword",
+   "classes": []
+  },
+  {
+   "id": 278226,
+   "name": "Wand of Forgotten Wails",
+   "itemLevel": 65,
+   "slot": "Ranged",
+   "type": "Wand",
+   "classes": []
+  },
+  {
+   "id": 278227,
+   "name": "Dreadmire Hatchet",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Axe",
+   "classes": []
+  },
+  {
+   "id": 278228,
+   "name": "Halberd of Regret",
+   "itemLevel": 65,
+   "slot": "Two-Hand",
+   "type": "Polearm",
+   "classes": []
+  },
+  {
+   "id": 278229,
+   "name": "Soulrip Staff",
+   "itemLevel": 65,
+   "slot": "Two-Hand",
+   "type": "Staff",
+   "classes": []
+  },
+  {
+   "id": 278236,
+   "name": "Robe of Withered Boughs",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278237,
+   "name": "Mask of Festering Madness",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278238,
+   "name": "Thornrot Treads",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278239,
+   "name": "Grips of Fading Life",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278240,
+   "name": "Rootbound Girdle",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278247,
+   "name": "Hood of Twisted Renewal",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278248,
+   "name": "Leggings of Forgotten Duty",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278250,
+   "name": "Sporebloom Bracers",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278251,
+   "name": "Blightbark Hauberk",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278253,
+   "name": "Fallen Grove Sabatons",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278254,
+   "name": "Footwraps of the Fallen Watch",
+   "itemLevel": 68,
+   "slot": "Feet",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278255,
+   "name": "Echoesworn Brigandine",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278256,
+   "name": "Belt of Endless Marches",
+   "itemLevel": 68,
+   "slot": "Waist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278257,
+   "name": "Spiritbound Wristguards",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278258,
+   "name": "Greathelm of the Colossus",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278259,
+   "name": "Phantom Commander Cloak",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278260,
+   "name": "Wraithfang Knives",
+   "itemLevel": 70,
+   "slot": "Thrown",
+   "type": "Thrown",
+   "classes": []
+  },
+  {
+   "id": 278263,
+   "name": "Spritewing Mantle",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278264,
+   "name": "Vaelorian's Clutches",
+   "itemLevel": 68,
+   "slot": "Hands",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278266,
+   "name": "Legionstriders",
+   "itemLevel": 68,
+   "slot": "Feet",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278267,
+   "name": "Legguards of the Last Stand",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278268,
+   "name": "Girdle of Living Granite",
+   "itemLevel": 68,
+   "slot": "Waist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278269,
+   "name": "Basaltus' Seal",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278270,
+   "name": "Decayer's Drape",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278271,
+   "name": "Seed of Unreason",
+   "itemLevel": 65,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278272,
+   "name": "Belt of Restorative Gales",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278273,
+   "name": "Roostkeeper's Visage",
+   "itemLevel": 70,
+   "slot": "Head",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278274,
+   "name": "Summitrider Footpads",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278275,
+   "name": "Cuirass of the Broken Oath",
+   "itemLevel": 70,
+   "slot": "Chest",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278277,
+   "name": "Huntmaster's Gauntlets",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278278,
+   "name": "Libram of the Wild Sky",
+   "itemLevel": 65,
+   "slot": "Relic",
+   "type": "Libram",
+   "classes": []
+  },
+  {
+   "id": 278280,
+   "name": "Tempestwing Circlet",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278294,
+   "name": "Dusksong Dungarees",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278295,
+   "name": "Girdle of Soothing Winds",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278296,
+   "name": "Aerieguard Breastplate",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278297,
+   "name": "Thundercrest Pauldrons",
+   "itemLevel": 70,
+   "slot": "Shoulder",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278298,
+   "name": "Skywarden Pendant",
+   "itemLevel": 65,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278299,
+   "name": "Robe of Veiled Stars",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278300,
+   "name": "Astral Bindings",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278301,
+   "name": "Phasewalkers",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278302,
+   "name": "Crown of the Crescent Hunt",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278303,
+   "name": "Shattering Star Girdle",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278304,
+   "name": "Prism of Duality",
+   "itemLevel": 65,
+   "slot": "Trinket",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278305,
+   "name": "Wand of Pale Light",
+   "itemLevel": 65,
+   "slot": "Ranged",
+   "type": "Wand",
+   "classes": []
+  },
+  {
+   "id": 278306,
+   "name": "Moonstep Slippers",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278307,
+   "name": "Starshaper Vestments",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278308,
+   "name": "Moonsplitter Cord",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278309,
+   "name": "Starfall Leggings",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278310,
+   "name": "Gauntlets of Lunar Resolve",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278311,
+   "name": "Ring of Last Light",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278312,
+   "name": "Frozen Shoulderpads",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278313,
+   "name": "Cowl of Winter's Grace",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278314,
+   "name": "Chain of the Dark Elder",
+   "itemLevel": 68,
+   "slot": "Chest",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278315,
+   "name": "Helm of the Unbreakable",
+   "itemLevel": 68,
+   "slot": "Head",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278316,
+   "name": "Froststride Sabatons",
+   "itemLevel": 68,
+   "slot": "Feet",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278317,
+   "name": "Shroud of Vitality",
+   "itemLevel": 68,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278318,
+   "name": "Headdress of Enduring Faith",
+   "itemLevel": 68,
+   "slot": "Head",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278319,
+   "name": "Leggings of the White Summit",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278320,
+   "name": "Waistband of Ala'ro",
+   "itemLevel": 68,
+   "slot": "Waist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278321,
+   "name": "Snowdrift Bindings",
+   "itemLevel": 68,
+   "slot": "Wrist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278322,
+   "name": "Bearclaw Bracers",
+   "itemLevel": 68,
+   "slot": "Wrist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278323,
+   "name": "Great Bear's Mark",
+   "itemLevel": 65,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278389,
+   "name": "Wildweave Pants",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278390,
+   "name": "Godhunter Grips",
+   "itemLevel": 70,
+   "slot": "Hands",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278394,
+   "name": "Drake Root Pauldrons",
+   "itemLevel": 72,
+   "slot": "Shoulder",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278395,
+   "name": "Band of the Bound Wyrm",
+   "itemLevel": 72,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278405,
+   "name": "Despair's End",
+   "itemLevel": 70,
+   "slot": "Held In Off-hand",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278407,
+   "name": "Gloves of Flourishing Grace",
+   "itemLevel": 70,
+   "slot": "Hands",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278408,
+   "name": "Chaps of Faded Reverie",
+   "itemLevel": 72,
+   "slot": "Legs",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278409,
+   "name": "Ashleaf Treads",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278410,
+   "name": "Spaulders of the King's Hunt",
+   "itemLevel": 70,
+   "slot": "Shoulder",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278411,
+   "name": "Legplates of Predatory Instinct",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278412,
+   "name": "Cloak of the Unerring",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278413,
+   "name": "Mirewoven Mitts",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278414,
+   "name": "Miststalker Leggings",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278416,
+   "name": "Belt of Faded Steps",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278417,
+   "name": "Helm of the Murkwatch",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278418,
+   "name": "Suffocating Gauntlets",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278419,
+   "name": "Old Gloomlurker Eye",
+   "itemLevel": 65,
+   "slot": "Trinket",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278420,
+   "name": "Robe of Unseen Whispers",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278421,
+   "name": "Spaulders of Lost Paths",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278422,
+   "name": "Gloomhide Chestguard",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278424,
+   "name": "Girdle of the Drowned",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278425,
+   "name": "Patient Terror Pauldrons",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278426,
+   "name": "Gloomrunner's Ring",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278427,
+   "name": "Worldspine Maul",
+   "itemLevel": 65,
+   "slot": "Two-Hand",
+   "type": "Mace",
+   "classes": []
+  },
+  {
+   "id": 278428,
+   "name": "Cincture of Possession",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278429,
+   "name": "Dreambound Husk",
+   "itemLevel": 72,
+   "slot": "Chest",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278430,
+   "name": "Rothide Handguards",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278431,
+   "name": "Pauldrons of the Hollow God",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278432,
+   "name": "Helm of the Empty Vessel",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278433,
+   "name": "Loop of Lingering Echoes",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278434,
+   "name": "Specterskin Bracers",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278435,
+   "name": "Bands of the Abyss",
+   "itemLevel": 68,
+   "slot": "Wrist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278436,
+   "name": "Leggings of Borrowed Flesh",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278438,
+   "name": "Soulwake Gauntlets",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278439,
+   "name": "Monolith Sabatons",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278440,
+   "name": "Totem of The Undergrove",
+   "itemLevel": 65,
+   "slot": "Relic",
+   "type": "Totem",
+   "classes": []
+  },
+  {
+   "id": 278441,
+   "name": "Dreamless Sky Epaulets",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278442,
+   "name": "Sunken Spaulders",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278443,
+   "name": "Leggings of Ancient Council",
+   "itemLevel": 70,
+   "slot": "Legs",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278445,
+   "name": "Vambraces of Bound Spirit",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278447,
+   "name": "Sacred Glade Talwar",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Sword",
+   "classes": []
+  },
+  {
+   "id": 278448,
+   "name": "Lucid Slumber Leggings",
+   "itemLevel": 72,
+   "slot": "Legs",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278449,
+   "name": "Tunic of the Restless",
+   "itemLevel": 70,
+   "slot": "Chest",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278450,
+   "name": "Phantomspeaker Mask",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278451,
+   "name": "Crown of Vigilance",
+   "itemLevel": 70,
+   "slot": "Head",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278453,
+   "name": "Whisperchain Amulet",
+   "itemLevel": 70,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278454,
+   "name": "Astralthorn Dagger",
+   "itemLevel": 70,
+   "slot": "Main Hand",
+   "type": "Dagger",
+   "classes": []
+  },
+  {
+   "id": 278455,
+   "name": "Footwraps of Serenity",
+   "itemLevel": 70,
+   "slot": "Feet",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278456,
+   "name": "Rootbinder's Boots",
+   "itemLevel": 70,
+   "slot": "Feet",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278457,
+   "name": "Starsong Circlet",
+   "itemLevel": 70,
+   "slot": "Head",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278458,
+   "name": "Bracers of Natural Order",
+   "itemLevel": 70,
+   "slot": "Wrist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278461,
+   "name": "Secare'alas, Edge of Shattering Skies",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Dagger",
+   "classes": []
+  },
+  {
+   "id": 278463,
+   "name": "Shriekstep Slippers",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278464,
+   "name": "Gloves of Bitter Service",
+   "itemLevel": 72,
+   "slot": "Hands",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278473,
+   "name": "Sky-Shorn Bracers",
+   "itemLevel": 72,
+   "slot": "Wrist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278474,
+   "name": "Legplates of Mourning",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278475,
+   "name": "Gorget of Remorse",
+   "itemLevel": 65,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278477,
+   "name": "Sorlandris, Branch of a Thousand Shapes",
+   "itemLevel": 70,
+   "slot": "Two-Hand",
+   "type": "Staff",
+   "classes": []
+  },
+  {
+   "id": 278480,
+   "name": "Foreststalker Treads",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278481,
+   "name": "Final Bloom Spaulders",
+   "itemLevel": 72,
+   "slot": "Shoulder",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278486,
+   "name": "Mortal King Legguards",
+   "itemLevel": 72,
+   "slot": "Legs",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278487,
+   "name": "Wild God's Favor",
+   "itemLevel": 72,
+   "slot": "Trinket",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278488,
+   "name": "Thaloruun, Crown of the Wild King",
+   "itemLevel": 75,
+   "slot": "Head",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278496,
+   "name": "Starbreaker Gauntlets",
+   "itemLevel": 75,
+   "slot": "Hands",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278497,
+   "name": "Cord of Ancient Burden",
+   "itemLevel": 75,
+   "slot": "Waist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278498,
+   "name": "Astraea's Promise",
+   "itemLevel": 75,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278499,
+   "name": "Kindred Bands",
+   "itemLevel": 75,
+   "slot": "Wrist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278500,
+   "name": "Convergence Plate",
+   "itemLevel": 75,
+   "slot": "Chest",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278501,
+   "name": "Blackthorne Boots",
+   "itemLevel": 75,
+   "slot": "Feet",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278502,
+   "name": "Stillwind's Bindings",
+   "itemLevel": 75,
+   "slot": "Wrist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278503,
+   "name": "Boots of Hidden Tracks",
+   "itemLevel": 75,
+   "slot": "Feet",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278504,
+   "name": "Gharalis' Nightmare",
+   "itemLevel": 75,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278505,
+   "name": "Shackles of Lost Sisters",
+   "itemLevel": 75,
+   "slot": "Wrist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278506,
+   "name": "Ring of Root and Star",
+   "itemLevel": 75,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278507,
+   "name": "Dream Prison Shackles",
+   "itemLevel": 75,
+   "slot": "Wrist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278508,
+   "name": "Last Seer's Handwraps",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278509,
+   "name": "Vest of the Lightless Sky",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278510,
+   "name": "Thunderwake Handguards",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278511,
+   "name": "Kaldorei Resistance Leggings",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278513,
+   "name": "Belt of Fallen Kingdoms",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278514,
+   "name": "Shroud of Bygone Thrones",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278519,
+   "name": "Votive Ring",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278520,
+   "name": "Moonscribe Trousers",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278524,
+   "name": "Moon Guard Warhelm",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278526,
+   "name": "Pauldrons of Zin-Azshari",
+   "itemLevel": 68,
+   "slot": "Shoulder",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278537,
+   "name": "Great-Horn Gauntlets",
+   "itemLevel": 70,
+   "slot": "Hands",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278538,
+   "name": "Oath of Elune",
+   "itemLevel": 65,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278539,
+   "name": "Astral Veil",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278541,
+   "name": "Vest of Unshackled Beasts",
+   "itemLevel": 68,
+   "slot": "Chest",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278542,
+   "name": "Dreamsap Wristguards",
+   "itemLevel": 68,
+   "slot": "Wrist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278544,
+   "name": "Wildfang Chainmail",
+   "itemLevel": 68,
+   "slot": "Chest",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278545,
+   "name": "Dawnbloom Bracers",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278546,
+   "name": "Shockseed Amulet",
+   "itemLevel": 70,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278547,
+   "name": "Nighthunt Signet",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278548,
+   "name": "Sash of the Broodmother",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278549,
+   "name": "Bracers of Royal Authority",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278550,
+   "name": "Regent's Veil",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278551,
+   "name": "Matron's Call",
+   "itemLevel": 65,
+   "slot": "Main Hand",
+   "type": "Mace",
+   "classes": []
+  },
+  {
+   "id": 278552,
+   "name": "Grips of Influence",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278553,
+   "name": "Prestor's Stride",
+   "itemLevel": 68,
+   "slot": "Legs",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278555,
+   "name": "Deepscar Knucklebreaker",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Mace",
+   "classes": []
+  },
+  {
+   "id": 278607,
+   "name": "Auroral Epaulets",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278611,
+   "name": "Legguards of Bitter Cold",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278614,
+   "name": "Strataspike",
+   "itemLevel": 70,
+   "slot": "Two-Hand",
+   "type": "Polearm",
+   "classes": []
+  },
+  {
+   "id": 278615,
+   "name": "Crown of the Hollow Queen",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278616,
+   "name": "Winterhide Cinch",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278656,
+   "name": "Snowrunners",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278657,
+   "name": "Deepwell Armguards",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278658,
+   "name": "Crystalline Rampart",
+   "itemLevel": 70,
+   "slot": "Off Hand",
+   "type": "Shield",
+   "classes": []
+  },
+  {
+   "id": 278659,
+   "name": "Webwoven Sash",
+   "itemLevel": 68,
+   "slot": "Waist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278660,
+   "name": "Twin Fang Mantle",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278661,
+   "name": "Hexcalibur",
+   "itemLevel": 65,
+   "slot": "Two-Hand",
+   "type": "Sword",
+   "classes": []
+  },
+  {
+   "id": 278662,
+   "name": "Garb of Endless Gleam",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278663,
+   "name": "Cabochon-Stitched Leggings",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278664,
+   "name": "Gallowsbough",
+   "itemLevel": 65,
+   "slot": "Two-Hand",
+   "type": "Staff",
+   "classes": []
+  },
+  {
+   "id": 278666,
+   "name": "Crystalstring Hornbow",
+   "itemLevel": 65,
+   "slot": "Ranged",
+   "type": "Bow",
+   "classes": []
+  },
+  {
+   "id": 278667,
+   "name": "Sorrow's Reflection",
+   "itemLevel": 65,
+   "slot": "Ranged",
+   "type": "Wand",
+   "classes": []
+  },
+  {
+   "id": 278668,
+   "name": "The Tangleclaw",
+   "itemLevel": 70,
+   "slot": "Main Hand",
+   "type": "Fist Weapon",
+   "classes": []
+  },
+  {
+   "id": 278669,
+   "name": "Blackmaw Chopper",
+   "itemLevel": 65,
+   "slot": "Two-Hand",
+   "type": "Axe",
+   "classes": []
+  },
+  {
+   "id": 278914,
+   "name": "Crystalheart Skullcap",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278918,
+   "name": "Gemcutter's Grips",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278919,
+   "name": "Pulsewalker Boots",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278920,
+   "name": "Talusguard Legplates",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278921,
+   "name": "Ring of Violet Diamonds",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278927,
+   "name": "Purified Loop",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278928,
+   "name": "Manaflow Bracers",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278929,
+   "name": "Moonmist Mask",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278930,
+   "name": "Stillwater Striders",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278931,
+   "name": "Breastplate of the Drowned Moon",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278932,
+   "name": "Undertow Legplates",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278933,
+   "name": "Riptide Pendant",
+   "itemLevel": 65,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278934,
+   "name": "Dreadspun Legwraps",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278935,
+   "name": "Scarletfang Vest",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278936,
+   "name": "Mask of the Dreadmother",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278938,
+   "name": "Venomclasp Gauntlets",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278939,
+   "name": "The Hanging Thread",
+   "itemLevel": 65,
+   "slot": "Trinket",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278942,
+   "name": "Gravesilk Mantle",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278947,
+   "name": "Hands of the Ancestors",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278958,
+   "name": "Greatbear Legguards",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278959,
+   "name": "Skyhowl Spaulder",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278960,
+   "name": "Crown of the Blackmaw",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278961,
+   "name": "Earthshaker Sabatons",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278962,
+   "name": "Omenfur Pelt",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278963,
+   "name": "Totem of Elders",
+   "itemLevel": 65,
+   "slot": "Relic",
+   "type": "Totem",
+   "classes": []
+  },
+  {
+   "id": 279024,
+   "name": "Corrupted Chestguard of the Warden",
+   "itemLevel": 72,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Hunter",
+    "Mage",
+    "Druid"
+   ]
+  },
+  {
+   "id": 279025,
+   "name": "Corrupted Chestguard of the Sentinel",
+   "itemLevel": 65,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Paladin",
+    "Rogue",
+    "Priest"
+   ]
+  },
+  {
+   "id": 279026,
+   "name": "Corrupted Chestguard of the Harbinger",
+   "itemLevel": 72,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Warrior",
+    "Shaman",
+    "Warlock"
+   ]
+  },
+  {
+   "id": 279028,
+   "name": "Corrupted Pauldrons of the Warden",
+   "itemLevel": 70,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Hunter",
+    "Mage",
+    "Druid"
+   ]
+  },
+  {
+   "id": 279029,
+   "name": "Corrupted Pauldrons of the Sentinel",
+   "itemLevel": 70,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Paladin",
+    "Rogue",
+    "Priest"
+   ]
+  },
+  {
+   "id": 279030,
+   "name": "Corrupted Pauldrons of the Harbinger",
+   "itemLevel": 70,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Warrior",
+    "Shaman",
+    "Warlock"
+   ]
+  },
+  {
+   "id": 279031,
+   "name": "Corrupted Helm of the Warden",
+   "itemLevel": 68,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Hunter",
+    "Mage",
+    "Druid"
+   ]
+  },
+  {
+   "id": 279032,
+   "name": "Corrupted Helm of the Sentinel",
+   "itemLevel": 68,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Paladin",
+    "Rogue",
+    "Priest"
+   ]
+  },
+  {
+   "id": 279033,
+   "name": "Corrupted Helm of the Harbinger",
+   "itemLevel": 68,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Warrior",
+    "Shaman",
+    "Warlock"
+   ]
+  },
+  {
+   "id": 279040,
+   "name": "Corrupted Boots of the Warden",
+   "itemLevel": 70,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Hunter",
+    "Mage",
+    "Druid"
+   ]
+  },
+  {
+   "id": 279041,
+   "name": "Corrupted Boots of the Sentinel",
+   "itemLevel": 70,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Paladin",
+    "Rogue",
+    "Priest"
+   ]
+  },
+  {
+   "id": 279042,
+   "name": "Corrupted Boots of the Harbinger",
+   "itemLevel": 70,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Warrior",
+    "Shaman",
+    "Warlock"
+   ]
+  },
+  {
+   "id": 279047,
+   "name": "Black Court Bindings",
+   "itemLevel": 75,
+   "slot": "Wrist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 279482,
+   "name": "Mantle of Malignant Ascension",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 279484,
+   "name": "Shawl of the Seventh Vision",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 279485,
+   "name": "Gloves of Unbound Thought",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 279486,
+   "name": "Dynastic Breastplate",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 279487,
+   "name": "Shoulders of the First Priestess",
+   "itemLevel": 65,
+   "slot": "Shoulder",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 279488,
+   "name": "Nightsaber Leggings",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 279489,
+   "name": "Starcaller Cord",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 279490,
+   "name": "Vanguard Greathelm",
+   "itemLevel": 70,
+   "slot": "Head",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 279491,
+   "name": "Stagspeaker Sash",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 279492,
+   "name": "Boots of Gentle Rain",
+   "itemLevel": 65,
+   "slot": "Feet",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 279493,
+   "name": "Chillhowl's Dominion",
+   "itemLevel": 75,
+   "slot": "Hands",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 279494,
+   "name": "Vambraces of Echoing Stone",
+   "itemLevel": 75,
+   "slot": "Wrist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 279495,
+   "name": "Leggings of Overwhelming Power",
+   "itemLevel": 75,
+   "slot": "Legs",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 279496,
+   "name": "Broodweaver's Sabatons",
+   "itemLevel": 75,
+   "slot": "Feet",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 279497,
+   "name": "Warbelt of the Wildlord",
+   "itemLevel": 75,
+   "slot": "Waist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 279513,
+   "name": "Dream's Divide",
+   "itemLevel": 62,
+   "slot": "Main Hand",
+   "type": "Dagger",
+   "classes": []
+  },
+  {
+   "id": 279514,
+   "name": "Springtide Sash",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 279515,
+   "name": "Howling Peak Helm",
+   "itemLevel": 65,
+   "slot": "Head",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 279516,
+   "name": "Overgrowth Leggings",
+   "itemLevel": 65,
+   "slot": "Legs",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 279517,
+   "name": "Frost Giant Belt",
+   "itemLevel": 65,
+   "slot": "Waist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 279518,
+   "name": "Nordrassil's Ward",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 280205,
+   "name": "Cloak of Wild Majesty",
+   "itemLevel": 65,
+   "slot": "Back",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 280206,
+   "name": "Abysswalker Greathammer",
+   "itemLevel": 70,
+   "slot": "Two-Hand",
+   "type": "Mace",
+   "classes": []
+  },
+  {
+   "id": 280207,
+   "name": "Amalgamation Splitter",
+   "itemLevel": 65,
+   "slot": "One-Hand",
+   "type": "Axe",
+   "classes": []
+  },
+  {
+   "id": 280209,
+   "name": "Gloves of Stolen Divinity",
+   "itemLevel": 65,
+   "slot": "Hands",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 280210,
+   "name": "Ritualforged Breastplate",
+   "itemLevel": 65,
+   "slot": "Chest",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 280211,
+   "name": "Bracers of Borrowed Power",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 280213,
+   "name": "Darkened Apotheosis Signet",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 291869,
+   "name": "Wild God's Blessing",
+   "itemLevel": 72,
+   "slot": "Trinket",
+   "type": null,
+   "classes": []
+  }
+ ]
+}
