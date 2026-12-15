@@ -182,6 +182,9 @@ export default function LootSettingsContent({
   const [initialSettings, setInitialSettings] = useState<typeof settings | null>(null)
   const [initialGuildRoles, setInitialGuildRoles] = useState<typeof guildRoles | null>(null)
   const settingsLoadedRef = useRef(false)
+  // Set by an edit in the settings window, cleared by a load. Autosave needs it
+  // because loading changes `settings` too, and that must not be saved back.
+  const settingsEditedRef = useRef(false)
   const [viewMode, setViewMode] = useState<'items' | 'priorities' | 'donations'>('items')
 
   // Guild Settings State
@@ -302,9 +305,14 @@ export default function LootSettingsContent({
     JSON.stringify(guildRoles) !== JSON.stringify(initialGuildRoles)
   )
 
-  // Auto-save settings after any change (debounced)
+  const editSettings = useCallback((next: typeof settings) => {
+    settingsEditedRef.current = true
+    setSettings(next)
+  }, [])
+
+  // Auto-save settings after an edit (debounced)
   useEffect(() => {
-    if (!settingsLoadedRef.current || !activeGuild) return
+    if (!settingsLoadedRef.current || !settingsEditedRef.current || !activeGuild) return
 
     const timer = setTimeout(async () => {
       setSettingsSaveStatus('saving')
@@ -455,6 +463,7 @@ export default function LootSettingsContent({
         // A 200 with no row means loot_style is unknown, which is a load failure for the picker.
         if (!data.settings) setLootStyleLoad('error')
         if (data.settings) {
+          settingsEditedRef.current = false
           setSettings(prevSettings => ({
             ...prevSettings,
             ...data.settings
@@ -523,9 +532,7 @@ export default function LootSettingsContent({
             })
           }
 
-          // Mark settings as loaded after all state updates flush,
-          // so auto-save doesn't fire during initial hydration
-          setTimeout(() => { settingsLoadedRef.current = true }, 100)
+          settingsLoadedRef.current = true
         }
       } else {
         setLootStyleLoad('error')
@@ -1771,7 +1778,7 @@ export default function LootSettingsContent({
           open={showSettingsModal}
           onClose={() => setShowSettingsModal(false)}
           settings={settings}
-          setSettings={setSettings}
+          setSettings={editSettings}
           saveStatus={settingsSaveStatus}
           advancedExpanded={advancedExpanded}
           setAdvancedExpanded={setAdvancedExpanded}

@@ -5,6 +5,9 @@ import type { ReactNode } from 'react'
 import LootSettingsContent from '../LootSettingsContent'
 import { LOOT_STYLE_PRESETS } from '@/domain/guild/loot-style-presets'
 
+// Milliseconds each page render blocks for, to stand in for a slow device.
+const renderCost = vi.hoisted(() => ({ ms: 0 }))
+
 // One stable object: the page reloads its data whenever activeGuild changes
 // identity, so a fresh object per render would loop forever.
 vi.mock('@/app/contexts/GuildContext', () => {
@@ -22,7 +25,13 @@ vi.mock('@/app/contexts/NotificationContext', () => {
   return { useNotification: () => value }
 })
 vi.mock('@/app/components/ExpansionGuard', () => ({
-  ExpansionGuard: ({ children }: { children: ReactNode }) => <>{children}</>,
+  ExpansionGuard: ({ children }: { children: ReactNode }) => {
+    const end = performance.now() + renderCost.ms
+    while (performance.now() < end) {
+      // Busy on purpose: a timer would let the page's own timers run on time.
+    }
+    return <>{children}</>
+  },
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('next/link', () => ({
@@ -125,6 +134,7 @@ function installFetch(options: { stored?: Record<string, unknown>; statuses?: nu
 
 beforeEach(() => {
   requests = []
+  renderCost.ms = 0
   installFetch()
 })
 
@@ -141,10 +151,6 @@ describe('LootSettingsContent loot style autosave', () => {
     const user = userEvent.setup()
     render(<LootSettingsContent />)
 
-    // Autosave stays off until 100 ms after the settings load, so it does not
-    // fire during hydration; wait that out before editing.
-    await screen.findByRole('button', { name: /Loot settings/ })
-    await new Promise((resolve) => setTimeout(resolve, 200))
     await openSettingsModal(user)
 
     await user.click(await screen.findByRole('radio', { name: /Officers decide/ }))
@@ -160,12 +166,21 @@ describe('LootSettingsContent loot style autosave', () => {
     }
   })
 
+  it('saves nothing when nobody edits, even when the page renders slowly', async () => {
+    renderCost.ms = 150
+    render(<LootSettingsContent />)
+    await screen.findByRole('button', { name: /Loot settings/ })
+
+    // Longer than the 800 ms autosave delay plus the slow renders.
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    expect(requests.filter((r) => r.method === 'GET')).not.toHaveLength(0)
+    expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(0)
+  })
+
   it('keeps the stored loot_style in the autosave of a later knob edit', async () => {
     installFetch({ stored: { ...STORED_SETTINGS, ...LOOT_STYLE_PRESETS.officers_decide.knobs, loot_style: 'officers_decide' } })
     const user = userEvent.setup()
     render(<LootSettingsContent />)
-    await screen.findByRole('button', { name: /Loot settings/ })
-    await new Promise((resolve) => setTimeout(resolve, 200))
     await openSettingsModal(user)
 
     // A matching preset collapses Fine-tune; open it and change one general setting.
