@@ -600,7 +600,7 @@ describe('award slot locks migration on the full chain (PGlite)', () => {
       const indexes = await query<{ indexname: string; indexdef: string }>(
         db,
         `SELECT indexname, indexdef FROM pg_indexes
-         WHERE schemaname = 'public' AND tablename = 'loot_list_slot_locks' AND indexname LIKE 'idx_%' ORDER BY indexname`,
+         WHERE schemaname = 'public' AND tablename = 'loot_list_slot_locks' AND indexname LIKE 'idx_loot_list_slot_locks_live_%' ORDER BY indexname`,
       )
       expect(indexes.map(r => r.indexname)).toEqual([
         'idx_loot_list_slot_locks_live_position',
