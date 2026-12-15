@@ -101,13 +101,13 @@ function resolvedParams() {
   return promise
 }
 
-async function renderPage() {
+async function renderPage(readyText = 'Raid One') {
   render(
     <Suspense fallback={null}>
       <ExpansionDetailPage params={resolvedParams()} />
     </Suspense>
   )
-  await screen.findByText('Raid One')
+  await screen.findByText(readyText)
 }
 
 function jsonResponse(status: number, body: unknown) {
@@ -141,6 +141,13 @@ describe('[D-15] list mode control on the expansion page', () => {
     expect(screen.getAllByText('List mode')).toHaveLength(2)
     expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Discovery' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('says a Forever guild without raids has none set up, not that the raids are closed', async () => {
+    fixture.tiers = []
+    await renderPage('Your guild has no raids set up yet.')
+
+    expect(screen.queryByText(/no raids open/i)).not.toBeInTheDocument()
   })
 
   it('shows nothing new on a Classic expansion', async () => {

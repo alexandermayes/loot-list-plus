@@ -3,12 +3,22 @@ import { Castle01Icon } from '@hugeicons/core-free-icons'
 import type { GameVersion } from '@/domain/expansion/game'
 
 /**
- * Shown when the active expansion has no open raid tiers -- a brand new
- * expansion (such as WoW Forever before its raids ship) or every current
- * tier disabled. Generic on purpose for Classic guilds; it names no
- * expansion. A Forever guild has no "expansion" of its own to name (D-03),
- * so it gets the GV-C4 wording instead.
+ * Shown when the guild has no raid tier turned on. Generic on purpose for
+ * Classic guilds; it names no expansion. A Forever guild has no "expansion" of
+ * its own to name (D-03). Its raids are all open, so an empty page there means
+ * an officer turned them off, and the wording says how to get them back.
  */
+const COPY = {
+  classic: {
+    title: 'No raids yet',
+    description: 'This expansion has no raids open yet. Loot lists and rankings show up here once raids open.',
+  },
+  forever: {
+    title: 'No raids turned on',
+    description: 'Loot lists and rankings show up here once an officer turns on a raid in Guild Settings.',
+  },
+} satisfies Record<GameVersion, { title: string; description: string }>
+
 interface NoRaidsEmptyStateProps {
   size?: 'compact' | 'default' | 'lg'
   className?: string
@@ -16,15 +26,10 @@ interface NoRaidsEmptyStateProps {
 }
 
 export function NoRaidsEmptyState({ size = 'default', className, game = 'classic' }: NoRaidsEmptyStateProps) {
-  const description = game === 'forever'
-    ? 'WoW Forever has no raids open yet. Loot lists and rankings show up here once raids open.'
-    : 'This expansion has no raids open yet. Loot lists and rankings show up here once raids open.'
-
   return (
     <EmptyState
       icon={Castle01Icon}
-      title="No raids yet"
-      description={description}
+      {...COPY[game]}
       variant="card"
       size={size}
       className={className}

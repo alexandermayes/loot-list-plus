@@ -38,10 +38,12 @@ describe('NoRaidsEmptyState', () => {
   it('renders the Forever wording for game forever, with no "expansion" and no em dash', () => {
     render(<NoRaidsEmptyState game="forever" />)
 
-    expect(screen.getByText('No raids yet')).toBeInTheDocument()
+    expect(screen.getByText('No raids turned on')).toBeInTheDocument()
     expect(
-      screen.getByText('WoW Forever has no raids open yet. Loot lists and rankings show up here once raids open.')
+      screen.getByText('Loot lists and rankings show up here once an officer turns on a raid in Guild Settings.')
     ).toBeInTheDocument()
+    // Forever raids opened on Dec 9, so this must never say they have not.
+    expect(document.body.textContent).not.toMatch(/open/i)
 
     expect(document.body.textContent?.toLowerCase()).not.toMatch(/expansion/)
     expect(document.body.textContent).not.toMatch(/—/)
