@@ -43,6 +43,7 @@ import {
   RefreshIcon,
 } from '@hugeicons/core-free-icons'
 import Image from 'next/image'
+import { GuildIcon } from '@/app/components/GuildIcon'
 import { useTheme } from 'next-themes'
 import { useAccentColor, ACCENT_COLORS, DEFAULT_ACCENT_COLOR } from '@/app/contexts/AccentColorContext'
 import { Card } from '@/components/ui/card'
@@ -909,19 +910,18 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                         className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4"
                       >
                         <div className="flex items-center gap-4 min-w-0">
-                          {membership.guild.icon_url ? (
-                            <Image
-                              src={membership.guild.icon_url}
-                              alt={membership.guild.name}
-                              width={48}
-                              height={48}
-                              className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg border border-border/50 shadow-sm shrink-0"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-accent/30 to-accent/10 rounded-lg flex items-center justify-center border border-border/50 shadow-sm shrink-0">
-                              <span className="text-accent font-bold text-base sm:text-lg">{membership.guild.name.charAt(0)}</span>
-                            </div>
-                          )}
+                          <GuildIcon
+                            guildId={membership.guild.id}
+                            src={membership.guild.icon_url}
+                            alt={membership.guild.name}
+                            size={48}
+                            className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg border border-border/50 shadow-sm shrink-0"
+                            fallback={
+                              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-accent/30 to-accent/10 rounded-lg flex items-center justify-center border border-border/50 shadow-sm shrink-0">
+                                <span className="text-accent font-bold text-base sm:text-lg">{membership.guild.name.charAt(0)}</span>
+                              </div>
+                            }
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <p className="font-medium text-foreground truncate">{membership.guild.name}</p>

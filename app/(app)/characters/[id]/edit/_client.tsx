@@ -18,6 +18,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { BattlenetCharacterPickerModal } from '@/app/components/BattlenetCharacterPickerModal'
 import { Modal, ModalHeader, ModalTitle, ModalBody, ModalFooter } from '@/components/ui/modal'
 import Image from 'next/image'
+import { GuildIcon } from '@/app/components/GuildIcon'
 import { Card } from '@/components/ui/card'
 
 interface WowClass {
@@ -476,19 +477,18 @@ export default function EditCharacterPage() {
                         className="flex items-center justify-between gap-3 p-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          {guild.icon_url ? (
-                            <Image
-                              src={guild.icon_url}
-                              alt={guild.name}
-                              width={32}
-                              height={32}
-                              className="w-8 h-8 rounded outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 shrink-0"
-                            />
-                          ) : (
-                            <div className="w-8 h-8 rounded bg-accent/20 border border-accent/30 flex items-center justify-center shrink-0">
-                              <span className="text-accent text-12 font-bold">{guild.name.charAt(0)}</span>
-                            </div>
-                          )}
+                          <GuildIcon
+                            guildId={guild.id}
+                            src={guild.icon_url}
+                            alt={guild.name}
+                            size={32}
+                            className="w-8 h-8 rounded outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 shrink-0"
+                            fallback={
+                              <div className="w-8 h-8 rounded bg-accent/20 border border-accent/30 flex items-center justify-center shrink-0">
+                                <span className="text-accent text-12 font-bold">{guild.name.charAt(0)}</span>
+                              </div>
+                            }
+                          />
                           <div className="min-w-0">
                             <p className="text-13 font-medium text-foreground truncate">{guild.name}</p>
                             <p className="text-11 text-muted-foreground truncate">

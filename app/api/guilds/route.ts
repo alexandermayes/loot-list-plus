@@ -8,6 +8,7 @@ import { revalidateUserBundle } from '@/lib/cache/user-bundle'
 import { trackApiError, trackEvent, setUserMilestone } from '@/utils/analytics/server'
 import { evaluateGuildFunnel } from '@/utils/analytics/funnel'
 import { checkUserManagesDiscordServer, discordServerAccessError } from '@/lib/discord-server-access'
+import { discordGuildIconUrl } from '@/lib/discord-guild-icon'
 import { getStripe } from '@/lib/billing/stripe'
 import { isLootStyleId, LOOT_STYLE_PRESETS } from '@/domain/guild/loot-style-presets'
 import { endGuildBillingBeforeDelete, GUILD_DELETE_BILLING_ERRORS } from '@/lib/billing/cancel-guild-subscription'
@@ -207,9 +208,8 @@ export async function POST(request: NextRequest) {
 
         if (discordResponse.ok) {
           const guildData = await discordResponse.json()
-          if (guildData.icon) {
-            const extension = guildData.icon.startsWith('a_') ? 'gif' : 'png'
-            const iconUrl = `https://cdn.discordapp.com/icons/${verifiedDiscordServerId}/${guildData.icon}.${extension}?size=256`
+          const iconUrl = discordGuildIconUrl(verifiedDiscordServerId, guildData.icon)
+          if (iconUrl) {
             await serviceSupabase
               .from('guilds')
               .update({ icon_url: iconUrl })

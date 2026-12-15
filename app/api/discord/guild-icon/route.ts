@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
+import { discordGuildIconUrl } from '@/lib/discord-guild-icon'
 
 export async function GET(request: NextRequest) {
   // Fast auth check using getSession (no network call)
@@ -54,15 +55,8 @@ export async function GET(request: NextRequest) {
 
     const guildData = await response.json()
 
-    // Build the icon URL if it exists
-    let iconUrl = null
-    if (guildData.icon) {
-      const extension = guildData.icon.startsWith('a_') ? 'gif' : 'png'
-      iconUrl = `https://cdn.discordapp.com/icons/${serverId}/${guildData.icon}.${extension}?size=256`
-    }
-
     return NextResponse.json({
-      iconUrl,
+      iconUrl: discordGuildIconUrl(serverId, guildData.icon),
       name: guildData.name
     })
   } catch (error) {
