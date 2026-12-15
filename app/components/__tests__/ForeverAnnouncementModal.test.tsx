@@ -47,6 +47,14 @@ afterEach(() => {
   localStorage.clear()
 })
 
+// The dialog is in the page a render or two before Modal starts handling keys.
+// It takes focus in that same step, so a key pressed after this is always heard.
+async function findDialogReadyForKeys() {
+  const dialog = await screen.findByRole('dialog', { name: APPROVED.title })
+  await waitFor(() => expect(screen.getByRole('button', { name: APPROVED.dismiss })).toHaveFocus())
+  return dialog
+}
+
 describe('ForeverAnnouncementModal, eligible user', () => {
   it('shows the approved copy, CTA link and dismiss button', async () => {
     render(<ForeverAnnouncementModal delayMs={0} />)
@@ -94,7 +102,7 @@ describe('ForeverAnnouncementModal, eligible user', () => {
 
   it('traps focus: Tab from the last element wraps to the first, Shift+Tab from the first wraps to the last', async () => {
     render(<ForeverAnnouncementModal delayMs={0} />)
-    const dialog = await screen.findByRole('dialog', { name: APPROVED.title })
+    const dialog = await findDialogReadyForKeys()
     const dismissButton = screen.getByRole('button', { name: APPROVED.dismiss })
     const ctaLink = screen.getByRole('link', { name: APPROVED.cta })
 
@@ -139,7 +147,7 @@ describe('ForeverAnnouncementModal, eligible user', () => {
 
   it('Escape closes the dialog, writes the per-user seen key and fires announcement_dismissed', async () => {
     render(<ForeverAnnouncementModal delayMs={0} />)
-    const dialog = await screen.findByRole('dialog', { name: APPROVED.title })
+    const dialog = await findDialogReadyForKeys()
     fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(localStorage.getItem(foreverModalSeenKey('user-1'))).toBe('1')
