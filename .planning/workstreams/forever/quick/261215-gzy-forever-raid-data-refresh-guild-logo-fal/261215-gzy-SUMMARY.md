@@ -18,7 +18,7 @@ branch: fix/forever-support
 
 On 2026-12-15 six Forever guilds had no raid tiers. Each got the three manifest raids (18 tiers) and their need rows (2,610), in one transaction that was rehearsed with a rollback first. It ran as SQL through the Supabase CLI because the service role key is not on this machine; the rows came from `planCatalogSync` and `planNeedRows`, and the need rows matched those of the working guilds exactly. Afterwards all 15 Forever guilds have three raids and no duplicate names.
 
-`npm run sync:forever -- --apply` would also have switched two guilds (6 tiers) from Known to Discovery. Those were left alone. They hold no loot items, rankings or submissions.
+`npm run sync:forever -- --apply` would also have switched two guilds (6 tiers) from Known to Discovery. Those were held back for the owner, who approved the switch the same day. They held no loot items, rankings or submissions, so nothing was lost. The 6 tiers are now Discovery with 870 need rows, rehearsed and applied the same way. All 15 Forever guilds now have three Discovery raids and 435 need rows each.
 
 ## Verified
 
@@ -32,5 +32,4 @@ On 2026-12-15 six Forever guilds had no raid tiers. Each got the three manifest 
 
 ## Left open
 
-- Owner decision: switch the two Known guilds to Discovery.
 - PR #520 (snapshot refresh) is superseded once PR #530 merges.
