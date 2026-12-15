@@ -9,7 +9,10 @@ import { FOREVER_RAID_ICON } from '@/utils/raidIcons'
 // still close over the same object.
 const { guildState, tiersState, slowTierRender } = vi.hoisted(() => ({
   guildState: { activeGuild: null as { id: string; game?: string; active_expansion_id: string } | null },
-  tiersState: { tiers: [] as { id: string; name: string; phase: number | null }[], eqArgs: [] as unknown[][] },
+  tiersState: {
+    tiers: [] as { id: string; name: string; phase: number | null; list_mode?: 'known' | 'discovery' }[],
+    eqArgs: [] as unknown[][],
+  },
   slowTierRender: { tierName: null as string | null },
 }))
 
@@ -17,17 +20,27 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }))
 
+// Applies the list_mode filter the way the database would (the column defaults
+// to 'known'), so a missing filter shows up as a Discovery raid on screen.
 vi.mock('@/utils/supabase/client', () => ({
   createClient: () => ({
     from: () => ({
-      select: () => ({
-        eq: (...args: unknown[]) => {
-          tiersState.eqArgs.push(args)
-          return {
-            order: () => Promise.resolve({ data: tiersState.tiers, error: null }),
-          }
-        },
-      }),
+      select: () => {
+        let listMode: unknown = null
+        const query = {
+          eq: (...args: unknown[]) => {
+            tiersState.eqArgs.push(args)
+            if (args[0] === 'list_mode') listMode = args[1]
+            return query
+          },
+          order: () =>
+            Promise.resolve({
+              data: tiersState.tiers.filter((tier) => listMode === null || (tier.list_mode ?? 'known') === listMode),
+              error: null,
+            }),
+        }
+        return query
+      },
     }),
   }),
 }))
@@ -106,7 +119,7 @@ describe('CreateReserveRunModal, Forever vs Classic wording (EW-C8, EW-C9)', () 
 
     render(<CreateReserveRunModal open={true} onClose={vi.fn()} />)
 
-    expect(await screen.findByText('WoW Forever has no raids open yet.')).toBeInTheDocument()
+    expect(await screen.findByText('Not available for WoW Forever yet')).toBeInTheDocument()
     expect(screen.getByText('Pick a raid to get started')).toBeInTheDocument()
 
     expect(tiersState.eqArgs).toContainEqual(['expansion_id', 'exp-f'])
@@ -116,6 +129,36 @@ describe('CreateReserveRunModal, Forever vs Classic wording (EW-C8, EW-C9)', () 
     }
 
     expect(document.body.textContent?.toLowerCase()).not.toContain('expansion')
+  })
+
+  // The API answers 400 for a Discovery raid, so offering one was a dead end:
+  // the officer filled in the whole form before being refused.
+  it('Forever guild with only Discovery raids: offers none of them and says reserves are not available', async () => {
+    guildState.activeGuild = { id: 'g1', game: 'forever', active_expansion_id: 'exp-f' }
+    tiersState.tiers = [
+      { id: 't1', name: 'Barrow Deeps', phase: 1, list_mode: 'discovery' },
+      { id: 't2', name: 'Hyjal Summit', phase: 1, list_mode: 'discovery' },
+    ]
+
+    render(<CreateReserveRunModal open={true} onClose={vi.fn()} />)
+
+    expect(await screen.findByText('Not available for WoW Forever yet')).toBeInTheDocument()
+    expect(screen.queryByText('Barrow Deeps')).not.toBeInTheDocument()
+    expect(screen.queryByText('Hyjal Summit')).not.toBeInTheDocument()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('Forever guild with a Known and a Discovery raid: offers only the Known one', async () => {
+    guildState.activeGuild = { id: 'g1', game: 'forever', active_expansion_id: 'exp-f' }
+    tiersState.tiers = [
+      { id: 't1', name: 'Barrow Deeps', phase: 1, list_mode: 'discovery' },
+      { id: 't2', name: "Onyxia's Lair", phase: 1, list_mode: 'known' },
+    ]
+
+    render(<CreateReserveRunModal open={true} onClose={vi.fn()} />)
+
+    expect(await screen.findByText("Onyxia's Lair")).toBeInTheDocument()
+    expect(screen.queryByText('Barrow Deeps')).not.toBeInTheDocument()
   })
 
   it('Forever guild with a raid tier: shows the tier without clicking any tile', async () => {
