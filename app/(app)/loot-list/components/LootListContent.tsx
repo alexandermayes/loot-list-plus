@@ -52,15 +52,26 @@ import { NoRaidsEmptyState } from '@/app/components/NoRaidsEmptyState'
 import { NeedPicker } from '@/app/(app)/loot-list/components/NeedPicker'
 import { SetYourFiveLinkEntry } from '@/app/(app)/loot-list/components/SetYourFiveLinkEntry'
 import { getExpansionDisplayName } from '@/utils/expansionVisuals'
+// Lazy: it carries the whole Forever drop list, which the picker never needs.
+const RaidLootView = dynamic(
+  () => import('@/app/(app)/loot-list/components/RaidLootView').then(m => m.RaidLootView),
+  { loading: () => <LootListContentSkeleton /> },
+)
 // BisImportModal is lazy-loaded — its ~326-line chunk only downloads when
 // the user actually clicks "Import BiS" rather than on every page load.
 const BisImportModal = dynamic(
   () => import('@/app/components/BisImportModal').then(m => m.BisImportModal),
 )
 import { HorizontalScroll } from '@/components/ui/horizontal-scroll'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import ItemLink from '@/app/components/ItemLink'
 import { getCharacterPrimaryStat } from '@/utils/specPrimaryStat'
 import { getClassArmorType } from '@/utils/wowClassRestrictions'
+
+const PICKER_VIEWS: Array<{ value: 'needs' | 'loot'; label: string }> = [
+  { value: 'needs', label: 'Your 5' },
+  { value: 'loot', label: 'Raid loot' },
+]
 
 // Helper function for rank colors - defined outside component for stability
 const getRankColor = (rank: number) => {
@@ -861,6 +872,11 @@ export default function LootListContent({
   // instead of the 50-rank editor (D-12). The slot map is only present for such
   // a group, so Known and mixed groups keep this page exactly as it was.
   const pickerMode = Boolean(needTierSlots)
+  const [pickerView, setPickerView] = useState<'needs' | 'loot'>('needs')
+  const activeRaidNames = useMemo(
+    () => phaseTiers.filter(tier => tier.is_guild_active !== false).map(tier => tier.name),
+    [phaseTiers],
+  )
 
   // The Discord link's create-character step takes over the page, so another
   // guild's list never shows under it (D-24).
@@ -2016,9 +2032,17 @@ export default function LootListContent({
             Otherwise: content loading state (initial load only, phase switches
             keep showing previous content). */}
         {pickerMode ? (
-          // The key drops the picker's local edits when the character, their spec
-          // (a new spec means a new default) or the phase changes.
-          <NeedPicker key={`${activeCharacter?.id ?? ''}:${activeCharacter?.spec_id ?? ''}:${selectedPhase ?? ''}`} />
+          <>
+            <SegmentedControl options={PICKER_VIEWS} value={pickerView} onChange={setPickerView} />
+            {/* Hidden, not unmounted: picks stay local until saved, so looking at
+                the loot must not throw them away. */}
+            <div hidden={pickerView !== 'needs'}>
+              {/* The key drops the picker's local edits when the character, their spec
+                  (a new spec means a new default) or the phase changes. */}
+              <NeedPicker key={`${activeCharacter?.id ?? ''}:${activeCharacter?.spec_id ?? ''}:${selectedPhase ?? ''}`} />
+            </div>
+            {pickerView === 'loot' && <RaidLootView tierNames={activeRaidNames} />}
+          </>
         ) : (isLoading || isContentLoading) && !hasLoadedOnce.current ? (
           <LootListContentSkeleton />
         ) : (
