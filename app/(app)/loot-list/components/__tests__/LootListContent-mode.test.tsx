@@ -1,6 +1,7 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 import LootListContent from '@/app/(app)/loot-list/components/LootListContent'
 import { DEFAULT_MAX_ALLOCATION_POINTS, DEFAULT_MAX_TOKENS, DEFAULT_MAX_CATEGORY } from '@/domain/loot/bracket-validation'
@@ -31,7 +32,16 @@ vi.mock('@/app/components/ExpansionGuard', () => ({
   ExpansionGuard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
 vi.mock('@/app/(app)/loot-list/components/NeedPicker', () => ({
-  NeedPicker: () => <div data-testid="need-picker" />,
+  NeedPicker: () => (
+    <div data-testid="need-picker">
+      <input aria-label="unsaved pick" />
+    </div>
+  ),
+}))
+vi.mock('@/app/(app)/loot-list/components/RaidLootView', () => ({
+  RaidLootView: ({ tierNames }: { tierNames: readonly string[] }) => (
+    <div data-testid="raid-loot">{tierNames.join('|')}</div>
+  ),
 }))
 // The link entry has its own tests; here it only reports whether it owns the page.
 vi.mock('@/app/(app)/loot-list/components/SetYourFiveLinkEntry', () => ({
@@ -123,5 +133,35 @@ describe('LootListContent picker switch (D-12)', () => {
     expect(screen.getByTestId('link-create-character')).toBeInTheDocument()
     expect(screen.queryByTestId('need-picker')).toBeNull()
     expect(screen.queryByText('Bracket 1 (50-48)')).toBeNull()
+  })
+
+  it('switches to the raid loot and back without losing unsaved picks', async () => {
+    const user = userEvent.setup()
+    setLootList({ 'tier-1': 5 })
+    hoisted.lootList.current.phaseTiers = [
+      { id: 'tier-1', name: 'Barrow Deeps' },
+      { id: 'tier-2', name: 'Hyjal Summit', is_guild_active: true },
+      // Turned off by an officer, so its loot stays out.
+      { id: 'tier-3', name: "Onyxia's Lair", is_guild_active: false },
+    ]
+    render(<LootListContent />)
+
+    expect(screen.queryByTestId('raid-loot')).toBeNull()
+    await user.type(screen.getByRole('textbox', { name: 'unsaved pick' }), 'trinket')
+
+    await user.click(screen.getByRole('button', { name: 'Raid loot' }))
+    expect(await screen.findByTestId('raid-loot')).toHaveTextContent(/^Barrow Deeps\|Hyjal Summit$/)
+    expect(screen.getByTestId('need-picker')).not.toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Your 5' }))
+    expect(screen.queryByTestId('raid-loot')).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'unsaved pick' })).toBeVisible()
+    expect(screen.getByRole('textbox', { name: 'unsaved pick' })).toHaveValue('trinket')
+  })
+
+  it('offers no raid loot view beside the 50-rank editor', () => {
+    setLootList(null)
+    render(<LootListContent />)
+    expect(screen.queryByRole('button', { name: 'Raid loot' })).toBeNull()
   })
 })

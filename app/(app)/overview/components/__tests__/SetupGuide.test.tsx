@@ -596,13 +596,15 @@ describe('SetupGuide', () => {
     })
   })
 
-  // D-02: the raid list is reachable only through the setup guide, so the
-  // lookup module has exactly two production importers.
+  // D-02: bosses are shown in two places only, the setup guide and the raid
+  // loot view (owner decision 2026-12-15), so the lookup module's production
+  // importers are listed here.
   describe('forever/lookup importers (D-02)', () => {
     const REPO_ROOT = path.resolve(__dirname, '../../../../..')
     const SCAN_ROOTS = ['app', 'lib', 'utils', 'domain', 'components', 'data']
     const SKIP_DIRS = new Set(['node_modules', '.next', '__tests__'])
     const ALLOWED = [
+      'app/(app)/loot-list/components/RaidLootView.tsx',
       'app/(app)/overview/components/SetupGuide.tsx',
       'app/services/expansionCatalogSync.ts',
     ]
@@ -621,7 +623,7 @@ describe('SetupGuide', () => {
       }
     }
 
-    it('only SetupGuide and the catalog sync import data/expansions/forever/lookup', () => {
+    it('only the listed files import data/expansions/forever/lookup', () => {
       const files: string[] = []
       for (const root of SCAN_ROOTS) collect(path.join(REPO_ROOT, root), files)
       // Guards against a wrong REPO_ROOT making the scan pass on nothing.

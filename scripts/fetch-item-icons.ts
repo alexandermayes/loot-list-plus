@@ -16,12 +16,13 @@ import { karazhan, gruulslair, magtheridonslair, serpentshrinecavern, tempestkee
 import { wrathRaids } from '../data/wrath-raids'
 import { cataRaids } from '../data/cata-raids'
 import { mopRaids } from '../data/mop-raids'
+import { FOREVER_DROPS } from '../data/expansions/forever/raid-loot'
 
 interface IconMapping {
   [wowheadId: number]: string
 }
 
-type Expansion = 'classic' | 'tbc' | 'wrath' | 'cata' | 'mop'
+type Expansion = 'classic' | 'tbc' | 'wrath' | 'cata' | 'mop' | 'forever'
 
 // Extract all unique wowhead_ids from raids
 function extractWowheadIds(): { id: number; name: string; expansion: Expansion }[] {
@@ -56,12 +57,23 @@ function extractWowheadIds(): { id: number; name: string; expansion: Expansion }
   // MoP raids
   addRaids(mopRaids, 'mop')
 
+  // WoW Forever, which keeps its drops by id only
+  for (const id of Object.values(FOREVER_DROPS).flatMap(raid => Object.values(raid).flat())) {
+    if (!seenIds.has(id)) {
+      seenIds.add(id)
+      items.push({ id, name: `Forever item ${id}`, expansion: 'forever' })
+    }
+  }
+
   return items
 }
 
 // Fetch icon name from Wowhead tooltip API
 async function fetchIconName(wowheadId: number, expansion: Expansion): Promise<string | null> {
-  const url = `https://nether.wowhead.com/tooltip/item/${wowheadId}?dataEnv=1&locale=0`
+  // Forever's new items exist only under its own path.
+  const url = expansion === 'forever'
+    ? `https://nether.wowhead.com/forever/tooltip/item/${wowheadId}`
+    : `https://nether.wowhead.com/tooltip/item/${wowheadId}?dataEnv=1&locale=0`
 
   try {
     const response = await fetch(url, {
