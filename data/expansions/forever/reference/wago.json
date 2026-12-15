@@ -2,9 +2,9 @@
   "source": "https://wago.tools/db2/{table}/csv?build={build}",
   "product": "wowf",
   "buildPrefix": "1.60.",
-  "build": "1.60.1.70888",
-  "fetchedAt": "2026-11-10T19:16:41.682Z",
-  "sha256": "bfd8ee4c7f828698386eedc78e2d95be66fccb4d133a46362d9198ed23710663",
+  "build": "1.60.1.71427",
+  "fetchedAt": "2026-12-15T01:39:49.923Z",
+  "sha256": "0fe597d3702cdf5063f1fd43d486210eec7ff902d8440c8f723f53e95aa25906",
   "tables": {
     "DungeonEncounter": [
       {
@@ -22,6 +22,13 @@
         "InstanceType": 2,
         "ExpansionID": 0,
         "Directory": "OnyxiaLairInstance"
+      },
+      {
+        "ID": 2981,
+        "MapName_lang": "Hyjal Summit",
+        "InstanceType": 2,
+        "ExpansionID": 0,
+        "Directory": "2981"
       }
     ],
     "ItemSparse": []
