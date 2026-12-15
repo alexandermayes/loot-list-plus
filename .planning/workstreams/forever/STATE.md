@@ -36,7 +36,7 @@ Research: `.planning/research/SUMMARY.md`
 Phase: 04 (Discovery Lists and Score Split) — EXECUTING
 Plan: 21 of 21
 Status: Phase complete — ready for verification
-Last activity: 2026-12-15 - Completed quick task 261215-nrc: Forever screens no longer say raids are not open on fix/forever-no-raids-copy (PR #536)
+Last activity: 2026-12-15 - Completed quick task 261215-flk: Loot Settings saves only after an edit, two random test failures fixed on fix/flaky-modal-and-settings-tests (PR #538)
 
 Progress: [████░░░░░░] 3/8 phases ([████████████████████] 41/41 plans, [███░░░░░░░] 25% of planned); Phase 01: 9/9 plans, UAT 4/4 passed, 45/45 threats closed; Phase 02: 13/13 plans, UAT 5/5 passed, 63/63 threats closed, code review 0 critical / 6 warning; Phase 03: 19/19 plans, UAT 4/4 passed (human_needed), code in PR #477; Phase 04: 1/21 plans, executing
 
@@ -256,6 +256,7 @@ Progress: [████░░░░░░] 3/8 phases ([████████
 | 261215-gzy | Forever raid data from the live build, dead guild logos refreshed, reserve picker limited to Known raids (PR #530); six Forever guilds without raids filled on the live database | 2026-12-15 | c082173f, 48bd7f6c, 4e4f49a7 (fix/forever-support) | [261215-gzy-forever-raid-data-refresh-guild-logo-fal](./quick/261215-gzy-forever-raid-data-refresh-guild-logo-fal/) |
 | 261215-rlv | Raid loot view on Loot Lists for Forever guilds: 301 reported drops by raid and boss, read only (PR #533) | 2026-12-15 | 07fb841d, ec0853d8 (feat/forever-raid-loot) | [261215-rlv-forever-raid-loot-view](./quick/261215-rlv-forever-raid-loot-view/) |
 | 261215-nrc | Forever screens no longer say raids are not open (PR #536) | 2026-12-15 | eae2308b (fix/forever-no-raids-copy) | [261215-nrc-forever-no-raids-copy](./quick/261215-nrc-forever-no-raids-copy/) |
+| 261215-flk | Loot Settings saves only after an edit; two random test failures fixed (PR #538) | 2026-12-15 | 4d282683, f17fe31e (fix/flaky-modal-and-settings-tests) | [261215-flk-settings-autosave-flaky-tests](./quick/261215-flk-settings-autosave-flaky-tests/) |
 
 ## Deferred Items
 
