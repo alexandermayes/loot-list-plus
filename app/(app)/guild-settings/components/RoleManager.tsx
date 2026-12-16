@@ -182,12 +182,14 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
       variant: 'danger',
       onConfirm: async () => {
         try {
-          const { error } = await supabase
+          const { data: deleted, error } = await supabase
             .from('guild_roles')
             .delete()
             .eq('id', roleId)
+            .select('id')
 
-          if (error) throw error
+          // A blocked delete comes back with no error and no rows.
+          if (error || !deleted?.length) throw error ?? new Error('Couldn\'t delete role. Try again.')
 
           showNotification('success', 'Role deleted')
           await loadRoles()
@@ -216,16 +218,18 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
         supabase
           .from('guild_roles')
           .update({ position: swapRole.position })
-          .eq('id', role.id),
+          .eq('id', role.id)
+          .select('id'),
         supabase
           .from('guild_roles')
           .update({ position: role.position })
           .eq('id', swapRole.id)
+          .select('id')
       ]
 
       const results = await Promise.all(updates)
 
-      if (results.some(r => r.error)) {
+      if (results.some(r => r.error || !r.data?.length)) {
         throw new Error('Couldn\'t update positions. Try again.')
       }
 

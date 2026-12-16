@@ -12,6 +12,7 @@ import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { Heading, Text } from '@/components/ui/typography'
 import ItemLink from '@/app/components/ItemLink'
 import {
@@ -148,6 +149,7 @@ export default function ReserveRunPage() {
   const [editingDiscord, setEditingDiscord] = useState(false)
   const [discordDraft, setDiscordDraft] = useState('')
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([])
+  const [auditFailed, setAuditFailed] = useState(false)
   const [auditOpen, setAuditOpen] = useState(false)
   const [auditLoading, setAuditLoading] = useState(false)
 
@@ -360,6 +362,8 @@ export default function ReserveRunPage() {
       if (data.success) {
         showNotification('success', 'Award removed')
         loadRun()
+      } else {
+        showNotification('error', data.error || 'Failed to remove award')
       }
     } catch {
       showNotification('error', 'Failed to remove award')
@@ -529,11 +533,11 @@ export default function ReserveRunPage() {
     try {
       const res = await authedFetch(`/api/reserve-runs/${run.id}/audit`)
       const data = await res.json()
-      if (data.success) {
-        setAuditEntries(data.entries || [])
-      }
+      if (!data.success) throw new Error('audit read failed')
+      setAuditEntries(data.entries || [])
+      setAuditFailed(false)
     } catch {
-      // Silent
+      setAuditFailed(true)
     } finally {
       setAuditLoading(false)
     }
@@ -1201,6 +1205,8 @@ export default function ReserveRunPage() {
                 <div className="p-5">
                   <Text color="muted" size="sm">Loading audit log...</Text>
                 </div>
+              ) : auditFailed ? (
+                <ErrorState message="Couldn't load the audit log. Check your connection and try again." onRetry={loadAudit} size="compact" />
               ) : auditEntries.length === 0 ? (
                 <div className="p-5">
                   <Text color="muted" size="sm">No audit entries yet.</Text>

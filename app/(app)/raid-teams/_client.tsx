@@ -114,6 +114,7 @@ export default function RaidTeamsPage() {
         const membersMap: Record<string, TeamMember[]> = {}
         await Promise.all(data.teams.map(async (team: RaidTeam) => {
           const membersRes = await fetch(`/api/raid-teams/${team.id}/members`)
+          if (!membersRes.ok) throw new Error('team members read failed')
           const membersData = await membersRes.json()
           membersMap[team.id] = membersData.members || []
         }))
@@ -327,6 +328,7 @@ export default function RaidTeamsPage() {
 
     try {
       const res = await fetch(`/api/guild-members?guild_id=${activeGuild?.id}`)
+      if (!res.ok) throw new Error('guild members read failed')
       const data = await res.json()
       if (data.members) {
         const chars: GuildMemberCharacter[] = []
@@ -382,7 +384,14 @@ export default function RaidTeamsPage() {
         }))
       }
 
-      await Promise.all(promises)
+      const failed = (await Promise.all(promises)).find(res => !res.ok)
+      if (failed) {
+        const body = await failed.json().catch(() => ({}))
+        showNotification('error', body.error || 'Failed to update roster')
+        // One half may have saved, so show the roster as it is now.
+        loadTeams()
+        return
+      }
       showNotification('success', `Roster updated for ${addingToTeam.name}`)
       setAddingToTeam(null)
       loadTeams()
@@ -715,10 +724,9 @@ export default function RaidTeamsPage() {
               </div>
               <div className="max-h-80 overflow-y-auto space-y-1">
                 {allGuildMembers.map(char => (
-                  <div
+                  <label
                     key={char.id}
                     className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted cursor-pointer"
-                    onClick={() => toggleCharacter(char.id)}
                   >
                     <Checkbox
                       checked={selectedCharacterIds.has(char.id)}
@@ -736,7 +744,7 @@ export default function RaidTeamsPage() {
                     {char.class && (
                       <Text size="xs" color="muted">{char.class.name}</Text>
                     )}
-                  </div>
+                  </label>
                 ))}
               </div>
             </>

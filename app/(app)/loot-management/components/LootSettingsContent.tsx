@@ -135,6 +135,9 @@ const getRaidTierOrder = (tierName: string): number => {
   return order[tierName] || 999
 }
 
+// Proposed copy; owner sign-off is pending.
+const SETTINGS_SAVE_ERROR = "Couldn't save loot settings. Your last change isn't saved yet. Check your connection and try again."
+
 export default function LootSettingsContent({
   serverHeading,
 }: { serverHeading?: React.ReactNode } = {}) {
@@ -305,6 +308,9 @@ export default function LootSettingsContent({
     JSON.stringify(guildRoles) !== JSON.stringify(initialGuildRoles)
   )
 
+  const pendingSaveRef = useRef<(() => void) | null>(null)
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
+
   const editSettings = useCallback((next: typeof settings) => {
     settingsEditedRef.current = true
     setSettings(next)
@@ -314,7 +320,7 @@ export default function LootSettingsContent({
   useEffect(() => {
     if (!settingsLoadedRef.current || !settingsEditedRef.current || !activeGuild) return
 
-    const timer = setTimeout(async () => {
+    const save = async () => {
       setSettingsSaveStatus('saving')
       try {
         const safeSettings = {
@@ -380,20 +386,34 @@ export default function LootSettingsContent({
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ guild_id: activeGuild.id, settings: safeSettings }),
+          // Lets the save finish when the officer leaves the page right after an edit.
+          keepalive: true,
         })
 
         if (!response.ok) throw new Error('Save failed')
         setSettingsSaveStatus('saved')
-        setTimeout(() => setSettingsSaveStatus('idle'), 2000)
+        setTimeout(() => setSettingsSaveStatus(status => status === 'saved' ? 'idle' : status), 2000)
       } catch {
+        // Stays until a save works: the change on screen is not saved yet.
         setSettingsSaveStatus('error')
-        setTimeout(() => setSettingsSaveStatus('idle'), 3000)
+        showNotification('error', SETTINGS_SAVE_ERROR)
+        pendingSaveRef.current ??= queueSave
       }
-    }, 800)
+    }
+    // Saves run one at a time, so an older one can't land after a newer one.
+    const queueSave = () => {
+      if (pendingSaveRef.current === queueSave) pendingSaveRef.current = null
+      saveQueueRef.current = saveQueueRef.current.then(save)
+    }
+    pendingSaveRef.current = queueSave
+    const timer = setTimeout(queueSave, 800)
 
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings])
+
+  // Leaving the page or switching guild saves an edit still waiting on the timer.
+  useEffect(() => () => pendingSaveRef.current?.(), [activeGuild?.id])
 
   // Set page title
   useEffect(() => {

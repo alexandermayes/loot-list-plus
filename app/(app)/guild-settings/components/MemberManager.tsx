@@ -11,6 +11,7 @@ import { UserBlock01Icon, Time01Icon, CheckmarkSquare01Icon, Search01Icon, Sorti
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { moveToTeam } from './team-move'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { ROLE_POSITIONS } from '@/domain/guild/roles'
 
@@ -120,26 +121,7 @@ export default function MemberManager() {
 
     try {
       await refreshMembers(async () => {
-        // Remove from current team
-        if (member.raid_team?.id) {
-          await fetch(`/api/raid-teams/${member.raid_team.id}/members`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ character_ids: [mainChar.id] }),
-          })
-        }
-        // Add to new team
-        if (teamId) {
-          const res = await fetch(`/api/raid-teams/${teamId}/members`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ character_ids: [mainChar.id] }),
-          })
-          if (!res.ok) {
-            const data = await res.json()
-            throw new Error(data.error || 'Failed to assign team')
-          }
-        }
+        await moveToTeam(mainChar, member.raid_team?.id ?? null, teamId)
         return optimisticData
       }, { optimisticData, rollbackOnError: true, revalidate: false })
       const teamName = teamId ? raidTeams.find(t => t.id === teamId)?.name : null
@@ -176,24 +158,7 @@ export default function MemberManager() {
 
     try {
       await refreshMembers(async () => {
-        if (character.raid_team?.id) {
-          await fetch(`/api/raid-teams/${character.raid_team.id}/members`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ character_ids: [character.id] }),
-          })
-        }
-        if (teamId) {
-          const res = await fetch(`/api/raid-teams/${teamId}/members`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ character_ids: [character.id] }),
-          })
-          if (!res.ok) {
-            const data = await res.json().catch(() => ({}))
-            throw new Error(data.error || `Couldn't assign ${character.name}. Try again.`)
-          }
-        }
+        await moveToTeam(character, character.raid_team?.id ?? null, teamId)
         const teamName = teamId ? raidTeams.find(t => t.id === teamId)?.name : null
         showNotification('success', teamName ? `${character.name} assigned to ${teamName}` : `${character.name} removed from team`)
         return optimisticData

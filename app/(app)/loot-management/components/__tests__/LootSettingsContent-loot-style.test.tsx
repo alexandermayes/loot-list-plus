@@ -193,6 +193,19 @@ describe('LootSettingsContent loot style autosave', () => {
     expect(settings?.loot_style).toBe('officers_decide')
   })
 
+  it('saves an edit made just before leaving the page', async () => {
+    installFetch({ stored: { ...STORED_SETTINGS, ...LOOT_STYLE_PRESETS.officers_decide.knobs, loot_style: 'officers_decide' } })
+    const user = userEvent.setup()
+    const { unmount } = render(<LootSettingsContent />)
+    await openSettingsModal(user)
+    await user.click(await screen.findByRole('button', { name: /Fine-tune/ }))
+    await user.selectOptions(screen.getByDisplayValue('Two decimals (e.g., 42.50)'), '1')
+    unmount()
+
+    await waitFor(() => expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(1))
+    expect(requests.find((r) => r.method === 'PUT')!.body?.settings.decimal_places).toBe(1)
+  })
+
   it('shows the load error, saves nothing, and Retry loading it loads the stored style', async () => {
     installFetch({
       stored: { ...STORED_SETTINGS, ...LOOT_STYLE_PRESETS.even_rotation.knobs, loot_style: 'even_rotation' },
