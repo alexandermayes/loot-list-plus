@@ -36,7 +36,8 @@ import { CheckFilledIcon, ClockFilledIcon, AlertFilledIcon, CancelFilledIcon } f
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { InformationCircleIcon } from '@hugeicons/core-free-icons'
-import { useLootList, type LootItem } from '@/app/contexts/LootListContext'
+import { LIST_LOAD_ERROR, useLootList, type LootItem } from '@/app/contexts/LootListContext'
+import { ErrorState } from '@/components/ui/error-state'
 import { getPhaseGroupShortLabel } from '@/domain/expansion/phase-groups'
 import { copyLimitState } from '@/domain/loot/item-copies'
 import { positionKey } from '@/domain/loot/list-row-updates'
@@ -96,10 +97,16 @@ const getRankBgColor = (rank: number) => {
 // Wrap a filled slot so the user can drag it to another slot.
 // Uses dnd-kit's distance activation so single-click still opens the item picker.
 function DraggableSlot({ id, children }: { id: string; children: React.ReactNode }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id })
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({ id })
+  // As the activator, only the wrapper itself starts a keyboard drag. Without
+  // it Space and Enter typed in the item search inside were taken as a drag.
+  const setRefs = useCallback((node: HTMLElement | null) => {
+    setNodeRef(node)
+    setActivatorNodeRef(node)
+  }, [setNodeRef, setActivatorNodeRef])
   return (
     <div
-      ref={setNodeRef}
+      ref={setRefs}
       {...attributes}
       {...listeners}
       className={`cursor-grab active:cursor-grabbing transition-opacity ${isDragging ? 'opacity-30' : ''}`}
@@ -290,11 +297,11 @@ const RankRow = memo(function RankRow({
           <Card className="px-3 py-2 opacity-50 overflow-hidden group hover:opacity-75 transition-opacity">
             <span className="flex items-center gap-2 min-w-0">
               <span className="truncate min-w-0"><ItemLink name={removedItem1.name} wowheadId={removedItem1.wowhead_id} clickable={false} className="line-through" /></span>
-              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0 group-hover:hidden">Removed</span>
+              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0">Removed</span>
               {onRestoreItem && (
                 <button
                   onClick={() => onRestoreItem(removedItem1.id, removedItem1.name, { rank, slot: 1 })}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hidden group-hover:inline-block hover:bg-accent/30"
+                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
                 >
                   Undo
                 </button>
@@ -371,11 +378,11 @@ const RankRow = memo(function RankRow({
           <Card className="px-3 py-2 opacity-50 overflow-hidden group hover:opacity-75 transition-opacity">
             <span className="flex items-center gap-2 min-w-0">
               <span className="truncate min-w-0"><ItemLink name={removedItem2.name} wowheadId={removedItem2.wowhead_id} clickable={false} className="line-through" /></span>
-              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0 group-hover:hidden">Removed</span>
+              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0">Removed</span>
               {onRestoreItem && (
                 <button
                   onClick={() => onRestoreItem(removedItem2.id, removedItem2.name, { rank, slot: 2 })}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hidden group-hover:inline-block hover:bg-accent/30"
+                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
                 >
                   Undo
                 </button>
@@ -516,11 +523,11 @@ const MobileRankCard = memo(function MobileRankCard({
         <Card className="px-3 py-2 opacity-50 group">
           <span className="flex items-center gap-2 min-w-0">
             <span className="truncate min-w-0"><ItemLink name={removedItem.name} wowheadId={removedItem.wowhead_id} clickable={false} className="line-through" /></span>
-            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0 group-hover:hidden">Removed</span>
+            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0">Removed</span>
             {onRestore && (
               <button
                 onClick={() => onRestore(removedItem.id, removedItem.name, { rank, slot: slotNum })}
-                className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hidden group-hover:inline-block hover:bg-accent/30"
+                className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
               >
                 Undo
               </button>
@@ -854,6 +861,8 @@ export default function LootListContent({
     removedItems,
     lockedPositions,
     needTierSlots,
+    loadFailed,
+    refreshData,
     setSelectedPhase,
     handleItemSelect,
     moveRanking,
@@ -1790,7 +1799,7 @@ export default function LootListContent({
           </div>
         )}
         {/* Status Banner - inside sticky header */}
-        {!pickerMode && !isLoading && !isContentLoading && selectedPhase !== null && (
+        {!pickerMode && !loadFailed && !isLoading && !isContentLoading && selectedPhase !== null && (
           <div className="px-4 sm:px-6 lg:px-8 pb-2">
             <div className={`rounded-xl p-4 sm:p-6 border ${submission ? getStatusColor(submission.status) : getStatusColor('draft')}`}>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2014,7 +2023,7 @@ export default function LootListContent({
         )}
 
         {/* First-time guidance - outside flex container so sidebar aligns with brackets */}
-        {!pickerMode && !isLoading && !isContentLoading && Object.keys(rankings).length === 0 && (
+        {!pickerMode && !loadFailed && !isLoading && !isContentLoading && Object.keys(rankings).length === 0 && (
           <div className="px-4 sm:px-6 lg:px-8 pb-4">
             <Card className="px-4 py-3">
               <p className="text-sm text-foreground-secondary">
@@ -2045,6 +2054,9 @@ export default function LootListContent({
           </>
         ) : (isLoading || isContentLoading) && !hasLoadedOnce.current ? (
           <LootListContentSkeleton />
+        ) : loadFailed ? (
+          // An empty editor here would look like an empty list and invite a save over the real one.
+          <ErrorState message={LIST_LOAD_ERROR} onRetry={refreshData} variant="card" size="lg" />
         ) : (
         <div className={`space-y-4 transition-opacity duration-200 ${contentReady ? 'opacity-100' : 'opacity-0'}`}>
 
