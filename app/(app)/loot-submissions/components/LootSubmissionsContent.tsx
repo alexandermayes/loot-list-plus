@@ -44,6 +44,7 @@ import { diffListItems, type DiffEntry } from '@/domain/loot/list-diff'
 import { bulkDeleteIds, bulkDeleteNotice } from '@/domain/loot/bulk-delete'
 import { createPendingReviewNotification, type ReviewNotificationPayload } from './review-notification'
 import { buildReviewRows, type ReviewDetailRow, type ReviewNeedLine } from './review-need-lines'
+import { classTextColor } from '@/lib/class-text-color'
 
 // API-only copy, owner review pending (04-19 sign-off predates it). Only a
 // list saved outside the editor and picker has a row off slots 1 and 2, and
@@ -1148,7 +1149,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                   <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <h3
                       className="text-16 font-semibold"
-                      style={{ color: submission.member?.class?.color_hex || 'var(--foreground)' }}
+                      style={{ color: classTextColor(submission.member?.class?.color_hex) }}
                     >
                       {submission.member?.character_name || 'Unknown'}
                     </h3>
@@ -1402,7 +1403,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
         const headerContent = (
           <div className="flex flex-col gap-1">
             <h2 className="text-20 font-semibold text-foreground">
-              <span style={{ color: viewedSubmission?.member?.class?.color_hex || 'inherit' }}>
+              <span style={{ color: classTextColor(viewedSubmission?.member?.class?.color_hex) }}>
                 {viewedSubmission?.member?.character_name || 'Unknown Character'}
               </span>
               {viewedSubmission?.member?.class?.name && (

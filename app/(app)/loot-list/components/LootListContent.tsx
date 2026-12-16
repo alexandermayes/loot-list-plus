@@ -68,6 +68,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import ItemLink from '@/app/components/ItemLink'
 import { getCharacterPrimaryStat } from '@/utils/specPrimaryStat'
 import { getClassArmorType } from '@/utils/wowClassRestrictions'
+import { classTextColor } from '@/lib/class-text-color'
 
 const PICKER_VIEWS: Array<{ value: 'needs' | 'loot'; label: string }> = [
   { value: 'needs', label: 'Your 5' },
@@ -1618,7 +1619,7 @@ export default function LootListContent({
             <div>
               {activeCharacter ? (
                 <Heading level={1}>
-                  Loot Lists for <span style={{ color: activeCharacter.class?.color_hex }}>{activeCharacter.name}</span>
+                  Loot Lists for <span style={{ color: classTextColor(activeCharacter.class?.color_hex) }}>{activeCharacter.name}</span>
                 </Heading>
               ) : (
                 serverHeading ?? <Heading level={1}>Loot Lists</Heading>

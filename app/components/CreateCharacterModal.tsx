@@ -25,6 +25,7 @@ import { trackClientEvent } from '@/utils/analytics/client'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import { Card } from '@/components/ui/card'
 import { isClassAvailableForExpansion } from '@/domain/expansion/classes'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface RaidTeamOption {
   id: string
@@ -437,7 +438,7 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
             <Select
               value={classId}
               onChange={(e) => handleClassChange(e.target.value)}
-              style={selectedClass ? { color: selectedClass.color_hex } : undefined}
+              style={selectedClass ? { color: classTextColor(selectedClass.color_hex) } : undefined}
             >
               <option value="" className="text-foreground bg-background-elevated">Select a class</option>
               {classes
@@ -446,7 +447,7 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
                 <option
                   key={cls.id}
                   value={cls.id}
-                  style={{ color: cls.color_hex }}
+                  style={{ color: classTextColor(cls.color_hex) }}
                   className="bg-background-elevated"
                 >
                   {cls.name}

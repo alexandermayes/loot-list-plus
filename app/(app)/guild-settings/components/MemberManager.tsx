@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { moveToTeam } from './team-move'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { ROLE_POSITIONS } from '@/domain/guild/roles'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface Character {
   id: string
@@ -621,7 +622,7 @@ export default function MemberManager() {
                       <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
                         <span
                           className="font-semibold text-13 truncate"
-                          style={{ color: classColor }}
+                          style={{ color: classTextColor(classColor) }}
                         >
                           {displayName}
                         </span>

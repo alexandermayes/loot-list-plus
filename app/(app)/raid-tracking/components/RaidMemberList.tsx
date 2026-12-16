@@ -20,6 +20,7 @@ import type {
   RaidLootEntry,
   UnlinkedAttendee,
 } from './types'
+import { classTextColor } from '@/lib/class-text-color'
 
 // Keyboard mapping for the hover-to-mark shortcut on member rows.
 // 1=Attended, 2=Late, 3=Standby, 4=No show, 5=Excused, 0=Clear.
@@ -247,7 +248,7 @@ export function RaidMemberList({
                 >
                   <span
                     className="font-medium text-13 truncate"
-                    style={{ color: member.class_color }}
+                    style={{ color: classTextColor(member.class_color) }}
                   >
                     {member.character_name}
                   </span>

@@ -24,6 +24,7 @@ import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { describeYourRaids, getRaidState, RAID_STATES, type RaidState, type YourRaid } from './your-raids'
 import { YourRaids } from './YourRaids'
+import { classTextColor } from '@/lib/class-text-color'
 
 // Guild settings row shape used by the attendance views. Mirrors the guild
 // settings shape used elsewhere (e.g. MasterSheetContent): the explicit fields
@@ -1264,7 +1265,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                 {sortedRaiders.map(raider => (
                   <tr key={raider.id} className="hover:bg-muted transition-colors">
                     <th scope="row" className="sticky left-0 z-10 bg-background-elevated px-2 sm:px-3 py-2.5 text-left font-normal truncate max-w-[96px] sm:max-w-[140px]" title={raider.name}>
-                      <span className="font-medium text-12 sm:text-13" style={{ color: raider.classColor }}>
+                      <span className="font-medium text-12 sm:text-13" style={{ color: classTextColor(raider.classColor) }}>
                         {raider.name}
                       </span>
                     </th>

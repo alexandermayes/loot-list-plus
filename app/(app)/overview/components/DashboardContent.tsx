@@ -57,6 +57,7 @@ import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
 import { isActiveCompetitor, buildItemCompetition } from '@/domain/loot/item-competition'
 import { itemIdentityKey, wowheadIdForDisplay } from '@/domain/loot/item-identity'
 import { bestScoringRow, buildTierContext, toNeedLines } from '@/lib/loot/need-lines'
+import { classTextColor } from '@/lib/class-text-color'
 
 // Get next N raid dates from configured raid days
 function getNextRaidDates(raidDays: number[], timezone: string, count = 2): Date[] {
@@ -1975,7 +1976,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           serverHeading ?? <Heading level={1}>Welcome back!</Heading>
         ) : (
           <Heading level={1}>
-            {greeting[0]}<span style={{ color: activeCharacter?.class?.color_hex || undefined }}>{greetingName}</span>{greeting[1]}
+            {greeting[0]}<span style={{ color: classTextColor(activeCharacter?.class?.color_hex) }}>{greetingName}</span>{greeting[1]}
           </Heading>
         )}
         <p className="text-muted-foreground mt-1 text-base">
@@ -2460,7 +2461,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                                     <span className="text-warning">Tied with:</span>
                                     {shown.map((char, idx) => (
                                       <span key={idx} className="flex items-center gap-1">
-                                        <span style={{ color: char.class_color }} className="font-semibold">
+                                        <span style={{ color: classTextColor(char.class_color) }} className="font-semibold">
                                           {char.name}
                                         </span>
                                         {idx < shown.length - 1 && <span className="text-muted-foreground">,</span>}
@@ -2581,7 +2582,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                         <div className="flex items-center gap-2 flex-wrap">
                           <span
                             className="font-semibold text-base"
-                            style={{ color: submission.character.class?.color_hex || '#fff' }}
+                            style={{ color: classTextColor(submission.character.class?.color_hex) }}
                           >
                             {submission.character.name}
                           </span>

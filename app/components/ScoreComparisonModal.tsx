@@ -25,6 +25,7 @@ import { toScoreResult } from '@/domain/scoring/engine'
 import { explainScore } from '@/domain/scoring/explain'
 import { ScoreSplit, formatScoreValue } from '@/app/components/ScoreSplit'
 import type { ScoreResult, ScoreComponents, ScoreLine, ScoringConfig } from '@/domain/types'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface PlayerRanking {
   player_name: string
@@ -282,7 +283,7 @@ export default function ScoreComparisonModal({
             aria-label="Your score breakdown"
             className="flex-1 min-w-0 bg-background-subtle border border-border rounded-lg p-3"
           >
-            <p className="text-13 mb-2 truncate" style={{ color: userRanking.class_color }}>
+            <p className="text-13 mb-2 truncate" style={{ color: classTextColor(userRanking.class_color) }}>
               {userRanking.player_name}
             </p>
             <ScoreSplit
@@ -299,7 +300,7 @@ export default function ScoreComparisonModal({
             aria-label="Winner's score breakdown"
             className="flex-1 min-w-0 bg-accent/10 border border-accent/30 rounded-lg p-3"
           >
-            <p className="text-13 mb-2 truncate" style={{ color: winnerRanking.class_color }}>
+            <p className="text-13 mb-2 truncate" style={{ color: classTextColor(winnerRanking.class_color) }}>
               {winnerRanking.player_name}
             </p>
             <ScoreSplit

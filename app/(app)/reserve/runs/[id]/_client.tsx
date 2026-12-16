@@ -42,6 +42,7 @@ import { trackClientEvent } from '@/utils/analytics/client'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { getRaidIcon } from '@/utils/raidIcons'
 import { getExpansionGame } from '@/domain/expansion/game'
+import { classTextColor } from '@/lib/class-text-color'
 
 // Hardcoded WoW class colors for display
 const CLASS_COLORS: Record<string, string> = {
@@ -981,7 +982,7 @@ export default function ReserveRunPage() {
               {visibleSubmissions.map((sub) => (
                 <div key={sub.id} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 group">
                   <div className="flex items-center gap-2 min-w-[140px]">
-                    <span className="font-semibold text-14" style={{ color: getClassColor(sub.character_class) }}>
+                    <span className="font-semibold text-14" style={{ color: classTextColor(getClassColor(sub.character_class)) }}>
                       {sub.character_name}
                     </span>
                     {sub.character_spec && (
@@ -1040,7 +1041,7 @@ export default function ReserveRunPage() {
                       <span
                         key={sub.id}
                         className="text-12 font-medium"
-                        style={{ color: getClassColor(sub.character_class) }}
+                        style={{ color: classTextColor(getClassColor(sub.character_class)) }}
                       >
                         {sub.character_name}
                       </span>
@@ -1128,7 +1129,7 @@ export default function ReserveRunPage() {
                               }`}
                               title={canManage && !alreadyAwarded ? `Award to ${sub.character_name}` : undefined}
                             >
-                              <span style={{ color: alreadyAwarded ? undefined : getClassColor(sub.character_class) }}>
+                              <span style={{ color: alreadyAwarded ? undefined : classTextColor(getClassColor(sub.character_class)) }}>
                                 {sub.character_name}
                               </span>
                               {alreadyAwarded && <HugeiconsIcon icon={CheckmarkCircle01Icon} size={12} />}

@@ -21,6 +21,7 @@ import type { LootHistoryEntry } from '@/app/api/loot-history/route'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import PlayerLootModal from './PlayerLootModal'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface RaidTier {
   id: string
@@ -453,7 +454,7 @@ export default function LootHistoryTab() {
                     type="button"
                     onClick={() => setSelectedPlayer(entry)}
                     className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                    style={{ color: entry.character_class_color || undefined }}
+                    style={{ color: classTextColor(entry.character_class_color) }}
                   >
                     {entry.character_name}
                   </button>
@@ -508,7 +509,7 @@ export default function LootHistoryTab() {
                         type="button"
                         onClick={() => setSelectedPlayer(entry)}
                         className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                        style={{ color: entry.character_class_color || undefined }}
+                        style={{ color: classTextColor(entry.character_class_color) }}
                       >
                         {entry.character_name}
                       </button>

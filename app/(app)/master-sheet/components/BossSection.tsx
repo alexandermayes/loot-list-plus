@@ -19,6 +19,7 @@ import type { ScoreResult, ScoreComponents, ScoringConfig } from '@/domain/types
 import { toScoreResult } from '@/domain/scoring/engine'
 import { explainScore, RAIDER_BONUS_GENERIC_DETAIL } from '@/domain/scoring/explain'
 import { toDateString } from '@/utils/date'
+import { classTextColor } from '@/lib/class-text-color'
 
 
 interface LootItem {
@@ -127,7 +128,7 @@ function ScoreBreakdownPopover({
       style={{ top: position.top, left: position.left, transform: 'translateX(-50%)' }}
     >
       <div className="flex items-center justify-between mb-2">
-        <span className="text-12 font-semibold" style={{ color: ranking.class_color }}>
+        <span className="text-12 font-semibold" style={{ color: classTextColor(ranking.class_color) }}>
           {ranking.player_name}
         </span>
         <span className="text-12 font-bold text-foreground tabular-nums">{explanation.total.toFixed(decimalPlaces)}</span>
@@ -307,7 +308,7 @@ export const BossSection = memo(function BossSection({
                           <span className="text-11 text-foreground-muted">#{index + 1}</span>
                           <span
                             className={`text-12 font-medium ${isCurrentUser ? 'underline decoration-dotted underline-offset-2' : ''}`}
-                            style={{ color: ranking.class_color }}
+                            style={{ color: classTextColor(ranking.class_color) }}
                           >
                             {ranking.player_name}
                             {ranking.is_trial && <span className="text-warning text-11 ml-0.5">(T)</span>}
@@ -482,7 +483,7 @@ const ItemRow = memo(function ItemRow({
                 >
                   <span
                     className={`text-13 font-medium ${isCurrentUser ? 'underline decoration-dotted underline-offset-2' : ''}`}
-                    style={{ color: ranking.class_color }}
+                    style={{ color: classTextColor(ranking.class_color) }}
                   >
                     {ranking.player_name}
                     {ranking.is_trial && (

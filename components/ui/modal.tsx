@@ -54,6 +54,8 @@ const ModalTitleContext = React.createContext<string | undefined>(undefined)
 type ModalStackEntry = { id: string; zIndex: number }
 let modalStack: ModalStackEntry[] = []
 const modalStackListeners = new Set<() => void>()
+let scrollLocks = 0
+let lockedScrollY = 0
 
 function registerOpenModal(id: string, zIndex: number) {
   modalStack = [...modalStack.filter((entry) => entry.id !== id), { id, zIndex }]
@@ -310,7 +312,9 @@ const Modal = ({
   React.useEffect(() => {
     if (!open || !isTopmost) return
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose()
+      // A menu or picker open inside the dialog marks Escape as handled, so one
+      // press closes that and not the whole dialog with it.
+      if (e.key === "Escape" && !e.defaultPrevented) onClose()
     }
     document.addEventListener("keydown", handleEscape)
     return () => document.removeEventListener("keydown", handleEscape)
@@ -344,7 +348,9 @@ const Modal = ({
     if (!root || typeof document === "undefined" || !document.body) return
     const inerted = Array.from(document.body.children).filter(
       (child): child is Element =>
-        child !== root && !child.contains(root) && !child.hasAttribute("inert")
+        child !== root && !child.contains(root) && !child.hasAttribute("inert") &&
+        // Toasts sit above the dialog and must stay announced and dismissible.
+        !child.hasAttribute("data-toast-region")
     )
     inerted.forEach((el) => el.setAttribute("inert", ""))
     return () => {
@@ -376,11 +382,15 @@ const Modal = ({
     const getFocusable = () =>
       Array.from(container.querySelectorAll<HTMLElement>(focusableSelector))
 
-    const focusables = getFocusable()
-    if (focusables.length > 0) {
-      focusables[0].focus()
-    } else {
-      container.focus()
+    // Focus is already inside when a dialog stacked on this one has just
+    // closed and handed it back, or when a field uses autoFocus. Leave it there.
+    if (!container.contains(document.activeElement)) {
+      const focusables = getFocusable()
+      if (focusables.length > 0) {
+        focusables[0].focus()
+      } else {
+        container.focus()
+      }
     }
 
     const handleTab = (e: KeyboardEvent) => {
@@ -406,7 +416,11 @@ const Modal = ({
   // Prevent body scroll when open (including iOS Safari)
   React.useEffect(() => {
     if (!mounted) return
-    const scrollY = window.scrollY
+    // Only the first open dialog locks the page and only the last one to close
+    // releases it. Otherwise closing a stacked dialog unlocks the page under the
+    // one still open and jumps it to the top.
+    if (scrollLocks++ === 0) lockedScrollY = window.scrollY
+    const scrollY = lockedScrollY
     document.body.style.position = "fixed"
     document.body.style.top = `-${scrollY}px`
     document.body.style.left = "0"
@@ -414,6 +428,7 @@ const Modal = ({
     document.body.style.overflow = "hidden"
 
     return () => {
+      if (--scrollLocks > 0) return
       document.body.style.position = ""
       document.body.style.top = ""
       document.body.style.left = ""

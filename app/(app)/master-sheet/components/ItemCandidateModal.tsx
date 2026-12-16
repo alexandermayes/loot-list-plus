@@ -22,6 +22,8 @@ import type {
   DecisionContext,
 } from '@/domain/types'
 import type { PlayerRanking, LootItem } from './BossSection'
+import { PrioritySummary } from './PrioritySummary'
+import { useConfirm } from '@/components/ui/confirm-modal'
 import { rankingEntryKey, bestEntryPerCharacter } from '@/domain/loot/ranking-entries'
 import { readAwardResult } from '@/domain/loot/award-copies'
 import {
@@ -30,6 +32,7 @@ import {
   daysSinceSync,
   type EquippedCharacterLevels,
 } from '@/domain/loot/equipped-item-level'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface ItemPriority {
   role_priorities: Record<string, number | null>
@@ -189,43 +192,6 @@ interface ItemCandidateModalProps {
   onAwardComplete?: () => void
 }
 
-function PrioritySummary({ priority }: { priority: ItemPriority }) {
-  const roles = Object.entries(priority.role_priorities)
-    .filter(([, v]) => v != null)
-    .sort(([, a], [, b]) => (a ?? 99) - (b ?? 99))
-  const specs = Object.entries(priority.class_priorities)
-    .filter(([, v]) => v != null)
-    .sort(([, a], [, b]) => (a ?? 99) - (b ?? 99))
-  const chars = Object.entries(priority.character_priorities)
-    .filter(([, v]) => v != null)
-    .sort(([, a], [, b]) => (a ?? 99) - (b ?? 99))
-
-  if (roles.length === 0 && specs.length === 0 && chars.length === 0) return null
-
-  return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-12 text-muted-foreground">
-      {roles.length > 0 && (
-        <span>
-          <span className="text-foreground-secondary font-medium">Role:</span>{' '}
-          {roles.map(([name, prio]) => `${name} (#${prio})`).join(', ')}
-        </span>
-      )}
-      {specs.length > 0 && (
-        <span>
-          <span className="text-foreground-secondary font-medium">Spec:</span>{' '}
-          {specs.map(([name, prio]) => `${name} (#${prio})`).join(', ')}
-        </span>
-      )}
-      {chars.length > 0 && (
-        <span>
-          <span className="text-foreground-secondary font-medium">Character:</span>{' '}
-          {chars.map(([name, prio]) => `${name} (#${prio})`).join(', ')}
-        </span>
-      )}
-    </div>
-  )
-}
-
 function formatDate(dateStr: string): string {
   const d = parseDay(dateStr)
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -279,6 +245,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   // click could post twice. The ref closes the gate in the same tick.
   const awardInFlight = useRef(false)
   const [undoingAwardId, setUndoingAwardId] = useState<string | null>(null)
+  const { confirm, ConfirmDialog } = useConfirm()
   // FU-1 of #331, #293: set when the server reports the candidate already
   // has this item on this raid night; confirming then sends this copy.
   const [extraCopy, setExtraCopy] = useState<{ entryKey: string; awardCopy: number } | null>(null)
@@ -542,6 +509,8 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
     }
   }, [guildId, item, showNotification, onAwardComplete, loadRecentAwards])
 
+  const raiderNames = useMemo(() => new Map(rankings.map(r => [r.character_id, r.player_name])), [rankings])
+
   // Generate inline explanations for the top 3 entries, keyed per entry
   const topExplanations = useMemo(() => {
     const map = new Map<string, ReturnType<typeof rankingToExplanation>>()
@@ -633,18 +602,18 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
               )}
             </ModalDescription>
           </div>
-          <Link href="/loot-management" onClick={onClose}>
-            <Button variant="outline" size="sm" className="shrink-0">
+          <Button asChild variant="outline" size="sm" className="shrink-0">
+            <Link href="/loot-management" onClick={onClose}>
               Edit priority
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </ModalHeader>
       <ModalBody className="p-0">
         {/* Priority summary */}
         {priority && (
           <div className="px-6 py-3 border-b border-border bg-background-subtle space-y-1.5">
-            <PrioritySummary priority={priority} />
+            <PrioritySummary priority={priority} raiderNames={raiderNames} />
             {priority.notes && (
               <Text size="sm" color="muted" className="italic">
                 {priority.notes}
@@ -677,7 +646,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                   {contestInfo.tiedAtTop.map((r, i) => (
                     <span key={rankingEntryKey(r)} className="flex items-center gap-1">
                       {i > 0 && <span className="text-muted-foreground mr-1">&middot;</span>}
-                      <span className="font-semibold" style={{ color: r.class_color }}>{r.player_name}</span>
+                      <span className="font-semibold" style={{ color: classTextColor(r.class_color) }}>{r.player_name}</span>
                     </span>
                   ))}
                 </div>
@@ -695,7 +664,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                 <div className="flex items-center gap-4 text-13">
                   <div className="flex items-center gap-2">
                     <span className="text-11 text-muted-foreground">#1</span>
-                    <span className="font-semibold" style={{ color: sortedRankings[0].class_color }}>
+                    <span className="font-semibold" style={{ color: classTextColor(sortedRankings[0].class_color) }}>
                       {sortedRankings[0].player_name}
                     </span>
                     <span className="font-bold tabular-nums">{sortedRankings[0].loot_score.toFixed(decimalPlaces)}</span>
@@ -703,7 +672,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                   <span className="text-muted-foreground">vs</span>
                   <div className="flex items-center gap-2">
                     <span className="text-11 text-muted-foreground">#2</span>
-                    <span className="font-semibold" style={{ color: contestInfo.nextAfterTied.class_color }}>
+                    <span className="font-semibold" style={{ color: classTextColor(contestInfo.nextAfterTied.class_color) }}>
                       {contestInfo.nextAfterTied.player_name}
                     </span>
                     <span className="font-bold tabular-nums">{contestInfo.nextAfterTied.loot_score.toFixed(decimalPlaces)}</span>
@@ -769,7 +738,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                       <td className="px-4 py-2 text-muted-foreground text-12">{i + 1}</td>
                       <td className="px-4 py-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-medium" style={{ color: r.class_color }}>
+                          <span className="font-medium" style={{ color: classTextColor(r.class_color) }}>
                             {r.player_name}
                           </span>
                           {r.is_trial && (
@@ -882,7 +851,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
             <div className="flex items-center gap-3 mb-2">
               <Text size="sm" className="font-medium">
                 Award <ItemLink name={item.name} wowheadId={item.wowhead_id} className="text-sm" /> to{' '}
-                <span style={{ color: awardingCandidate.class_color }}>{awardingCandidate.player_name}</span>
+                <span style={{ color: classTextColor(awardingCandidate.class_color) }}>{awardingCandidate.player_name}</span>
               </Text>
             </div>
             {/* BLP status */}
@@ -962,7 +931,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                 <div key={award.id} className="group flex items-center gap-2 text-12">
                   <span className="text-muted-foreground tabular-nums">{formatDate(award.awarded_date)}</span>
                   <span className="text-muted-foreground">&rarr;</span>
-                  <span className="font-medium" style={{ color: award.character_class_color || undefined }}>
+                  <span className="font-medium" style={{ color: classTextColor(award.character_class_color) }}>
                     {award.character_name}
                   </span>
                   {award.awarded_by_name && (
@@ -973,7 +942,16 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                   )}
                   {isOfficer && (
                     <button
-                      onClick={() => handleUndoAward(award)}
+                      type="button"
+                      aria-label={`Undo award to ${award.character_name}`}
+                      onClick={() => confirm({
+                        // Proposed copy; owner sign-off is pending.
+                        title: 'Undo this award?',
+                        description: `This removes ${item.name} from ${award.character_name}'s loot history. You can award it again.`,
+                        confirmLabel: 'Undo award',
+                        variant: 'danger',
+                        onConfirm: () => handleUndoAward(award),
+                      })}
                       disabled={undoingAwardId === award.id}
                       className="ml-auto text-11 text-destructive/70 hover:text-destructive opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity disabled:opacity-50"
                     >
@@ -986,6 +964,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
           )}
         </div>
       </ModalBody>
+      {ConfirmDialog}
     </Modal>
   )
 })

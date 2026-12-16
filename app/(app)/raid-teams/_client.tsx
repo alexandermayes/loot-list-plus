@@ -20,6 +20,7 @@ import { Delete02Icon, PencilEdit01Icon, UserAdd01Icon, Calendar01Icon, StarIcon
 import type { RaidTeam, RaidDaysOverride } from '@/domain/raid-team/types'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -518,7 +519,7 @@ export default function RaidTeamsPage() {
                         key={member.id}
                         size="base"
                         className="font-medium px-2 py-0.5 rounded-md bg-background-subtle"
-                        style={{ color: member.character?.class?.color_hex || '#ffffff' }}
+                        style={{ color: classTextColor(member.character?.class?.color_hex) }}
                       >
                         {member.character?.name || 'Unknown'}
                       </Text>
@@ -737,7 +738,7 @@ export default function RaidTeamsPage() {
                     <Text
                       size="base"
                       className="font-medium"
-                      style={{ color: char.class?.color_hex || '#ffffff' }}
+                      style={{ color: classTextColor(char.class?.color_hex) }}
                     >
                       {char.name}
                     </Text>

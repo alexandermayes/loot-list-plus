@@ -6,6 +6,7 @@ import ItemLink from '@/app/components/ItemLink'
 import type { ItemRankings, PlayerRanking, LootItem } from './BossSection'
 import { Card } from '@/components/ui/card'
 import { rankingEntryKey } from '@/domain/loot/ranking-entries'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface RaidTier {
   id: string
@@ -110,7 +111,11 @@ function RaidModeItem({ ir, decimalPlaces, onClick }: RaidModeItemProps) {
       role="button"
       tabIndex={0}
       onClick={() => onClick(ir)}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onClick(ir) }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault() // Space would scroll the page as well
+        onClick(ir)
+      }}
       className="flex items-center gap-4 px-4 py-2.5 cursor-pointer hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {/* Item info */}
@@ -140,7 +145,7 @@ function RaidModeItem({ ir, decimalPlaces, onClick }: RaidModeItemProps) {
               <span className="text-11 text-muted-foreground font-medium">#{i + 1}</span>
               <span
                 className="text-13 font-medium truncate"
-                style={{ color: r.class_color }}
+                style={{ color: classTextColor(r.class_color) }}
               >
                 {r.player_name}
               </span>

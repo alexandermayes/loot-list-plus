@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface Option {
   id: string
@@ -155,7 +156,7 @@ const MultiSelectDropdown = memo(function MultiSelectDropdown({
       <>
         {displayEntries.map((entry, index) => (
           <span key={`${entry.name}-${index}`}>
-            <span style={{ color: entry.color || '#ffffff' }}>
+            <span style={{ color: classTextColor(entry.color) }}>
               {entry.name}
             </span>
             {index < displayEntries.length - 1 && <span className="text-muted-foreground">, </span>}

@@ -12,6 +12,7 @@ import ItemLink from '@/app/components/ItemLink'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import type { LootHistoryEntry } from '@/app/api/loot-history/route'
+import { classTextColor } from '@/lib/class-text-color'
 
 // A player rarely has this many awards; cap defensively and flag if we hit it.
 const PLAYER_LOOT_LIMIT = 500
@@ -125,7 +126,7 @@ export default function PlayerLootModal({
     <Modal open={open} onClose={onClose} size="default">
       <ModalHeader onClose={onClose}>
         <ModalTitle>
-          <span style={{ color: classColor || undefined }}>{characterName}</span>
+          <span style={{ color: classTextColor(classColor) }}>{characterName}</span>
           {"'s loot"}
         </ModalTitle>
         <ModalDescription>

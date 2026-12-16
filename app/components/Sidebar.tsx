@@ -392,7 +392,13 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               role="button"
               tabIndex={0}
               onClick={() => setGuildDropdownOpen(!guildDropdownOpen)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setGuildDropdownOpen(!guildDropdownOpen) }}
+              aria-expanded={guildDropdownOpen}
+              onKeyDown={(e) => {
+                // Enter on the settings button inside must not toggle the menu too.
+                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+                e.preventDefault()
+                setGuildDropdownOpen(!guildDropdownOpen)
+              }}
               className="w-full bg-background-elevated border border-muted rounded-xl px-3.5 py-2 flex items-center gap-3 hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <GuildIcon

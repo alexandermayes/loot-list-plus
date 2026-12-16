@@ -18,6 +18,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { GiftIcon, Edit01Icon, Delete01Icon } from '@hugeicons/core-free-icons'
 import LogDonationModal, { type DonationRecord, type DonationKind } from './LogDonationModal'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface Member {
   character_id: string
@@ -399,7 +400,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
               return (
                 <div key={row.id} className="px-4 py-3 space-y-1">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-medium" style={{ color: member?.class_color }}>
+                    <span className="font-medium" style={{ color: classTextColor(member?.class_color) }}>
                       {row.character_name}
                     </span>
                     <span className={`text-sm font-semibold tabular-nums ${row.points >= 0 ? 'text-accent' : 'text-destructive'}`}>
@@ -450,7 +451,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
                     <tr key={row.id} className="hover:bg-muted/50">
                       <td className="px-4 py-3 text-foreground text-sm whitespace-nowrap">{formatDate(row.awarded_at)}</td>
                       <td className="px-4 py-3 text-sm">
-                        <span className="font-medium" style={{ color: member?.class_color }}>
+                        <span className="font-medium" style={{ color: classTextColor(member?.class_color) }}>
                           {row.character_name}
                         </span>
                       </td>

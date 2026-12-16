@@ -12,6 +12,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Add01Icon, Delete01Icon, Shield01Icon, UserIcon, Edit01Icon, Tick01Icon, Cancel01Icon, CrownIcon, ArrowUp01Icon, ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { Switch } from '@/components/ui/switch'
 import { PERMISSIONS, type PermissionCode, ALL_PERMISSION_CODES } from '@/domain/guild/roles'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface GuildRole {
   id: string
@@ -330,7 +331,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                           className="w-8 h-8 rounded-full flex items-center justify-center"
                           style={{ backgroundColor: role.color_hex + '20', border: `1px solid ${role.color_hex}` }}
                         >
-                          <span style={{ color: role.color_hex }}>
+                          <span style={{ color: classTextColor(role.color_hex) }}>
                             {getRoleIcon(role.position)}
                           </span>
                         </div>

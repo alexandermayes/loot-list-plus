@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { rankingEntryKey } from '@/domain/loot/ranking-entries'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface LootListPlayer {
   character_id: string
@@ -209,7 +210,7 @@ export default function LootListSummaryView({
                         >
                           <span
                             className="text-12 font-medium"
-                            style={{ color: player.class_color }}
+                            style={{ color: classTextColor(player.class_color) }}
                           >
                             {player.character_name}
                           </span>

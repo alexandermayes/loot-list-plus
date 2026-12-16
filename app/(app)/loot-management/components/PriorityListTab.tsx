@@ -1006,7 +1006,7 @@ export default function PriorityListTab() {
                                               </td>
                                               <td className="px-3 py-2.5">
                                                 {summary ? (
-                                                  <span className="text-12 text-green-400">{summary}</span>
+                                                  <span className="text-12 text-success">{summary}</span>
                                                 ) : (
                                                   <span className="text-12 text-muted-foreground italic">No priorities set</span>
                                                 )}
