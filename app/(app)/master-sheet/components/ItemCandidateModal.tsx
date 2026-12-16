@@ -12,7 +12,7 @@ import { ScoreSplit, formatScoreValue } from '@/app/components/ScoreSplit'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { toScoreResult } from '@/domain/scoring/engine'
 import { explainScore, RAIDER_BONUS_GENERIC_DETAIL } from '@/domain/scoring/explain'
-import { toDateString } from '@/utils/date'
+import { parseDay, toDateString } from '@/utils/date'
 import type {
   ScoringConfig,
   ScoreComponents,
@@ -227,7 +227,7 @@ function PrioritySummary({ priority }: { priority: ItemPriority }) {
 }
 
 function formatDate(dateStr: string): string {
-  const d = new Date(dateStr)
+  const d = parseDay(dateStr)
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
@@ -853,7 +853,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                             }}
                             variant={isConfirming ? 'outline' : 'primary'}
                             size="sm"
-                            className={`text-11 h-7 px-3 ${isConfirming ? '' : 'opacity-0 group-hover:opacity-100 transition-opacity'}`}
+                            className={`text-11 h-7 px-3 ${isConfirming ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity'}`}
                             disabled={awarding}
                             onClick={() => selectCandidate(isConfirming ? null : r)}
                           >
@@ -975,7 +975,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                     <button
                       onClick={() => handleUndoAward(award)}
                       disabled={undoingAwardId === award.id}
-                      className="ml-auto text-11 text-destructive/70 hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-50"
+                      className="ml-auto text-11 text-destructive/70 hover:text-destructive opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity disabled:opacity-50"
                     >
                       {undoingAwardId === award.id ? 'Removing...' : 'Undo'}
                     </button>

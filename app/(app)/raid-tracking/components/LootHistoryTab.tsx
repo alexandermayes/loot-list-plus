@@ -1,5 +1,6 @@
 'use client'
 
+import { parseDay } from '@/utils/date'
 import { createClient } from '@/utils/supabase/client'
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import ItemLink from '@/app/components/ItemLink'
@@ -240,7 +241,7 @@ export default function LootHistoryTab() {
   const expansionNames = new Map(guildExpansions.map(e => [e.expansion_id, e.expansion_name]))
 
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
+    const date = parseDay(dateString)
     return date.toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
@@ -250,7 +251,7 @@ export default function LootHistoryTab() {
 
   // Calculate stats
   const thisWeek = entries.filter(e => {
-    const date = new Date(e.awarded_date)
+    const date = parseDay(e.awarded_date)
     const now = new Date()
     const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
     return date >= weekAgo

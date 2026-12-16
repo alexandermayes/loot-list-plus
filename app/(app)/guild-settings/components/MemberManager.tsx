@@ -690,7 +690,7 @@ export default function MemberManager() {
                         {canModify && (
                           <button
                             onClick={() => handleToggleTrialStatus(member.user_id, displayName, member.membership_status)}
-                            className={`p-1 rounded transition-colors ${member.membership_status === 'trial' ? 'text-success hover:bg-success/10' : 'text-muted-foreground hover:text-warning hover:bg-warning/10'} opacity-0 group-hover:opacity-100`}
+                            className={`p-1 rounded transition-colors ${member.membership_status === 'trial' ? 'text-success hover:bg-success/10' : 'text-muted-foreground hover:text-warning hover:bg-warning/10'} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100`}
                             title={member.membership_status === 'trial' ? 'Promote to full member' : 'Set as trial'}
                           >
                             <HugeiconsIcon icon={member.membership_status === 'trial' ? CheckmarkSquare01Icon : Time01Icon} size={14} />
@@ -699,7 +699,7 @@ export default function MemberManager() {
                         {canModify && (
                           <button
                             onClick={() => handleRemoveMember(member.user_id, displayName)}
-                            className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-0 group-hover:opacity-100"
+                            className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                             title="Remove from guild"
                           >
                             <HugeiconsIcon icon={UserBlock01Icon} size={14} />

@@ -24,7 +24,7 @@ const GuardianConversionModal = dynamic(() => import('@/app/components/GuardianC
 const GuardianConversionBanner = dynamic(() => import('@/app/components/GuardianConversionBanner'), {
   loading: () => null
 })
-import { parseDate, toDateString } from '@/utils/date'
+import { parseDate, parseDay, toDateString } from '@/utils/date'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { DashboardDataSkeleton } from '@/components/ui/skeletons'
@@ -2530,7 +2530,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                             <span>•</span>
                             <span className="truncate max-w-[100px] sm:max-w-none">{item.raid_tier_name}</span>
                             <span>•</span>
-                            <span>{new Date(item.awarded_date).toLocaleDateString()}</span>
+                            <span>{parseDay(item.awarded_date).toLocaleDateString()}</span>
                           </div>
                         </div>
                       </div>

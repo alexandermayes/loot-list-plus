@@ -1143,7 +1143,7 @@ export default function ReserveJoinPage() {
                         {canManage && (
                           <button
                             onClick={() => deleteSubmission(sub)}
-                            className="text-muted-foreground hover:text-destructive transition-colors opacity-0 group-hover:opacity-100"
+                            className="text-muted-foreground hover:text-destructive transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                             title="Remove this reserve"
                             aria-label={`Remove ${sub.character_name}'s reserve`}
                           >
