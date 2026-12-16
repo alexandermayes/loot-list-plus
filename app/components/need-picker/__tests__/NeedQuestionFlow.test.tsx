@@ -9,7 +9,12 @@ import { eligibleNeedsFor } from '@/domain/loot/need-eligibility'
 import { EMPTY_NEED_FLOW_VALUE, NEED_SLOT_GROUPS, type NeedFlowValue } from '@/domain/loot/need-questions'
 import { NEED_DEFINITIONS, type NeedDefinition } from '@/domain/loot/needs'
 
-const protWarrior = eligibleNeedsFor({ className: 'Warrior', specName: 'Protection' })
+// One stat family over two armour classes: the list that skips the stat question.
+// Filtered, because a Protection Warrior may also rank Strength and Agility.
+const tankNeeds = eligibleNeedsFor({ className: 'Warrior', specName: 'Protection' }).filter(
+  (need) => need.stat === 'tank',
+)
+const enhancement = eligibleNeedsFor({ className: 'Shaman', specName: 'Enhancement' })
 const mage = eligibleNeedsFor({ className: 'Mage', specName: 'Fire' })
 
 interface HarnessProps {
@@ -65,16 +70,33 @@ function stubReducedMotion(matches: boolean) {
 }
 
 describe('NeedQuestionFlow tracer (D-16)', () => {
-  it('turns Chest then Plate into the chest.plate.tank need for a Protection Warrior', async () => {
+  it('turns Chest then Plate into the chest.plate.tank need when only tank is usable', async () => {
     const user = userEvent.setup()
     const onComplete = vi.fn()
-    render(<Harness eligibility={protWarrior} onComplete={onComplete} />)
+    render(<Harness eligibility={tankNeeds} onComplete={onComplete} />)
 
     await user.click(screen.getByRole('button', { name: /^Chest/ }))
     await user.click(await screen.findByRole('button', { name: /^Plate/ }))
 
     expect(onComplete).toHaveBeenCalledOnce()
     expect(onComplete.mock.calls[0][0].key).toBe('chest.plate.tank')
+  })
+
+  // regression: hybrids could rank only one kind of gear (raider feedback 2026-12-16)
+  it.each([
+    ['Mail', 'Strength', 'legs.mail.strength'],
+    ['Leather', 'Spell damage', 'legs.leather.spell-damage'],
+  ])('lets an Enhancement Shaman pick Legs, %s, %s', async (armour, stat, key) => {
+    const user = userEvent.setup()
+    const onComplete = vi.fn()
+    render(<Harness eligibility={enhancement} onComplete={onComplete} />)
+
+    await user.click(screen.getByRole('button', { name: /^Legs/ }))
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${armour}`) }))
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${stat}`) }))
+
+    expect(onComplete).toHaveBeenCalledOnce()
+    expect(onComplete.mock.calls[0][0].key).toBe(key)
   })
 
   it('has no weapon type and no lighter armour control', async () => {
@@ -89,7 +111,7 @@ describe('NeedQuestionFlow tracer (D-16)', () => {
   it('waits 150ms after a tap, then shows the next question title and moves focus to it', () => {
     // fireEvent, not userEvent: userEvent waits on timers that stay frozen here.
     vi.useFakeTimers()
-    render(<Harness eligibility={protWarrior} />)
+    render(<Harness eligibility={tankNeeds} />)
 
     expect(screen.getByRole('heading', { name: 'Which slot?' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Chest/ }))
@@ -110,7 +132,7 @@ describe('NeedQuestionFlow tracer (D-16)', () => {
 
   it('counts only the questions that apply in the step line', async () => {
     const user = userEvent.setup()
-    render(<Harness eligibility={protWarrior} />)
+    render(<Harness eligibility={tankNeeds} />)
     expect(screen.getByText('Question 1')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /^Chest/ }))
@@ -119,7 +141,7 @@ describe('NeedQuestionFlow tracer (D-16)', () => {
 
   it('writes the decided parts into a polite building sentence', async () => {
     const user = userEvent.setup()
-    render(<Harness eligibility={protWarrior} />)
+    render(<Harness eligibility={tankNeeds} />)
     const sentence = screen.getByTestId('need-building-sentence')
     expect(sentence).toHaveAttribute('aria-live', 'polite')
     expect(sentence).toHaveTextContent('')
@@ -143,7 +165,7 @@ describe('NeedQuestionFlow tracer (D-16)', () => {
 
   it('marks the pressed answer, the current slot and the class top armour', async () => {
     const user = userEvent.setup()
-    render(<Harness eligibility={protWarrior} currentNeedKey="chest.plate.tank" />)
+    render(<Harness eligibility={tankNeeds} currentNeedKey="chest.plate.tank" />)
 
     expect(within(screen.getByRole('button', { name: /^Chest/ })).getByText('Current')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Chest/ })).toHaveAttribute('aria-pressed', 'false')
@@ -176,7 +198,7 @@ describe('NeedQuestionFlow tracer (D-16)', () => {
     const onComplete = vi.fn()
     render(
       <Harness
-        eligibility={protWarrior}
+        eligibility={tankNeeds}
         onComplete={onComplete}
         initial={{ slot: null, armour: 'plate', stat: null }}
       />,
@@ -218,7 +240,7 @@ describe('reduced motion (UI-SPEC motion rules)', () => {
   it('advances at once, with no 150ms timer, when prefers-reduced-motion matches', () => {
     stubReducedMotion(true)
     vi.useFakeTimers()
-    render(<Harness eligibility={protWarrior} />)
+    render(<Harness eligibility={tankNeeds} />)
 
     fireEvent.click(screen.getByRole('button', { name: /^Chest/ }))
     expect(screen.getByRole('heading', { name: 'Which armour?' })).toHaveFocus()
@@ -227,7 +249,7 @@ describe('reduced motion (UI-SPEC motion rules)', () => {
   it('still waits 150ms when the user has not asked for reduced motion', () => {
     stubReducedMotion(false)
     vi.useFakeTimers()
-    render(<Harness eligibility={protWarrior} />)
+    render(<Harness eligibility={tankNeeds} />)
 
     fireEvent.click(screen.getByRole('button', { name: /^Chest/ }))
     expect(screen.getByRole('heading', { name: 'Which slot?' })).toBeInTheDocument()
@@ -236,7 +258,7 @@ describe('reduced motion (UI-SPEC motion rules)', () => {
 
 describe('NeedQuestionSheet (D-16, UI-01)', () => {
   function SheetHarness({
-    eligibility = protWarrior,
+    eligibility = tankNeeds,
     onComplete = () => {},
     onClose = () => {},
   }: {
@@ -329,7 +351,7 @@ describe('NeedQuestionSheet (D-16, UI-01)', () => {
       return (
         <div>
           <button onClick={() => setOpen(true)}>Open sheet</button>
-          <NeedQuestionSheet open={open} onClose={() => setOpen(false)} onComplete={() => {}} eligibility={protWarrior} />
+          <NeedQuestionSheet open={open} onClose={() => setOpen(false)} onComplete={() => {}} eligibility={tankNeeds} />
         </div>
       )
     }
@@ -356,7 +378,7 @@ describe('blocking at the tap (D-07, D-29, UI-04)', () => {
     const user = userEvent.setup()
     const optionState: NeedQuestionFlowProps['optionState'] = (question, option) =>
       question === 'slot' && option === 'trinket' ? OVER_BUDGET : null
-    render(<Harness eligibility={protWarrior} optionState={optionState} />)
+    render(<Harness eligibility={tankNeeds} optionState={optionState} />)
 
     const trinket = screen.getByRole('button', { name: /^Trinket/ })
     expect(trinket).toHaveAttribute('aria-disabled', 'true')
@@ -376,7 +398,7 @@ describe('blocking at the tap (D-07, D-29, UI-04)', () => {
   it('points aria-describedby of a disabled slot at the reason text', () => {
     const optionState: NeedQuestionFlowProps['optionState'] = (question, option) =>
       question === 'slot' && option === 'trinket' ? OVER_BUDGET : null
-    render(<Harness eligibility={protWarrior} optionState={optionState} />)
+    render(<Harness eligibility={tankNeeds} optionState={optionState} />)
 
     const trinket = screen.getByRole('button', { name: /^Trinket/ })
     const describedBy = trinket.getAttribute('aria-describedby') as string
@@ -391,7 +413,7 @@ describe('blocking at the tap (D-07, D-29, UI-04)', () => {
     const user = userEvent.setup()
     const optionState: NeedQuestionFlowProps['optionState'] = (question, option) =>
       question === 'slot' && option === 'trinket' ? OVER_BUDGET : null
-    render(<Harness eligibility={protWarrior} optionState={optionState} />)
+    render(<Harness eligibility={tankNeeds} optionState={optionState} />)
 
     await user.click(screen.getByRole('button', { name: /^Trinket/ }))
     expect(screen.getByRole('alert')).toBeInTheDocument()
@@ -428,7 +450,7 @@ describe('blocking at the tap (D-07, D-29, UI-04)', () => {
     const onComplete = vi.fn()
     const optionState: NeedQuestionFlowProps['optionState'] = (question, option, context) =>
       question === 'slot' && option === 'neck' && context.need?.key === 'neck.tank' ? DUPLICATE : null
-    render(<Harness eligibility={protWarrior} onComplete={onComplete} optionState={optionState} />)
+    render(<Harness eligibility={tankNeeds} onComplete={onComplete} optionState={optionState} />)
 
     const neck = screen.getByRole('button', { name: /^Neck/ })
     expect(neck).toHaveAttribute('aria-disabled', 'true')
@@ -441,7 +463,7 @@ describe('blocking at the tap (D-07, D-29, UI-04)', () => {
 
   it('gives optionState the answer the tap would record, and the need only when it would finish', () => {
     const optionState = vi.fn<NonNullable<NeedQuestionFlowProps['optionState']>>(() => null)
-    render(<Harness eligibility={protWarrior} optionState={optionState} />)
+    render(<Harness eligibility={tankNeeds} optionState={optionState} />)
 
     const chest = optionState.mock.calls.find(([question, option]) => question === 'slot' && option === 'chest')
     expect(chest?.[2].value).toEqual({ slot: 'chest', armour: null, stat: null })
@@ -454,7 +476,7 @@ describe('blocking at the tap (D-07, D-29, UI-04)', () => {
   it('treats a blocked option as guidance: no danger or traffic-light classes', async () => {
     const user = userEvent.setup()
     const optionState: NeedQuestionFlowProps['optionState'] = () => OVER_BUDGET
-    const { container } = render(<Harness eligibility={protWarrior} optionState={optionState} />)
+    const { container } = render(<Harness eligibility={tankNeeds} optionState={optionState} />)
     await user.click(screen.getByRole('button', { name: /^Chest/ }))
 
     expect(container.innerHTML).not.toMatch(/destructive|danger|text-red|bg-red|border-red|text-green|text-yellow/)
@@ -462,7 +484,7 @@ describe('blocking at the tap (D-07, D-29, UI-04)', () => {
 
   it('lets every option through when no optionState is given', async () => {
     const user = userEvent.setup()
-    render(<Harness eligibility={protWarrior} />)
+    render(<Harness eligibility={tankNeeds} />)
     expect(screen.getByRole('button', { name: /^Trinket/ })).not.toHaveAttribute('aria-disabled')
     await user.click(screen.getByRole('button', { name: /^Trinket/ }))
     expect(screen.queryByRole('alert')).toBeNull()

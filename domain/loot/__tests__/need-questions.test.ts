@@ -18,7 +18,11 @@ import {
 } from '@/domain/loot/need-questions'
 import { NEED_DEFINITIONS, type NeedSlotKey } from '@/domain/loot/needs'
 
-const protWarrior = eligibleNeedsFor({ className: 'Warrior', specName: 'Protection' })
+// One stat family over two armour classes: the list that skips the stat question.
+// Filtered, because a Protection Warrior may also rank Strength and Agility.
+const tankNeeds = eligibleNeedsFor({ className: 'Warrior', specName: 'Protection' }).filter(
+  (need) => need.stat === 'tank',
+)
 const mage = eligibleNeedsFor({ className: 'Mage', specName: 'Fire' })
 
 function value(partial: Partial<NeedFlowValue>): NeedFlowValue {
@@ -33,11 +37,11 @@ function slotsOffered(eligibility: Parameters<typeof optionsFor>[2]): NeedSlotKe
 
 describe('questionsFor (D-16)', () => {
   it('starts with the slot question and nothing else while no slot is chosen', () => {
-    expect(questionsFor(EMPTY_NEED_FLOW_VALUE, protWarrior)).toEqual(['slot'])
+    expect(questionsFor(EMPTY_NEED_FLOW_VALUE, tankNeeds)).toEqual(['slot'])
   })
 
   it('asks armour for an armour slot when the class has more than one armour class with a usable stat, and skips stat when only tank is usable', () => {
-    expect(questionsFor(value({ slot: 'chest' }), protWarrior)).toEqual(['slot', 'armour'])
+    expect(questionsFor(value({ slot: 'chest' }), tankNeeds)).toEqual(['slot', 'armour'])
   })
 
   it('skips armour for a slot that carries no armour class', () => {
@@ -55,8 +59,14 @@ describe('questionsFor (D-16)', () => {
     expect(questionsFor(value({ slot: 'trinket' }), paladin)).toEqual(['slot', 'stat'])
   })
 
+  it('asks a hybrid spec for the stat as well as the armour', () => {
+    const protWarrior = eligibleNeedsFor({ className: 'Warrior', specName: 'Protection' })
+    expect(questionsFor(value({ slot: 'chest' }), protWarrior)).toEqual(['slot', 'armour', 'stat'])
+    expect(questionsFor(value({ slot: 'trinket' }), protWarrior)).toEqual(['slot', 'stat'])
+  })
+
   it('keeps a decided question in the list so Back can show it', () => {
-    expect(questionsFor(value({ slot: 'chest', armour: 'plate' }), protWarrior)).toEqual(['slot', 'armour'])
+    expect(questionsFor(value({ slot: 'chest', armour: 'plate' }), tankNeeds)).toEqual(['slot', 'armour'])
   })
 
   it('never asks more than three questions, for any slot with every need eligible', () => {
@@ -94,7 +104,7 @@ describe('optionsFor (D-10)', () => {
   })
 
   it('offers only the armour classes the class can wear with a usable stat', () => {
-    const armour = optionsFor('armour', value({ slot: 'chest' }), protWarrior)
+    const armour = optionsFor('armour', value({ slot: 'chest' }), tankNeeds)
       .flatMap((group) => group.options)
       .map((option) => option.key)
     expect(armour).toEqual(['leather', 'plate'])
@@ -128,23 +138,23 @@ describe('optionsFor (D-10)', () => {
 
 describe('resolveNeed', () => {
   it('returns the chest.plate.tank definition for a complete answer', () => {
-    expect(resolveNeed({ slot: 'chest', armour: 'plate', stat: 'tank' }, protWarrior)?.key).toBe(
+    expect(resolveNeed({ slot: 'chest', armour: 'plate', stat: 'tank' }, tankNeeds)?.key).toBe(
       'chest.plate.tank',
     )
   })
 
   it('returns null while a question that has more than one choice is unanswered', () => {
-    expect(resolveNeed(value({ slot: 'chest' }), protWarrior)).toBeNull()
-    expect(resolveNeed(EMPTY_NEED_FLOW_VALUE, protWarrior)).toBeNull()
+    expect(resolveNeed(value({ slot: 'chest' }), tankNeeds)).toBeNull()
+    expect(resolveNeed(EMPTY_NEED_FLOW_VALUE, tankNeeds)).toBeNull()
   })
 
   it('resolves once every remaining question has a single choice', () => {
-    expect(resolveNeed(value({ slot: 'chest', armour: 'plate' }), protWarrior)?.key).toBe('chest.plate.tank')
+    expect(resolveNeed(value({ slot: 'chest', armour: 'plate' }), tankNeeds)?.key).toBe('chest.plate.tank')
     expect(resolveNeed(value({ slot: 'chest' }), mage)?.key).toBe('chest.cloth.spell-damage')
   })
 
   it('returns null for an answer the eligibility does not allow', () => {
-    expect(resolveNeed({ slot: 'chest', armour: 'cloth', stat: 'spell-damage' }, protWarrior)).toBeNull()
+    expect(resolveNeed({ slot: 'chest', armour: 'cloth', stat: 'spell-damage' }, tankNeeds)).toBeNull()
   })
 
   it('resolves any taxonomy need when eligibility is null', () => {
@@ -166,10 +176,10 @@ describe('applyNeedAnswer and nextNeedQuestion', () => {
   it('keeps answers decided before the slot, and prunes any the slot does not allow', () => {
     const decidedEarly = applyNeedAnswer(value({ armour: 'plate' }), 'slot', 'chest')
     expect(decidedEarly).toEqual({ slot: 'chest', armour: 'plate', stat: null })
-    expect(pruneNeedValue(decidedEarly, protWarrior)).toEqual(decidedEarly)
+    expect(pruneNeedValue(decidedEarly, tankNeeds)).toEqual(decidedEarly)
 
     // Plate is not offered for a trinket, and a mage has no plate at all.
-    expect(pruneNeedValue(value({ slot: 'trinket', armour: 'plate' }), protWarrior).armour).toBeNull()
+    expect(pruneNeedValue(value({ slot: 'trinket', armour: 'plate' }), tankNeeds).armour).toBeNull()
     expect(pruneNeedValue(value({ slot: 'chest', armour: 'plate', stat: 'tank' }), mage)).toEqual({
       slot: 'chest',
       armour: null,
@@ -211,7 +221,7 @@ describe('labels, cost words and the top armour', () => {
   })
 
   it('finds the class top armour among the eligible needs, and none for any need', () => {
-    expect(topArmourFor(protWarrior)).toBe('plate')
+    expect(topArmourFor(tankNeeds)).toBe('plate')
     expect(topArmourFor(mage)).toBe('cloth')
     expect(topArmourFor(null)).toBeNull()
     expect(topArmourFor([])).toBeNull()
