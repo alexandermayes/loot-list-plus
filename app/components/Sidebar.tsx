@@ -67,7 +67,7 @@ const NAV_ROUTE_MAP: Record<string, string> = {
 export default function Sidebar({ currentView = 'overview', onViewChange, isMobileOverlay = false, onNavigate }: SidebarProps) {
   const router = useRouter()
   const pathname = usePathname()
-  const { user, activeGuild, userGuilds, switchGuild, isOfficer, hasPermission, activeMember, loading } = useGuildContext()
+  const { user, activeGuild, userGuilds, switchGuild, isOfficer, hasPermission, activeMember, loading, loadFailed } = useGuildContext()
   const { sidebarWidth, setSidebarWidth, isResizing, setIsResizing } = useSidebar()
   const { count: pendingSubmissionCount } = usePendingSubmissionCount(activeGuild?.id ?? null, hasPermission('manage_submissions'))
   const { count: resubmitCount } = useResubmitCount(activeGuild?.id ?? null)
@@ -361,6 +361,9 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
                 <div className="h-2 bg-border-strong rounded w-16" />
               </div>
             </Card>
+          ) : !activeGuild && loadFailed ? (
+            // Unknown, not "no guild": the page itself explains and offers a retry.
+            <Card className="w-full px-[14px] py-2 text-13 text-muted-foreground">Couldn&apos;t load</Card>
           ) : !activeGuild ? (
             <Button
               variant="ghost"

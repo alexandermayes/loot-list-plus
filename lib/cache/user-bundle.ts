@@ -76,13 +76,19 @@ async function fetchUserBundle(userId: string): Promise<FetchedBundle> {
       .maybeSingle(),
   ])
 
+  // Throwing keeps a failed read out of the cache; the layout then lets the
+  // client load instead of showing "no guild" for the next minute.
+  if (charactersResult.error || activeResult.error) {
+    throw new Error('user bundle read failed')
+  }
+
   const characters = charactersResult.data
   const activePrefs = activeResult.data
 
   let memberships: unknown[] | null = null
   if (characters && characters.length > 0) {
     const characterIds = characters.map((c: { id: string }) => c.id)
-    const { data: membershipsData } = await supabase
+    const { data: membershipsData, error: membershipsError } = await supabase
       .from('character_guild_memberships')
       .select(`
         id,
@@ -130,6 +136,7 @@ async function fetchUserBundle(userId: string): Promise<FetchedBundle> {
       `)
       .in('character_id', characterIds)
       .eq('is_active', true)
+    if (membershipsError) throw new Error('user bundle read failed')
     memberships = membershipsData
   }
 

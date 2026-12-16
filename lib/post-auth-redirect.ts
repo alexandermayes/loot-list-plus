@@ -56,13 +56,26 @@ export function isSafeNextPath(next: unknown): next is string {
 }
 
 /**
+ * Pages that work without a guild, so signing in for the first time must not
+ * lose them: creating a guild, joining one, and a shared reserve link.
+ */
+function worksWithoutGuild(pathname: string): boolean {
+  return (
+    pathname === '/guild-select/create' ||
+    pathname === '/guild-select/join' ||
+    pathname === '/guild-select/discord-join' ||
+    /^\/reserve\/join\/[^/]+$/.test(pathname)
+  )
+}
+
+/**
  * Resolve where the post-auth callback should send the user (D-03). A safe
  * `next` is honored whenever memberships are known-true or not yet known
  * (`null`, the callback's initial pre-check value). Once memberships are
- * known to be false, `next` is honored only when it is safe AND points at
- * exactly '/guild-select/create' (a brand-new user's signup CTA); any other
- * next -- safe or not -- sends a member-less user to '/guild-select'
- * instead, since every other destination assumes a guild already exists.
+ * known to be false, `next` is honored only when it is safe AND works without
+ * a guild (see worksWithoutGuild); any other next -- safe or not -- sends a
+ * member-less user to '/guild-select' instead, since every other destination
+ * assumes a guild already exists.
  */
 export function resolvePostAuthRedirect(args: {
   next: string | null
@@ -74,7 +87,7 @@ export function resolvePostAuthRedirect(args: {
   if (hasMemberships === false) {
     if (safeNext) {
       const pathname = new URL(safeNext, PLACEHOLDER_ORIGIN).pathname
-      if (pathname === '/guild-select/create') {
+      if (worksWithoutGuild(pathname)) {
         return safeNext
       }
     }

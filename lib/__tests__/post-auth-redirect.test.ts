@@ -42,13 +42,23 @@ describe('resolvePostAuthRedirect', () => {
     expect(resolvePostAuthRedirect({ next: null, hasMemberships: null })).toBe('/overview')
   })
 
-  it('honors next only when it is safe and points at /guild-select/create, with no memberships', () => {
+  it('honors the create-a-guild page with no memberships', () => {
     expect(
       resolvePostAuthRedirect({ next: '/guild-select/create?game=forever', hasMemberships: false })
     ).toBe('/guild-select/create?game=forever')
   })
 
+  it.each([
+    '/guild-select/join?code=ABC123',
+    '/guild-select/discord-join',
+    '/reserve/join/some-token',
+  ])('keeps the invite or reserve link %s for someone with no guild', next => {
+    expect(resolvePostAuthRedirect({ next, hasMemberships: false })).toBe(next)
+  })
+
   it('falls back to /guild-select for any other next, with no memberships', () => {
+    expect(resolvePostAuthRedirect({ next: '/reserve/join', hasMemberships: false })).toBe('/guild-select')
+    expect(resolvePostAuthRedirect({ next: '/reserve/join/../../overview', hasMemberships: false })).toBe('/guild-select')
     expect(resolvePostAuthRedirect({ next: '/overview', hasMemberships: false })).toBe('/guild-select')
     expect(resolvePostAuthRedirect({ next: null, hasMemberships: false })).toBe('/guild-select')
     expect(resolvePostAuthRedirect({ next: '@evil.com', hasMemberships: false })).toBe('/guild-select')

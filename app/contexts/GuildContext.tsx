@@ -103,6 +103,8 @@ export interface GuildDataContextType {
   activeMember: GuildMember | null
   userGuilds: GuildMembership[]
   loading: boolean
+  /** The last load failed; an empty guild below then means "unknown", not "none". */
+  loadFailed: boolean
 
   // New Character State
   activeCharacter: Character | null
@@ -181,6 +183,7 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
   // still runs once to backfill edge cases (stale active_guild_id, pending
   // character creation) but won't flash the UI through a loading state.
   const [loading, setLoading] = useState(!initial)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [user, setUser] = useState<User | null>(initial?.user ?? null)
 
   const supabase = createClient()
@@ -221,7 +224,9 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
         // The Supabase client will still have the session from cookies for subsequent calls
         currentUser = { id: prefetchedData!.user!.id, email: prefetchedData!.user!.email } as User
       } else {
-        const { data: { user: fetchedUser } } = await supabase.auth.getUser()
+        const { data: { user: fetchedUser }, error: authError } = await supabase.auth.getUser()
+        // A network failure also answers "no user"; it must not clear the page.
+        if (authError?.name === 'AuthRetryableFetchError') throw authError
         currentUser = fetchedUser
       }
 
@@ -276,6 +281,8 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
 
         characters = charactersResult.data as Character[] | null
         charactersError = charactersResult.error
+        // Without the saved guild the code below would pick the first one and save it.
+        if (activeCharResult.error) throw activeCharResult.error
         activeCharData = activeCharResult.data
       }
 
@@ -285,9 +292,7 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
         console.error('Error code:', charactersError?.code)
         console.error('Error message:', charactersError?.message)
         console.error('Error hint:', charactersError?.hint)
-        setUserCharacters([])
-        setCharacterMemberships([])
-        return
+        throw charactersError
       }
 
       // Fetch specs and memberships in parallel for better performance
@@ -385,7 +390,8 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
           console.error('Memberships error details:', JSON.stringify(membershipsError, null, 2))
           console.error('Memberships error code:', membershipsError?.code)
           console.error('Memberships error message:', membershipsError?.message)
-          setCharacterMemberships([])
+          // Carrying on would read as "left every guild" and clear the saved one.
+          throw membershipsError
         } else {
           // Transform the data to handle arrays from Supabase joins
           // Also extract guild_roles from the embedded join and build the role position + permissions cache
@@ -515,11 +521,12 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
           if (enrichedCharacters.length === 0) {
             // User has no characters - fetch the guild directly and show it
             // This is the "joined guild, needs to create character" state
-            const { data: pendingGuild } = await supabase
+            const { data: pendingGuild, error: pendingGuildError } = await supabase
               .from('guilds')
               .select('*')
               .eq('id', activeCharData.active_guild_id)
-              .single()
+              .maybeSingle()
+            if (pendingGuildError) throw pendingGuildError
 
             if (pendingGuild) {
               setActiveGuild(pendingGuild as Guild)
@@ -578,8 +585,10 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
         // No saved active guild and no memberships - explicitly set activeGuild to null
         setActiveGuild(null)
       }
+      setLoadFailed(false)
     } catch (error) {
       console.error('Error in loadUserData:', error)
+      setLoadFailed(true)
       showNotification('error', 'Couldn\'t load your data. Check your connection and try again.')
     } finally {
       setLoading(false)
@@ -638,6 +647,7 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
         if (!charResponse.ok) {
           const data = await charResponse.json()
           console.error('Error switching character:', data.error)
+          showNotification('error', 'Couldn\'t switch characters. Check your connection and try again.')
           return
         }
 
@@ -660,6 +670,7 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
       if (!response.ok) {
         const data = await response.json()
         console.error('Error switching guild:', data.error)
+        showNotification('error', 'Couldn\'t switch guilds. Check your connection and try again.')
         return
       }
 
@@ -702,6 +713,7 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
       if (!response.ok) {
         const data = await response.json()
         console.error('Error switching character:', data.error)
+        showNotification('error', 'Couldn\'t switch characters. Check your connection and try again.')
         return
       }
 
@@ -940,6 +952,7 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
     activeMember,
     userGuilds,
     loading,
+    loadFailed,
     activeCharacter,
     userCharacters,
     characterMemberships,
@@ -953,6 +966,7 @@ export function GuildContextProvider({ children }: { children: ReactNode }) {
     activeMember,
     userGuilds,
     loading,
+    loadFailed,
     activeCharacter,
     userCharacters,
     characterMemberships,
