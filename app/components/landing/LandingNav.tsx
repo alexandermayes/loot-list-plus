@@ -53,6 +53,7 @@ export default function LandingNav() {
             <button
               ref={logoButtonRef}
               onClick={() => navigateToSection('hero')}
+              aria-label="LootList+ home"
               className="p-0 h-auto bg-transparent border-none cursor-pointer hover:opacity-80 transition-opacity"
             >
               <Image
@@ -132,12 +133,21 @@ export default function LandingNav() {
             </div>
 
             {/* Mobile CTA */}
-            <a
-              href={APP_URL}
-              className="md:hidden flex items-center justify-center h-9 px-4 py-2 rounded-[60px] bg-white font-poppins font-semibold text-14 text-black no-underline"
-            >
-              Start for free
-            </a>
+            <div className="md:hidden flex items-center gap-1">
+              <a
+                href={APP_URL}
+                onClick={() => trackClientEvent('landing_cta_clicked', { cta: 'nav_login' })}
+                className="flex items-center h-11 px-3 font-poppins font-semibold text-14 text-white no-underline"
+              >
+                Log in
+              </a>
+              <a
+                href={APP_URL}
+                className="flex items-center justify-center h-9 px-4 py-2 rounded-[60px] bg-white font-poppins font-semibold text-14 text-black no-underline"
+              >
+                Start for free
+              </a>
+            </div>
           </nav>
         </div>
       </header>
