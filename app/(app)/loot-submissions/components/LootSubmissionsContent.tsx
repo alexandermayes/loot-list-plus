@@ -10,6 +10,7 @@ import { SubmissionsListSkeleton, Skeleton } from '@/components/ui/skeletons'
 import { StatusBadge, type SubmissionStatus } from '@/components/ui/status-badge'
 import { ClassificationBadge } from '@/components/ui/classification-badge'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { ScrollIcon, AlertCircleIcon, Delete01Icon, Cancel01Icon, Search01Icon, LockIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
@@ -50,6 +51,24 @@ import { buildReviewRows, type ReviewDetailRow, type ReviewNeedLine } from './re
 // on a list promoted before that check.
 const OTHER_ROW_LABEL = 'Other row'
 
+// Proposed copy; owner sign-off is pending.
+const REVIEW_COPY = {
+  listsError: "Couldn't load Loot Lists. Check your connection and try again.",
+  detailsError: "Couldn't load this list, so it can't be reviewed yet. Check your connection and try again.",
+  noMatchTitle: 'No lists match',
+  noMatchDescription: 'Lists are hidden by the status, phase, team or search you picked.',
+  clearFilters: 'Show all lists',
+}
+
+const NOTE_SUGGESTIONS = [
+  { text: 'You cannot make changes after the deadline without officer approval.' },
+  { text: 'Both columns need to be filled out before we can approve.', itemListsOnly: true },
+  { text: 'Your list is looking sparse. Try to rank at least 20 items.', itemListsOnly: true },
+  { text: 'Some items on your list aren\'t available in this raid tier.', itemListsOnly: true },
+  { text: 'Some items are listed too many times. Most items can only appear once.', itemListsOnly: true },
+  { text: 'Looks good, approved!' },
+]
+
 interface Submission {
   id: string
   status: string
@@ -75,7 +94,8 @@ interface Submission {
       color_hex: string
     }
   }
-  item_count: number
+  /** Null when the count could not be read. */
+  item_count: number | null
 }
 
 interface SnapshotItem {
@@ -123,6 +143,69 @@ interface LootSubmissionsContentProps {
   serverHeading?: React.ReactNode
 }
 
+const SUBMISSION_COLUMNS = `
+  id,
+  status,
+  submitted_at,
+  review_notes,
+  character_id,
+  expansion_id,
+  phase,
+  resubmission_count,
+  character:characters (
+    name,
+    class:wow_classes (
+      name,
+      color_hex
+    )
+  )
+`
+
+/** Live item counts by list id, read server-side to avoid RLS overhead; null when the read failed. */
+async function fetchItemCounts(ids: string[]): Promise<Record<string, number> | null> {
+  if (ids.length === 0) return {}
+  try {
+    // POST, so a long list does not hit the URL length limit
+    const res = await fetch('/api/loot-submissions/item-counts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    })
+    return res.ok ? await res.json() : null
+  } catch {
+    return null
+  }
+}
+
+async function toSubmissions(rows: RawSubmission[], groups: PhaseGroup[]): Promise<Submission[]> {
+  const counts = await fetchItemCounts(rows.map(row => row.id))
+  return rows.map((sub) => {
+    const character = Array.isArray(sub.character) ? sub.character[0] : sub.character
+    const charClass = Array.isArray(character?.class) ? character.class[0] : character?.class
+    const group = groups.find(g => g.phases.includes(sub.phase))
+    return {
+      id: sub.id,
+      status: sub.status,
+      submitted_at: sub.submitted_at,
+      review_notes: sub.review_notes,
+      character_id: sub.character_id,
+      resubmission_count: sub.resubmission_count ?? 0,
+      tier_name: group ? getPhaseGroupLabel(group) : `Phase ${sub.phase}`,
+      tier_id: sub.expansion_id,
+      member: {
+        character_name: character?.name || 'Unknown Character',
+        role: 'Member',
+        class: {
+          name: charClass?.name || 'Unknown',
+          color_hex: charClass?.color_hex || '#ffffff',
+        },
+      },
+      item_count: counts ? counts[sub.id] || 0 : null,
+      user: { id: '', user_metadata: {} },
+    }
+  })
+}
+
 export default function LootSubmissionsContent({ serverHeading }: LootSubmissionsContentProps = {}) {
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [phases, setPhases] = useState<Phase[]>([])
@@ -144,6 +227,10 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   // Award slot locks of the viewed list, keyed "{rank}-{slot}"
   const [submissionLocks, setSubmissionLocks] = useState<Record<string, ListSlotLock>>({})
   const [loadingDetails, setLoadingDetails] = useState(false)
+  const [detailsFailed, setDetailsFailed] = useState(false)
+  const [listsFailed, setListsFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [initialAttempt, setInitialAttempt] = useState(0)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'single' | 'pending' | 'all', id?: string, ids?: string[] } | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -174,7 +261,13 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   const { showNotification } = useNotification()
   const { confirm, ConfirmDialog } = useConfirm()
   const { activeTeamId, teams, hasTeams, setTeam } = useRaidTeam()
-  const [teamCharacterIds, setTeamCharacterIds] = useState<Set<string> | null>(null)
+  // Kept with its team, so one team's members never filter another team's lists.
+  const [teamMembers, setTeamMembers] = useState<{ teamId: string; ids: Set<string> } | null>(null)
+  const [teamFailed, setTeamFailed] = useState(false)
+  const teamCharacterIds = activeTeamId && teamMembers?.teamId === activeTeamId ? teamMembers.ids : null
+  // Until the team's members are known the lists below cannot be scoped to it,
+  // and neither can the bulk deletes.
+  const teamPending = Boolean(activeTeamId) && !teamCharacterIds
 
   useEffect(() => {
     document.title = 'LootList+ • Loot Submissions'
@@ -203,25 +296,28 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
 
   // Fetch team member character IDs when a team is selected
   useEffect(() => {
-    if (!activeTeamId) {
-      setTeamCharacterIds(null)
-      return
-    }
+    setTeamFailed(false)
+    if (!activeTeamId) return
+    let stale = false
     const supabaseClient = createClient()
     supabaseClient
       .from('raid_team_members')
       .select('character_id')
       .eq('raid_team_id', activeTeamId)
       .then(({ data }: { data: { character_id: string }[] | null }) => {
-        if (data) {
-          setTeamCharacterIds(new Set(data.map(m => m.character_id)))
-        }
+        if (stale) return
+        if (data) setTeamMembers({ teamId: activeTeamId, ids: new Set(data.map(m => m.character_id)) })
+        else setTeamFailed(true)
       })
-  }, [activeTeamId])
+    return () => { stale = true }
+  }, [activeTeamId, reloadKey])
 
   // Track whether we've done the initial parallel load so the "re-fetch on
   // phase change" effect below doesn't double-fire for the first render.
   const initialLoadRef = useRef(false)
+  // The newest list read wins; an older one that answers late is dropped.
+  const listRequestRef = useRef(0)
+  const resolvedGroupsRef = useRef<PhaseGroup[]>([])
 
   useEffect(() => {
     const loadData = async () => {
@@ -266,23 +362,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               .eq('expansion_id', expansionId),
             supabase
               .from('loot_submissions')
-              .select(`
-                id,
-                status,
-                submitted_at,
-                review_notes,
-                character_id,
-                expansion_id,
-                phase,
-                resubmission_count,
-                character:characters (
-                  name,
-                  class:wow_classes (
-                    name,
-                    color_hex
-                  )
-                )
-              `)
+              .select(SUBMISSION_COLUMNS)
               .eq('guild_id', activeGuild.id)
               .neq('status', 'draft')
               .eq('expansion_id', expansionId)
@@ -297,6 +377,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             const phaseGroupsConfig = (expansion.phase_groups as number[][] | null) || null
             const groups = resolvePhaseGroups(phaseGroupsConfig, availablePhases)
             setResolvedGroups(groups)
+            resolvedGroupsRef.current = groups
 
             // Create phase options from resolved groups (canonical phases)
             const phaseOptions: Phase[] = groups.map(g => ({
@@ -309,56 +390,21 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
 
             // Finish the submissions pipeline (item counts + formatting)
             // now that we have phase groups available for tier labels.
+            setListsFailed(Boolean(submissionsError))
             if (!submissionsError && submissionsData) {
-              const submissionIds = submissionsData.map((s: { id: string }) => s.id)
-              let countMap: Record<string, number> = {}
-              if (submissionIds.length > 0) {
-                // Use POST for large lists to avoid URL length limits
-                const countRes = await fetch('/api/loot-submissions/item-counts', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ ids: submissionIds }),
-                })
-                if (countRes.ok) {
-                  countMap = await countRes.json()
-                }
-              }
-
-              const formattedSubmissions = submissionsData.map((sub: RawSubmission) => {
-                const character = Array.isArray(sub.character) ? sub.character[0] : sub.character
-                const charClass = Array.isArray(character?.class) ? character.class[0] : character?.class
-                return {
-                  id: sub.id,
-                  status: sub.status,
-                  submitted_at: sub.submitted_at,
-                  review_notes: sub.review_notes,
-                  character_id: sub.character_id,
-                  resubmission_count: sub.resubmission_count ?? 0,
-                  tier_name: (() => {
-                    const group = groups.find(g => g.phases.includes(sub.phase))
-                    return group ? getPhaseGroupLabel(group) : `Phase ${sub.phase}`
-                  })(),
-                  tier_id: sub.expansion_id,
-                  member: {
-                    character_name: character?.name || 'Unknown Character',
-                    role: 'Member',
-                    class: {
-                      name: charClass?.name || 'Unknown',
-                      color_hex: charClass?.color_hex || '#ffffff',
-                    },
-                  },
-                  item_count: countMap[sub.id] || 0,
-                  user: { id: '' },
-                }
-              })
-              setSubmissions(formattedSubmissions as unknown as Submission[])
+              setSubmissions(await toSubmissions(submissionsData as RawSubmission[], groups))
             }
             setContentLoading(false)
             initialLoadRef.current = true
+          } else {
+            setListsFailed(true)
+            setContentLoading(false)
           }
         }
       } catch (error) {
         console.error('Error loading submissions data:', error)
+        setListsFailed(true)
+        setContentLoading(false)
       } finally {
         setInitialLoading(false)
       }
@@ -367,32 +413,17 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     if (!guildLoading) {
       loadData().catch(console.error)
     }
-  }, [guildLoading, activeGuild])
+  }, [guildLoading, activeGuild, initialAttempt])
 
   const loadSubmissions = useCallback(async (guildId: string, phase: Phase | 'all', expansionId?: string) => {
+    const request = ++listRequestRef.current
     setContentLoading(true)
 
     // Build query for submissions with character info
     // Exclude drafts - they haven't been submitted for review yet
     let query = supabase
       .from('loot_submissions')
-      .select(`
-        id,
-        status,
-        submitted_at,
-        review_notes,
-        character_id,
-        expansion_id,
-        phase,
-        resubmission_count,
-        character:characters (
-          name,
-          class:wow_classes (
-            name,
-            color_hex
-          )
-        )
-      `)
+      .select(SUBMISSION_COLUMNS)
       .eq('guild_id', guildId)
       .neq('status', 'draft')
 
@@ -403,7 +434,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
 
     // Filter by phase group if not 'all'
     if (phase !== 'all') {
-      const group = resolvedGroups.find(g => g.canonicalPhase === phase.phase)
+      const group = resolvedGroupsRef.current.find(g => g.canonicalPhase === phase.phase)
       if (group && group.phases.length > 1) {
         query = query.in('phase', group.phases)
       } else {
@@ -415,66 +446,14 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
 
     const { data: submissionsData, error } = await query
 
-    if (error) {
-      console.error('Error loading submissions:', error)
-      setContentLoading(false)
-      return
-    }
+    if (error) console.error('Error loading submissions:', error)
+    const loaded = error ? null : await toSubmissions((submissionsData ?? []) as RawSubmission[], resolvedGroupsRef.current)
+    if (request !== listRequestRef.current) return
 
-    if (!submissionsData) {
-      setSubmissions([])
-      setContentLoading(false)
-      return
-    }
-
-    // Get item counts server-side to avoid RLS overhead on large item tables
-    const submissionIds = submissionsData.map((s: { id: string }) => s.id)
-    let countMap: Record<string, number> = {}
-    if (submissionIds.length > 0) {
-      const countRes = await fetch('/api/loot-submissions/item-counts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: submissionIds }),
-      })
-      if (countRes.ok) {
-        countMap = await countRes.json()
-      }
-    }
-
-    // Transform data to match expected format
-    const formattedSubmissions = submissionsData.map((sub: RawSubmission) => {
-      const character = Array.isArray(sub.character) ? sub.character[0] : sub.character
-      const charClass = Array.isArray(character?.class) ? character.class[0] : character?.class
-
-      return {
-        id: sub.id,
-        status: sub.status,
-        submitted_at: sub.submitted_at,
-        review_notes: sub.review_notes,
-        character_id: sub.character_id,
-        resubmission_count: sub.resubmission_count ?? 0,
-        tier_name: (() => {
-          const group = resolvedGroups.find(g => g.phases.includes(sub.phase))
-          return group ? getPhaseGroupLabel(group) : `Phase ${sub.phase}`
-        })(),
-        tier_id: sub.expansion_id,
-        member: {
-          character_name: character?.name || 'Unknown Character',
-          role: 'Member',
-          class: {
-            name: charClass?.name || 'Unknown',
-            color_hex: charClass?.color_hex || '#ffffff'
-          }
-        },
-        item_count: countMap[sub.id] || 0,
-        user: {
-          id: '',
-          user_metadata: {}
-        }
-      }
-    })
-
-    setSubmissions(formattedSubmissions as Submission[])
+    // A failed read keeps the lists already on screen out of view: they may be
+    // another phase's, and their status may have changed.
+    if (loaded) setSubmissions(loaded)
+    setListsFailed(!loaded)
     setContentLoading(false)
   }, [supabase])
 
@@ -486,7 +465,38 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     if (guildId && activePhase !== null && activeGuild?.active_expansion_id) {
       loadSubmissions(guildId, activePhase, activeGuild.active_expansion_id)
     }
-  }, [activePhase, guildId, activeGuild?.active_expansion_id, loadSubmissions])
+  }, [activePhase, guildId, activeGuild?.active_expansion_id, loadSubmissions, reloadKey])
+
+  const retryLists = () => {
+    if (initialLoadRef.current) {
+      setReloadKey(n => n + 1)
+    } else {
+      setInitialLoading(true)
+      setInitialAttempt(n => n + 1)
+    }
+  }
+
+  // Notes typed but not sent, by list, so closing the dialog or a failed save
+  // does not throw them away.
+  const noteDraftsRef = useRef<Record<string, string>>({})
+  const viewingRef = useRef<string | null>(null)
+  useEffect(() => { viewingRef.current = viewingSubmission }, [viewingSubmission])
+
+  const editReviewNotes = (notes: string) => {
+    setReviewNotes(notes)
+    if (viewingSubmission) noteDraftsRef.current[viewingSubmission] = notes
+  }
+
+  const closeSubmission = () => {
+    setViewingSubmission(null)
+    setReviewNotes('')
+  }
+
+  /** Called once the server has the decision: drops the note and closes that list's dialog. */
+  const finishReview = (submissionId: string) => {
+    delete noteDraftsRef.current[submissionId]
+    if (viewingRef.current === submissionId) closeSubmission()
+  }
 
   const handleReview = async (submissionId: string, status: 'approved' | 'rejected') => {
     const trimmedNotes = reviewNotes.trim()
@@ -508,8 +518,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       })
 
       if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Couldn\'t update submission')
+        const data = await response.json().catch(() => null)
+        throw new Error(data?.error || 'Couldn\'t update submission')
       }
 
       // Hold the Discord DM until the undo window ends instead of sending
@@ -547,7 +557,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       }, 8000)
       setUndoTimer(timer)
 
-      setReviewNotes('')
+      finishReview(submissionId)
       setReviewing(null)
 
       // Update sidebar badge count immediately
@@ -630,6 +640,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
         showNotification('success', 'Changes rejected. List reverted to previously approved state.')
       }
 
+      finishReview(submissionId)
+
       // Tell the raider their change was rejected (the revert leaves them at
       // 'approved', so without this they'd never know). Fire and forget.
       const reverted = submissions.find(s => s.id === submissionId)
@@ -673,7 +685,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     currentDetailRequestRef.current = submissionId
 
     setViewingSubmission(submissionId)
-    setReviewNotes('') // Clear previous review notes
+    setReviewNotes(noteDraftsRef.current[submissionId] ?? '')
+    setDetailsFailed(false)
     setSubmissionDetails([]) // Clear previous data immediately
     setSubmissionLocks({})
     setSubmissionDiff([])
@@ -681,7 +694,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     setLoadingDiff(true)
 
     // Fetch current items and latest snapshot in parallel
-    const [{ data: itemsData }, { data: snapshotData }, { data: locksData, error: locksError }] = await Promise.all([
+    const [{ data: itemsData, error: itemsError }, { data: snapshotData, error: snapshotError }, { data: locksData, error: locksError }] = await Promise.all([
       supabase
         .from('loot_submission_items')
         .select(`
@@ -728,6 +741,9 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           setSubmissionDiff(diff)
         }
       }
+      // Without the items, or the approved copy to compare them with, an
+      // officer would be judging a list they cannot see.
+      setDetailsFailed(Boolean(itemsError || snapshotError))
       setLoadingDetails(false)
       setLoadingDiff(false)
     }
@@ -885,6 +901,9 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     return true
   })
 
+  // The rows on screen are not the ones the filters ask for yet.
+  const listsUnsettled = contentLoading || listsFailed || teamPending || teamFailed
+
   // One cell per rank and slot (GH #354): a removed row and a live row can
   // share a position since the partial unique index only guards live rows,
   // and the live one is shown.
@@ -917,6 +936,9 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     // and other rows come last.
     return [...itemGroups, ...needGroups, ...otherGroups].sort((a, b) => b.rank - a.rank)
   }, [reviewRows])
+
+  // How many lists the open bulk delete covers; null for a single list.
+  const bulkDeleteCount = deleteTarget && deleteTarget.type !== 'single' ? deleteTarget.ids?.length ?? 0 : null
 
   return (
     <div className="font-poppins">
@@ -1051,6 +1073,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                 />
                 {searchQuery && (
                   <button
+                    type="button"
+                    aria-label="Clear search"
                     onClick={() => setSearchQuery('')}
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
@@ -1063,7 +1087,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               <Button
                 variant="destructive-outline"
                 size="sm"
-                disabled={bulkDeleteIds(filteredSubmissions, 'pending').length === 0}
+                disabled={listsUnsettled || bulkDeleteIds(filteredSubmissions, 'pending').length === 0}
                 onClick={() => {
                   setDeleteTarget({ type: 'pending', ids: bulkDeleteIds(filteredSubmissions, 'pending') })
                   setShowDeleteConfirm(true)
@@ -1074,7 +1098,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               <Button
                 variant="destructive-outline"
                 size="sm"
-                disabled={bulkDeleteIds(filteredSubmissions, 'all').length === 0}
+                disabled={listsUnsettled || bulkDeleteIds(filteredSubmissions, 'all').length === 0}
                 onClick={() => {
                   setDeleteTarget({ type: 'all', ids: bulkDeleteIds(filteredSubmissions, 'all') })
                   setShowDeleteConfirm(true)
@@ -1087,8 +1111,26 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
 
           {/* Submissions List */}
           <div className="space-y-3">
-            {contentLoading ? (
+            {listsFailed || teamFailed ? (
+              <ErrorState message={REVIEW_COPY.listsError} onRetry={retryLists} variant="card" />
+            ) : contentLoading || teamPending ? (
               <SubmissionsListSkeleton count={4} />
+            ) : filteredSubmissions.length === 0 && (submissions.length > 0 || activePhase !== 'all') ? (
+              <EmptyState
+                icon={ScrollIcon}
+                title={REVIEW_COPY.noMatchTitle}
+                description={REVIEW_COPY.noMatchDescription}
+                action={{
+                  label: REVIEW_COPY.clearFilters,
+                  onClick: () => {
+                    setFilter('all')
+                    setSearchQuery('')
+                    setActivePhase('all')
+                    if (activeTeamId) setTeam(null)
+                  },
+                }}
+                variant="card"
+              />
             ) : filteredSubmissions.length === 0 ? (
               <EmptyState
                 icon={ScrollIcon}
@@ -1123,7 +1165,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                       </span>
                     )}
                     <span className="text-muted-foreground text-13">
-                      {submission.item_count} items • Submitted {submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' }) : 'N/A'}
+                      {submission.item_count !== null && `${submission.item_count} items • `}Submitted {submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' }) : 'N/A'}
                     </span>
                   </div>
                   <div className="flex gap-2 flex-shrink-0 flex-wrap sm:flex-nowrap">
@@ -1192,6 +1234,9 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
         const viewedSubmission = submissions.find(s => s.id === viewingSubmission)
         const canRemove = viewedSubmission?.status === 'approved'
         const isPending = viewedSubmission?.status === 'pending'
+        // A Discovery list has five needs, so the two-column and length notes do not apply.
+        const isNeedList = reviewRows.needLines.length > 0 && reviewRows.itemRows.length === 0
+        const reviewBusy = reviewing === viewingSubmission || revertingChanges || loadingDetails || detailsFailed
 
         const getRankGradient = (r: number) => {
           if (r >= 48) return 'from-red-900 to-red-700'
@@ -1260,8 +1305,9 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                     handleRemoveItem(viewingSubmission!, item.loot_item.id, item.loot_item.name, { rank: item.rank, slot: item.slot }, !!lock)
                   }}
                   disabled={removingItemId === detailRowKey(item.loot_item.id, item.rank, item.slot)}
-                  className="opacity-0 group-hover:opacity-100 ml-auto p-1 text-muted-foreground hover:text-destructive transition-opacity shrink-0"
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ml-auto p-1 text-muted-foreground hover:text-destructive transition-opacity shrink-0"
                   title="Remove from list"
+                  aria-label={`Remove ${item.loot_item.name} from list`}
                 >
                   <HugeiconsIcon icon={Cancel01Icon} size={14} />
                 </button>
@@ -1387,6 +1433,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               <div className="flex items-center justify-center py-12">
                 <LoadingSpinner size="sm" />
               </div>
+            ) : detailsFailed ? (
+              <ErrorState message={REVIEW_COPY.detailsError} onRetry={() => viewSubmissionDetails(viewingSubmission!)} size="compact" />
             ) : submissionDetails.length === 0 ? (
               <EmptyState
                 icon={ScrollIcon}
@@ -1515,19 +1563,12 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                 Review notes <span className="text-muted-foreground font-normal">(required to reject)</span>
               </Label>
               <div className="flex flex-wrap gap-1.5 mb-2">
-                {[
-                  'You cannot make changes after the deadline without officer approval.',
-                  'Both columns need to be filled out before we can approve.',
-                  'Your list is looking sparse. Try to rank at least 20 items.',
-                  'Some items on your list aren\'t available in this raid tier.',
-                  'Some items are listed too many times. Most items can only appear once.',
-                  'Looks good, approved!',
-                ].map((suggestion) => (
+                {NOTE_SUGGESTIONS.filter(s => !(isNeedList && s.itemListsOnly)).map(({ text: suggestion }) => (
                   <button
                     key={suggestion}
                     type="button"
                     className="px-2.5 py-1 text-11 rounded-full border border-border bg-background-subtle text-foreground-secondary hover:bg-muted hover:text-foreground transition-colors text-left"
-                    onClick={() => setReviewNotes(suggestion)}
+                    onClick={() => editReviewNotes(suggestion)}
                   >
                     {suggestion}
                   </button>
@@ -1536,7 +1577,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               <Textarea
                 id="review-notes"
                 value={reviewNotes}
-                onChange={(e) => setReviewNotes(e.target.value)}
+                onChange={(e) => editReviewNotes(e.target.value)}
                 placeholder="Add notes for the raider about this submission..."
                 className="w-full min-h-[80px]"
               />
@@ -1544,17 +1585,10 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             <div className="flex justify-end gap-3">
               <Button
                 variant="destructive"
-                onClick={async () => {
-                  if (viewedSubmission?.resubmission_count > 0) {
-                    await handleRevertChanges(viewingSubmission!)
-                    setViewingSubmission(null)
-                  } else {
-                    await handleReview(viewingSubmission!, 'rejected')
-                    setViewingSubmission(null)
-                    setReviewNotes('')
-                  }
-                }}
-                disabled={reviewing === viewingSubmission || revertingChanges || !reviewNotes.trim()}
+                onClick={() => viewedSubmission?.resubmission_count > 0
+                  ? handleRevertChanges(viewingSubmission!)
+                  : handleReview(viewingSubmission!, 'rejected')}
+                disabled={reviewBusy || !reviewNotes.trim()}
                 loading={revertingChanges}
                 title={!reviewNotes.trim() ? 'Add a reason before rejecting' : undefined}
               >
@@ -1562,12 +1596,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               </Button>
               <Button
                 variant="success"
-                onClick={async () => {
-                  await handleReview(viewingSubmission!, 'approved')
-                  setViewingSubmission(null)
-                  setReviewNotes('')
-                }}
-                disabled={reviewing === viewingSubmission}
+                onClick={() => handleReview(viewingSubmission!, 'approved')}
+                disabled={reviewBusy}
                 loading={reviewing === viewingSubmission}
               >
                 {viewedSubmission?.resubmission_count > 0 ? 'Approve changes' : 'Approve'}
@@ -1575,8 +1605,6 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             </div>
           </div>
         ) : null
-
-        const closeSubmission = () => { setViewingSubmission(null); setReviewNotes('') }
 
         return isMobile ? createPortal(
           /* Mobile: Full-page view with fixed header/footer, scrollable body */
@@ -1671,7 +1699,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             }}
             disabled={deleting}
           >
-            Keep submission
+            {bulkDeleteCount === null ? 'Keep submission' : `Keep ${bulkDeleteCount === 1 ? 'list' : 'lists'}`}
           </Button>
           <Button
             variant="destructive"
@@ -1679,7 +1707,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             disabled={deleting}
             loading={deleting}
           >
-            Delete submission
+            {bulkDeleteCount === null ? 'Delete submission' : `Delete ${bulkDeleteCount} ${bulkDeleteCount === 1 ? 'list' : 'lists'}`}
           </Button>
         </ModalFooter>
       </Modal>
@@ -1689,7 +1717,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
 
       {/* Undo toast */}
       {undoAction && (
-        <Card className="fixed bottom-6 right-6 z-50 shadow-lg px-4 py-3 flex items-center gap-3 animate-in slide-in-from-bottom-4 duration-200">
+        <Card role="status" className="fixed bottom-6 right-6 z-50 shadow-lg px-4 py-3 flex items-center gap-3 animate-in slide-in-from-bottom-4 duration-200">
           <span className="text-13 text-foreground">
             {undoAction.newStatus === 'approved' ? 'Approved' : 'Rejected'} {undoAction.characterName}&apos;s submission
           </span>
@@ -1706,6 +1734,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               pendingNotification.release()
               setUndoAction(null)
             }}
+            aria-label="Dismiss"
             className="text-muted-foreground hover:text-foreground transition-colors ml-1"
           >
             <span className="text-16">&times;</span>
