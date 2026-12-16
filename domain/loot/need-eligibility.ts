@@ -6,7 +6,9 @@
  * eligible when the class can use its slot (weapon proficiencies, shield,
  * dual wield, relic), can wear its armour class (lighter is allowed), and the
  * spec's role covers its stat family. Strength and agility are further limited
- * by the class, because a role alone cannot tell a rogue from a warrior.
+ * by the class, because a role alone cannot tell a rogue from a warrior. A
+ * hybrid spec also gets the families in CROSSOVER_STATS_BY_SPEC, which its one
+ * role would hide.
  *
  * Every class table is a frozen Map or Set and every lookup goes through it
  * (T-04-03-02), so a class name such as '__proto__' answers nothing instead of
@@ -29,6 +31,7 @@ import {
   type NeedArmourKey,
   type NeedDefinition,
   type NeedSlotKey,
+  type NeedStatKey,
 } from '@/domain/loot/needs'
 import { getSpecRoles, specMapping, type Role } from '@/domain/loot/spec-role-mapping'
 
@@ -76,6 +79,30 @@ export const PHYSICAL_STAT_BY_CLASS: ReadonlyMap<string, readonly PhysicalStat[]
   ['Monk', Object.freeze<PhysicalStat[]>(['agility'])],
   ['Shaman', Object.freeze<PhysicalStat[]>(['strength', 'agility'])],
   ['Druid', Object.freeze<PhysicalStat[]>(['strength', 'agility'])],
+])
+
+/**
+ * Stat families a Forever spec gears for outside its one role, by specMapping
+ * key. Owner decision 2026-12-16, from raider feedback and the Wowhead Forever
+ * guides: Enhancement and Retribution scale with spell damage, Protection
+ * Paladin builds threat with it, and tanks and warriors fill slots with plain
+ * Strength and Agility gear.
+ *
+ * These live here and not in specMapping because its roles also drive the role
+ * bonus in the Loot Score and the Known expansions. A family listed here skips
+ * both the role rule and PHYSICAL_STAT_BY_CLASS; slot and armour rules still
+ * apply.
+ */
+export const CROSSOVER_STATS_BY_SPEC: ReadonlyMap<string, readonly NeedStatKey[]> = new Map<
+  string,
+  readonly NeedStatKey[]
+>([
+  ['Enhancement Shaman', Object.freeze<NeedStatKey[]>(['spell-damage'])],
+  ['Retribution Paladin', Object.freeze<NeedStatKey[]>(['spell-damage', 'agility'])],
+  ['Protection Paladin', Object.freeze<NeedStatKey[]>(['spell-damage', 'strength', 'physical'])],
+  ['Arms/Fury Warrior', Object.freeze<NeedStatKey[]>(['agility'])],
+  ['Protection Warrior', Object.freeze<NeedStatKey[]>(['strength', 'agility', 'physical'])],
+  ['Guardian Druid', Object.freeze<NeedStatKey[]>(['strength', 'agility', 'physical'])],
 ])
 
 const PROFICIENCY_BY_CLASS: ReadonlyMap<string, ClassProficiency> = new Map(
@@ -144,23 +171,16 @@ export function eligibleSlotsFor(className: string | null | undefined): Readonly
   return slots
 }
 
-// A character who never picked a spec still sees a usable picker: the union of
-// the roles of every spec of the class (planner decision).
-function classRoles(className: string): ReadonlySet<Role> {
-  const roles = new Set<Role>()
-  for (const info of Object.values(specMapping)) {
-    if (info.class === className) for (const role of info.roles) roles.add(role)
-  }
-  return roles
-}
-
-function rolesFor(className: string, specName: string | null | undefined): ReadonlySet<Role> {
+// The specMapping keys whose rules apply. A character who never picked a spec,
+// or whose spec is unknown, still sees a usable picker: every spec of the class
+// (planner decision).
+function specKeysFor(className: string, specName: string | null | undefined): string[] {
   if (typeof specName === 'string') {
     const key = specMappingKey(className, specName)
     // hasOwn, because getSpecRoles would also answer for prototype names.
-    if (Object.hasOwn(specMapping, key)) return new Set(getSpecRoles(key))
+    if (Object.hasOwn(specMapping, key)) return [key]
   }
-  return classRoles(className)
+  return Object.keys(specMapping).filter((key) => specMapping[key].class === className)
 }
 
 /**
@@ -175,7 +195,9 @@ export function eligibleNeedsFor(character: {
   if (className === null) return []
 
   const slots = eligibleSlotsFor(className)
-  const roles = rolesFor(className, character.specName)
+  const specKeys = specKeysFor(className, character.specName)
+  const roles = new Set<Role>(specKeys.flatMap((key) => getSpecRoles(key)))
+  const crossoverStats = new Set(specKeys.flatMap((key) => CROSSOVER_STATS_BY_SPEC.get(key) ?? []))
   const physicalStats = PHYSICAL_STAT_BY_CLASS.get(className) ?? []
 
   return NEED_DEFINITIONS.filter((definition) => {
@@ -183,6 +205,7 @@ export function eligibleNeedsFor(character: {
     if (definition.armour !== null && !canWearArmorType(className, ARMOUR_TYPE_BY_KEY[definition.armour])) {
       return false
     }
+    if (crossoverStats.has(definition.stat)) return true
     if (!needRowColumns(definition).roles.some((role) => roles.has(role))) return false
     if (definition.stat === 'strength' || definition.stat === 'agility') {
       return physicalStats.includes(definition.stat)

@@ -529,6 +529,21 @@ describe('POST /api/loot-submissions/submit need refusals (D-07, D-10)', () => {
     expect(statusUpdates(calls).map(u => u.updatePayload?.status)).toEqual(['pending'])
   })
 
+  // regression: raider feedback 2026-12-16, a mixed Enhancement list was refused.
+  it('accepts a list that mixes strength and spell damage for an Enhancement Shaman', async () => {
+    const shaman = { ...baseFixture().character!, class: { name: 'Shaman' }, spec: { name: 'Enhancement' } }
+    const keys = [
+      'two-hand-weapon.strength', // 3
+      'trinket.spell-damage', // 3
+      'ring.physical', // 2
+      'chest.mail.strength', // 1
+      'legs.leather.spell-damage', // 1
+    ]
+    const { res, calls } = await run({ ...baseFixture(), character: shaman, items: needList(keys) })
+    expect(res.status).toBe(200)
+    expect(statusUpdates(calls).map(u => u.updatePayload?.status)).toEqual(['pending'])
+  })
+
   it('reads a one-element array embed the same way as an object', async () => {
     const asArrays = {
       ...baseFixture().character!,
