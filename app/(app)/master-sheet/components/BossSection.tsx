@@ -267,7 +267,12 @@ export const BossSection = memo(function BossSection({
           {/* Mobile Cards */}
           <div className="sm:hidden border-t border-border divide-y divide-border">
             {items.map((ir) => (
-              <div key={ir.item.id} className={`px-4 py-3 space-y-2 ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-destructive/10' : ''}`}>
+              <div
+                key={ir.item.id}
+                data-item-id={ir.item.id}
+                className={`px-4 py-3 space-y-2 ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-destructive/10' : ''} ${isOfficer && onItemClick ? 'cursor-pointer active:bg-muted transition-colors' : ''}`}
+                onClick={isOfficer && onItemClick ? () => onItemClick(ir.item, ir.rankings) : undefined}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <ItemLink
@@ -276,6 +281,7 @@ export const BossSection = memo(function BossSection({
                       className={`font-medium text-13 ${isOfficer && onItemClick ? 'cursor-pointer' : ''}`}
                       onClick={isOfficer && onItemClick ? (e: React.MouseEvent) => {
                         e.preventDefault()
+                        e.stopPropagation()
                         onItemClick(ir.item, ir.rankings)
                       } : undefined}
                     />
@@ -293,7 +299,10 @@ export const BossSection = memo(function BossSection({
                         <div
                           key={index}
                           className={`flex items-baseline gap-1 ${canCompare ? 'cursor-pointer' : ''}`}
-                          onClick={canCompare && onCompare ? () => onCompare(ir.item.name, ranking, ir.rankings[0]) : undefined}
+                          onClick={canCompare && onCompare ? (e: React.MouseEvent) => {
+                            e.stopPropagation()
+                            onCompare(ir.item.name, ranking, ir.rankings[0])
+                          } : undefined}
                         >
                           <span className="text-11 text-foreground-muted">#{index + 1}</span>
                           <span
@@ -416,6 +425,7 @@ const ItemRow = memo(function ItemRow({
   return (
     <tr
       id={`item-${ir.item.id}`}
+      data-item-id={ir.item.id}
       className={`transition-colors hover:bg-muted ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-destructive/10' : ''} ${isOfficer && onItemClick ? 'cursor-pointer' : ''}`}
       onClick={isOfficer && onItemClick ? () => onItemClick(ir.item, ir.rankings) : undefined}
     >

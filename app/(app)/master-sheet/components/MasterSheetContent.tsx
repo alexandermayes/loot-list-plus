@@ -43,7 +43,7 @@ const LootListSummaryView = dynamic(() => import('@/app/components/LootListSumma
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
-import { VirtualizedMasterSheet } from './VirtualizedMasterSheet'
+import { VirtualizedMasterSheet, type MasterSheetHandle } from './VirtualizedMasterSheet'
 const ItemCandidateModal = dynamic(() => import('./ItemCandidateModal').then(mod => ({ default: mod.ItemCandidateModal })), { loading: () => null })
 import { RaidModeView } from './RaidModeView'
 import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
@@ -218,6 +218,11 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const supabase = createClient()
   const searchParams = useSearchParams()
   const scrollPendingRef = useRef<string | null>(null)
+  const sheetRef = useRef<MasterSheetHandle>(null)
+  // Recording or undoing an award reads the sheet again behind the open dialog,
+  // without swapping the page for its loading skeleton.
+  const [awardRefresh, setAwardRefresh] = useState(0)
+  const handledAwardRefresh = useRef(0)
   const { activeTeamId, activeTeam, teams, hasTeams, setTeam } = useRaidTeam()
 
   // Set page title
@@ -696,6 +701,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
   // Load all item rankings when phase is selected
   useEffect(() => {
+    const inBackground = handledAwardRefresh.current !== awardRefresh
+    handledAwardRefresh.current = awardRefresh
     const loadAllRankings = async () => {
       // Get active tier IDs for this phase
       const activeTierIds = phaseTiers
@@ -719,7 +726,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         return
       }
 
-      setContentLoading(true)
+      if (!inBackground) setContentLoading(true)
 
       try {
         // Get all loot items for all active tiers in this phase. D-19: the
@@ -899,6 +906,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         if (visibility.error) {
           console.error('Error loading master-sheet visibility:', visibility.error)
           showNotification('error', 'Couldn\'t load rankings. Check your connection and try again.')
+          // Keep the rankings already on screen when only the refresh failed.
+          if (inBackground) return
           setAllItemRankings(itemsData.map((item: LootItem) => ({ item, rankings: [] })))
           setContentLoading(false)
           return
@@ -1071,6 +1080,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       } catch (err) {
         console.error('Error loading rankings:', err)
         showNotification('error', 'Couldn\'t load master sheet data. Check your connection and try again.')
+        if (inBackground) return
         setAllItemRankings([])
       }
 
@@ -1078,7 +1088,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     }
 
     loadAllRankings()
-  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId])
+  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, awardRefresh])
 
   // Refresh Wowhead tooltips after items are loaded
   // Uses centralized debounced refresh to prevent excessive API calls
@@ -1150,19 +1160,11 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       const itemExists = allItemRankings.some(ir => ir.item.id === itemId)
 
       if (itemExists) {
+        // The sheet mounts a moment after the rankings arrive.
         const timer = setTimeout(() => {
-          const element = document.getElementById(`item-${itemId}`)
-          if (element) {
-            element.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            // Highlight the item briefly
-            element.classList.add('ring-2', 'ring-accent')
-            setTimeout(() => {
-              element.classList.remove('ring-2', 'ring-accent')
-            }, 2000)
-
-            // Clear the pending scroll
-            scrollPendingRef.current = null
-          }
+          if (!sheetRef.current) return
+          sheetRef.current.scrollToItem(itemId)
+          scrollPendingRef.current = null
         }, 600)
 
         return () => clearTimeout(timer)
@@ -1226,10 +1228,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const bossNames = useMemo(() => Object.keys(groupedByBoss).sort((a, b) => getBossOrder(a) - getBossOrder(b)), [groupedByBoss])
 
   const scrollToBoss = useCallback((bossName: string) => {
-    const element = document.getElementById(`boss-${bossName.replace(/\s+/g, '-')}`)
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
+    sheetRef.current?.scrollToBoss(bossName)
   }, [])
 
   const toggleBossCollapse = useCallback((bossName: string) => {
@@ -1282,6 +1281,13 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     item: BossLootItem
     rankings: PlayerRanking[]
   } | null>(null)
+  // Read the open item's rankings from the sheet, so a refresh after an award
+  // also moves the dialog on to the next raider.
+  const candidateRankings = useMemo(() => {
+    if (!candidateModalData) return []
+    return allItemRankings.find(ir => ir.item.id === candidateModalData.item.id)?.rankings ?? candidateModalData.rankings
+  }, [allItemRankings, candidateModalData])
+  const handleAwardComplete = useCallback(() => setAwardRefresh(n => n + 1), [])
 
   const handleItemClick = useCallback((item: BossLootItem, rankings: PlayerRanking[]) => {
     setCandidateModalData({ item, rankings })
@@ -1296,14 +1302,14 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     const ids = new Set<string>()
     if (identity == null) return ids
     // Keys are `${character_id}-${identity}` — match candidates by checking their specific key
-    for (const r of candidateModalData.rankings) {
+    for (const r of candidateRankings) {
       const key = `${r.character_id}-${identity}`
       if (lootReceivedCounts.has(key)) {
         ids.add(r.character_id)
       }
     }
     return ids
-  }, [candidateModalData, lootReceivedCounts])
+  }, [candidateModalData, candidateRankings, lootReceivedCounts])
 
   // Build the Gargul DFT export string. See `formatRankingsForGargul` in
   // domain/loot/gargul-dft.ts — it groups rows that share a wowhead id (e.g.
@@ -2002,12 +2008,13 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                 }
                 variant="card"
                 action={canManageLoot
-                  ? { label: 'View submissions', onClick: () => router.push('/master-loot'), variant: 'primary' as const }
+                  ? hasPermission('manage_submissions') ? { label: 'View submissions', onClick: () => router.push('/loot-submissions'), variant: 'primary' as const } : undefined
                   : hasApprovedSubmission ? undefined : { label: 'Create my loot list', onClick: () => router.push('/loot-list'), variant: 'primary' as const }
                 }
               />
             ) : (
               <VirtualizedMasterSheet
+                ref={sheetRef}
                 sortedRaidTiers={sortedRaidTiers}
                 collapsedRaidTiers={collapsedRaidTiers}
                 collapsedBosses={collapsedBosses}
@@ -2069,7 +2076,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             open={!!candidateModalData}
             onClose={() => setCandidateModalData(null)}
             item={candidateModalData?.item ?? null}
-            rankings={candidateModalData?.rankings ?? []}
+            rankings={candidateRankings}
             priority={candidateModalData?.item ? (itemPriorities[candidateModalData.item.id] ?? null) : null}
             receivedCharacterIds={candidateReceivedIds}
             guildSettings={guildSettings ?? {}}
@@ -2077,6 +2084,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             isOfficer={canManageLoot}
             raidTierId={candidateModalData?.item?.raid_tier_id}
             mostRecentRaidEventId={mostRecentRaidEventId}
+            onAwardComplete={handleAwardComplete}
           />
         )}
         </div>

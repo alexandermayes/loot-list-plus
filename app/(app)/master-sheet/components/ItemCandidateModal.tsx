@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useMemo, useState, useEffect, useCallback } from 'react'
+import { memo, useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody, ModalFooter } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
@@ -79,6 +79,12 @@ function syncedAgo(days: number | null): string {
   if (days === 0) return ' Synced today.'
   if (days === 1) return ' Synced 1 day ago.'
   return ` Synced ${days} days ago.`
+}
+
+/** Award history copy. Proposed wording; owner sign-off is pending. */
+const AWARD_HISTORY_COPY = {
+  error: "Couldn't load recent awards. This item may already have been awarded.",
+  retry: 'Try again',
 }
 
 const EQUIPPED_ID_CAP = 200
@@ -259,6 +265,9 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   const decimalPlaces = guildSettings?.decimal_places ?? 2
   const [recentAwards, setRecentAwards] = useState<LootAward[]>([])
   const [awardsLoading, setAwardsLoading] = useState(false)
+  // A failed read must never look like an item nobody has received.
+  const [awardsError, setAwardsError] = useState(false)
+  const [awardsRetry, setAwardsRetry] = useState(0)
   const [equippedLevels, setEquippedLevels] = useState<EquippedLevelsState | null>(null)
 
   // Award UI state
@@ -266,6 +275,9 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   const [awardReason, setAwardReason] = useState<AwardReason>('')
   const [awardNote, setAwardNote] = useState('')
   const [awarding, setAwarding] = useState(false)
+  // The button's loading state lands a render late, so a held key or a double
+  // click could post twice. The ref closes the gate in the same tick.
+  const awardInFlight = useRef(false)
   const [undoingAwardId, setUndoingAwardId] = useState<string | null>(null)
   // FU-1 of #331, #293: set when the server reports the candidate already
   // has this item on this raid night; confirming then sends this copy.
@@ -305,31 +317,36 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
 
   const { showNotification } = useNotification()
 
-  // Fetch recent loot history for this item when modal opens
-  useEffect(() => {
-    if (!open || !item || !guildId) {
-      setRecentAwards([])
-      return
+  const openItemId = open ? item?.id : undefined
+  const openItemIdRef = useRef(openItemId)
+  useEffect(() => { openItemIdRef.current = openItemId }, [openItemId])
+
+  /** Reads the award history and ignores the answer if another item is open by then. */
+  const loadRecentAwards = useCallback(async (lootItemId: string) => {
+    if (!guildId) return
+    const isCurrent = () => openItemIdRef.current === lootItemId
+    try {
+      const res = await fetch(`/api/loot-history?guild_id=${guildId}&loot_item_id=${lootItemId}&limit=5`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      if (!isCurrent()) return
+      setRecentAwards(data?.data || [])
+      setAwardsError(false)
+    } catch {
+      if (isCurrent()) setAwardsError(true)
+    } finally {
+      if (isCurrent()) setAwardsLoading(false)
     }
+  }, [guildId])
 
-    let cancelled = false
+  // Read the award history for the item whenever the dialog opens on it.
+  useEffect(() => {
+    setRecentAwards([])
+    setAwardsError(false)
+    if (!openItemId || !guildId) return
     setAwardsLoading(true)
-
-    fetch(`/api/loot-history?guild_id=${guildId}&loot_item_id=${item.id}&limit=5`)
-      .then(res => res.ok ? res.json() : null)
-      .then(data => {
-        if (cancelled) return
-        setRecentAwards(data?.data || [])
-      })
-      .catch(() => {
-        if (!cancelled) setRecentAwards([])
-      })
-      .finally(() => {
-        if (!cancelled) setAwardsLoading(false)
-      })
-
-    return () => { cancelled = true }
-  }, [open, item?.id, guildId])
+    void loadRecentAwards(openItemId)
+  }, [openItemId, guildId, awardsRetry, loadRecentAwards])
 
   // Equipped item levels for the item's slot, officers only. Loading and
   // error render no column, so a failed read never reads as Not synced for
@@ -368,7 +385,8 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
 
   const handleAward = useCallback(async () => {
     if (!awardingCandidate || !item || !guildId) return
-    if (noteMissing) return
+    if (noteMissing || awardInFlight.current) return
+    awardInFlight.current = true
     setAwarding(true)
 
     const note = awardNote.trim() || null
@@ -451,42 +469,55 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       if (result.kind === 'failed') throw new Error(result.message)
 
       showNotification('success', `${item.name} awarded to ${awardingCandidate.player_name}`)
-      setAwardingCandidate(null)
-      setExtraCopy(null)
-      setAwardReason('')
-      setAwardNote('')
-
-      // Refresh recent awards
-      const refreshRes = await fetch(`/api/loot-history?guild_id=${guildId}&loot_item_id=${item.id}&limit=5`)
-      if (refreshRes.ok) {
-        const data = await refreshRes.json()
-        setRecentAwards(data?.data || [])
+      // The dialog may be closed or on another item by the time this answers.
+      if (openItemIdRef.current === item.id) {
+        setAwardingCandidate(null)
+        setExtraCopy(null)
+        setAwardReason('')
+        setAwardNote('')
+        await loadRecentAwards(item.id)
       }
 
       onAwardComplete?.()
     } catch (err) {
       showNotification('error', `Failed to award: ${err instanceof Error ? err.message : 'Unknown error'}`)
     } finally {
+      awardInFlight.current = false
       setAwarding(false)
     }
-  }, [awardingCandidate, item, guildId, raidTierId, mostRecentRaidEventId, awardReason, awardNote, noteMissing, extraCopy, bestRankings, receivedCharacterIds, showNotification, onAwardComplete])
+  }, [awardingCandidate, item, guildId, raidTierId, mostRecentRaidEventId, awardReason, awardNote, noteMissing, extraCopy, bestRankings, receivedCharacterIds, showNotification, onAwardComplete, loadRecentAwards])
 
-  // Keyboard shortcuts: Enter to confirm award, Escape to cancel
+  // Focus moves into the award prompt when it opens, so Enter confirms from
+  // there and never from an unrelated control such as Cancel.
+  const awardPanelRef = useRef<HTMLFormElement>(null)
+  const awardingKey = awardingCandidate ? rankingEntryKey(awardingCandidate) : null
+  const awardButtonsRef = useRef(new Map<string, HTMLButtonElement>())
+  const lastAwardingKey = useRef<string | null>(null)
   useEffect(() => {
-    if (!awardingCandidate || !open) return
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && !e.shiftKey && !awarding && !noteMissing) {
-        e.preventDefault()
-        handleAward()
-      } else if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        selectCandidate(null)
-      }
+    if (awardingKey) awardPanelRef.current?.focus()
+    else if (lastAwardingKey.current) awardButtonsRef.current.get(lastAwardingKey.current)?.focus()
+    lastAwardingKey.current = awardingKey
+  }, [awardingKey])
+
+  const handleAwardPanelKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey) return
+    // Holding Enter must not confirm, nor confirm a second copy that the first answer offers.
+    if (e.repeat) {
+      e.preventDefault()
+      return
     }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [awardingCandidate, open, awarding, noteMissing, handleAward, selectCandidate])
+    // Buttons act on their own Enter; everything else in the prompt confirms.
+    if ((e.target as HTMLElement).closest('button, a')) return
+    e.preventDefault()
+    void handleAward()
+  }
+
+  // Escape and a backdrop click close the top layer only: the award prompt
+  // first, then the dialog. A request on its way is left to finish.
+  const handleDismiss = () => {
+    if (!awardingCandidate) onClose()
+    else if (!awardInFlight.current) selectCandidate(null)
+  }
 
   const handleUndoAward = useCallback(async (award: LootAward) => {
     if (!guildId) return
@@ -502,19 +533,14 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
         throw new Error(body.error || `HTTP ${res.status}`)
       }
       showNotification('success', `Award to ${award.character_name} removed`)
-      // Refresh recent awards
-      const refreshRes = await fetch(`/api/loot-history?guild_id=${guildId}&loot_item_id=${item?.id}&limit=5`)
-      if (refreshRes.ok) {
-        const data = await refreshRes.json()
-        setRecentAwards(data?.data || [])
-      }
+      if (item) await loadRecentAwards(item.id)
       onAwardComplete?.()
     } catch (err) {
       showNotification('error', `Failed to undo: ${err instanceof Error ? err.message : 'Unknown error'}`)
     } finally {
       setUndoingAwardId(null)
     }
-  }, [guildId, item?.id, showNotification, onAwardComplete])
+  }, [guildId, item, showNotification, onAwardComplete, loadRecentAwards])
 
   // Generate inline explanations for the top 3 entries, keyed per entry
   const topExplanations = useMemo(() => {
@@ -590,7 +616,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   if (!item) return null
 
   return (
-    <Modal open={open} onClose={onClose} size="full">
+    <Modal open={open} onClose={handleDismiss} size="full">
       <ModalHeader onClose={onClose}>
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -821,9 +847,14 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                       {isOfficer && (
                         <td className="px-4 py-2 text-right">
                           <Button
+                            ref={(el) => {
+                              if (el) awardButtonsRef.current.set(entryKey, el)
+                              else awardButtonsRef.current.delete(entryKey)
+                            }}
                             variant={isConfirming ? 'outline' : 'primary'}
                             size="sm"
                             className={`text-11 h-7 px-3 ${isConfirming ? '' : 'opacity-0 group-hover:opacity-100 transition-opacity'}`}
+                            disabled={awarding}
                             onClick={() => selectCandidate(isConfirming ? null : r)}
                           >
                             {isConfirming ? 'Cancel' : 'Award'}
@@ -840,7 +871,14 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
 
         {/* Award confirmation panel */}
         {awardingCandidate && (
-          <div className="px-6 py-4 border-t border-accent/30 bg-accent/5">
+          <form
+            ref={awardPanelRef}
+            tabIndex={-1}
+            aria-label={`Award ${item.name} to ${awardingCandidate.player_name}`}
+            onSubmit={(e) => { e.preventDefault(); void handleAward() }}
+            onKeyDown={handleAwardPanelKeyDown}
+            className="px-6 py-4 border-t border-accent/30 bg-accent/5 focus-visible:outline-none"
+          >
             <div className="flex items-center gap-3 mb-2">
               <Text size="sm" className="font-medium">
                 Award <ItemLink name={item.name} wowheadId={item.wowhead_id} className="text-sm" /> to{' '}
@@ -887,22 +925,21 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                     placeholder={noteRequired ? 'Explain the override...' : 'Explain the decision...'}
                     value={awardNote}
                     onChange={(e) => setAwardNote(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !noteMissing) handleAward() }}
                   />
                 </div>
               )}
               <Button
+                type="submit"
                 variant="primary"
                 size="sm"
                 loading={awarding}
                 disabled={noteMissing}
-                onClick={handleAward}
               >
                 {showExtraCopyPrompt ? 'Award another copy' : 'Confirm award'}
               </Button>
               <Text size="xs" color="muted" className="hidden sm:block">Enter to confirm, Esc to cancel</Text>
             </div>
-          </div>
+          </form>
         )}
 
         {/* Recent awards (audit receipt) */}
@@ -910,6 +947,13 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
           <Text size="sm" color="secondary" className="font-medium uppercase tracking-wider mb-2">Recent awards</Text>
           {awardsLoading ? (
             <Text size="sm" color="muted">Loading...</Text>
+          ) : awardsError ? (
+            <div role="alert" className="flex flex-wrap items-center gap-3">
+              <Text size="sm" color="muted">{AWARD_HISTORY_COPY.error}</Text>
+              <Button variant="outline" size="sm" onClick={() => setAwardsRetry(n => n + 1)}>
+                {AWARD_HISTORY_COPY.retry}
+              </Button>
+            </div>
           ) : recentAwards.length === 0 ? (
             <Text size="sm" color="muted">This item hasn&apos;t been awarded yet.</Text>
           ) : (

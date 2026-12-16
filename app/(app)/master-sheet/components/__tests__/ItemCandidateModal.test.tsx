@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ItemCandidateModal } from '../ItemCandidateModal'
 import type { PlayerRanking, LootItem } from '../BossSection'
@@ -239,6 +239,141 @@ describe('ItemCandidateModal second copy on one raid night', () => {
     expect(screen.queryByRole('button', { name: C2 })).not.toBeInTheDocument()
     expect(toasts('error')).toEqual([])
     expect(onAwardComplete).toHaveBeenCalledTimes(1)
+  })
+})
+
+// One intended award is one request, whatever key or button confirms it, and
+// Escape backs out of the award prompt without closing the whole dialog.
+describe('ItemCandidateModal award safety', () => {
+  beforeEach(() => {
+    showNotification.mockReset()
+    vi.unstubAllGlobals()
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  async function openNote() {
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'override')
+    const note = screen.getByPlaceholderText('Explain the override...')
+    await userEvent.type(note, 'Council vote')
+    return note
+  }
+
+  it('S1 Enter in the note field sends one award', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    await openNote()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    expect(posts).toHaveLength(1)
+    expect(posts[0].items[0]).toMatchObject({ reason: 'override', note: 'Council vote' })
+  })
+
+  it('S2 holding Enter or double-clicking Confirm sends one award', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    const note = await openNote()
+    for (const repeat of [false, true, true]) fireEvent.keyDown(note, { key: 'Enter', repeat })
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    expect(posts).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    const confirm = screen.getByRole('button', { name: 'Confirm award' })
+    act(() => {
+      confirm.click()
+      confirm.click()
+    })
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS, SUCCESS]))
+    expect(posts).toHaveLength(2)
+  })
+
+  it('S3 Enter on Cancel cancels and records nothing', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    screen.getByRole('button', { name: 'Cancel' }).focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.queryByRole('button', { name: 'Confirm award' })).not.toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+  })
+
+  it('S4 the first Escape closes the award prompt and the second closes the dialog', async () => {
+    stubFetch([])
+    const onClose = vi.fn()
+    render(
+      <ItemCandidateModal
+        open
+        onClose={onClose}
+        item={ITEM}
+        rankings={[ranking()]}
+        priority={null}
+        receivedCharacterIds={new Set()}
+        guildSettings={{}}
+        guildId="guild-1"
+        isOfficer
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: 'Confirm award' })).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('S5 a failed award keeps the reason and note so the officer can retry', async () => {
+    const { posts } = stubFetch([{ index: 0, success: false, error: 'boom' }])
+    renderModal()
+    const note = await openNote()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm award' }))
+    await waitFor(() => expect(toasts('error')).toEqual(['Failed to award: boom']))
+    expect(note).toHaveValue('Council vote')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm award' }))
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    expect(posts).toHaveLength(2)
+  })
+
+  it('S6 cancelling gives focus back to the row that opened the prompt', async () => {
+    stubFetch([])
+    renderModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Award' })).toHaveFocus()
+  })
+
+  it('S7 a failed history read says so instead of "not awarded yet", and retries', async () => {
+    let fail = true
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(
+      url.startsWith('/api/loot-history') && fail
+        ? ({ ok: false, status: 500, json: () => Promise.resolve({}) } as Response)
+        : ({ ok: true, status: 200, json: () => Promise.resolve({ data: [], characters: {} }) } as Response),
+    )))
+    renderModal()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load recent awards")
+    expect(screen.queryByText("This item hasn't been awarded yet.")).not.toBeInTheDocument()
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText("This item hasn't been awarded yet.")).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('S8 a viewer without loot permission gets no award or undo control', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ data: [{ id: 'a1', character_name: 'Jaina', character_class_color: null, awarded_date: '2026-12-01', awarded_by_name: null, notes: null }] }),
+    } as Response)))
+    render(
+      <ItemCandidateModal open onClose={() => {}} item={ITEM} rankings={[ranking()]} priority={null}
+        receivedCharacterIds={new Set()} guildSettings={{}} guildId="guild-1" isOfficer={false} />,
+    )
+    expect(await screen.findByText('Jaina')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Award' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   })
 })
 

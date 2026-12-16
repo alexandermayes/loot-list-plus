@@ -168,6 +168,7 @@ const ModalHeader = React.forwardRef<HTMLDivElement, ModalHeaderProps>(
       <div className="flex-1 min-w-0">{children}</div>
       {showCloseButton && onClose && (
         <button
+          type="button"
           onClick={onClose}
           className="p-1 -m-1 text-muted-foreground hover:text-foreground transition-colors rounded-lg hover:bg-muted"
           aria-label="Close"
