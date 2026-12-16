@@ -15,6 +15,10 @@
  * MoP). Slot 'Recipe' is skipped because GH-284 D-03 shows every recipe to
  * every class.
  *
+ * WoW Forever is not in the package. Its locks come from the Wowhead details
+ * committed in data/expansions/forever/reference/raid-loot-items.json, under
+ * the same two slot rules.
+ *
  * Offline and deterministic: no network, no cache, no date line, so a re-run
  * on unchanged data is byte-identical and the Refresh Item Data workflow's
  * `git diff --quiet` stays quiet.
@@ -30,6 +34,7 @@ import { classicRaids } from '../data/classic-wow-raids'
 import { tbcRaids } from '../data/tbc-raids'
 import { wrathRaids } from '../data/wrath-raids'
 import { CLASS_PROFICIENCIES } from '../data/class-proficiencies'
+import { allForeverItemRows } from '../data/expansions/forever/item-rows'
 
 const CLASSES_LINE_PREFIX = 'Classes: '
 const EXCLUDED_SLOTS = new Set(['Token', 'Recipe'])
@@ -96,6 +101,13 @@ function collectRestrictions(raids: RaidLike[], packageItems: Map<number, Packag
   return restrictions
 }
 
+/** Forever drops with a lock. An id an older catalog already covers keeps that entry. */
+function collectForeverRestrictions(seen: ReadonlySet<number>): Restriction[] {
+  return allForeverItemRows()
+    .filter(row => row.classes.length > 0 && !EXCLUDED_SLOTS.has(row.slot) && !seen.has(row.wowheadId))
+    .map(row => ({ id: row.wowheadId, name: row.name, classes: [...row.classes] }))
+}
+
 function generateMappingFile(all: Restriction[], counts: Record<string, number>): string {
   const sorted = [...all].sort((a, b) => a.id - b.id)
   const lines = sorted.map(r => `  ${r.id}: [${r.classes.map(c => `'${c}'`).join(', ')}], // ${r.name}`)
@@ -112,6 +124,7 @@ function generateMappingFile(all: Restriction[], counts: Record<string, number>)
  * Source: the wow-classic-items package's "Classes:" tooltip line, the only
  * place the package exposes a class lock. Covers every Classic, TBC and
  * Wrath catalog item that carries one. Cata and MoP are not in the package.
+ * WoW Forever's locks come from the committed Wowhead details of its drops.
  *
  * Rule: slot 'Token' is excluded because data/token-class-mapping.ts is the
  * token rule and also covers Cata and MoP; slot 'Recipe' is excluded because
@@ -141,9 +154,10 @@ function main() {
   const classic = collectRestrictions(classicRaids, packageItems, seen)
   const tbc = collectRestrictions(tbcRaids, packageItems, seen)
   const wrath = collectRestrictions(wrathRaids, packageItems, seen)
-  const counts = { Classic: classic.length, TBC: tbc.length, Wrath: wrath.length }
-  const all = [...classic, ...tbc, ...wrath]
-  console.log(`Class-locked catalog items: ${all.length} (${counts.Classic} Classic, ${counts.TBC} TBC, ${counts.Wrath} Wrath)`)
+  const forever = collectForeverRestrictions(seen)
+  const counts = { Classic: classic.length, TBC: tbc.length, Wrath: wrath.length, Forever: forever.length }
+  const all = [...classic, ...tbc, ...wrath, ...forever]
+  console.log(`Class-locked catalog items: ${all.length} (${counts.Classic} Classic, ${counts.TBC} TBC, ${counts.Wrath} Wrath, ${counts.Forever} Forever)`)
 
   const outputPath = path.join(__dirname, '../data/item-class-restrictions.ts')
   fs.writeFileSync(outputPath, generateMappingFile(all, counts))

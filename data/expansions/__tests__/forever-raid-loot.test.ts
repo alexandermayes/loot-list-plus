@@ -4,6 +4,7 @@ import itemsFile from '@/data/expansions/forever/reference/raid-loot-items.json'
 import {
   BOSS_ALSO_KNOWN_AS,
   FOREVER_DROPS,
+  FOREVER_UNPLACED_DROPS,
   TRASH_KEY,
   describeItem,
   raidLootFor,
@@ -41,12 +42,20 @@ describe('Forever raid loot data', () => {
     expect(allIds.filter(id => !getItemIconUrl(id))).toEqual([])
   })
 
-  it('reports the four Barrow Deeps bosses nobody has loot for, and no others', () => {
-    expect(raidLootFor(raidNamed('Barrow Deeps')).unreported.map(boss => boss.name)).toEqual([
-      'Torment of the Sayaad', "Del'lynar Songwood", 'Sonya Darkhallow', 'Umbrinoth',
-    ])
-    expect(raidLootFor(raidNamed('Hyjal Summit')).unreported).toEqual([])
-    expect(raidLootFor(raidNamed("Onyxia's Lair")).unreported).toEqual([])
+  // The daily tracker edits the list, so nothing here may pin how many drops or
+  // which items there are, only what must always hold.
+  it('has drops for every boss, trash in the raids that have it, and reports an empty boss', () => {
+    for (const raid of FOREVER_MANIFEST.raids) expect(raidLootFor(raid).unreported, raid.name).toEqual([])
+    expect(raidLootFor(raidNamed('Barrow Deeps')).trash.length).toBeGreaterThan(0)
+    expect(raidLootFor(raidNamed('Hyjal Summit')).trash.length).toBeGreaterThan(0)
+
+    const raid = { ...raidNamed('Barrow Deeps'), bosses: [{ ...raidNamed('Barrow Deeps').bosses[0], key: 'new-boss' }] }
+    expect(raidLootFor(raid).unreported.map(boss => boss.key)).toEqual(['new-boss'])
+  })
+
+  it('keeps the unplaced ids off the drop list', () => {
+    const unplaced = Object.values(FOREVER_UNPLACED_DROPS).flat()
+    expect(unplaced.filter(id => allIds.includes(id))).toEqual([])
   })
 
   it('puts every equippable item in a slot group', () => {

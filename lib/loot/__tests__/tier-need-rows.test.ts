@@ -171,14 +171,20 @@ describe('MasterSheetContent need wiring (source assertions)', () => {
   it('W1: loads need rows by tier, keeps only ranked needs, and sends need ids in the POST body', () => {
     expect(source).toContain('fetchTierNeedRows(')
     expect(source).toContain('keepRankedNeedRows(')
-    expect(source).toContain('item_ids: [...itemIds, ...needIds]')
+    expect(source).toContain('item_ids: [...itemIds, ...discoveryDropIds, ...needIds]')
   })
 
   it('W2: the item read is item-only and the BLP GET for needs is a separate request for ranked ids', () => {
     expect(source).toContain(".eq('kind', 'item')")
     expect(source).toContain('shownNeedIds')
-    // The first BLP GET still carries item ids only.
-    expect(source).toContain('item_ids=${itemIds.join(\',\')}')
+    // The first BLP GET still carries item ids only, and every one goes in chunks.
+    expect(source).toContain('fetchBlp(guildId, itemIds)')
+    expect(source).toContain('item_ids=${chunk.join(\',\')}')
+  })
+
+  it('W4: a Discovery tier drop shows only when a list ranks it', () => {
+    expect(source).toContain('const itemsData = allItems.filter(item => !isDiscoveryDrop(item))')
+    expect(source).toContain('discoveryDrops.filter(item => rankedIds.has(item.id))')
   })
 
   it('W3: received counts and skip candidates key by itemIdentityKey', () => {

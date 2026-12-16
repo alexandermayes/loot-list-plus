@@ -19,6 +19,15 @@ import type { WowClassName } from './class-proficiencies'
  */
 export const TOKEN_CLASS_MAPPING: Record<string, WowClassName[]> = {
   // ============================================================================
+  // WOW FOREVER TIER 1 TOKENS (Hyjal Summit, Onyxia's Lair)
+  // From the "Classes:" line on Wowhead. item-rows.test.ts compares them with
+  // the tooltips in reference/raid-loot-items.json.
+  // ============================================================================
+  'of the Harbinger': ['Warrior', 'Shaman', 'Warlock'],
+  'of the Sentinel': ['Paladin', 'Rogue', 'Priest'],
+  'of the Warden': ['Hunter', 'Mage', 'Druid'],
+
+  // ============================================================================
   // TBC TIER 4 TOKENS (Karazhan, Gruul's Lair, Magtheridon's Lair)
   // ============================================================================
   'Fallen Hero': ['Hunter', 'Mage', 'Warlock'],

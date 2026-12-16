@@ -1,111 +1,41 @@
 /**
- * What each WoW Forever boss drops, for the read-only raid loot view.
+ * What each WoW Forever boss drops. Read by the raid loot view, and by
+ * item-rows.ts, which turns it into the rows every Forever guild holds.
+ * Client-safe, but the details file is large, so load it lazily.
  *
- * Nothing here can be ranked or awarded: Forever lists are made of needs until
- * raiders can swap them for items (KNOWN-01). Client-safe, but the details file
- * is large, so load it lazily.
- *
- * Which boss drops what comes from player reports: Method's phase 1 list
- * (2026-12-14) and Conquest Capped's (2026-12-12), checked against the "Dropped
- * by" line on Wowhead. The three never disagreed on a boss. The game files hold
- * the item ids but no drop tables, so this list is edited by hand, then
- * `npm run loot:forever` refreshes the details.
+ * The game files hide raid drops, so which boss drops what comes from player
+ * reports. The first lists were entered by hand from Method (2026-12-14 and
+ * 2026-12-16) and Conquest Capped (2026-12-12) and checked against the "Dropped
+ * by" line on Wowhead. Since then scripts/expansions/track-raid-loot.ts checks
+ * That's My BIS's published Forever table every day and opens a pull request
+ * when something changed. To add a drop by hand, edit
+ * reference/raid-loot-drops.json and run `npm run loot:forever`.
  */
 import type { ManifestBoss, ManifestRaid } from '@/domain/expansion/manifest-schema'
+import dropsFile from '@/data/expansions/forever/reference/raid-loot-drops.json'
 import itemsFile from '@/data/expansions/forever/reference/raid-loot-items.json'
 
 /** Key for drops that come from the raid's trash, not a boss. */
 export const TRASH_KEY = 'trash'
 
-/** Manifest raid name, then manifest boss key, then item ids. */
-export const FOREVER_DROPS: Readonly<Record<string, Readonly<Record<string, readonly number[]>>>> = {
-  'Barrow Deeps': {
-    chillhowl: [
-      278615, 278607, 18204, 278657, 279493, 278616, 278611, 278656, 278555, 278666, 277172,
-    ],
-    'well-of-sorrow': [
-      278929, 278933, 278931, 278928, 279495, 278932, 278930, 278927, 278661, 278667, 277178,
-    ],
-    amethrax: [
-      278914, 278662, 279494, 278918, 278663, 278920, 278919, 278921, 278614, 278658, 277179,
-    ],
-    'khalith-the-dreadspinner': [
-      278936, 278942, 278935, 278938, 278659, 278934, 279496, 278939, 278664, 277174, 278660,
-    ],
-    'elder-tangleclaw': [
-      278960, 278959, 278962, 278947, 279497, 278958, 278961, 278669, 278668, 278963, 277175,
-    ],
-  },
-  'Hyjal Summit': {
-    'bandalar-summit-guardian': [
-      278206, 278212, 278215, 278509, 278207, 278210, 278213, 278205, 278496, 278204, 278513,
-      278203, 278211, 278214, 278519, 278208, 278209, 278202, 18202,
-    ],
-    'old-gloomlurker': [
-      278417, 278421, 278425, 278514, 278420, 278422, 278508, 278413, 278510, 278418, 278416,
-      278424, 278414, 278503, 278426, 278419, 278227, 278226,
-    ],
-    'time-lost-battalion': [
-      278258, 278263, 278526, 278539, 278259, 278255, 278257, 278264, 278256, 279489, 278268,
-      278520, 278267, 278254, 278266, 278498, 278269, 278218, 278260,
-    ],
-    'sylvestris-and-stormwraith': [
-      278280, 278273, 278546, 278298, 278297, 278275, 278296, 278499, 278537, 278277, 278272,
-      278295, 278294, 278274, 278547, 18203, 278220, 278219, 278278,
-    ],
-    'priestess-of-the-eclipse': [
-      278302, 278524, 278538, 279487, 278299, 278307, 278500, 278300, 278310, 278308, 278303,
-      278309, 278306, 278301, 278311, 278304, 278221, 278305,
-    ],
-    'the-restoration-of-alaro': [
-      278318, 278313, 278315, 278323, 278312, 278317, 278541, 278314, 278544, 278542, 278321,
-      278322, 278320, 278319, 278501, 278480, 278316, 278222,
-    ],
-    'tracker-stillwind': [
-      279042, 279041, 279040, 278451, 278410, 278412, 278502, 278390, 278389, 278411, 278224,
-      16665,
-    ],
-    'ancient-of-decay': [
-      278247, 279484, 278237, 278271, 278270, 278236, 278251, 279486, 278250, 279485, 278239,
-      278497, 278240, 272403, 278248, 278511, 278238, 278253, 278217, 278216,
-    ],
-    'gharalis-the-abyssal': [
-      278432, 278504, 278442, 278431, 278434, 278435, 278545, 278430, 278438, 278428, 279491,
-      278436, 279492, 278439, 278433, 280206, 278228, 278440,
-    ],
-    'kathris-the-haunted': [
-      279030, 279029, 279028, 278450, 278453, 278449, 278505, 278445, 278474, 278463, 278229,
-    ],
-    'council-of-thorns': [
-      278457, 279490, 278458, 278407, 278408, 279488, 278443, 278455, 278409, 278456, 278506,
-      278454, 278447,
-    ],
-    'nythus-the-dreambound': [
-      278475, 278441, 278394, 278429, 278473, 278507, 278464, 278448, 278395, 278461, 266151,
-      278405,
-    ],
-    'the-wild-king': [
-      279026, 279025, 279024, 278488, 279482, 278481, 280205, 280210, 280211, 280209, 278486,
-      280213, 291869, 278487, 280207, 278477, 278427,
-    ],
-    trash: [
-      279515, 279514, 279517, 279516, 279518, 279513,
-    ],
-  },
-  "Onyxia's Lair": {
-    onyxia: [
-      279033, 279032, 279031, 18205, 278550, 17078, 279047, 278549, 278552, 278548, 278553,
-      18813, 17064, 17068, 228162, 228166, 278551, 17075, 17067, 228165, 22890, 22891, 21106,
-      18423, 18705, 17966,
-    ],
-  },
-}
+/**
+ * Manifest raid name, then manifest boss key, then item ids. The daily tracker
+ * (scripts/expansions/track-raid-loot.ts) edits the file behind this.
+ */
+export const FOREVER_DROPS: Readonly<Record<string, Readonly<Record<string, readonly number[]>>>> = dropsFile.raids
+
+/**
+ * Raid drops nobody has tied to a boss yet. They stay off every page and out of
+ * every guild until the tracker can place them.
+ */
+export const FOREVER_UNPLACED_DROPS: Readonly<Record<string, readonly number[]>> = dropsFile.unplaced
 
 /**
  * The boss raiders see, where the game names the encounter after something
- * else. Guides and Wowhead list these two by the character.
+ * else. Guides and Wowhead list these by the character.
  */
 export const BOSS_ALSO_KNOWN_AS: Readonly<Record<string, string>> = {
+  'torment-of-the-sayaad': 'Ravus and Darlissa',
   'priestess-of-the-eclipse': 'Anara Chillwind',
   'the-restoration-of-alaro': 'Elder Minderel',
 }

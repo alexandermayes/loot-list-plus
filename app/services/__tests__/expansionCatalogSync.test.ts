@@ -1,11 +1,19 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { planCatalogSync, syncExpansionCatalog } from '../expansionCatalogSync'
 import { FOREVER_MANIFEST } from '@/data/expansions/forever/manifest'
 import type { ManifestRaid } from '@/domain/expansion/manifest-schema'
 import { NEED_DEFINITIONS } from '@/domain/loot/needs'
+
+// Items have their own tests, sync included (forever-item-seeder.test.ts). The
+// fake below knows tiers and needs only, so the item step does nothing here.
+vi.mock('@/app/services/forever-item-seeder', () => ({
+  readItemIdsByTier: vi.fn(async () => new Map()),
+  planItemRows: vi.fn(() => []),
+  seedItemRows: vi.fn(async () => 0),
+}))
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnySupabase = any
