@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ErrorState } from '@/components/ui/error-state'
 import ItemLink from '@/app/components/ItemLink'
 import { getCellState, getCellStyle, type CellState } from './cell-state'
 import type {
@@ -31,10 +32,15 @@ const KEY_TO_STATE: Record<string, CellState> = {
   '0': 'empty',
 }
 
+// Proposed copy; owner sign-off is pending.
+const ATTENDANCE_LOAD_ERROR = "Couldn't load attendance for this raid. Check your connection and try again."
+
 interface RaidMemberListProps {
   raidId: string
   members: Member[]
   attendanceMap: Record<string, AttendanceStatus> | undefined
+  attendanceFailed?: boolean
+  onRetryAttendance?: (raidId: string) => void
   loot: RaidLootEntry[] | undefined
   unlinkedAttendees: UnlinkedAttendee[] | undefined
   useSignups: boolean
@@ -97,6 +103,8 @@ export function RaidMemberList({
   raidId,
   members,
   attendanceMap,
+  attendanceFailed = false,
+  onRetryAttendance,
   loot,
   unlinkedAttendees,
   useSignups,
@@ -133,6 +141,18 @@ export function RaidMemberList({
 
   const noMembers = members.length === 0
   const noUnlinked = !unlinkedAttendees || unlinkedAttendees.length === 0
+
+  if (attendanceFailed) {
+    return (
+      <div className="border-t border-border px-4 sm:px-6 py-4">
+        <ErrorState
+          message={ATTENDANCE_LOAD_ERROR}
+          onRetry={onRetryAttendance ? () => onRetryAttendance(raidId) : undefined}
+          size="compact"
+        />
+      </div>
+    )
+  }
 
   if (noMembers && noUnlinked) {
     return (
@@ -272,6 +292,7 @@ export function RaidMemberList({
                       variant="ghost"
                       size="icon"
                       className="h-7 w-7 flex-shrink-0 mr-1"
+                      aria-label={`Actions for ${member.character_name}`}
                     >
                       <HugeiconsIcon icon={MoreVerticalIcon} size={16} />
                     </Button>
@@ -328,6 +349,19 @@ export function RaidMemberList({
                       className={state === 'no-show' ? 'bg-muted' : ''}
                     >
                       Mark as no show
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() =>
+                        onSetAttendanceStatus(
+                          raidId,
+                          member.character_id,
+                          member.user_id,
+                          'excused'
+                        )
+                      }
+                      className={state === 'excused' ? 'bg-muted' : ''}
+                    >
+                      Mark as excused
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() =>
