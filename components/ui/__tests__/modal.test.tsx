@@ -436,7 +436,7 @@ describe('Modal', () => {
         <input aria-label="Picker" onKeyDown={(e) => { if (e.key === 'Escape') e.preventDefault() }} />
       </Modal>
     )
-    screen.getByLabelText('Picker').focus()
+    screen.getByRole('textbox', { name: 'Picker' }).focus()
     await user.keyboard('{Escape}')
     expect(onClose).not.toHaveBeenCalled()
   })

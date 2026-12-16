@@ -131,7 +131,8 @@ const WowheadItemLink = memo(function WowheadItemLink({ name, wowheadId, classNa
           <span className="inline-block w-[18px] h-[18px] rounded-sm flex-shrink-0 bg-muted" />
         )
       )}
-      <span className="truncate min-w-0">{name}</span>
+      {/* block: Wowhead makes the link inline-block, and an inline span cannot truncate */}
+      <span className="block truncate min-w-0">{name}</span>
     </a>
   )
 })

@@ -1,18 +1,18 @@
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 import { Modal, ModalTitle } from '@/components/ui/modal'
 import NotificationContainer from '@/app/components/NotificationContainer'
 import { NotificationProvider, useNotification } from '../NotificationContext'
 
 let notify: ReturnType<typeof useNotification>['showNotification']
-function Probe() {
-  notify = useNotification().showNotification
-  return null
-}
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <NotificationProvider>{children}<NotificationContainer /></NotificationProvider>
+)
 
 beforeEach(() => {
   vi.useFakeTimers()
-  render(<NotificationProvider><Probe /><NotificationContainer /></NotificationProvider>)
+  notify = renderHook(() => useNotification(), { wrapper }).result.current.showNotification
 })
 afterEach(() => vi.useRealTimers())
 
