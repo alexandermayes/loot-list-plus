@@ -2300,7 +2300,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                     </div>
                   )}
                   {attendanceData.total === 0 && (
-                    <p className="text-11 text-muted-foreground mt-2">No raids logged yet</p>
+                    <p className="text-11 text-muted-foreground mt-2">No raids count toward attendance yet</p>
                   )}
                 </Card>
               )}
