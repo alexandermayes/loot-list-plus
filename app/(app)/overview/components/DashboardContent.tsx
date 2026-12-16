@@ -25,6 +25,7 @@ const GuardianConversionBanner = dynamic(() => import('@/app/components/Guardian
   loading: () => null
 })
 import { parseDate, parseDay, toDateString } from '@/utils/date'
+import { usePendingSubmissionCount } from '@/app/hooks/usePendingSubmissionCount'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { DashboardDataSkeleton } from '@/components/ui/skeletons'
@@ -315,6 +316,11 @@ interface Character {
   }
 }
 
+/** A list the raider has to pick up again: unfinished, or sent back by an officer. */
+function needsRaiderAction(status: string): boolean {
+  return status === 'draft' || status === 'rejected' || status === 'needs_revision'
+}
+
 interface LootSubmission {
   id: string
   character_id: string
@@ -393,6 +399,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
 
   // New dashboard state
   const [allSubmissions, setAllSubmissions] = useState<LootSubmission[]>([]) // For current character
+  const [listsFailed, setListsFailed] = useState(false)
+  const { count: pendingReviewCount } = usePendingSubmissionCount(activeGuild?.id ?? null, hasPermission('manage_submissions'))
   const [lootPriority, setLootPriority] = useState<LootPriorityItem[]>([])
   const [receivedItems, setReceivedItems] = useState<ReceivedItem[]>([])
   const [actionsNeeded, setActionsNeeded] = useState<LootSubmission[]>([])
@@ -830,11 +838,12 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       })
 
       setAllSubmissions(transformedSubmissions)
+      setListsFailed(Boolean(submissionsError))
 
       const completedCount = transformedSubmissions.filter(s => s.status === 'approved').length
       const pendingCount = transformedSubmissions.filter(s => s.status === 'pending').length
       const actionsCount = transformedSubmissions.filter(s =>
-        s.status === 'draft' || s.status === 'needs_revision'
+        needsRaiderAction(s.status)
       ).length
 
       setStats({
@@ -844,7 +853,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       })
 
       const actions = transformedSubmissions.filter(s =>
-        s.status === 'draft' || s.status === 'needs_revision'
+        needsRaiderAction(s.status)
       )
       setActionsNeeded(actions)
 
@@ -1205,6 +1214,71 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         }
       } catch (error) {
         // Attendance system not set up yet, use rank only
+      }
+
+      // Attendance, trial progress and the raid schedule do not depend on a list,
+      // so they are set before the returns below for a raider without one.
+      // Attendance snapshot
+      const attPercentage = totalRaidCount > 0 ? attendedRaidCount / totalRaidCount : 0
+      let tierInfo: { current: string; nextTier: string; raidsNeeded: number; nextBonus: number } | undefined
+      if (savedGuildSettings?.attendance_type === 'breakpoint' && totalRaidCount > 0) {
+        const thresholds = [
+          { name: 'High', threshold: savedGuildSettings.max_attendance_threshold, bonus: savedGuildSettings.max_attendance_bonus },
+          { name: 'Mid', threshold: savedGuildSettings.middle_attendance_threshold, bonus: savedGuildSettings.middle_attendance_bonus },
+          { name: 'Low', threshold: savedGuildSettings.bottom_attendance_threshold, bonus: savedGuildSettings.bottom_attendance_bonus },
+        ]
+        let currentTier = 'None'
+        let nextTier = thresholds[thresholds.length - 1]
+        for (let i = 0; i < thresholds.length; i++) {
+          if (attPercentage >= thresholds[i].threshold) {
+            currentTier = thresholds[i].name
+            nextTier = i > 0 ? thresholds[i - 1] : thresholds[i]
+            break
+          }
+        }
+        if (currentTier !== thresholds[0].name) {
+          const raidsNeeded = Math.ceil(nextTier.threshold * totalRaidCount) - attendedRaidCount
+          tierInfo = {
+            current: currentTier,
+            nextTier: nextTier.name,
+            raidsNeeded: Math.max(0, raidsNeeded),
+            nextBonus: nextTier.bonus
+          }
+        }
+      }
+      setAttendanceData({
+        percentage: Math.round(attPercentage * 100),
+        attended: attendedRaidCount,
+        total: totalRaidCount,
+        tierInfo,
+        missedRaids: missedRaids.length > 0 ? missedRaids : undefined,
+      })
+
+      // Trial progress
+      if (membershipStatus === 'trial') {
+        const weeksRequired = savedGuildSettings?.trial_auto_promote_weeks || 4
+        let weeksCompleted = 0
+        if (trialStartedAt) {
+          const started = new Date(trialStartedAt)
+          const now = new Date()
+          weeksCompleted = Math.floor((now.getTime() - started.getTime()) / (7 * 24 * 60 * 60 * 1000))
+        }
+        setTrialData({
+          isTrial: true,
+          startedAt: trialStartedAt,
+          weeksCompleted: Math.min(weeksCompleted, weeksRequired),
+          weeksRequired,
+          autoPromote: savedGuildSettings?.trial_auto_promote_enabled || false
+        })
+      } else {
+        setTrialData(null)
+      }
+
+      // Next raid dates
+      if (savedRaidDays.length > 0) {
+        setNextRaidDates(getNextRaidDates(savedRaidDays, savedTimezone, 2))
+      } else {
+        setNextRaidDates([])
       }
 
       // Await the submission items that started fetching in parallel with guild settings
@@ -1692,69 +1766,6 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           : null
       })
 
-      // Attendance snapshot
-      const attPercentage = totalRaidCount > 0 ? attendedRaidCount / totalRaidCount : 0
-      let tierInfo: { current: string; nextTier: string; raidsNeeded: number; nextBonus: number } | undefined
-      if (savedGuildSettings?.attendance_type === 'breakpoint' && totalRaidCount > 0) {
-        const thresholds = [
-          { name: 'High', threshold: savedGuildSettings.max_attendance_threshold, bonus: savedGuildSettings.max_attendance_bonus },
-          { name: 'Mid', threshold: savedGuildSettings.middle_attendance_threshold, bonus: savedGuildSettings.middle_attendance_bonus },
-          { name: 'Low', threshold: savedGuildSettings.bottom_attendance_threshold, bonus: savedGuildSettings.bottom_attendance_bonus },
-        ]
-        let currentTier = 'None'
-        let nextTier = thresholds[thresholds.length - 1]
-        for (let i = 0; i < thresholds.length; i++) {
-          if (attPercentage >= thresholds[i].threshold) {
-            currentTier = thresholds[i].name
-            nextTier = i > 0 ? thresholds[i - 1] : thresholds[i]
-            break
-          }
-        }
-        if (currentTier !== thresholds[0].name) {
-          const raidsNeeded = Math.ceil(nextTier.threshold * totalRaidCount) - attendedRaidCount
-          tierInfo = {
-            current: currentTier,
-            nextTier: nextTier.name,
-            raidsNeeded: Math.max(0, raidsNeeded),
-            nextBonus: nextTier.bonus
-          }
-        }
-      }
-      setAttendanceData({
-        percentage: Math.round(attPercentage * 100),
-        attended: attendedRaidCount,
-        total: totalRaidCount,
-        tierInfo,
-        missedRaids: missedRaids.length > 0 ? missedRaids : undefined,
-      })
-
-      // Trial progress
-      if (membershipStatus === 'trial') {
-        const weeksRequired = savedGuildSettings?.trial_auto_promote_weeks || 4
-        let weeksCompleted = 0
-        if (trialStartedAt) {
-          const started = new Date(trialStartedAt)
-          const now = new Date()
-          weeksCompleted = Math.floor((now.getTime() - started.getTime()) / (7 * 24 * 60 * 60 * 1000))
-        }
-        setTrialData({
-          isTrial: true,
-          startedAt: trialStartedAt,
-          weeksCompleted: Math.min(weeksCompleted, weeksRequired),
-          weeksRequired,
-          autoPromote: savedGuildSettings?.trial_auto_promote_enabled || false
-        })
-      } else {
-        setTrialData(null)
-      }
-
-      // Next raid dates
-      if (savedRaidDays.length > 0) {
-        setNextRaidDates(getNextRaidDates(savedRaidDays, savedTimezone, 2))
-      } else {
-        setNextRaidDates([])
-      }
-
       // Competition data
       setCompetitionData(competitionMap)
 
@@ -1913,8 +1924,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
     }
 
     // Priority 3: Officer actions waiting
-    if (hasPermission('manage_submissions') && actionsNeeded.length > 0) {
-      return `${actionsNeeded.length} submission${actionsNeeded.length === 1 ? '' : 's'} waiting for review.`
+    if (pendingReviewCount > 0) {
+      return `${pendingReviewCount} submission${pendingReviewCount === 1 ? '' : 's'} waiting for review.`
     }
 
     // Priority 4: #1 priority item
@@ -1928,7 +1939,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
     }
 
     return `Viewing loot for ${charName}`
-  }, [activeCharacter?.name, nextRaidDates, lootListDeadline, hasPermission, actionsNeeded.length, lootPriority, receivedItems.length])
+  }, [activeCharacter?.name, nextRaidDates, lootListDeadline, pendingReviewCount, lootPriority, receivedItems.length])
 
   // Show welcome screen if no active guild (after loading completes)
   // Dev preview: ?welcome=true forces the welcome screen for testing
@@ -1996,20 +2007,21 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
 
               const phaseStatus: Record<number, string | undefined> = {}
               for (const sub of allSubmissions) {
-                if (sub.phase != null) phaseStatus[sub.phase] = sub.status
+                // Newest first, so an older list never hides the current one.
+                if (sub.phase != null) phaseStatus[sub.phase] ??= sub.status
               }
 
               const statusTextColor = (status?: string) => {
                 if (status === 'approved') return 'text-success'
                 if (status === 'pending') return 'text-yellow-500'
-                if (status === 'needs_revision') return 'text-destructive'
+                if (status === 'rejected' || status === 'needs_revision') return 'text-destructive'
                 return 'text-muted-foreground'
               }
 
               const statusLabel = (status?: string) => {
                 if (status === 'approved') return 'Approved'
                 if (status === 'pending') return 'Pending'
-                if (status === 'needs_revision') return 'Revise'
+                if (status === 'rejected' || status === 'needs_revision') return 'Revise'
                 if (status === 'draft') return 'Draft'
                 return 'Not started'
               }
@@ -2037,8 +2049,13 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                           />
                         )}
                         <span className="text-xs text-foreground">{tierNames}</span>
-                        <span className="text-xs text-muted-foreground/60" aria-hidden="true">·</span>
-                        <span className={`text-xs ${statusTextColor(status)}`}>{statusLabel(status)}</span>
+                        {/* After a failed read the status is unknown, not "Not started". */}
+                        {!listsFailed && (
+                          <>
+                            <span className="text-xs text-muted-foreground/60" aria-hidden="true">·</span>
+                            <span className={`text-xs ${statusTextColor(status)}`}>{statusLabel(status)}</span>
+                          </>
+                        )}
                       </button>
                     )
                   })}
@@ -2109,7 +2126,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                   <p className="text-foreground font-semibold text-base">Action required</p>
                   <p className="text-muted-foreground text-sm mt-1">{error}</p>
                   {hasPermission('manage_settings') && (
-                    <Button className="mt-3" onClick={() => router.push('/expansions')}>
+                    <Button className="mt-3" onClick={() => router.push('/guild-settings')}>
                       Manage expansions
                     </Button>
                   )}
@@ -2375,7 +2392,10 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                     <Card
                       variant="nested"
                       key={item.item_id}
-                      onClick={() => router.push(`/master-sheet?tier=${item.raid_tier_id}&item=${item.item_id}`)}
+                      onClick={() => {
+                        const phase = raidTiers.find(t => t.id === item.raid_tier_id)?.phase
+                        router.push(`/master-sheet?${phase != null ? `phase=${phase}&` : ''}item=${item.item_id}`)
+                      }}
                       className="p-3 sm:p-4 hover:bg-muted transition-colors cursor-pointer"
                     >
                       <div className="flex items-start sm:items-center gap-3 sm:gap-4">
@@ -2554,7 +2574,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                     variant="nested"
                     key={submission.id}
                     className="p-4 hover:bg-muted transition-colors cursor-pointer"
-                    onClick={() => router.push('/loot-list')}
+                    onClick={() => router.push(submission.phase != null ? `/loot-list?phase=${submission.phase}` : '/loot-list')}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                       <div className="flex-1 min-w-0">
@@ -2581,6 +2601,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                           size="sm"
                           onClick={(e) => handleDismissAction(e, submission.id)}
                           title="Dismiss"
+                          aria-label="Dismiss"
                           className="hover:!bg-destructive/10 hover:text-destructive"
                         >
                           <HugeiconsIcon icon={Cancel01Icon} size={16} />

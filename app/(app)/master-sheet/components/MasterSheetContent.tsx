@@ -627,9 +627,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             // Only set default phase if we don't have one selected yet
             if (selectedPhase === null && canonicalPhases.length > 0) {
               // Check if there's a phase in the query params first
-              const phaseFromUrl = searchParams.get('phase')
-              if (phaseFromUrl && canonicalPhases.includes(parseInt(phaseFromUrl))) {
-                setSelectedPhase(parseInt(phaseFromUrl))
+              const phaseFromUrl = parseInt(searchParams.get('phase') ?? '')
+              const groupFromUrl = groups.find(g => g.phases.includes(phaseFromUrl))
+              if (groupFromUrl) {
+                setSelectedPhase(groupFromUrl.canonicalPhase)
               } else {
                 // Otherwise use phase with an active tier or first canonical phase
                 const activeTierPhase = sortedTiers.find((t: RaidTier) => t.is_active)?.phase
@@ -1133,7 +1134,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
     // If we have a phase parameter, switch to it and store scroll target
     if (phaseParam && phases.length > 0) {
-      const phaseNum = parseInt(phaseParam)
+      // A link may name any phase of a merged group; the sheet opens the group.
+      const linkedPhase = parseInt(phaseParam)
+      const phaseNum = resolvedGroups.find(g => g.phases.includes(linkedPhase))?.canonicalPhase ?? linkedPhase
       const phaseExists = phases.includes(phaseNum)
       if (phaseExists && phaseNum !== selectedPhase) {
         if (itemId) {
@@ -1149,7 +1152,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       scrollPendingRef.current = itemId
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, selectedPhase, phases.length])
+  }, [searchParams, selectedPhase, phases.length, resolvedGroups])
 
   // Scroll to item when items are loaded
   useEffect(() => {
