@@ -214,7 +214,7 @@ function getTip(userLines: ScoreLine[], winnerLines: ScoreLine[], userRanking: P
   }
 
   if (biggestGap.key === 'priorityBonus' && biggestGap.diff > 0) {
-    return "This item has priority set for certain roles or specs. The winner matched a priority that gave them a boost."
+    return "This item has priority set for certain roles or specs. The leading raider matched a priority that gave them a boost."
   }
 
   if (biggestGap.key === 'rankModifier' && biggestGap.diff > 0) {
@@ -297,7 +297,7 @@ export default function ScoreComparisonModal({
           </section>
 
           <section
-            aria-label="Winner's score breakdown"
+            aria-label="Leading raider's score breakdown"
             className="flex-1 min-w-0 bg-accent/10 border border-accent/30 rounded-lg p-3"
           >
             <p className="text-13 mb-2 truncate" style={{ color: classTextColor(winnerRanking.class_color) }}>
@@ -309,7 +309,7 @@ export default function ScoreComparisonModal({
               interest={winnerExplanation.interest}
               total={winnerRanking.loot_score}
               decimalPlaces={decimalPlaces}
-              totalLabel="Winner's score"
+              totalLabel="Leading score"
             />
           </section>
         </div>
@@ -326,7 +326,7 @@ export default function ScoreComparisonModal({
           <div role="row" className="flex items-center gap-3 mb-3 pb-2 border-b border-border">
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide flex-1">Component</span>
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">You</span>
-            <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">Winner</span>
+            <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">Leading</span>
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-12 text-right">Diff</span>
           </div>
 

@@ -38,7 +38,7 @@ const YOU = ranking({
   bad_luck_bonus: 2,
 })
 
-// Winner: interest 50 (number 1 pick), standing 4 + 1.5 + 2 = 7.5, total 57.5.
+// The raider in the lead: interest 50 (number 1 pick), standing 4 + 1.5 + 2 = 7.5, total 57.5.
 const WINNER = ranking({
   player_name: 'Winname',
   loot_score: 57.5,
@@ -64,10 +64,10 @@ function renderModal(props: Partial<React.ComponentProps<typeof ScoreComparisonM
 afterEach(cleanup)
 
 describe('ScoreComparisonModal split tiles', () => {
-  it('C1 renders each person as tiles with the Your score and Winner\'s score labels', () => {
+  it('C1 renders each person as tiles with the Your score and Leading score labels', () => {
     renderModal()
     const you = screen.getByRole('region', { name: 'Your score breakdown' })
-    const winner = screen.getByRole('region', { name: "Winner's score breakdown" })
+    const winner = screen.getByRole('region', { name: "Leading raider's score breakdown" })
 
     expect(within(you).getByText('Your score')).toBeInTheDocument()
     expect(within(you).getByText('Standing')).toBeInTheDocument()
@@ -75,15 +75,15 @@ describe('ScoreComparisonModal split tiles', () => {
     expect(within(you).getByText('50.00')).toBeInTheDocument()
     expect(within(you).getByText('Youname')).toBeInTheDocument()
 
-    expect(within(winner).getByText("Winner's score")).toBeInTheDocument()
+    expect(within(winner).getByText('Leading score')).toBeInTheDocument()
     expect(within(winner).getByText('57.50')).toBeInTheDocument()
     expect(within(winner).getByText('Winname')).toBeInTheDocument()
   })
 
-  it('C2 writes your sentences in your voice and the winner\'s in their voice', () => {
+  it('C2 writes your sentences in your voice and the leader\'s in their voice', () => {
     renderModal()
     const you = screen.getByRole('region', { name: 'Your score breakdown' })
-    const winner = screen.getByRole('region', { name: "Winner's score breakdown" })
+    const winner = screen.getByRole('region', { name: "Leading raider's score breakdown" })
 
     expect(within(you).getByText('Interest 45: your number 6 pick.')).toBeInTheDocument()
     expect(within(you).getByText('Standing 5: attendance 3 of 4, bad luck protection 2.')).toBeInTheDocument()
@@ -105,7 +105,7 @@ describe('ScoreComparisonModal split tiles', () => {
 
   it('C4 follows the guild decimal places in the tiles', () => {
     renderModal({ decimalPlaces: 0 })
-    const winner = screen.getByRole('region', { name: "Winner's score breakdown" })
+    const winner = screen.getByRole('region', { name: "Leading raider's score breakdown" })
 
     expect(within(winner).getByText('58')).toBeInTheDocument()
   })
@@ -115,6 +115,20 @@ describe('ScoreComparisonModal split tiles', () => {
     const you = screen.getByRole('region', { name: 'Your score breakdown' })
 
     expect(within(you).getByText('Standing 5: attendance 3 of 10, bad luck protection 2.')).toBeInTheDocument()
+  })
+})
+
+describe('ScoreComparisonModal wording (MS-08)', () => {
+  // The dialog opens from the rankings, before anything is awarded.
+  it('calls the top score a lead, never a win', () => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 51, rank: 50, priority_bonus: 1 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 55, rank: 50, priority_bonus: 5 }),
+    })
+
+    expect(screen.getByRole('columnheader', { name: 'Leading' })).toBeInTheDocument()
+    expect(screen.getByText(/The leading raider matched a priority/)).toBeInTheDocument()
+    expect(screen.getByRole('dialog').outerHTML).not.toMatch(/winner/i)
   })
 })
 
@@ -131,7 +145,7 @@ describe('ScoreComparisonModal grouped breakdown', () => {
     return within(row).getAllByRole('cell').map(c => c.textContent ?? '')
   }
 
-  it('C6 shows the Standing group header with the standing subtotals for You, Winner and Diff', () => {
+  it('C6 shows the Standing group header with the standing subtotals for You, Leading and Diff', () => {
     renderModal()
     expect(cells(rowNamed('Standing'))).toEqual(['5.00', '7.50', '+2.50'])
   })

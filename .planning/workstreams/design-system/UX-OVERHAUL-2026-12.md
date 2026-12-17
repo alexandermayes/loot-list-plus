@@ -14,15 +14,14 @@ The critiques raised 149 findings: 27 are fixed, 8 partly fixed, 1 rejected as a
 
 ## Waiting on the owner
 
-1. **MS-08.** The score dialog says "Winner" for a score lead.
-2. **MS-09.** The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two award reasons mean the same thing. Also part of this: when the top scorers are not eligible, no Award button is filled and "Close contest" still compares them.
-3. **Two changes outside this work's limits**, found by the branch review. Keep or revert each: RV-1 (analytics events lost when `/master-loot` became a redirect) and RV-2 (sign-in redirect changes).
-4. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
-5. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
-6. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
-7. **The three walkthrough prompts** at the end of this file. Nobody has run them.
-8. **`/impeccable init`.** There is no PRODUCT.md, so the critiques used no project personas. The command asks the owner questions.
-9. **Push and PR.** `main` is merged in up to `3de6053b` [`573f22c9`], and the merged code is checked (see Verification). `main` has since gained PR 547 (two commits, one Expansions layout fix), which is not merged here. The branch is pushed as draft PR 549, where every CI check that ran on `ffd1af42` passed. Merging is the owner's call.
+1. **MS-09.** The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two award reasons mean the same thing. Also part of this: when the top scorers are not eligible, no Award button is filled and "Close contest" still compares them.
+2. **Two changes outside this work's limits**, found by the branch review. Keep or revert each: RV-1 (analytics events lost when `/master-loot` became a redirect) and RV-2 (sign-in redirect changes).
+3. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
+4. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
+5. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
+6. **The three walkthrough prompts** at the end of this file. Nobody has run them.
+7. **`/impeccable init`.** There is no PRODUCT.md, so the critiques used no project personas. The command asks the owner questions.
+8. **Push and PR.** `main` is merged in up to `3de6053b` [`573f22c9`], and the merged code is checked (see Verification). `main` has since gained PR 547 (two commits, one Expansions layout fix), which is not merged here. The branch is pushed as draft PR 549, where every CI check that ran on `ffd1af42` passed. Merging is the owner's call.
 
 ## Tool log
 
@@ -62,7 +61,7 @@ These four are 859 of 1,237 (69%). Small numbers: they say where to look, not wh
 | Master Sheet rankings | fix | Clicks, award flow, undo, priority text fixed. Critiqued and audited: unranked rows no longer red, phone header fits, collapse state announced. Search, "my items" and awarded state open |
 | Master Sheet Raid mode | fix | Space key fixed. Phone layout fixed: 390px wide, 0 of 238 rows overlap (O). Ties marked, kill order |
 | Candidate dialog | fix | Behaviour fixed. Award always visible and pinned on phones, Edit priority under the title, Cancel in the prompt (O) |
-| Score comparison dialog | fix | MS-08: still says "Winner" for a score lead. Wording needs sign-off |
+| Score comparison dialog | fix | MS-08 fixed: says "Leading", not "Winner". MS-20 to MS-22 are open |
 | Loot Lists, ranked and Discovery editors | fix | Lost edits and wrong-phase saves fixed. Critiqued: phone header no longer pinned, light-theme text readable, brackets open by keyboard. Says where the latest edit is (LL-02) |
 | Loot Submissions (officer review) | fix | Notes kept, no judging a list that did not load, named empty filter. One dialog on every size (LS-02) |
 | Overview | fix | Rejected lists shown, real schedule. Critiqued: raid-night line fixed, missed-raid words now come from Attendance. Nothing for officers yet (OV-03) |
@@ -131,6 +130,7 @@ Ranked by harm. Commit in brackets.
 32. **MS-19** Candidate dialog: when the top scorer was not eligible, the only filled Award button was theirs, on a faded row. Introduced by `769ffee6`, found by a second read of that commit. An ineligible leader now gets the same outline as everyone else and can still be awarded. Whether the fill should move to the first eligible raider is part of MS-09. Fixed [`d5a04f2a`]. (O at 390 and 1440 in both themes; a unit test, which fails without the fix)
 33. **LL-02** The ranked editor saves by itself and never said so. It now says "Not saved yet", "Saving...", then "Draft saved 9:41 PM" beside the count. A save that fails says "Not saved" with "Try again". The duplicate warning names the items. Fixed [`56236fae`], and corrected after review [`c745f248`]: "Not saved" stayed on screen after the failed edit was undone, and showed while a newer save was still trying. (O at 390 and 1440 in both themes, 40 of 40 checks: every step, a forced failure and its retry, and the saved list read back from the database. An item picker opened during a save stays open and keeps its text; unit tests)
 34. **LS-02** A five-need list was headed "Item #1" and "Item #2"; it now says "Need". The phone review page was a hand-made copy of a dialog: no Escape, and the page behind could scroll. The desktop dialog had no accessible name, and the raider's name and class were read as one word. Both sizes now use the shared `Modal`, through a new `placement="page"`. On a phone the text button "Close" is now the same X as every other dialog. Fixed [`1a5ec1c0`]. (O at 390 and 1440 in both themes, 52 of 52 checks: name, size, focus, Tab, Escape, scroll lock; unit tests)
+35. **MS-08** The score dialog called the raider with the top score "Winner", though it opens from the rankings, before anything is awarded. The owner chose "Leading" on 2026-12-17. Changed in the column heading, the score tile, the screen reader label and one tip. The heading fits its column at 1440, 390 and 320 (O).
 
 ### Overview and Attendance disagreed
 
@@ -142,12 +142,14 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 
 | Id | What | Why open |
 |---|---|---|
-| MS-08 | "Winner" for a score lead | Copy sign-off |
 | MS-09 | The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, two award reasons mean the same thing (MS F7, F18, F39) | Business rule, owner decides |
 | MS-15 | An awarded drop has no state on the sheet or in Raid mode (MS F8) | Needs a design |
 | MS-16 | Rankings has no search and no "my items"; a raider ranked 7th or lower scrolls sideways to find themselves; each boss table is its own scroll box (MS F9, F11, F12) | Structural |
 | MS-17 | A failed sheet load shows "No rankings yet" (MS F10) | Touches data loading; wants its own tested change |
 | MS-18 | The score popover is hover-only; "Why?" is a 30x17px div; no skip link, 40 Tab stops before the sheet (MS F21, F22, F24) | Not small |
+| MS-20 | Score dialog: from `sm` up the numbers and labels in the score tiles run past their boxes, on both sides (seen at 1440 with scores like 46.40). At 320 they only just do. `ScoreSplit.tsx` is not changed on this branch, so `main` has it too (O) | Found while checking MS-08, not yet fixed |
+| MS-21 | Score dialog: the title "Why didn't I get this item?" and the tip "You were neck and neck" read as if the item was already awarded (O) | Copy sign-off |
+| MS-22 | Score dialog: the tip compares only the score parts the raider has, so it never says the leader's priority, role or guild rank made the difference to a raider who has none (C) | Small logic change, wants its own test |
 | LL-04 | Discovery picks are local until sent, nothing says so, and leaving loses them (LL F4, F5) | Copy sign-off and a tested leave guard |
 | LL-05 | A sent-back list shows two submit buttons; the unranked pool cannot be used on a phone (LL F6, F11) | Owner: which control stays. Nothing was removed |
 | OV-03 | Overview shows an officer nothing that is waiting on them, though the count is loaded (OA F1, the only open P0); the "ready for loot" card never goes away (OA F2) | Owner: a new card and its words |
@@ -182,7 +184,7 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 
 ## Copy, signed off
 
-The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 and MS-09 are separate and still open. Add new wording under a new heading, so it is clear what has not been approved.
+The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 was decided separately the same day and is the last four rows. MS-09 is still open. Add new wording under a new heading, so it is clear what has not been approved.
 
 | Where | Before | Approved |
 |---|---|---|
@@ -228,10 +230,14 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Master Sheet title on a phone | Loot Rankings · PHASE | Loot Rankings (the phase picker is directly below) |
 | Loot List, bracket open and close on a phone, read aloud only | (not a control) | BRACKET, N ranked |
 | Overview, missed raids | Absent / No show | No record / Signed up only / No-show (the words Attendance already uses) |
+| Score dialog, column heading | Winner | Leading |
+| Score dialog, score tile | Winner's score | Leading score |
+| Score dialog, read aloud only | Winner's score breakdown | Leading raider's score breakdown |
+| Score dialog, priority tip | The winner matched a priority that gave them a boost. | The leading raider matched a priority that gave them a boost. |
 
 ## Verification
 
-Run on 2026-12-16. **Final code** means `c745f248`: `main` merged in, plus the last four commits, checked in a clean copy with a fresh `npm ci`. Page widths, keyboard and numerals ran one commit earlier (`1a5ec1c0`); `c745f248` only changes when the save line shows. After that, only two error messages changed, the two wording edits from the sign-off. **Before the merge** means `a1a53c61` plus `5bf1ae71`. Browser checks used a local dev server and a local stand-in database.
+Run on 2026-12-16. **Final code** means `c745f248`: `main` merged in, plus the last four commits, checked in a clean copy with a fresh `npm ci`. Page widths, keyboard and numerals ran one commit earlier (`1a5ec1c0`); `c745f248` only changes when the save line shows. After that, only wording changed: two error messages and the four "Winner" labels (MS-08). Those were checked in the browser on 2026-12-17. **Before the merge** means `a1a53c61` plus `5bf1ae71`. Browser checks used a local dev server and a local stand-in database.
 
 | Check | Result |
 |---|---|
