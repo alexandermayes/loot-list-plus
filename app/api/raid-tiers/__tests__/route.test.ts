@@ -319,7 +319,7 @@ describe('PATCH /api/raid-tiers list_mode: switching a Forever tier to Discovery
     const { res, json, calls, tiers } = await run(fixture, { tier_id: T1, updates: { list_mode: 'discovery' } })
 
     expect(res.status).toBe(500)
-    expect(json.error).toBe('Failed to set up Discovery needs for this raid')
+    expect(json.error).toBe('Failed to set up gear needs for this raid')
 
     const updates = tierUpdates(calls)
     expect(updates).toHaveLength(2)
@@ -339,7 +339,7 @@ describe('PATCH /api/raid-tiers list_mode: switching a Forever tier to Discovery
     const { res, json, calls } = await run(fixture, { tier_id: T1, updates: { list_mode: 'discovery' } })
 
     expect(res.status).toBe(500)
-    expect(json.error).toBe('Failed to set up Discovery needs for this raid')
+    expect(json.error).toBe('Failed to set up gear needs for this raid')
     expect(tierUpdates(calls)).toHaveLength(2)
     expect(logAudit).not.toHaveBeenCalled()
 
