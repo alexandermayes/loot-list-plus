@@ -423,7 +423,9 @@ describe('Modal', () => {
 
       await user.keyboard('{Escape}')
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-      expect(trigger).toHaveFocus()
+      // Focus returns in an effect cleanup, which can run just after the
+      // dialog leaves the DOM, so wait for it.
+      await waitFor(() => expect(trigger).toHaveFocus())
     })
   })
 })
