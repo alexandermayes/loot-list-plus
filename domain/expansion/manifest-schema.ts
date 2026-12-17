@@ -71,9 +71,9 @@ export const ExpansionManifestSchema = z.strictObject({
   gameVersion: z.literal(['classic', 'forever']),
   reference: z.strictObject({ product: z.string(), buildPrefix: z.string() }),
   raids: z.array(ManifestRaidSchema).min(1),
-  // Forever has no items yet. z.never() makes an item added early fail the
-  // gate rather than be silently ignored by sync; the schema widens together
-  // with item sync support in a later phase.
+  // Always empty. Forever's drops live in reference/raid-loot-drops.json, which
+  // the daily tracker edits, and item-rows.ts turns them into rows. z.never()
+  // makes an item added here fail the gate, because sync would ignore it.
   items: z.record(WowheadIdSchema, z.never()).default({}),
   tokenClasses: z.record(WowheadIdSchema, z.array(z.string()).min(1)).default({}),
 })

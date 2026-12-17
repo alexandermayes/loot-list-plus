@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { allForeverItemRows } from '@/data/expansions/forever/item-rows'
 import {
   SUPPORTED_EXPANSIONS,
   isSupportedExpansion,
@@ -133,6 +134,16 @@ function createMockSupabase(
   }
 
   return { supabase, fromCalls, calls }
+}
+
+/** The loot_items inserts of one kind; needs and real drops go in separately. */
+function lootInsertsOf(calls: RecordedCall[], kind: 'need' | 'item') {
+  return calls.filter(
+    c =>
+      c.table === 'loot_items' &&
+      c.method === 'insert' &&
+      (c.args[0] as Array<{ kind?: string }>)[0].kind === kind
+  )
 }
 
 describe('SUPPORTED_EXPANSIONS', () => {
@@ -274,7 +285,7 @@ describe('seedExpansionForGuild', () => {
     ])
 
     // D-11, D-17: need rows follow the tier insert, 145 per tier, in tier then definition order.
-    const lootInserts = calls.filter(c => c.table === 'loot_items' && c.method === 'insert')
+    const lootInserts = lootInsertsOf(calls, 'need')
     expect(lootInserts).toHaveLength(1)
     expect(lootInserts[0].args[0]).toEqual(
       ['tier-1', 'tier-2', 'tier-3'].flatMap(tierId =>
@@ -290,9 +301,13 @@ describe('seedExpansionForGuild', () => {
 
     await seedExpansionForGuild(supabase, 'g1', 'Forever', false, true)
 
-    const lootInserts = calls.filter(c => c.table === 'loot_items' && c.method === 'insert')
+    const lootInserts = lootInsertsOf(calls, 'need')
     expect(lootInserts).toHaveLength(1)
     expect(lootInserts[0].args[0]).toHaveLength(NEED_DEFINITIONS.length * 3)
+
+    const itemInserts = lootInsertsOf(calls, 'item')
+    expect(itemInserts).toHaveLength(1)
+    expect(itemInserts[0].args[0]).toHaveLength(allForeverItemRows().length)
   })
 
   it('rolls the expansion back and returns the generic error when the need-row insert fails', async () => {

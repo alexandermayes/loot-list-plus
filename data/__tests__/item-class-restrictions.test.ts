@@ -3,6 +3,7 @@ import { ITEM_CLASS_RESTRICTIONS } from '../item-class-restrictions'
 import { classicRaids } from '../classic-wow-raids'
 import { tbcRaids } from '../tbc-raids'
 import { wrathRaids } from '../wrath-raids'
+import { allForeverItemRows } from '../expansions/forever/item-rows'
 import { classLockedCatalogItems } from './fixtures/package-item-classes'
 
 // GH #276: the generated class-restriction map must agree with the
@@ -14,7 +15,20 @@ const classicLocked = classLockedCatalogItems(classicRaids)
 const tbcLocked = classLockedCatalogItems(tbcRaids)
 const wrathLocked = classLockedCatalogItems(wrathRaids)
 const allLocked = [...classicLocked, ...tbcLocked, ...wrathLocked]
-const lockedIds = new Set(allLocked.map((lockedItem) => lockedItem.wowhead_id))
+const catalogIds = new Set(
+  [...classicRaids, ...tbcRaids, ...wrathRaids].flatMap((raid) =>
+    raid.bosses.flatMap((boss) => boss.items.map((item) => item.wowhead_id))
+  )
+)
+// WoW Forever's locks come from its own committed item details, and an id an
+// older catalog already covers keeps that catalog's rule.
+const foreverLocked = allForeverItemRows().filter(
+  (row) => row.classes.length > 0 && row.slot !== 'Token' && row.slot !== 'Recipe' && !catalogIds.has(row.wowheadId)
+)
+const lockedIds = new Set([
+  ...allLocked.map((lockedItem) => lockedItem.wowhead_id),
+  ...foreverLocked.map((row) => row.wowheadId),
+])
 
 const sorted = (classes: readonly string[] | undefined) => (classes ? [...classes].sort() : undefined)
 
@@ -48,6 +62,12 @@ describe('ITEM_CLASS_RESTRICTIONS (#276)', () => {
     expect(ITEM_CLASS_RESTRICTIONS[21371]).toBeUndefined()
   })
 
+  it('agrees with the tooltip for every class-locked Forever drop', () => {
+    // Run `npm run classes:gen` after the drop list changes.
+    const map = foreverLocked.map((row) => [row.name, sorted(ITEM_CLASS_RESTRICTIONS[row.wowheadId])])
+    expect(map).toEqual(foreverLocked.map((row) => [row.name, sorted(row.classes)]))
+  })
+
   it('pins the #276 samples', () => {
     for (const arcanistId of [16795, 16796, 16797, 16798, 16799, 16800, 16801, 16802]) {
       expect(ITEM_CLASS_RESTRICTIONS[arcanistId]).toEqual(['Mage'])
@@ -57,13 +77,13 @@ describe('ITEM_CLASS_RESTRICTIONS (#276)', () => {
     expect(sorted(ITEM_CLASS_RESTRICTIONS[49495])).toEqual(['Death Knight', 'Paladin', 'Warrior'])
   })
 
-  it('covers exactly 207 ids (174 Classic, 13 TBC, 20 Wrath)', () => {
+  it('covers 207 ids (174 Classic, 13 TBC, 20 Wrath) plus the Forever ones', () => {
     // Pinning the count is the repo pattern (see the 341 Classic armor pieces
     // in lib/__tests__/loot-items-query.test.ts); a catalog change updates the
     // pin alongside the regenerated map.
     expect(classicLocked).toHaveLength(174)
     expect(tbcLocked).toHaveLength(13)
     expect(wrathLocked).toHaveLength(20)
-    expect(Object.keys(ITEM_CLASS_RESTRICTIONS)).toHaveLength(207)
+    expect(Object.keys(ITEM_CLASS_RESTRICTIONS)).toHaveLength(207 + foreverLocked.length)
   })
 })

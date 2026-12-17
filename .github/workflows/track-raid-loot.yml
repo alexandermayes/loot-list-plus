@@ -1,0 +1,123 @@
+name: Track raid loot
+
+# Checks every day for new WoW Forever raid drops and changed item levels, and
+# opens or updates a PR with what it found (scripts/expansions/track-raid-loot.ts).
+# Can also be run from the Actions tab.
+#
+# Sources: That's My BIS's published Forever loot table (a public CSV export)
+# for which boss drops what, and Wowhead's item tooltips for the details and a
+# second opinion on the boss. Network access lives only in the script, never in
+# runtime or test code. A site that does not answer exits green with a notice.
+#
+# Merging the PR ships the drops to the raid loot page and to new guilds. Guilds
+# that already exist get them when the owner runs the sync script after the
+# deploy (npm run sync:forever, a dry run until --apply is passed). No job here
+# touches the database.
+#
+# The PR handling is the same as refresh-wago-snapshot.yml: one fixed branch,
+# rebuilt over a merged PR, never over somebody else's commit. PRs created with
+# GITHUB_TOKEN do not trigger CI, so this job runs the tests that read the
+# tracked files first, and the PR body says how to start the full checks.
+#
+# Required repo secret: NPM_RC (same one CI uses for the private registry).
+
+on:
+  schedule:
+    - cron: '37 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: track-raid-loot
+  cancel-in-progress: false
+
+jobs:
+  track:
+    name: Track raid loot
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # puppeteer is a devDependency; skip its Chromium download, as CI does.
+      PUPPETEER_SKIP_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Write .npmrc for private registry
+        env:
+          NPM_RC: ${{ secrets.NPM_RC }}
+        run: |
+          if [ -z "$NPM_RC" ]; then
+            echo "::error::The NPM_RC secret is empty, so npm ci cannot authenticate to npm.hugeicons.com (required by @hugeicons-pro/*) and will fail with E401."
+            exit 1
+          fi
+          printf '%s\n' "$NPM_RC" > .npmrc
+      - run: npm ci
+      - name: Check the sources
+        id: loot
+        run: npx tsx scripts/expansions/track-raid-loot.ts --summary "$RUNNER_TEMP/raid-loot.md"
+      - name: Refresh icons and class locks for new items
+        if: steps.loot.outputs.changed == 'true'
+        run: |
+          npm run icons:fetch
+          npm run classes:gen
+      - name: Test the new data
+        if: steps.loot.outputs.changed == 'true'
+        run: npx vitest run data app/services scripts/lib "app/(app)/loot-list"
+      - name: Open or update the loot PR
+        if: steps.loot.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          files="data/expansions/forever/reference/raid-loot-drops.json data/expansions/forever/reference/raid-loot-items.json data/item-icons.ts data/item-class-restrictions.ts"
+          branch="chore/track-raid-loot"
+          bot_email="41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "$bot_email"
+
+          # The branch is rebuilt every run, but somebody may have pushed a
+          # fixup (the PR body allows for it).
+          # Fetch the remote tip first: if its newest commit is not the bot's,
+          # stop with an error instead of discarding that work. The lease pins
+          # the update to the tip we inspected, so a push landing in between
+          # also fails. An empty expected value means "branch must not exist".
+          # A tip that is exactly the head of an already merged PR is a
+          # leftover whose content is on main, so it is rebuilt, not refused.
+          expected=""
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            git fetch --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+            expected=$(git rev-parse "refs/remotes/origin/$branch")
+            tip_email=$(git log -1 --format=%ae "$expected")
+            if [ "$tip_email" != "$bot_email" ]; then
+              merged_head=$(gh pr list --head "$branch" --state merged --json headRefOid \
+                --jq ".[] | select(.headRefOid == \"$expected\") | .headRefOid")
+              if [ "$merged_head" = "$expected" ]; then
+                echo "::notice::$branch tip $expected is the head of an already merged PR; rebuilding the branch over it."
+              else
+                echo "::error::$branch has a commit that is not from this workflow ($expected). Merge the open raid loot PR, or delete the branch if that commit is not needed, then re-run."
+                exit 1
+              fi
+            fi
+          fi
+
+          git checkout -B "$branch"
+          git add -- $files
+          git commit -m "Update WoW Forever raid loot"
+          git push --force-with-lease="$branch:$expected" origin "$branch"
+
+          {
+            cat "$RUNNER_TEMP/raid-loot.md"
+            printf '\n%s\n' "Found by the Track raid loot workflow. Merging adds the new drops to the raid loot page and to new guilds. For guilds that already exist, run npm run sync:forever after the deploy, then again with -- --apply."
+            printf '\n%s\n' "GitHub does not run CI on this PR by itself. Close and reopen it to start the checks. Once somebody pushes a commit here, the daily job leaves the branch alone and fails until this PR is merged."
+          } > "$RUNNER_TEMP/body.md"
+
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$branch" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head "$branch" --title "Update WoW Forever raid loot" --body-file "$RUNNER_TEMP/body.md"
+          fi

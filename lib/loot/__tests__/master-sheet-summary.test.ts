@@ -390,6 +390,21 @@ describe('loadMasterSheetSummary need rows (D-02, D-19, DISC-06)', () => {
     }
   })
 
+  it('N5: reads the rankings of a long item list in chunks and still finds every ranked item', async () => {
+    const extra = Array.from({ length: 250 }, (_, i) => ({
+      ...needRow(`cccccccc-0000-0000-0000-${String(i).padStart(12, '0')}`, `Drop ${i}`), kind: 'item', wowhead_id: 1000 + i,
+    }))
+    const base = baseTables()
+    const { client, calls } = makeClient(baseTables({ loot_items: [...extra, ...base.loot_items] }))
+    const result = await loadMasterSheetSummary(client as never, { guildId: GUILD, activeTierIds: [TIER], activeTeamId: null })
+
+    expect(result.map(r => r.item_id)).toEqual([ITEM])
+    const sizes = calls.flatMap(call =>
+      call.filters.flatMap(f => (f.type === 'in' && f.col === 'loot_item_id' ? [f.val.length] : []))
+    )
+    expect(sizes).toEqual([100, 100, 51])
+  })
+
   it('N3: already_awarded for a need counts awards of that need row only', async () => {
     const tables = withNeeds({
       loot_history: [

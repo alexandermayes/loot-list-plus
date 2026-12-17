@@ -427,6 +427,12 @@ export const NEED_READERS: readonly NeedReader[] = [
     note: 'legacy insert payload golden-pinned; column defaults',
   },
   {
+    file: 'app/services/forever-item-seeder.ts',
+    dispositions: ['writer'],
+    plan: '-',
+    note: 'known drops, always kind item; its one read filters kind item, so need rows never count as drops',
+  },
+  {
     file: 'app/services/need-row-seeder.ts',
     dispositions: ['writer'],
     plan: '03-13',

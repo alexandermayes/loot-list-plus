@@ -15,7 +15,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { paginatedSelect } from '@/utils/supabase/paginate'
+import { IN_FILTER_CHUNK_SIZE, paginatedSelect } from '@/utils/supabase/paginate'
 import { aggregateListStats } from '@/domain/loot/ranking-entries'
 import { buildTeamVisibility } from '@/domain/loot/apply-team-filter'
 import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
@@ -92,19 +92,22 @@ export async function loadMasterSheetSummary(
 
   const itemIds = itemsData.map(i => i.id)
 
-  // Get all submission items for these items (paginated + ordered to defeat Supabase's 1000-row cap)
-  const itemSubmissionItems = itemIds.length === 0
-    ? []
-    : await paginatedSelect<SubmissionItemData>(
-        (start, end) =>
-          supabase
-            .from('loot_submission_items')
-            .select('loot_item_id, rank, slot, submission_id')
-            .in('loot_item_id', itemIds)
-            .is('removed_at', null)
-            .order('id', { ascending: true })
-            .range(start, end)
-      )
+  // Get all submission items for these items (paginated + ordered to defeat Supabase's 1000-row cap),
+  // in chunks because the ids travel in the URL and a Forever phase holds over 300 drops.
+  const itemSubmissionItems: SubmissionItemData[] = []
+  for (let i = 0; i < itemIds.length; i += IN_FILTER_CHUNK_SIZE) {
+    const chunk = itemIds.slice(i, i + IN_FILTER_CHUNK_SIZE)
+    itemSubmissionItems.push(...await paginatedSelect<SubmissionItemData>(
+      (start, end) =>
+        supabase
+          .from('loot_submission_items')
+          .select('loot_item_id, rank, slot, submission_id')
+          .in('loot_item_id', chunk)
+          .is('removed_at', null)
+          .order('id', { ascending: true })
+          .range(start, end)
+    ))
+  }
 
   // D-02: need rankings join the item rankings; a need nobody ranked has no
   // row here, and the final filter drops anything with no approved list.
