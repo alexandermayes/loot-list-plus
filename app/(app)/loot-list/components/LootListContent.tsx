@@ -290,7 +290,7 @@ const RankRow = memo(function RankRow({
 
   return (
     <tr className={`border-b border-border ${hasRowError ? 'bg-red-900/20' : ''}`}>
-      <td className={`px-3 py-2.5 font-semibold text-13 text-foreground bg-gradient-to-r ${getRankColor(rank)}`} rowSpan={1}>
+      <td className={`px-3 py-2.5 font-semibold text-13 text-white bg-gradient-to-r ${getRankColor(rank)}`} rowSpan={1}>
         {rank}
       </td>
       <td className="px-3 py-2.5">
@@ -598,7 +598,6 @@ interface BracketSectionProps {
   name: string
   headerBgClass: string
   borderColorClass: string
-  textColorClass: string
   tooltipContent: string
   subtitle?: string
   showAllocationPoints?: boolean
@@ -635,7 +634,6 @@ function BracketSection({
   name,
   headerBgClass,
   borderColorClass,
-  textColorClass,
   tooltipContent,
   subtitle,
   showAllocationPoints = false,
@@ -684,13 +682,13 @@ function BracketSection({
               {name} <InfoTooltip content={tooltipContent} />
             </h2>
             {showAllocationPoints && validation ? (
-              <p className={`text-12 font-medium mt-1 ${textColorClass}`}>
+              <p className="text-12 font-medium mt-1 text-foreground">
                 Allocation Points: {validation.allocationPoints}/{validation.maxPoints} <InfoTooltip content={`Reserved and Limited items cost 1 point each. Unlimited items cost 0. You can spend up to ${validation.maxPoints} points per bracket.`} iconSize={12} />
               </p>
             ) : showAllocationPoints ? (
-              <p className={`${textColorClass} text-12 mt-1`}>Max {maxAllocationPoints ?? 3} allocation points per bracket</p>
+              <p className="text-foreground-secondary text-12 mt-1">Max {maxAllocationPoints ?? 3} allocation points per bracket</p>
             ) : subtitle ? (
-              <p className={`${textColorClass} text-12`}>{subtitle}</p>
+              <p className="text-foreground-secondary text-12">{subtitle}</p>
             ) : null}
           </div>
           <div className="flex items-center gap-3">
@@ -727,18 +725,29 @@ function BracketSection({
                 )}
               </div>
             )}
-            {/* Collapse chevron (mobile only) */}
-            <div className="sm:hidden flex items-center gap-2">
+            {/* Collapse control (phones only). A real button, so a keyboard or a screen reader can open
+                the two brackets that start closed. The header's own click stays as a larger tap area. */}
+            <button
+              type="button"
+              className="sm:hidden -my-1 -mr-2 flex min-h-11 items-center gap-2 rounded-lg px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              aria-expanded={!isCollapsed}
+              aria-label={`${name}, ${rankedInSection} ranked`}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleCollapse()
+              }}
+            >
               {isCollapsed && (
                 <span className="text-12 text-muted-foreground">{rankedInSection} ranked</span>
               )}
               <svg
+                aria-hidden="true"
                 className={`w-4 h-4 text-muted-foreground transition-transform ${isCollapsed ? '' : 'rotate-90'}`}
                 fill="none" stroke="currentColor" viewBox="0 0 24 24"
               >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>
-            </div>
+            </button>
           </div>
         </div>
       </div>
@@ -1682,8 +1691,9 @@ export default function LootListContent({
           </div>
         ) : (
         <>
-        {/* Sticky Header: Phase Tabs + Status Banner pinned together */}
-        <div className="sticky top-14 sm:top-0 z-20 bg-background">
+        {/* Phase tabs and status banner, pinned together from the sm breakpoint up. Not pinned on a
+            phone: with an officer note and the resubmit block it left as little as 127px to edit in. */}
+        <div className="sm:sticky sm:top-0 z-20 bg-background">
         {isLoading ? (
           <div className="px-4 sm:px-6 lg:px-8 py-1.5">
             <TierTabsSkeleton />
@@ -1861,7 +1871,7 @@ export default function LootListContent({
                       </svg>
                     </Button>
                     {showMoreMenu && (
-                      <Card className="absolute right-0 top-full mt-2 w-48 shadow-lg z-50 overflow-hidden">
+                      <Card className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-48 shadow-lg z-50 overflow-hidden">
                         <Button
                           variant="ghost"
                           className="w-full justify-start !rounded-none"
@@ -1954,7 +1964,7 @@ export default function LootListContent({
                   </AlertDescription>
                 </Alert>
               ) : submission?.review_notes ? (
-                <div className="mt-3 p-4 bg-black/20 rounded-xl">
+                <div className="mt-3 p-4 bg-black/[0.06] dark:bg-black/20 rounded-xl">
                   <p className="text-sm"><strong>Officer Notes:</strong> {submission.review_notes}</p>
                 </div>
               ) : null}
@@ -1966,15 +1976,15 @@ export default function LootListContent({
             until the raider resubmits. */}
         {!pickerMode && !isLoading && !isContentLoading && needsResubmitNudge && (
           <div className="px-4 sm:px-6 lg:px-8 pb-2">
-            <div className="bg-yellow-900/20 border border-yellow-500/30 rounded-xl px-4 py-3">
+            <div className="bg-warning/10 border border-warning/30 rounded-xl px-4 py-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5 text-yellow-200/90">
-                  <span className="text-sm mt-0.5">⚠️</span>
+                <div className="flex items-start gap-2.5">
+                  <span aria-hidden="true" className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-warning text-12 font-bold leading-none text-warning-foreground">!</span>
                   <div>
-                    <p className="text-sm font-semibold">
+                    <p className="text-sm font-semibold text-foreground">
                       {isRejectedAwaitingResubmit ? 'Sent back for changes' : 'Not submitted'}
                     </p>
-                    <p className="text-sm text-yellow-200/70 text-pretty">
+                    <p className="text-sm text-foreground-secondary text-pretty">
                       {isRejectedAwaitingResubmit
                         ? 'Officers sent this list back. Make the changes they asked for, then resubmit so they can review it again.'
                         : "You've changed this list since you last submitted it. Officers can't see these changes until you resubmit."}
@@ -2000,11 +2010,12 @@ export default function LootListContent({
           className="grid transition-[grid-template-rows] duration-300 ease-in-out"
           style={{ gridTemplateRows: !isLoading && !isContentLoading && phaseDeadline && isPastDeadline() ? '1fr' : '0fr' }}
         >
-          <div className="overflow-hidden">
+          {/* Closed, it is only zero height: inert keeps it from being read out or tabbed into. */}
+          <div className="overflow-hidden" inert={!(!isLoading && !isContentLoading && phaseDeadline && isPastDeadline())}>
             <div className="px-4 sm:px-6 lg:px-8 pb-2">
-              <div className="bg-yellow-900/20 border border-yellow-500/30 rounded-xl px-4 py-3 text-yellow-200/80">
+              <div className="bg-warning/10 border border-warning/30 rounded-xl px-4 py-3 text-foreground">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-sm">⏰</span>
+                  <ClockFilledIcon size={16} className="shrink-0 text-foreground-secondary" />
                   <p className="text-sm">
                     Deadline for Phase {selectedPhase} passed {phaseDeadline ? new Date(phaseDeadline).toLocaleDateString() : ''}. Changes will require officer approval.
                   </p>
@@ -2020,9 +2031,9 @@ export default function LootListContent({
           className="grid transition-[grid-template-rows] duration-300 ease-in-out px-4 sm:px-6 lg:px-8"
           style={{ gridTemplateRows: duplicateItems.length > 0 ? '1fr' : '0fr' }}
         >
-          <div className="overflow-hidden">
+          <div className="overflow-hidden" inert={duplicateItems.length === 0}>
             <div className="pb-4">
-              <div className="bg-red-900/50 border border-red-500 rounded-xl p-4 text-red-300">
+              <div className="bg-destructive/10 border border-destructive/30 rounded-xl p-4 text-sm text-foreground">
                 <strong>Warning:</strong> Some items are on your list too many times. Most items can appear once, even if more than one boss drops them. Rings, trinkets and one-handed weapons that aren&apos;t Unique can appear twice. A token can appear once for each gear slot it turns into (twice for Qiraji Bindings), plus the same again in Off-spec.
               </div>
             </div>
@@ -2074,7 +2085,6 @@ export default function LootListContent({
             name: 'Bracket 1 (50-48)',
             headerBgClass: 'bg-red-500/10',
             borderColorClass: 'border-l-red-800/60',
-            textColorClass: 'text-red-200',
             tooltipContent: 'Highest priority tier. Reserved and Limited items here cost allocation points. Max 3 points per bracket.',
             showAllocationPoints: true,
             ranks: bracket1,
@@ -2085,7 +2095,6 @@ export default function LootListContent({
             name: 'Bracket 2 (47-45)',
             headerBgClass: 'bg-orange-500/10',
             borderColorClass: 'border-l-orange-800/60',
-            textColorClass: 'text-orange-200',
             tooltipContent: 'Second priority tier. Same allocation point rules as Bracket 1.',
             showAllocationPoints: true,
             ranks: bracket2,
@@ -2096,7 +2105,6 @@ export default function LootListContent({
             name: 'Bracket 3 (44-42)',
             headerBgClass: 'bg-yellow-500/10',
             borderColorClass: 'border-l-yellow-800/60',
-            textColorClass: 'text-yellow-200',
             tooltipContent: 'Third priority tier. Same allocation point rules as Brackets 1-2.',
             showAllocationPoints: true,
             ranks: bracket3,
@@ -2107,7 +2115,6 @@ export default function LootListContent({
             name: 'Bracket 4 (41-39)',
             headerBgClass: 'bg-amber-500/10',
             borderColorClass: 'border-l-amber-800/60',
-            textColorClass: 'text-amber-200',
             tooltipContent: 'Fourth priority tier. Same allocation point rules as Brackets 1-3.',
             showAllocationPoints: true,
             ranks: bracket4,
@@ -2118,7 +2125,6 @@ export default function LootListContent({
             name: 'No bracket (38-25) - Main-spec',
             headerBgClass: 'bg-green-500/10',
             borderColorClass: 'border-l-green-800/60',
-            textColorClass: 'text-green-200',
             tooltipContent: 'Standard priority list with no allocation point limits. Items here are still main-spec priority.',
             subtitle: 'Still considered main-spec priority',
             ranks: noBracket,
@@ -2129,7 +2135,6 @@ export default function LootListContent({
             name: 'Off-spec (24-1)',
             headerBgClass: 'bg-blue-500/10',
             borderColorClass: 'border-l-blue-800/60',
-            textColorClass: 'text-blue-200',
             tooltipContent: 'Items for your secondary spec or role. Lower priority than main-spec but helps with guild flexibility.',
             subtitle: 'Off-spec items to support guild flexibility',
             ranks: offSpec,
@@ -2142,7 +2147,6 @@ export default function LootListContent({
             name={bracket.name}
             headerBgClass={bracket.headerBgClass}
             borderColorClass={bracket.borderColorClass}
-            textColorClass={bracket.textColorClass}
             tooltipContent={bracket.tooltipContent}
             subtitle={'subtitle' in bracket ? bracket.subtitle : undefined}
             showAllocationPoints={'showAllocationPoints' in bracket ? bracket.showAllocationPoints : false}
