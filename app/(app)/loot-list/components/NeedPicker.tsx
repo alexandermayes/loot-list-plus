@@ -411,6 +411,8 @@ function NeedPickerBody({ character }: { character: Character }) {
     if (!footer || !list || typeof ResizeObserver === 'undefined') return
     const apply = () => {
       list.style.paddingBottom = `${footer.offsetHeight}px`
+      // A row scrolled into view by Tab must also clear the footer (NeedPickerRow reads this).
+      list.style.setProperty('--need-footer-height', `${footer.offsetHeight}px`)
     }
     apply()
     const observer = new ResizeObserver(apply)

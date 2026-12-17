@@ -745,8 +745,13 @@ function BracketSection({
 
       {/* Content - collapsible on mobile */}
       <div className={`sm:block ${isCollapsed ? 'hidden' : 'block'}`}>
-        {/* Desktop table */}
-        <div className="hidden sm:block overflow-x-auto max-h-[70vh] overflow-y-auto">
+        {/* Desktop table. It scrolls, so the browser makes it a tab stop: it needs a role and a name. */}
+        <div
+          role="region"
+          aria-label={`${name} ranks`}
+          tabIndex={0}
+          className="hidden sm:block overflow-x-auto max-h-[70vh] overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
           <table className="w-full table-fixed">
             <colgroup>
               <col style={{ width: '64px' }} />

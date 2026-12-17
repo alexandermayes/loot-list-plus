@@ -207,6 +207,45 @@ async function toSubmissions(rows: RawSubmission[], groups: PhaseGroup[]): Promi
   })
 }
 
+/**
+ * Phone review view. It fills the screen, so the page behind it has to leave
+ * the tab order and the screen reader's view, the way Modal does it. Without
+ * that, Tab walked through the list hidden underneath.
+ */
+function PhoneReviewPage({ label, children }: { label: string; children: React.ReactNode }) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    const inerted = Array.from(document.body.children).filter(
+      (child) =>
+        child !== root && !child.hasAttribute('inert') &&
+        // Toasts sit above the view and must stay announced and dismissible.
+        !child.hasAttribute('data-toast-region')
+    )
+    inerted.forEach((el) => el.setAttribute('inert', ''))
+    root.focus()
+    return () => {
+      inerted.forEach((el) => el.removeAttribute('inert'))
+      previouslyFocused?.focus?.()
+    }
+  }, [])
+  return createPortal(
+    <div
+      ref={rootRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      tabIndex={-1}
+      className="fixed inset-0 z-[100] bg-background flex flex-col focus:outline-none"
+    >
+      {children}
+    </div>,
+    document.body
+  )
+}
+
 export default function LootSubmissionsContent({ serverHeading }: LootSubmissionsContentProps = {}) {
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [phases, setPhases] = useState<Phase[]>([])
@@ -1607,9 +1646,9 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           </div>
         ) : null
 
-        return isMobile ? createPortal(
+        return isMobile ? (
           /* Mobile: Full-page view with fixed header/footer, scrollable body */
-          <div className="fixed inset-0 z-[100] bg-background flex flex-col">
+          <PhoneReviewPage label={`Loot List review for ${viewedSubmission?.member?.character_name || 'this raider'}`}>
             {/* Fixed header */}
             <div className="shrink-0 p-4 pb-3 border-b border-border">
               <div className="flex items-start justify-between gap-3">
@@ -1632,8 +1671,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                 {reviewFooter}
               </div>
             )}
-          </div>,
-          document.body
+          </PhoneReviewPage>
         ) : (
           /* Desktop: Modal */
           <Modal open={true} onClose={closeSubmission} size="xl" zIndex={60}>

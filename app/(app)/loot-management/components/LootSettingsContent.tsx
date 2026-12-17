@@ -1624,7 +1624,7 @@ export default function LootSettingsContent({
                 <col className="w-[17%]" />
                 <col className="w-[44px]" />
               </colgroup>
-              <thead className="sticky top-14 sm:top-0 z-10">
+              <thead className="sticky top-0 z-10">
                 <tr className="bg-background-subtle border-b border-border">
                   <th className="px-4 py-2.5 text-left text-12 font-medium text-foreground-muted bg-background-subtle">On</th>
                   <th className="px-2 py-2.5 text-center text-12 font-medium text-foreground-muted bg-background-subtle"><span className="inline-flex items-center gap-1">LC <InfoTooltip content="Loot Council. When enabled, officers decide the winner instead of using Loot Score. Use for progression-critical items." iconSize={11} /></span></th>
