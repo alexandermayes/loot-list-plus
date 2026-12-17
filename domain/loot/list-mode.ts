@@ -1,6 +1,6 @@
 /**
- * List mode: whether a raid tier's loot list is made of named items ('known')
- * or of generic needs ('discovery').
+ * List mode: whether a raid tier's loot list is made of named items ('known',
+ * "Ranked items" on screen) or of generic needs ('discovery', "Gear needs").
  *
  * Discovery to Known clears the raiders' needs, so it runs in one database
  * transaction, switch_raid_tiers_to_items (migration 20261217120100), which
@@ -30,17 +30,17 @@ export function isListMode(value: unknown): value is ListMode {
   return value === 'known' || value === 'discovery'
 }
 
-export const DISCOVERY_FOREVER_ONLY_REASON = 'Discovery mode is only available for WoW Forever raids.'
+export const DISCOVERY_FOREVER_ONLY_REASON = 'Gear needs are only available for WoW Forever raids.'
 
 export const DISCOVERY_ITEMS_RANKED_REASON =
-  'This raid stays in Known mode because raiders have already ranked items in it.'
+  'This raid stays on ranked items because raiders have already ranked items in it.'
 
 // Raiders read this on their loot list, under "Officer Notes".
 export const ITEM_LIST_NOTE =
   'Your guild now ranks raid items instead of gear needs, so your old picks were cleared. Add the items you want in order, or paste your BiS list, then submit it.'
 
 export function noItemsToRankReason(raidName: string): string {
-  return `${raidName} has no items to rank yet, so it stays in Discovery mode.`
+  return `${raidName} has no items to rank yet, so it stays on gear needs.`
 }
 
 export type SwitchDecision = { allowed: true } | { allowed: false; reason: string }

@@ -19,7 +19,7 @@ export const SET_YOUR_FIVE_CTA = 'Set my 5'
 // and the send row shows the post-failed sentence too.
 export const SET_YOUR_FIVE_NOT_OFFICER_ERROR = 'Only officers can send Set your 5'
 export const SET_YOUR_FIVE_NO_CHANNEL_ERROR = 'No raid summary channel configured'
-export const SET_YOUR_FIVE_NO_DISCOVERY_ERROR = 'Set your 5 is for guilds with Discovery raids.'
+export const SET_YOUR_FIVE_NO_DISCOVERY_ERROR = 'Set your 5 is for guilds with raids on gear needs.'
 export const SET_YOUR_FIVE_COOLDOWN_ERROR = 'Set your 5 was sent in the last hour. Try again later.'
 export const SET_YOUR_FIVE_POST_FAILED_ERROR = "Couldn't post in the channel. Try again."
 

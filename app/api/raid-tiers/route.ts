@@ -224,7 +224,7 @@ export async function PATCH(request: NextRequest) {
         .is('removed_at', null)
       if (rankedError || rankedItemCount === null) {
         console.error('Error counting ranked items for PATCH /api/raid-tiers:', rankedError)
-        return NextResponse.json({ error: 'Failed to check whether this raid can use Discovery' }, { status: 500 })
+        return NextResponse.json({ error: 'Failed to check whether this raid can use gear needs' }, { status: 500 })
       }
 
       const decision = canSwitchToDiscovery({ expansionName: expansion.name, rankedItemCount })
@@ -276,7 +276,7 @@ export async function PATCH(request: NextRequest) {
         if (revertError) {
           console.error('Error switching raid tier back to Known after a failed seed:', revertError)
         }
-        return NextResponse.json({ error: 'Failed to set up Discovery needs for this raid' }, { status: 500 })
+        return NextResponse.json({ error: 'Failed to set up gear needs for this raid' }, { status: 500 })
       }
     }
 

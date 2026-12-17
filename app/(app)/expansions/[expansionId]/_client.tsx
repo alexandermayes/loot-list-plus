@@ -65,8 +65,8 @@ const LIST_MODE_FALLBACK_REASON = "Couldn't change the list mode. Try again."
 const formatList = (names: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names)
 
 const LIST_MODE_OPTIONS: { value: ListMode; label: string }[] = [
-  { value: 'known', label: 'Known' },
-  { value: 'discovery', label: 'Discovery' },
+  { value: 'known', label: 'Ranked items' },
+  { value: 'discovery', label: 'Gear needs' },
 ]
 
 export function CompactRaidToggle({
@@ -109,11 +109,14 @@ export function CompactRaidToggle({
         {/* Toggles */}
         <div className={wraps ? 'flex flex-wrap items-center gap-2' : 'flex items-center gap-3 flex-shrink-0'}>
           {showListModeControl && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-11 text-muted-foreground">List mode</span>
-              <div role="group" aria-label={`List mode for ${tier.name}`}>
+              <div role="group" aria-label={`List mode for ${tier.name}`} className="whitespace-nowrap">
+                {/* cn() drops the control's own text-12 next to its text color class,
+                    and at the 16px fallback these labels do not fit a phase card. */}
                 <SegmentedControl
                   size="sm"
+                  className="[&>button]:text-12"
                   options={LIST_MODE_OPTIONS}
                   value={tier.list_mode}
                   onChange={listMode.onChange}
@@ -122,7 +125,7 @@ export function CompactRaidToggle({
               </div>
             </div>
           )}
-          {showDiscoveryBadge && <Badge variant="outline">Discovery</Badge>}
+          {showDiscoveryBadge && <Badge variant="outline">Gear needs</Badge>}
 
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-1.5 cursor-pointer" title="Include in loot lists">
@@ -564,9 +567,9 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
     // Both directions ask first.
     if (nextMode === 'discovery') {
       confirm({
-        title: `Switch ${tier.name} to Discovery?`,
+        title: `Switch ${tier.name} to gear needs?`,
         description: 'Raiders will pick five gear needs instead of ranking items. If you switch back later, those needs are cleared.',
-        confirmLabel: 'Switch to Discovery',
+        confirmLabel: 'Switch to gear needs',
         cancelLabel: 'Not now',
         variant: 'default',
         onConfirm: () => applyListMode(tierId, nextMode),

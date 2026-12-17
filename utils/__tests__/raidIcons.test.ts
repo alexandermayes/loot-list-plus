@@ -2,9 +2,10 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { FOREVER_MANIFEST } from '@/data/expansions/forever/manifest'
 import { getExpansionGame } from '@/domain/expansion/game'
 import {
-  FOREVER_RAID_ICON,
+  FALLBACK_RAID_ICON,
   getRaidIcon,
   getRaidIconLarge,
   getRaidShorthand,
@@ -23,39 +24,41 @@ const MEDIUM = 'https://wow.zamimg.com/images/wow/icons/medium/'
 const LARGE = 'https://wow.zamimg.com/images/wow/icons/large/'
 
 describe('getRaidIcon and getRaidIconLarge: Forever scoping', () => {
-  it('exports the neutral Forever icon constant', () => {
-    expect(FOREVER_RAID_ICON).toBe('inv_misc_questionmark')
+  it.each([
+    ["Onyxia's Lair", 'achievement_boss_onyxia'],
+    ['Hyjal Summit', 'achievement_zone_mount-hyjal'],
+    ['Barrow Deeps', 'achievement_dungeon_vaultofthewardens'],
+  ])('gives a Forever %s the icon the Forever client gives it', (name, icon) => {
+    expect(getRaidIcon(name, 'forever')).toBe(`${MEDIUM}${icon}.jpg`)
+    expect(getRaidIconLarge(name, 'forever')).toBe(`${LARGE}${icon}.jpg`)
   })
 
-  it("never resolves a Forever Onyxia's Lair to the Classic Onyxia icon", () => {
-    const url = getRaidIcon("Onyxia's Lair", 'forever')
-    expect(url).not.toContain('achievement_boss_onyxia')
-    expect(url).toBe(`${MEDIUM}${FOREVER_RAID_ICON}.jpg`)
-  })
+  // A raid added to the manifest without an icon would ship as a question mark.
+  it.each(FOREVER_MANIFEST.raids.map((raid) => raid.name))(
+    'has an icon for the manifest raid %s',
+    (name) => {
+      expect(getRaidIcon(name, 'forever')).not.toContain(FALLBACK_RAID_ICON)
+    },
+  )
 
   it('never resolves a Forever Hyjal Summit to the TBC Archimonde icon', () => {
-    const url = getRaidIcon('Hyjal Summit', 'forever')
-    expect(url).not.toContain('achievement_boss_archimonde')
-    expect(url).toBe(`${MEDIUM}${FOREVER_RAID_ICON}.jpg`)
-  })
-
-  it('gives a Forever raid that is in no name map the neutral icon', () => {
-    expect(getRaidIcon('Barrow Deeps', 'forever')).toBe(`${MEDIUM}${FOREVER_RAID_ICON}.jpg`)
-  })
-
-  it('returns the large neutral URL from getRaidIconLarge for Forever', () => {
-    expect(getRaidIconLarge("Onyxia's Lair", 'forever')).toBe(
-      `${LARGE}${FOREVER_RAID_ICON}.jpg`,
-    )
+    expect(getRaidIcon('Hyjal Summit', 'forever')).not.toContain('achievement_boss_archimonde')
     expect(getRaidIconLarge('Hyjal Summit', 'forever')).not.toContain(
       'achievement_boss_archimonde',
     )
   })
 
-  it('never reads the name map on the Forever path (prototype-pollution names)', () => {
+  it('falls back for a Forever raid with no icon, even one the Classic map knows', () => {
+    for (const name of ['Not A Raid', 'Molten Core']) {
+      expect(getRaidIcon(name, 'forever')).toBe(`${MEDIUM}${FALLBACK_RAID_ICON}.jpg`)
+      expect(getRaidIconLarge(name, 'forever')).toBe(`${LARGE}${FALLBACK_RAID_ICON}.jpg`)
+    }
+  })
+
+  it('falls back for names that exist on Object.prototype', () => {
     for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
-      expect(getRaidIcon(name, 'forever')).toBe(`${MEDIUM}${FOREVER_RAID_ICON}.jpg`)
-      expect(getRaidIconLarge(name, 'forever')).toBe(`${LARGE}${FOREVER_RAID_ICON}.jpg`)
+      expect(getRaidIcon(name, 'forever')).toBe(`${MEDIUM}${FALLBACK_RAID_ICON}.jpg`)
+      expect(getRaidIconLarge(name, 'forever')).toBe(`${LARGE}${FALLBACK_RAID_ICON}.jpg`)
     }
   })
 })
@@ -87,12 +90,12 @@ describe('getRaidIcon and getRaidIconLarge: Classic line is unchanged', () => {
 })
 
 describe('run payload composition (plan 02-13 usage)', () => {
-  it("gives a Forever expansion name the neutral icon and a null expansion the Classic icon", () => {
-    expect(getRaidIcon("Onyxia's Lair", getExpansionGame('Forever') ?? 'classic')).toBe(
-      `${MEDIUM}${FOREVER_RAID_ICON}.jpg`,
+  it('gives a Forever expansion name the Forever icon and a null expansion the TBC icon', () => {
+    expect(getRaidIcon('Hyjal Summit', getExpansionGame('Forever') ?? 'classic')).toContain(
+      'achievement_zone_mount-hyjal',
     )
-    expect(getRaidIcon("Onyxia's Lair", getExpansionGame(null) ?? 'classic')).toContain(
-      'achievement_boss_onyxia',
+    expect(getRaidIcon('Hyjal Summit', getExpansionGame(null) ?? 'classic')).toContain(
+      'achievement_boss_archimonde-',
     )
   })
 })

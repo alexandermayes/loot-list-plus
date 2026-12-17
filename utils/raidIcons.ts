@@ -84,24 +84,36 @@ const raidIconMap: Record<string, string> = {
   'SoO': 'achievement_boss_garrosh',
 }
 
-/**
- * The neutral icon every Forever raid uses (D-04). Forever raid names collide
- * with Classic and TBC raid names ("Onyxia's Lair", "Hyjal Summit"), so the
- * Forever path never reads the name map. A Forever-specific icon is a one-line
- * change to this constant.
- */
-export const FOREVER_RAID_ICON = 'inv_misc_questionmark'
+/** Shown for a raid with no icon of its own. */
+export const FALLBACK_RAID_ICON = 'inv_misc_questionmark'
 
-// game is optional so call sites not yet wired by plan 02-13 keep compiling;
-// omitted means the Classic line, exactly as before.
+/**
+ * Forever raid icons, keyed by the raid names in the Forever manifest. Forever
+ * raid names collide with Classic and TBC raid names ("Onyxia's Lair", "Hyjal
+ * Summit"), so they have their own map and never read the one above (D-04).
+ *
+ * Each icon is the one the Forever client gives the raid's own "Conqueror of"
+ * achievement (wago Achievement.IconFileID, build 1.60.1.71427). Onyxia's is
+ * the same portrait Classic uses.
+ */
+const foreverRaidIcons = new Map<string, string>([
+  ["Onyxia's Lair", 'achievement_boss_onyxia'],
+  ['Hyjal Summit', 'achievement_zone_mount-hyjal'],
+  ['Barrow Deeps', 'achievement_dungeon_vaultofthewardens'],
+])
+
+// An omitted game means the Classic line.
+function raidIconName(raidName: string, game?: GameVersion): string {
+  const iconName = game === 'forever' ? foreverRaidIcons.get(raidName) : raidIconMap[raidName]
+  return iconName || FALLBACK_RAID_ICON
+}
+
 export function getRaidIcon(raidName: string, game?: GameVersion): string {
-  const iconName = game === 'forever' ? FOREVER_RAID_ICON : raidIconMap[raidName] || 'inv_misc_questionmark'
-  return `https://wow.zamimg.com/images/wow/icons/medium/${iconName}.jpg`
+  return `https://wow.zamimg.com/images/wow/icons/medium/${raidIconName(raidName, game)}.jpg`
 }
 
 export function getRaidIconLarge(raidName: string, game?: GameVersion): string {
-  const iconName = game === 'forever' ? FOREVER_RAID_ICON : raidIconMap[raidName] || 'inv_misc_questionmark'
-  return `https://wow.zamimg.com/images/wow/icons/large/${iconName}.jpg`
+  return `https://wow.zamimg.com/images/wow/icons/large/${raidIconName(raidName, game)}.jpg`
 }
 
 // Mapping of full raid names to shorthand abbreviations
