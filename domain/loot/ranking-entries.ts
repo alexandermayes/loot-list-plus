@@ -43,6 +43,23 @@ export function tiedForLead<T extends { character_id: string; loot_score: number
 }
 
 /**
+ * Who a raider's "Why?" compares this entry with: the best entry of another
+ * raider at or above it, or nothing when nobody is. A raider is never compared
+ * with their own other entry. An eligible raider is compared only with
+ * eligible raiders, the ones they can lose the item or a roll to. Pass
+ * rankings sorted best first.
+ */
+export function comparedWith<T extends { character_id: string; loot_score: number; is_eligible: boolean }>(
+  rankings: readonly T[],
+  entry: T,
+): T | undefined {
+  return rankings.find(r =>
+    r.character_id !== entry.character_id &&
+    r.loot_score > entry.loot_score - TIE_MARGIN &&
+    (!entry.is_eligible || r.is_eligible))
+}
+
+/**
  * The place of each entry in rankings sorted best first. Equal scores share a
  * place and the next one skips ahead: 1, 1, 3.
  */

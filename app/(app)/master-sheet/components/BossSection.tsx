@@ -21,7 +21,7 @@ import { explainScore, RAIDER_BONUS_GENERIC_DETAIL } from '@/domain/scoring/expl
 import { toDateString } from '@/utils/date'
 import { classTextColor } from '@/lib/class-text-color'
 import { TrialMark } from '@/app/components/TrialMark'
-import { sharedPlaces, tiedForLead } from '@/domain/loot/ranking-entries'
+import { comparedWith, sharedPlaces, tiedForLead } from '@/domain/loot/ranking-entries'
 
 
 interface LootItem {
@@ -302,14 +302,16 @@ export const BossSection = memo(function BossSection({
                   <div className="flex flex-wrap gap-x-3 gap-y-1">
                     {ir.rankings.map((ranking, index) => {
                       const isCurrentUser = activeCharacterId === ranking.character_id
-                      const canCompare = isCurrentUser && index > 0 && ir.rankings[0]
+                      // The best other raider ahead; an eligible raider only against eligible ones (MS-23)
+                      const compareWith = isCurrentUser ? comparedWith(ir.rankings, ranking) : undefined
+                      const canCompare = !!compareWith
                       return (
                         <div
                           key={index}
                           className={`flex items-baseline gap-1 ${canCompare ? 'cursor-pointer' : ''}`}
                           onClick={canCompare && onCompare ? (e: React.MouseEvent) => {
                             e.stopPropagation()
-                            onCompare(ir.item.name, ranking, ir.rankings[0])
+                            onCompare(ir.item.name, ranking, compareWith!)
                           } : undefined}
                         >
                           <span className="text-11 text-foreground-muted">#{places[index]}</span>
@@ -463,7 +465,9 @@ const ItemRow = memo(function ItemRow({
         columnIndices.map((index) => {
           const ranking = ir.rankings[index]
           const isCurrentUser = ranking && activeCharacterId === ranking.character_id
-          const canCompare = isCurrentUser && index > 0 && ir.rankings[0]
+          // The best other raider ahead; an eligible raider only against eligible ones (MS-23)
+          const compareWith = isCurrentUser ? comparedWith(ir.rankings, ranking) : undefined
+          const canCompare = !!compareWith
           return (
             <td key={index} className="px-3 py-2.5 text-center">
               {ranking ? (
@@ -478,7 +482,7 @@ const ItemRow = memo(function ItemRow({
                   title={tied.includes(ranking) ? 'Tied score: /roll to decide!' : undefined}
                   onClick={canCompare && onCompare ? (e: React.MouseEvent) => {
                     e.stopPropagation()
-                    onCompare(ir.item.name, ranking, ir.rankings[0])
+                    onCompare(ir.item.name, ranking, compareWith!)
                   } : undefined}
                   onMouseEnter={(e) => showPopover(index, e.currentTarget as HTMLElement)}
                   onMouseLeave={scheduleHide}
