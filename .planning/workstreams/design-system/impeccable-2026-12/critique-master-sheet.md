@@ -46,7 +46,7 @@ The raid-night answer is in the product (who leads, who is tied, why) but the pa
 - **[F2 · P1] Raid mode hid ties.** Two raiders at 54.00 read as number 1 and number 2. Fixed: both carry a filled "tied" mark [`7d861ad2`]. The wording is in the sign-off table.
 - **[F3, F4, F5, F6 · P1] The candidate dialog's actions were out of reach.** Award showed only on hover, sat off-screen on a phone, the prompt had no Cancel on touch, and Edit priority covered Close. Fixed [`769ffee6`]. Command: `/impeccable adapt`.
 - **[F8 · P1] An awarded drop has no state on the sheet or in Raid mode.** Open. It needs a design for "awarded tonight", not a small fix. Command: `/impeccable shape`.
-- **[F7, F18, F39 · P1/P2] Tie handling.** A tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two reasons mean the same thing. Open: this is MS-09, the owner's tie rule.
+- **[F7, F18, F39 · P1/P2] Tie handling.** A tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two reasons mean the same thing. Changed after the owner's decision on MS-09 [`88308a54`]; what is left is in the table below.
 
 ## Persona red flags
 
@@ -72,7 +72,7 @@ The raid-night answer is in the product (who leads, who is tied, why) but the pa
 | F4 | P1 | Fixed [`769ffee6`]: action column pinned (O) |
 | F5 | P1 | Fixed [`769ffee6`] (unit tests) |
 | F6 | P1 | Fixed [`769ffee6`] (O) |
-| F7 | P1 | Open, owner: MS-09 |
+| F7 | P1 | Partly: the default reason no longer claims a score win [`88308a54`] (O, unit test). The award prompt itself still does not mention the tie; the banner above the table does |
 | F8 | P1 | Open, not small |
 | F9 | P1 | Open: needs the sheet's sticky columns reworked |
 | F10 | P1 | Open: failed load shown as empty. Touches data loading, wants its own tested change |
@@ -81,7 +81,7 @@ The raid-night answer is in the product (who leads, who is tied, why) but the pa
 | F13 | P2 | Open |
 | F14 | P2 | Fixed [`7d861ad2`] (unit test) |
 | F15, F16, F17 | P2 | Open |
-| F18 | P2 | Open, owner: MS-09 |
+| F18 | P2 | Fixed [`88308a54`] (O, unit test) |
 | F19 | P2 | Fixed [`36ab51ae`] (O) |
 | F20 | P2 | Partly: the rows are no longer red [`36ab51ae`]. No empty state yet |
 | F21, F22, F23, F24 | P2 | Open |
@@ -96,7 +96,7 @@ The raid-night answer is in the product (who leads, who is tied, why) but the pa
 | F35 | P3 | Open |
 | F36 | P3 | Partly: on a phone the count sits beside the slot [`7d861ad2`] |
 | F37, F38 | P3 | Open |
-| F39 | P3 | Open, owner: MS-09 |
+| F39 | P3 | Partly: the two labels now say different things [`88308a54`]. Both still save the outcome `score`, left as is on purpose |
 | F40 | P3 | Open |
 | F41 | P3 | Fixed [`769ffee6`] |
 | F42 | P3 | Open, copy |

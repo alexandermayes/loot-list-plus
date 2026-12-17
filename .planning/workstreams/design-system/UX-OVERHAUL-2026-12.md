@@ -8,19 +8,19 @@ Claims are marked **O** (observed in the running local app), **C** (read from co
 
 Both halves have had a pass. The behaviour half came first: lost work, wrong states, failed reads shown as empty, controls that could not be used. The visual half started on 2026-12-16, once the Impeccable skill loaded: three critiques (Master Sheet 23/40, Loot Lists 23/40, Overview and Attendance 20/40), one technical audit of the Master Sheet (10/20 before, 13/20 after), and the small fixes those justified. The four reports are in `impeccable-2026-12/` beside this file.
 
-The critiques raised 149 findings: 27 are fixed, 8 partly fixed, 1 rejected as a tested decision, and 113 are open. The open ones are grouped under Still open with who decides each one.
+The critiques raised 149 findings: 28 are fixed, 10 partly fixed, 1 rejected as a tested decision, and 110 are open. The open ones are grouped under Still open with who decides each one.
 
 **Next concrete step:** the owner's decisions in "Waiting on the owner" below. After that, the largest open items, in order: a card for what is waiting on an officer on Overview (OV-03), a state for an awarded drop on the Master Sheet (MS-15), and a tooltip that works on touch and keyboard (DS-08).
 
 ## Waiting on the owner
 
-1. **MS-09.** The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two award reasons mean the same thing. Also part of this: when the top scorers are not eligible, no Award button is filled and "Close contest" still compares them. And a raider who is tied for first but listed second still gets the dialog "Why am I behind on this item?" with "-0.00 points behind" (C).
-2. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
-3. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
-4. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
-5. **The three walkthrough prompts** at the end of this file. Nobody has run them.
-6. **`/impeccable init`.** There is no PRODUCT.md, so the critiques used no project personas. The command asks the owner questions.
-7. **Push and PR.** `main` is merged in up to `3de6053b` [`573f22c9`], and the merged code is checked (see Verification). `main` has since gained PR 547 (two commits, one Expansions layout fix), which is not merged here. The branch is pushed as draft PR 549, where every CI check that ran on `ffd1af42` passed. Merging is the owner's call.
+1. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
+2. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
+3. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
+4. **The three walkthrough prompts** at the end of this file. Nobody has run them.
+5. **`/impeccable init`.** There is no PRODUCT.md, so the critiques used no project personas. The command asks the owner questions.
+6. **PR 549.** Ready for review, with `main` merged in up to `b24f34ec` [`d954dbb9`]. The owner asked on 2026-12-17 for it to be merged once the checks pass; the merge is theirs.
+7. **The newer words** in "Copy waiting for sign-off": they follow the owner's decisions on ties and on Overview, but nobody has read them word for word.
 
 ## Tool log
 
@@ -57,13 +57,13 @@ These four are 859 of 1,237 (69%). Small numbers: they say where to look, not wh
 
 | Surface | Mark | State |
 |---|---|---|
-| Master Sheet rankings | fix | Clicks, award flow, undo, priority text fixed. Critiqued and audited: unranked rows no longer red, phone header fits, collapse state announced. Search, "my items" and awarded state open |
-| Master Sheet Raid mode | fix | Space key fixed. Phone layout fixed: 390px wide, 0 of 238 rows overlap (O). Ties marked, kill order |
-| Candidate dialog | fix | Behaviour fixed. Award always visible and pinned on phones, Edit priority under the title, Cancel in the prompt (O) |
-| Score comparison dialog | fix | MS-08 and MS-20 to MS-22 fixed: says "Leading", the numbers fit, the title no longer reads as an award, the tip names the real reason |
+| Master Sheet rankings | fix | Clicks, award flow, undo, priority text fixed. Critiqued and audited: unranked rows no longer red, phone header fits, collapse state announced. Ties marked and numbered as in the award dialog (MS-09). Search, "my items" and awarded state open |
+| Master Sheet Raid mode | fix | Space key fixed. Phone layout fixed: 390px wide, 0 of 238 rows overlap (O). Ties marked and numbered as in the award dialog (MS-09), kill order |
+| Candidate dialog | fix | Behaviour fixed. Award always visible and pinned on phones, Edit priority under the title, Cancel in the prompt (O). Ties shown as ties (MS-09) |
+| Score comparison dialog | fix | MS-08, MS-09 and MS-20 to MS-22 fixed: says "Leading", or "Tied" for a tie, the numbers fit, the title no longer reads as an award, the tip names the real reason |
 | Loot Lists, ranked and Discovery editors | fix | Lost edits and wrong-phase saves fixed. Critiqued: phone header no longer pinned, light-theme text readable, brackets open by keyboard. Says where the latest edit is (LL-02) |
 | Loot Submissions (officer review) | fix | Notes kept, no judging a list that did not load, named empty filter. One dialog on every size (LS-02) |
-| Overview | fix | Rejected lists shown, real schedule. Critiqued: raid-night line fixed, missed-raid words now come from Attendance. Nothing for officers yet (OV-03) |
+| Overview | fix | Rejected lists shown, real schedule. Next in line says its place is by list rank (MS-09). Critiqued: raid-night line fixed, missed-raid words now come from Attendance. Nothing for officers yet (OV-03) |
 | Attendance | fix | See AT findings. Critiqued: status colour as text and hover-only help are open (DS-07, DS-08) |
 | Raid Tracking | fix | Edits keep excused, awards, notes |
 | Raid Tracking import page | retire | Superseded by the dialog; confirm before deleting |
@@ -135,6 +135,10 @@ Ranked by harm. Commit in brackets.
 38. **MS-22** Score dialog: the tip compared only the score parts the raider has, so it never named a priority, raid role or guild rank that only the leader has, and could credit attendance instead. It now compares every row in the table (unit tests).
 39. **RV-1** `/master-loot` was an older copy of Loot Submissions that nothing in the app linked to [`01402c58`]. The owner chose on 2026-12-17 to keep the redirect, so the unreachable page, its loading screen, its analytics helper and the `master_loot_page_viewed` and `master_loot_awarded` event names are removed. Loot Submissions sends its own events for page views, reviews, approvals and rejections, so no review goes uncounted (C). PostHog charts built on the two old events stop getting data.
 40. **RV-2** The sign-in redirect changes stay, the owner decided on 2026-12-17 [`bd309429`, `0f8dacbd`]. A first sign-in keeps the guild invite or shared reserve link it came from, a failed sign-in keeps the destination for the retry, and a failed guild lookup no longer replaces the saved guild. Every destination still goes through `isSafeNextPath` (C, unit tests in `app/auth/callback/__tests__/route.test.ts` and `lib/__tests__/post-auth-redirect.test.ts`).
+41. **MS-09** The app says ties go to a roll, but the award and score dialogs did not treat a tie as one. The owner chose five changes on 2026-12-17 [`88308a54`]. Tied raiders share a place in the candidate dialog (1, 1, 3). The default award reason is "No reason given". The filled Award button goes to the best eligible raider and everyone tied with them. The tie and "Close contest" banner compares eligible raiders only, and uses the places the table shows. A raider tied for first gets "Why are we tied on this item?" in the score dialog, with nothing about being behind or leading. Scores, eligibility, who can be awarded and what is saved are unchanged: both "No reason given" and "Score winner" still save the outcome `score`, and the saved snapshot still counts every raider (unit tests; O at 1440, 390 and 320).
+42. **MS-09, the sheet** The owner then asked for the sheet to match the dialog [`04ee7d44`, `b239af41`]. Rankings and Raid mode marked "tied" from the first two rows whatever their eligibility, and numbered every raider 1, 2, 3, so an item could read "tied" on the sheet and not in the dialog. All three views now share one rule for the mark (`tiedForLead`: eligible raiders only, each by their best entry) and one for places (`sharedPlaces`: by score alone, so a raider who is not eligible keeps their place). Rankings on a phone and Raid mode show the shared place before the name. The desktop table keeps its column headers, which every item in the table shares, and a raider whose place is not their column's number shows it beside their score ("#1 54.00"). The "/roll to decide!" hover text follows the mark; it used to appear on the second of any two equal neighbours, also far down the list. One test file runs eleven cases through the table, the phone list, Raid mode and the dialog; all eleven fail on the old code (unit tests). Left as they are: the "+1.75" lead mark still compares the first two rows even when the first is not eligible, and "Why?" still compares with the first row.
+43. **MS-09, the Discord bot** `/priority` numbered raiders 1, 2, 3 even when two gave the item the same loot list rank. Equal ranks now share a place, 1, 1, 3 [`65cb2307`]. The order, the "rank N" text, the footer and the API answer are unchanged (unit tests). The bot deploys separately on Railway, so this reaches Discord only when the bot service redeploys. The repo's notes say Railway deploys `main` on its own; that setting lives in the Railway dashboard and was not checked here. Overview's number is finding 44.
+44. **MS-09, Overview** "Next in line" said "you're #1" by loot list rank, while the Master Sheet orders by Loot Score, so a raider could read #1 there and be fourth on the sheet. The owner chose on 2026-12-17 to keep the number and name it [`4d76e830`]: "you're #1 by list rank", and "Same list rank:" in place of "Tied with:", which counts the same list rank. How the number is worked out, the green #1 and the card are unchanged; the line moved into `ListRankLine` so its words are tested (unit tests; O at 320, 390 and 1440 in both themes, with a 65-character item name). Not changed, noted: the card's large #1 to #5 badges count the card's order, so the fifth card can say "you're #4 by list rank"; and at 320px the "•" can end a line before the wrap.
 
 ### Overview and Attendance disagreed
 
@@ -146,10 +150,10 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 
 | Id | What | Why open |
 |---|---|---|
-| MS-09 | The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, two award reasons mean the same thing (MS F7, F18, F39) | Business rule, owner decides |
 | MS-15 | An awarded drop has no state on the sheet or in Raid mode (MS F8) | Needs a design |
 | MS-16 | Rankings has no search and no "my items"; a raider ranked 7th or lower scrolls sideways to find themselves; each boss table is its own scroll box (MS F9, F11, F12) | Structural |
 | MS-17 | A failed sheet load shows "No rankings yet" (MS F10) | Touches data loading; wants its own tested change |
+| MS-23 | "Why?" compares with the first row whatever their eligibility, so in a rare case the score dialog says "tied" and "Ties go to a roll" where no roll can happen: the first row is not eligible and has the same score, or the raider is not eligible and has the leader's score. A raider's second, equal entry compares with themselves. Older than the tie changes; found by the review of the last commits (code read, not seen in the browser) | Needs eligibility passed into the dialog |
 | MS-18 | The score popover is hover-only; "Why?" is a 30x17px div; no skip link, 40 Tab stops before the sheet (MS F21, F22, F24) | Not small |
 | LL-04 | Discovery picks are local until sent, nothing says so, and leaving loses them (LL F4, F5) | Copy sign-off and a tested leave guard |
 | LL-05 | A sent-back list shows two submit buttons; the unranked pool cannot be used on a phone (LL F6, F11) | Owner: which control stays. Nothing was removed |
@@ -183,7 +187,7 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 
 ## Copy, signed off
 
-The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 was decided separately the same day and is the four "Score dialog" rows about "Winner". The dialog title was approved the same day too. MS-09 is still open. Add new wording under a new heading, so it is clear what has not been approved.
+The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 was decided separately the same day and is the four "Score dialog" rows about "Winner". The dialog title was approved the same day too. The MS-09 rows at the end were approved the same day as part of the five tie changes. Add new wording under a new heading, so it is clear what has not been approved.
 
 | Where | Before | Approved |
 |---|---|---|
@@ -234,12 +238,22 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Score dialog, read aloud only | Winner's score breakdown | Leading raider's score breakdown |
 | Score dialog, priority tip | The winner matched a priority that gave them a boost. | The leading raider matched a priority that gave them a boost. |
 | Score dialog, title | Why didn't I get this item? | Why am I behind on this item? |
+| Award prompt, default reason | No reason (score winner) | No reason given |
+| Score dialog, title for a tie | Why am I behind on this item? | Why are we tied on this item? |
+| Score dialog, label for a tie | -0.00 points behind | Tied |
+| Score dialog, tip for a tie | You're neck and neck. (and the next sentence) | Your scores are equal. Ties go to a roll. |
 
 ## Copy waiting for sign-off
 
 | Where | Before | Proposed |
 |---|---|---|
 | Score dialog, tip for a close score | You were neck and neck. (the next sentence is unchanged) | You're neck and neck. |
+| Score dialog for a tie, score tile | Leading score | Their score |
+| Score dialog for a tie, column heading | Leading | Them |
+| Score dialog for a tie, read aloud only | Leading raider's score breakdown | Their score breakdown |
+| Rankings table, read aloud only, for a raider who shares an earlier place | (nothing) | shares place 1, score |
+| Overview, Next in line | you're #1 | you're #1 by list rank |
+| Overview, Next in line | Tied with: | Same list rank: |
 
 ## Verification
 
@@ -263,11 +277,35 @@ Run on 2026-12-16. **Final code** means `c745f248`: `main` merged in, plus the l
 | Production build | Final code, with Next.js 16.4.6: passes on the first run, exit 0 (O). Before the merge, the first run of each build was ended by the security upgrade notice for 16.4.1 and the retry passed. That notice is gone with the upgrade |
 | Performance | Before the merge; not measured again since. Local production builds of base and branch, 7 runs each, cache off. Load event in ms, base then branch, at 1440 and at 390: Master Sheet 155/165 and 107/111, Overview 149/147 and 113/112, Attendance 148/148 and 106/100, Loot List 149/158 and 127/116. JavaScript sent grew by 1 to 7 KB a page (Master Sheet 440 to 442 KB, Overview 501 to 508 KB at 1440). Largest paint equal or lower, within noise. This is localhost with made-up data: it compares the two builds and says nothing about a real network or a real phone. Scroll frame rate was not measured (O) |
 | Independent review of the branch | Done in three read-only rounds by reviewers who had not written the code. Round one, over `0bb80676..` before the visual commits: the bugs in finding 30, all fixed, then no high-severity bugs left; two changes outside this work's limits (RV-1, RV-2) and low notes (RV-3). Round two, over the visual commits, the merge and `462fd739`: one low finding, MS-19, fixed. Round three, over the MS-19, LL-02 and LS-02 commits: two medium findings in the new save line, fixed in `c745f248`, and nothing lost by moving the phone review page to `Modal`. It also noted that "Try again" is offered when the server refused the save for a lasting reason (a lock, or a raider who left the guild); pressing it only shows the reason again, so it stays |
-| Merge with main | Done [`573f22c9`]: 32 commits, up to `3de6053b`. One conflict, two places in `MasterSheetContent.tsx`, where this branch's error and stale-response guards met main's Discovery drops and `fetchBlp` helper; both sides kept. `main` is now two commits further on (PR 547) (O) |
+| Merge with main | Done [`573f22c9`]: 32 commits, up to `3de6053b`. One conflict, two places in `MasterSheetContent.tsx`, where this branch's error and stale-response guards met main's Discovery drops and `fetchBlp` helper; both sides kept. `main` moved on after that, see the second merge below (O) |
+
+### Final code, 2026-12-17
+
+Run on `d954dbb9`: `main` merged in up to `b24f34ec`, with the tie changes, the sheet's marks and places, the bot and Overview on top.
+
+| Check | Result |
+|---|---|
+| Typecheck, lint, production build, path check | Pass. Lint: 0 errors, 371 warnings (O) |
+| Full tests | 6,935 pass. 6 fail in the same 3 files as before, only on Windows (O) |
+| Detector | `app/` 63 and `components/` 0, the same as the baseline (O) |
+| Ties in the candidate dialog | 30 of 30 at 1440, 390 and 320: shared places, filled Award buttons only on the best eligible raiders, the banner, what an award saves, the tied score dialog, and the attendance gate cases (O) |
+| Ties on the sheet | Rankings and Raid mode with the attendance gate off, at 15 and at 16, at 1440 and 390 in both themes: places match `sharedPlaces`, marks follow the rule, Raid mode's top three match, the dialog names the same raiders and places, no view wider than the screen. 60 of 60. The desktop cell "Corvane #1 54.00 tied": the cell is 117.5 to 118.5px wide, the score line 82.9 by 18.5px on one line, "#1" sits 17.3 to 31.6px into the cell, and screen readers hear "shares place 1, score" (O) |
+| "Leading" score dialog | 24 of 24 at 1440, 390 and 320 (O) |
+| Other browser scripts | Loot Lists 12 of 12, navigation and invites 8 of 8, guild loading 8 of 8, Raid Tracking 11 of 11, Attendance 12 of 12, shared dialog and toast 9 of 9 (O) |
+| Donations error | With donations on and the read made to fail, at 1440 and 390: the page says "Couldn't load donations. Check your connection and try again.", Try again loads them once the read works, and a normal load shows no error. 6 of 6 (O) |
+| Overview, Next in line | "you're #N by list rank" and "Same list rank:" on every card, #1 green, at 320, 390 and 1440 in both themes. With a 65-character item name: the card is 288px wide at 320, 358px at 390 and 561px at 1440, the name is cut with an ellipsis and ends at 259, 329 and 443px, and nothing scrolls sideways. 13 of 13 (O) |
+| Master Sheet pass | 14 of 14 (O) |
+| Public pages | 15 of 15 (O) |
+| Expansions after PR 550 | Classic and Forever pages at 320, 390, 768, 1024 and 1440: nothing past its box, no page errors (O) |
+| Page widths | 192 checks from 320 to 1440 and at 200% zoom: none wider than the screen, no page errors (O) |
+| Review of the late commits | A reviewer who had not written them read `88308a54` to `4d76e830` and the `lib/utils.ts` merge. No confirmed bugs; the 1,095 related tests pass. One older edge case is logged as MS-23 (O) |
+| Merges with main | `8d7fffd3` (PR 547, PR 551) and `1fe8051c` (PR 552): no conflicts. `d954dbb9` (PR 550): one conflict in `lib/utils.ts` and its test, where both sides taught `cn()` the text sizes. Kept main's list and test, and this branch's radius and shadow lists (O) |
+
+The browser results are from one run on its own, 15:15 to 15:35. An earlier run overlapped a second one on the same test data from 14:45 to 15:07; each reset the data under the other, so neither counts. Three checks were fixed in the scripts along the way: the cell check read the hidden "shares place 1, score" words as visible text; the Overview check matched the item name too strictly and found no card at 1440; and the donations check in the "Leading" script runs with donations off in the test data, so the error cannot appear there. It still fails for that reason; the donations row above is the check with them on. The keyboard, axe, performance and screenshot passes above were not repeated.
 
 ## Rollback
 
-Each commit stands on its own user task and can be reverted alone with `git revert <hash>`, newest first. A few to know about: `dd7ff323` and `f9f4bfe0` both touch Attendance, so revert `dd7ff323` first; `e1876ca8` fixes `5437bef2`, so revert it first too; `769ffee6` and `a25aab1b` both touch the candidate dialog, so revert `769ffee6` first; `5bf1ae71` only re-pins a guard for `a1a53c61`, so revert the two together. Later commits sit on top of earlier ones: revert `c745f248`, then `56236fae`, before `a1a53c61` or `3a276269`, `d5a04f2a` before `769ffee6`, and `1a5ec1c0` before `7a15d8bf` or `f31ac806`. To bring back the old `/master-loot` page, revert the commit that removes it, then `01402c58`. The merge `573f22c9` needs `git revert -m 1`. This branch's own commits add no migrations, no stored data changes and no new dependencies.
+Each commit stands on its own user task and can be reverted alone with `git revert <hash>`, newest first. A few to know about: `dd7ff323` and `f9f4bfe0` both touch Attendance, so revert `dd7ff323` first; `e1876ca8` fixes `5437bef2`, so revert it first too; `769ffee6` and `a25aab1b` both touch the candidate dialog, so revert `769ffee6` first; `5bf1ae71` only re-pins a guard for `a1a53c61`, so revert the two together. Later commits sit on top of earlier ones: revert `c745f248`, then `56236fae`, before `a1a53c61` or `3a276269`, `d5a04f2a` before `769ffee6`, and `1a5ec1c0` before `7a15d8bf` or `f31ac806`. To bring back the old `/master-loot` page, revert the commit that removes it, then `01402c58`. The tie commits build on each other: revert `b239af41`, then `04ee7d44`, before `88308a54`. `65cb2307` (the Discord bot) and `4d76e830` (Overview) stand alone; a bot revert reaches Discord only when the bot redeploys. The merges `573f22c9`, `8d7fffd3`, `1fe8051c` and `d954dbb9` need `git revert -m 1`. Reverting `d954dbb9` would also undo main's own `cn()` fix from PR 550, so leave that merge in place. This branch's own commits add no migrations, no stored data changes and no new dependencies.
 
 ## Walkthrough for one officer and one raider
 
