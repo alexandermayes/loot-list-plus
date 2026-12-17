@@ -892,6 +892,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                   variant="rounded"
                   size="sm"
                   value={awardReason}
+                  aria-label="Reason"
                   onChange={(e) => setAwardReason(e.target.value as AwardReason)}
                 >
                   {AWARD_REASONS.map(r => (

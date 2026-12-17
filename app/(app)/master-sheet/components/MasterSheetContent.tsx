@@ -1744,6 +1744,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                   variant="rounded"
                   size="sm"
                   value={selectedPhase ?? ''}
+                  aria-label="Phase"
                   onChange={(e) => setSelectedPhase(parseInt(e.target.value))}
                   className="w-full bg-background-elevated font-medium"
                 >
@@ -1824,6 +1825,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                       variant="rounded"
                       size="sm"
                       value={viewMode}
+                      aria-label="View"
                       onChange={(e) => setViewMode(e.target.value as 'rankings' | 'aggregate' | 'raid')}
                       className="bg-background-elevated font-medium"
                     >
@@ -1872,6 +1874,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               <Select
                 variant="rounded"
                 size="sm"
+                aria-label="Jump to boss"
                 onChange={(e) => {
                   if (e.target.value) scrollToBoss(e.target.value)
                   e.target.value = '' // Reset to placeholder

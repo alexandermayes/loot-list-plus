@@ -656,6 +656,7 @@ export default function PriorityListTab() {
               variant="rounded"
               size="sm"
               value={selectedPhase ?? ''}
+              aria-label="Phase"
               onChange={(e) => setSelectedPhase(parseInt(e.target.value))}
             >
               {availablePhases.map((phase) => {
@@ -783,6 +784,7 @@ export default function PriorityListTab() {
                 <Select
                   variant="rounded"
                   size="sm"
+                  aria-label="Jump to boss"
                   onChange={(e) => {
                     const element = document.getElementById(`prio-boss-${e.target.value.replace(/\s+/g, '-')}`)
                     if (element) {

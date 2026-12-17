@@ -352,6 +352,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                             <Button
                               variant="outline"
                               size="icon"
+                              aria-label={`Move ${role.name} up`}
                               onClick={() => handleMoveRole(role, 'up')}
                               disabled={roles.filter(r => r.position !== 100 && r.position !== 50).findIndex(r => r.id === role.id) === 0}
                             >
@@ -360,6 +361,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                             <Button
                               variant="outline"
                               size="icon"
+                              aria-label={`Move ${role.name} down`}
                               onClick={() => handleMoveRole(role, 'down')}
                               disabled={roles.filter(r => r.position !== 100 && r.position !== 50).findIndex(r => r.id === role.id) === roles.filter(r => r.position !== 100 && r.position !== 50).length - 1}
                             >
@@ -370,6 +372,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                         <Button
                           variant="outline"
                           size="icon"
+                          aria-label={`Edit ${role.name}`}
                           onClick={() => handleStartEditRole(role)}
                         >
                           <HugeiconsIcon icon={Edit01Icon} size={16} />
@@ -378,6 +381,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                           <Button
                             variant="destructive-outline"
                             size="icon"
+                            aria-label={`Delete ${role.name}`}
                             onClick={() => handleDeleteRole(role.id, role.name)}
                           >
                             <HugeiconsIcon icon={Delete01Icon} size={16} />

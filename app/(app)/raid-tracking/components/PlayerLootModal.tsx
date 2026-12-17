@@ -142,6 +142,7 @@ export default function PlayerLootModal({
           <Select
             variant="rounded"
             size="sm"
+            aria-label="Phase"
             value={phaseFilter === 'all' ? 'all' : String(phaseFilter)}
             onChange={(e) => setPhaseFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
           >

@@ -137,6 +137,7 @@ export default function LootListSummaryView({
           <span className="text-sm text-muted-foreground">Filter by boss:</span>
           <Select
             value={selectedBoss || ''}
+            aria-label="Filter by boss"
             onChange={(e) => onBossFilter(e.target.value || null)}
             variant="rounded"
             size="sm"

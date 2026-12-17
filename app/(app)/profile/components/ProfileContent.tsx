@@ -594,6 +594,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                   <p className="text-13 text-muted-foreground">Get a DM when your loot list is approved, rejected or needs revision</p>
                 </div>
                 <Switch
+                  aria-label="Loot list review updates"
                   checked={notifySubmissionStatus}
                   onCheckedChange={toggleSubmissionStatus}
                 />
@@ -605,6 +606,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                   <p className="text-13 text-muted-foreground">Get a DM when you have a loot list that needs resubmitting (edited after approval, or sent back by officers)</p>
                 </div>
                 <Switch
+                  aria-label="Resubmit reminders"
                   checked={notifyResubmitReminder}
                   onCheckedChange={toggleResubmitReminder}
                 />

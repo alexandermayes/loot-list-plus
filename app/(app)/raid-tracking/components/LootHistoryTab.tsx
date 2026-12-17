@@ -362,6 +362,7 @@ export default function LootHistoryTab() {
               variant="rounded"
               size="sm"
               value={filterPhase === 'all' ? 'all' : String(filterPhase)}
+              aria-label="Phase"
               onChange={(e) => handlePhaseChange(e.target.value)}
             >
               <option value="all">All phases</option>
@@ -380,6 +381,7 @@ export default function LootHistoryTab() {
               variant="rounded"
               size="sm"
               value={filterTier}
+              aria-label="Raid"
               onChange={(e) => setFilterTier(e.target.value)}
             >
               <option value="all">All raids</option>

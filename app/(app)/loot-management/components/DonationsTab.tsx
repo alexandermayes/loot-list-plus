@@ -338,6 +338,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
               variant="rounded"
               size="sm"
               value={kindFilter}
+              aria-label="Kind"
               onChange={(e) => setKindFilter(e.target.value as 'all' | DonationKind)}
             >
               <option value="all">All kinds</option>

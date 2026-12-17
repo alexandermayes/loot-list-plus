@@ -534,6 +534,7 @@ export default function MemberManager() {
           </div>
           <Select
             value={sortMode}
+            aria-label="Sort members"
             onChange={(e) => setSortMode(e.target.value as SortMode)}
             size="sm"
             className="w-[110px] flex-shrink-0"
@@ -674,6 +675,7 @@ export default function MemberManager() {
                         {showTeamAssignment && raidTeams.length > 0 && mainChar && (
                           <Select
                             value={member.raid_team?.id || ''}
+                            aria-label={`Team for ${displayName}`}
                             onChange={(e) => handleTeamChange(member, e.target.value || null)}
                             size="sm"
                             className="w-[120px] text-12"
@@ -687,6 +689,7 @@ export default function MemberManager() {
                         {canModify && assignableRoles.length > 0 ? (
                           <Select
                             value={member.role}
+                            aria-label={`Role for ${displayName}`}
                             onChange={(e) => handleChangeRole(member.user_id, e.target.value)}
                             size="sm"
                             className="w-[130px] text-12"

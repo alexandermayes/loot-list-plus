@@ -67,6 +67,8 @@ export function RaidCardHeader({
           variant="ghost"
           size="icon"
           onClick={() => onToggleExpanded(raid.id)}
+          aria-expanded={isExpanded}
+          aria-label={`Raid on ${parseDate(raid.raid_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`}
           className="text-foreground hover:text-accent transition-colors h-auto w-auto p-0"
         >
           {isExpanded ? (

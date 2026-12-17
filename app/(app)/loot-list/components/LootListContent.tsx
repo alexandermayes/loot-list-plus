@@ -1642,6 +1642,7 @@ export default function LootListContent({
               {guildGame !== 'forever' && guildExpansions.length > 1 && (
                 <Select
                   variant="rounded"
+                  aria-label="Expansion"
                   value={viewingExpansionId || guildExpansions.find(e => e.is_current)?.expansion_id || ''}
                   onChange={(e) => {
                     const expansion = guildExpansions.find(exp => exp.expansion_id === e.target.value)
@@ -1690,6 +1691,7 @@ export default function LootListContent({
                 variant="rounded"
                 size="sm"
                 value={selectedPhase ?? ''}
+                aria-label="Phase"
                 onChange={(e) => setSelectedPhase(parseInt(e.target.value))}
               >
                 {resolvedGroups.map((group) => {
@@ -2299,6 +2301,8 @@ export default function LootListContent({
 
         {/* Unranked Items Sidebar */}
         <div
+          // The closed panel only shrinks to nothing, so its controls have to leave the tab order too.
+          inert={!showUnrankedPanel}
           className={`shrink-0 self-stretch transition-all duration-300 ease-out ${
             showUnrankedPanel ? 'w-80 opacity-100' : 'w-0 opacity-0 overflow-hidden'
           }`}

@@ -1530,6 +1530,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={filterTier}
+                    aria-label="Raid"
                     onChange={(e) => setFilterTier(e.target.value)}
                     className="bg-background-elevated"
                   >
@@ -1545,6 +1546,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={filterSlot}
+                    aria-label="Slot"
                     onChange={(e) => setFilterSlot(e.target.value)}
                     className="bg-background-elevated"
                   >
@@ -1560,6 +1562,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={filterClassification}
+                    aria-label="Classification"
                     onChange={(e) => setFilterClassification(e.target.value)}
                     className="bg-background-elevated"
                   >
@@ -1575,6 +1578,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={sortField || ''}
+                    aria-label="Sort by"
                     onChange={(e) => setSortField(e.target.value as 'name' | 'boss' | 'slot' | 'raid' | 'classification' || null)}
                     className="bg-background-elevated"
                   >
@@ -1592,6 +1596,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={sortDirection}
+                    aria-label="Order"
                     onChange={(e) => setSortDirection(e.target.value as 'asc' | 'desc')}
                     disabled={!sortField}
                     className="bg-background-elevated"
@@ -1673,6 +1678,7 @@ export default function LootSettingsContent({
                   <Button
                     variant="outline"
                     size="icon"
+                    aria-label="Previous page"
                     onClick={() => goToPage(prev => Math.max(1, prev - 1))}
                     disabled={currentPage === 1}
                   >
@@ -1756,6 +1762,7 @@ export default function LootSettingsContent({
                   <Button
                     variant="outline"
                     size="icon"
+                    aria-label="Next page"
                     onClick={() => goToPage(prev => Math.min(totalPages, prev + 1))}
                     disabled={currentPage === totalPages}
                   >
@@ -1773,6 +1780,7 @@ export default function LootSettingsContent({
                   variant="pill"
                   size="sm"
                   value={itemsPerPage}
+                  aria-label="Rows per page"
                   onChange={(e) => setItemsPerPage(Number(e.target.value))}
                   className="bg-background-elevated w-auto"
                 >
