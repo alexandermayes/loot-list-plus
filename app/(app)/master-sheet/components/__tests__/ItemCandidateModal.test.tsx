@@ -202,10 +202,10 @@ describe('ItemCandidateModal second copy on one raid night', () => {
     ])
     renderModal([ranking(), ranking({ player_name: 'Jaina', character_id: 'char-jaina', loot_score: 5 })])
 
-    // Cancel (the row button reads Cancel while confirming).
+    // Cancel (the row button reads Cancel while confirming; the prompt has its own, after it).
     await startAward()
     expect(await screen.findByText(C1)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0])
     expect(screen.queryByText(C1)).not.toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Award' })[0])
     expect(screen.getByRole('button', { name: 'Confirm award' })).toBeInTheDocument()
@@ -295,10 +295,46 @@ describe('ItemCandidateModal award safety', () => {
     const { posts } = stubFetch([])
     renderModal()
     await userEvent.click(screen.getByRole('button', { name: 'Award' }))
-    screen.getByRole('button', { name: 'Cancel' }).focus()
+    screen.getAllByRole('button', { name: 'Cancel' })[0].focus()
     await userEvent.keyboard('{Enter}')
     expect(screen.queryByRole('button', { name: 'Confirm award' })).not.toBeInTheDocument()
     expect(posts).toHaveLength(0)
+  })
+
+  it('S3b the prompt has its own Cancel, which records nothing and returns focus to the row', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    const prompt = screen.getByRole('form', { name: /^Award / })
+    await userEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('button', { name: 'Confirm award' })).not.toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Award' })).toHaveFocus()
+  })
+
+  it('S3c Enter on the prompt\'s Cancel cancels instead of confirming', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    within(screen.getByRole('form', { name: /^Award / })).getByRole('button', { name: 'Cancel' }).focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.queryByRole('button', { name: 'Confirm award' })).not.toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+  })
+
+  it('S3d every candidate has a visible Award button, filled only for the leaders', async () => {
+    stubFetch([])
+    renderModal([
+      ranking(),
+      ranking({ player_name: 'Jaina', character_id: 'char-jaina' }),
+      ranking({ player_name: 'Uther', character_id: 'char-uther', loot_score: 5 }),
+    ])
+    const buttons = screen.getAllByRole('button', { name: 'Award' })
+    expect(buttons).toHaveLength(3)
+    for (const b of buttons) expect(b.className).not.toContain('opacity-0')
+    // Thrall and Jaina share the top score; Uther trails.
+    expect(buttons[0].className).toBe(buttons[1].className)
+    expect(buttons[2].className).not.toBe(buttons[0].className)
   })
 
   it('S4 the first Escape closes the award prompt and the second closes the dialog', async () => {

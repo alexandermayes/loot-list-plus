@@ -604,8 +604,9 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   return (
     <Modal open={open} onClose={handleDismiss} size="full">
       <ModalHeader onClose={onClose}>
-        <div className="flex items-start justify-between gap-4">
-          <div>
+        {/* Stacked on a phone: beside the title, "Edit priority" ran under the Close button. */}
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
+          <div className="min-w-0">
             <ModalTitle>
               <ItemLink name={item.name} wowheadId={item.wowhead_id} className="text-lg" />
             </ModalTitle>
@@ -736,11 +737,16 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                   {visibleComponents.blp && <th className="px-4 py-2 text-right" title="Bad luck protection">BLP</th>}
                   {visibleComponents.trialPen && <th className="px-4 py-2 text-right" title="Trial penalty">Trial</th>}
                   <th className="px-4 py-2 text-right" title="Raids attended / total in window">Raids</th>
-                  {isOfficer && <th className="px-4 py-2 text-right w-20"></th>}
+                  {isOfficer && (
+                    <th className="sticky right-0 bg-background-subtle px-2 sm:px-4 py-2 text-right w-20">
+                      <span className="sr-only">Award</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {sortedRankings.map((r, i) => {
+                  const leads = Math.abs(r.loot_score - sortedRankings[0].loot_score) < 0.01
                   const hasReceived = receivedCharacterIds.has(r.character_id)
                   const entryKey = rankingEntryKey(r)
                   const explanation = topExplanations.get(entryKey)
@@ -765,7 +771,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                             <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-destructive/20 text-destructive">Ineligible</span>
                           )}
                           {hasReceived && (
-                            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success">Has item</span>
+                            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success text-success-foreground">Has item</span>
                           )}
                         </div>
                         {/* Standing and interest in plain sentences for the top 3 (D-21) */}
@@ -831,15 +837,19 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                         {r.raids_attended}
                       </td>
                       {isOfficer && (
-                        <td className="px-4 py-2 text-right">
+                        // Sticky: on a phone the table is twice the screen, and the button
+                        // used to come into view only after the name had scrolled away.
+                        <td className="sticky right-0 bg-background-subtle group-hover:bg-muted px-2 sm:px-4 py-2 text-right transition-colors">
                           <Button
                             ref={(el) => {
                               if (el) awardButtonsRef.current.set(entryKey, el)
                               else awardButtonsRef.current.delete(entryKey)
                             }}
-                            variant={isConfirming ? 'outline' : 'primary'}
+                            // Always shown (actions are never hover-only). Filled for the
+                            // leader and anyone tied with them, outlined for the rest.
+                            variant={!isConfirming && leads ? 'primary' : 'outline'}
                             size="sm"
-                            className={`text-11 h-7 px-3 ${isConfirming ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity'}`}
+                            className="text-11 h-7 px-3"
                             disabled={awarding}
                             onClick={() => selectCandidate(isConfirming ? null : r)}
                           >
@@ -924,6 +934,16 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
               >
                 {showExtraCopyPrompt ? 'Award another copy' : 'Confirm award'}
               </Button>
+              {/* The row's own Cancel can be far up the list, and a phone has no Escape key. */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={awarding}
+                onClick={handleDismiss}
+              >
+                Cancel
+              </Button>
               <Text size="xs" color="muted" className="hidden sm:block">Enter to confirm, Esc to cancel</Text>
             </div>
           </form>
@@ -971,7 +991,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                         onConfirm: () => handleUndoAward(award),
                       })}
                       disabled={undoingAwardId === award.id}
-                      className="ml-auto text-11 text-destructive/70 hover:text-destructive opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity disabled:opacity-50"
+                      className="ml-auto text-11 text-muted-foreground underline underline-offset-2 hover:text-destructive disabled:opacity-50"
                     >
                       {undoingAwardId === award.id ? 'Removing...' : 'Undo'}
                     </button>
