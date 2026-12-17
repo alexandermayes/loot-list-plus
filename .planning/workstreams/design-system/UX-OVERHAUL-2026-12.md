@@ -15,13 +15,12 @@ The critiques raised 149 findings: 27 are fixed, 8 partly fixed, 1 rejected as a
 ## Waiting on the owner
 
 1. **MS-09.** The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two award reasons mean the same thing. Also part of this: when the top scorers are not eligible, no Award button is filled and "Close contest" still compares them. And a raider who is tied for first but listed second still gets the dialog "Why am I behind on this item?" with "-0.00 points behind" (C).
-2. **RV-2**, a change outside this work's limits, found by the branch review: the sign-in redirect changes. Keep or revert.
-3. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
-4. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
-5. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
-6. **The three walkthrough prompts** at the end of this file. Nobody has run them.
-7. **`/impeccable init`.** There is no PRODUCT.md, so the critiques used no project personas. The command asks the owner questions.
-8. **Push and PR.** `main` is merged in up to `3de6053b` [`573f22c9`], and the merged code is checked (see Verification). `main` has since gained PR 547 (two commits, one Expansions layout fix), which is not merged here. The branch is pushed as draft PR 549, where every CI check that ran on `ffd1af42` passed. Merging is the owner's call.
+2. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
+3. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
+4. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
+5. **The three walkthrough prompts** at the end of this file. Nobody has run them.
+6. **`/impeccable init`.** There is no PRODUCT.md, so the critiques used no project personas. The command asks the owner questions.
+7. **Push and PR.** `main` is merged in up to `3de6053b` [`573f22c9`], and the merged code is checked (see Verification). `main` has since gained PR 547 (two commits, one Expansions layout fix), which is not merged here. The branch is pushed as draft PR 549, where every CI check that ran on `ffd1af42` passed. Merging is the owner's call.
 
 ## Tool log
 
@@ -135,6 +134,7 @@ Ranked by harm. Commit in brackets.
 37. **MS-21** Score dialog: the title "Why didn't I get this item?" and the tip "You were neck and neck" read as if the item was already awarded. The title is now "Why am I behind on this item?" (O); the tip is in the present tense (unit test).
 38. **MS-22** Score dialog: the tip compared only the score parts the raider has, so it never named a priority, raid role or guild rank that only the leader has, and could credit attendance instead. It now compares every row in the table (unit tests).
 39. **RV-1** `/master-loot` was an older copy of Loot Submissions that nothing in the app linked to [`01402c58`]. The owner chose on 2026-12-17 to keep the redirect, so the unreachable page, its loading screen, its analytics helper and the `master_loot_page_viewed` and `master_loot_awarded` event names are removed. Loot Submissions sends its own events for page views, reviews, approvals and rejections, so no review goes uncounted (C). PostHog charts built on the two old events stop getting data.
+40. **RV-2** The sign-in redirect changes stay, the owner decided on 2026-12-17 [`bd309429`, `0f8dacbd`]. A first sign-in keeps the guild invite or shared reserve link it came from, a failed sign-in keeps the destination for the retry, and a failed guild lookup no longer replaces the saved guild. Every destination still goes through `isSafeNextPath` (C, unit tests in `app/auth/callback/__tests__/route.test.ts` and `lib/__tests__/post-auth-redirect.test.ts`).
 
 ### Overview and Attendance disagreed
 
@@ -160,7 +160,6 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 | DS-09 | White text on the orange accent fill measures 2.51:1 in the dark theme (the Export button and every accent control) | DESIGN.md sets `--accent-foreground` to white. Protected in this work, so the owner decides |
 | DS-08 | `InfoTooltip` opens on hover only, so every explanation on Overview, Attendance and Loot Lists is out of reach on touch and keyboard (OA F8, LL F19) | Shared piece, wants its own tested change |
 | KB-03 | 240 small targets on the final keyboard pass, 185 on the earlier one, which ran while some phone pages were part loaded (item links 18 to 20px tall, 22px remove buttons, 16px checkboxes). Raid mode rows nest the Wowhead link inside the row button (axe: 238) | The tooltip needs the link; target size is a density decision |
-| RV-2 | Sign-in redirects changed: `app/auth/callback/route.js`, `lib/post-auth-redirect.ts`, `app/page.tsx` [`bd309429`]. Every path still goes through `isSafeNextPath` | Outside this work's limits (auth). Owner: keep or revert |
 | RV-3 | Low: `computeAttendance` also returns `countedEventIds`, visible in the admin diagnose JSON; the Gargul export now errors on a failed read instead of exporting zero attendance; the landing "Log in" link fires `landing_cta_clicked`; `user-bundle` throws on read errors (callers catch) | For the owner to read. None changes a calculation |
 | PB-02 | Example scores on the landing page cannot be traced to a source | Owner |
 | PF-01 | Guild data fetched on the server never reaches the provider, which sits above the prefetch | Performance follow-up |
