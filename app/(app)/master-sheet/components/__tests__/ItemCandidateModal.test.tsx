@@ -337,6 +337,15 @@ describe('ItemCandidateModal award safety', () => {
     expect(posts).toHaveLength(2)
   })
 
+  it('S5b a failed award leaves focus in the note field', async () => {
+    stubFetch([{ index: 0, success: false, error: 'boom' }])
+    renderModal()
+    const note = await openNote()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(toasts('error')).toEqual(['Failed to award: boom']))
+    expect(note).toHaveFocus()
+  })
+
   it('S6 cancelling gives focus back to the row that opened the prompt', async () => {
     stubFetch([])
     renderModal()

@@ -472,7 +472,8 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   const awardingKey = awardingCandidate ? rankingEntryKey(awardingCandidate) : null
   useEffect(() => {
     if (awardingKey) {
-      awardPanelRef.current?.focus()
+      // Only when the prompt opens: a failed award must leave focus where the officer was typing.
+      if (lastAwardingKey.current !== awardingKey) awardPanelRef.current?.focus()
       lastAwardingKey.current = awardingKey
       return
     }
