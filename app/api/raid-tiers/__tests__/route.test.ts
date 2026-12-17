@@ -672,6 +672,18 @@ describe('GET /api/raid-tiers', () => {
     expect(tierSelect?.selectCols).toContain('sort_order')
     expect(json.tiers.length).toBeGreaterThan(0)
   })
+
+  it('is never answered from the browser cache, so a list mode switch shows on the next load', async () => {
+    const { client } = makeClient(baseFixture(), [])
+    setupMocks(client)
+    const req = new Request(`http://localhost/api/raid-tiers?expansion_id=${X_FOREVER}&guild_id=${GUILD_A}`) as unknown as Parameters<typeof GET>[0]
+    Object.defineProperty(req, 'nextUrl', { value: new URL(req.url) })
+
+    const res = await GET(req)
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-cache')
+  })
 })
 
 // Phase 3 held the list-mode control back (D-02) and asserted the expansion page
