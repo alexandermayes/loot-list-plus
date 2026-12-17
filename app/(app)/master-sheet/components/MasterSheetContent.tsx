@@ -50,6 +50,7 @@ import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { resolveRaidDays } from '@/domain/raid-team/settings'
 import { TeamSelector } from '@/app/components/TeamSelector'
+import { TrialMark } from '@/app/components/TrialMark'
 
 // WR-02: most need ids one BLP GET may carry. Matches VISIBILITY_ID_CHUNK in
 // the visibility route; a Forever phase can rank up to 435 needs.
@@ -2078,7 +2079,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <p className="text-foreground-muted text-12">
-              Scores = item rank + attendance + role modifiers + priority bonuses + trial penalty. Ties go to roll. <span className="inline-flex items-center gap-1"><span className="text-yellow-400">(T)</span> = Trial member <InfoTooltip content="Trial members receive a score penalty configured by officers. The penalty is removed when promoted to full member." iconSize={12} /></span>{guildSettings?.new_member_mode === 'minimum_gate' && <> <span className="inline-flex items-center gap-1"><span className="text-red-400">⊘</span> = Ineligible <InfoTooltip content={`Must attend ${guildSettings?.minimum_raid_days || 2}+ raids before becoming eligible for loot. Score still tracks in the background.`} iconSize={12} /></span></>}
+              Scores = item rank + attendance + role modifiers + priority bonuses + trial penalty. Ties go to roll. <span className="inline-flex items-center gap-1"><TrialMark /> = Trial member <InfoTooltip content="Trial members receive a score penalty configured by officers. The penalty is removed when promoted to full member." iconSize={12} /></span>{guildSettings?.new_member_mode === 'minimum_gate' && <> <span className="inline-flex items-center gap-1"><span className="text-red-400">⊘</span> = Ineligible <InfoTooltip content={`Must attend ${guildSettings?.minimum_raid_days || 2}+ raids before becoming eligible for loot. Score still tracks in the background.`} iconSize={12} /></span></>}
             </p>
             {Object.keys(itemPriorities).length > 0 && (
               <p className="text-foreground-muted text-12">

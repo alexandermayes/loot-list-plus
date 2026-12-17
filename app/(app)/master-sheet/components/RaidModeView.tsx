@@ -7,6 +7,7 @@ import type { ItemRankings, PlayerRanking, LootItem } from './BossSection'
 import { Card } from '@/components/ui/card'
 import { rankingEntryKey } from '@/domain/loot/ranking-entries'
 import { classTextColor } from '@/lib/class-text-color'
+import { TrialMark } from '@/app/components/TrialMark'
 
 interface RaidTier {
   id: string
@@ -152,7 +153,7 @@ function RaidModeItem({ ir, decimalPlaces, onClick }: RaidModeItemProps) {
               <span className="text-11 text-muted-foreground tabular-nums shrink-0">
                 {r.loot_score.toFixed(decimalPlaces)}
               </span>
-              {r.is_trial && <span className="text-11 text-warning">(T)</span>}
+              {r.is_trial && <TrialMark className="shrink-0" />}
               {!r.is_eligible && <span className="text-11 text-destructive">⊘</span>}
             </div>
           ))

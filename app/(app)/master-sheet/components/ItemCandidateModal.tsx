@@ -654,7 +654,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
             {contestInfo.isTied ? (
               <>
                 <div className="flex items-center gap-2 mb-2">
-                  <span className="text-11 font-medium uppercase tracking-wider text-warning">
+                  <span className="text-11 font-medium uppercase tracking-wider text-foreground">
                     {contestInfo.tiedAtTop.length}-way tie at <span className="tabular-nums">{contestInfo.tiedAtTop[0].loot_score.toFixed(decimalPlaces)}</span> pts
                   </span>
                 </div>
@@ -666,14 +666,14 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                     </span>
                   ))}
                 </div>
-                <Text size="xs" color="muted" className="mt-1.5 text-warning">
+                <Text size="xs" color="muted" className="mt-1.5">
                   Scores are identical. Consider a roll or loot council decision.
                 </Text>
               </>
             ) : contestInfo.isClose && contestInfo.nextAfterTied ? (
               <>
                 <div className="flex items-center gap-2 mb-2">
-                  <span className="text-11 font-medium uppercase tracking-wider text-warning">
+                  <span className="text-11 font-medium uppercase tracking-wider text-foreground">
                     Close contest, <span className="tabular-nums">{contestInfo.gapToNext.toFixed(decimalPlaces)}</span> pts apart
                   </span>
                 </div>
@@ -758,7 +758,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                             {r.player_name}
                           </span>
                           {r.is_trial && (
-                            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-warning/20 text-warning">Trial</span>
+                            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-warning text-warning-foreground">Trial</span>
                           )}
                           {!r.is_eligible && (
                             <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-destructive/20 text-destructive">Ineligible</span>
@@ -881,7 +881,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
               </Text>
             )}
             {showExtraCopyPrompt && (
-              <Text size="xs" className="mb-2 text-warning">
+              <Text size="xs" className="mb-2 font-medium text-foreground">
                 {`${awardingCandidate.player_name} already received ${item.name} on this raid night. Award another copy?`}
               </Text>
             )}

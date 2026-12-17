@@ -20,6 +20,7 @@ import { toScoreResult } from '@/domain/scoring/engine'
 import { explainScore, RAIDER_BONUS_GENERIC_DETAIL } from '@/domain/scoring/explain'
 import { toDateString } from '@/utils/date'
 import { classTextColor } from '@/lib/class-text-color'
+import { TrialMark } from '@/app/components/TrialMark'
 
 
 interface LootItem {
@@ -158,7 +159,7 @@ function ScoreBreakdownPopover({
         ))}
       </div>
       {ranking.is_trial && (
-        <p className="text-11 text-warning mt-1.5 pt-1.5 border-t border-border">Trial member</p>
+        <p className="text-11 text-foreground-secondary mt-1.5 pt-1.5 border-t border-border flex items-center gap-1.5"><TrialMark /> Trial member</p>
       )}
       {!ranking.is_eligible && (
         <p className="text-11 text-destructive mt-1.5 pt-1.5 border-t border-border">Ineligible (min raids not met)</p>
@@ -311,7 +312,7 @@ export const BossSection = memo(function BossSection({
                             style={{ color: classTextColor(ranking.class_color) }}
                           >
                             {ranking.player_name}
-                            {ranking.is_trial && <span className="text-warning text-11 ml-0.5">(T)</span>}
+                            {ranking.is_trial && <TrialMark className="ml-1" />}
                             {!ranking.is_eligible && <span className="text-destructive text-11 ml-0.5">⊘</span>}
                           </span>
                           <span className="text-11 text-foreground-muted inline-flex items-center gap-0.5 tabular-nums">
@@ -321,7 +322,7 @@ export const BossSection = memo(function BossSection({
                               const isTiedAtTop = ir.rankings.length > 1
                                 && Math.abs(ranking.loot_score - topScore) < 0.01
                                 && Math.abs(ir.rankings[1].loot_score - topScore) < 0.01
-                              if (isTiedAtTop) return <span className="text-11 font-medium text-warning px-0.5 rounded bg-warning/15">tied</span>
+                              if (isTiedAtTop) return <span className="text-11 font-medium px-1 rounded bg-warning text-warning-foreground">tied</span>
                               if (index === 0 && ir.rankings[1]) {
                                 const gap = ranking.loot_score - ir.rankings[1].loot_score
                                 const threshold = Math.max(1, topScore * 0.1)
@@ -486,9 +487,7 @@ const ItemRow = memo(function ItemRow({
                     style={{ color: classTextColor(ranking.class_color) }}
                   >
                     {ranking.player_name}
-                    {ranking.is_trial && (
-                      <span className="text-warning text-11 ml-0.5" title="Trial member">(T)</span>
-                    )}
+                    {ranking.is_trial && <TrialMark className="ml-1" />}
                     {!ranking.is_eligible && (
                       <span className="text-destructive text-11 ml-0.5" title={`Ineligible: ${ranking.raids_attended}/${minimumRaidDays} raids attended`}>⊘</span>
                     )}
@@ -501,7 +500,7 @@ const ItemRow = memo(function ItemRow({
                       const isTiedAtTop = ir.rankings.length > 1
                         && Math.abs(ranking.loot_score - topScore) < 0.01
                         && Math.abs(ir.rankings[1].loot_score - topScore) < 0.01
-                      if (isTiedAtTop) return <span className="ml-1 text-11 font-medium text-warning px-1 py-px rounded bg-warning/15">tied</span>
+                      if (isTiedAtTop) return <span className="ml-1 text-11 font-medium px-1 py-px rounded bg-warning text-warning-foreground">tied</span>
                       if (index === 0 && ir.rankings[1]) {
                         const gap = ranking.loot_score - ir.rankings[1].loot_score
                         const threshold = Math.max(1, topScore * 0.1)

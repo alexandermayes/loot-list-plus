@@ -7,6 +7,7 @@ import {
   ModalDescription,
   ModalBody,
 } from '@/components/ui/modal'
+import { TrialMark } from '@/app/components/TrialMark'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   Target01Icon,
@@ -233,7 +234,7 @@ export default function ScoreBreakdownModal({ open, onClose, guildSettings }: Sc
               </div>
               <p className="text-foreground-secondary text-13">
                 New members on trial status receive a {trialPenaltyValue} point penalty until promoted to full member.
-                Trial members are shown with <span className="text-warning">(T)</span> in rankings.
+                Trial members are shown with <TrialMark /> in rankings.
               </p>
             </div>
           )}

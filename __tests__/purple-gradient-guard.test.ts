@@ -122,6 +122,8 @@ function report(matches: SourceMatch[]): string {
 
 // Measured live at 12-06 Task 3 (re-measured from the plan's own table;
 // identical, no drift): purple 1 line in 1 file, yellow 19 lines in 7 files.
+// Lowered 2026-12-16: the Master Sheet legend's yellow "(T)" became the
+// TrialMark fill, so yellow is now 18 lines in 6 files.
 const PURPLE_CEILING: Record<string, number> = {
   'app/reserve/join/[token]/page.tsx': 1,
 }
@@ -129,7 +131,6 @@ const PURPLE_CEILING: Record<string, number> = {
 const YELLOW_CEILING: Record<string, number> = {
   'app/(app)/loot-list/components/LootListContent.tsx': 11,
   'app/(app)/loot-submissions/components/LootSubmissionsContent.tsx': 2,
-  'app/(app)/master-sheet/components/MasterSheetContent.tsx': 1,
   'app/(app)/overview/components/DashboardContent.tsx': 1,
   'app/compare/page.tsx': 1,
   'app/components/OnboardingModal.tsx': 1,

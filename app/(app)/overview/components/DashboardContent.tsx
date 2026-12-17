@@ -2458,7 +2458,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                                 {rank != null && teamFilteredTied.length > 0 && <span>•</span>}
                                 {teamFilteredTied.length > 0 && (
                                   <>
-                                    <span className="text-warning">Tied with:</span>
+                                    <span className="font-medium text-foreground">Tied with:</span>
                                     {shown.map((char, idx) => (
                                       <span key={idx} className="flex items-center gap-1">
                                         <span style={{ color: classTextColor(char.class_color) }} className="font-semibold">
