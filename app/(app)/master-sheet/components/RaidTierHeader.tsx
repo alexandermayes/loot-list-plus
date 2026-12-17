@@ -27,6 +27,7 @@ export const RaidTierHeader = memo(function RaidTierHeader({
   return (
     <button
       onClick={() => onToggle(tierId)}
+      aria-expanded={!isCollapsed}
       className="w-full text-left px-5 py-3 rounded-xl transition-colors bg-background-subtle border border-border hover:bg-muted"
     >
       <div className="flex items-center justify-between">
@@ -45,6 +46,7 @@ export const RaidTierHeader = memo(function RaidTierHeader({
             {itemCount} item{itemCount !== 1 ? 's' : ''}
           </span>
           <svg
+            aria-hidden="true"
             className={`w-4 h-4 text-muted-foreground transition-transform ${isCollapsed ? '' : 'rotate-90'}`}
             fill="none"
             stroke="currentColor"

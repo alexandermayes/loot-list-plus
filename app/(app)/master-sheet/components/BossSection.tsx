@@ -229,13 +229,14 @@ export const BossSection = memo(function BossSection({
       <Button
         variant="ghost"
         onClick={() => onToggleCollapse(boss)}
+        aria-expanded={!isCollapsed}
         className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-muted transition-colors !rounded-none"
       >
         <div className="flex items-center gap-3">
           {bossImage && (
             <img
               src={bossImage}
-              alt={boss}
+              alt=""
               width={24}
               height={24}
               className="w-6 h-6 rounded border border-border/50 shadow-sm"
@@ -253,6 +254,7 @@ export const BossSection = memo(function BossSection({
             {items.length} item{items.length !== 1 ? 's' : ''}
           </span>
           <svg
+            aria-hidden="true"
             className={`w-4 h-4 text-muted-foreground transition-transform ${isCollapsed ? '' : 'rotate-90'}`}
             fill="none"
             stroke="currentColor"
@@ -272,7 +274,7 @@ export const BossSection = memo(function BossSection({
               <div
                 key={ir.item.id}
                 data-item-id={ir.item.id}
-                className={`px-4 py-3 space-y-2 ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-destructive/10' : ''} ${isOfficer && onItemClick ? 'cursor-pointer active:bg-muted transition-colors' : ''}`}
+                className={`px-4 py-3 space-y-2 ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-muted/40' : ''} ${isOfficer && onItemClick ? 'cursor-pointer active:bg-muted transition-colors' : ''}`}
                 onClick={isOfficer && onItemClick ? () => onItemClick(ir.item, ir.rankings) : undefined}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -428,7 +430,7 @@ const ItemRow = memo(function ItemRow({
     <tr
       id={`item-${ir.item.id}`}
       data-item-id={ir.item.id}
-      className={`transition-colors hover:bg-muted ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-destructive/10' : ''} ${isOfficer && onItemClick ? 'cursor-pointer' : ''}`}
+      className={`transition-colors hover:bg-muted ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-muted/40' : ''} ${isOfficer && onItemClick ? 'cursor-pointer' : ''}`}
       onClick={isOfficer && onItemClick ? () => onItemClick(ir.item, ir.rankings) : undefined}
     >
       <td className="px-5 py-2.5">
@@ -529,7 +531,7 @@ const ItemRow = memo(function ItemRow({
                   )}
                 </div>
               ) : (
-                <span className="text-muted-foreground">·</span>
+                <span className="text-muted-foreground" aria-hidden="true">·</span>
               )}
             </td>
           )
