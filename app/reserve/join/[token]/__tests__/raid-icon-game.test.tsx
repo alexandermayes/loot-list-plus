@@ -1,6 +1,6 @@
 // D-04 as amended 2026-10-14 (plan 02-13): every raid icon resolves by game
 // plus name. The public join page and its OG share card take the game from the
-// run's own expansion, so a Forever run never borrows Classic Onyxia art. The
+// run's own expansion, so a Forever run never borrows TBC Archimonde art. The
 // plan check found these two surfaces had no automated icon test; this file
 // closes that gap by exercising the shipped modules, not a copy of the wiring.
 //
@@ -18,7 +18,7 @@ const { imageResponses, tableReads, fixtures } = vi.hoisted(() => ({
   tableReads: [] as { table: string; column: string; value: unknown }[],
   fixtures: {
     reserveRun: null as Record<string, unknown> | null,
-    raidTierName: "Onyxia's Lair",
+    raidTierName: 'Hyjal Summit',
     expansionNames: {} as Record<string, string>,
   },
 }))
@@ -87,8 +87,8 @@ vi.mock('@/utils/raidIcons', async (importOriginal) => {
   }
 })
 
-const ONYXIA = "Onyxia's Lair"
-const CLASSIC_ONYXIA_ART = 'achievement_boss_onyxia'
+const HYJAL = 'Hyjal Summit'
+const TBC_HYJAL_ART = 'achievement_boss_archimonde'
 
 function joinPayload(expansionName: string | null) {
   return {
@@ -108,7 +108,7 @@ function joinPayload(expansionName: string | null) {
       rules_note: null,
       discord_invite_url: null,
       hard_reserves: [],
-      raid_tier_name: ONYXIA,
+      raid_tier_name: HYJAL,
       expansion_name: expansionName,
       guild_name: null,
     },
@@ -149,25 +149,25 @@ describe('join page raid icon by the run expansion (D-04)', () => {
     return view
   }
 
-  it("expansion_name 'Forever' shows the neutral icon, never the Classic Onyxia art", async () => {
+  it("expansion_name 'Forever' shows the Forever art, never the TBC Archimonde art", async () => {
     const { container } = await renderWithExpansion('Forever')
 
-    expect(runCardIcon(container)).toBe(getRaidIcon(ONYXIA, 'forever'))
+    expect(runCardIcon(container)).toBe(getRaidIcon(HYJAL, 'forever'))
     for (const src of allImageSources(container)) {
-      expect(src).not.toContain(CLASSIC_ONYXIA_ART)
+      expect(src).not.toContain(TBC_HYJAL_ART)
     }
   })
 
-  it("expansion_name 'Classic' keeps the Classic Onyxia icon", async () => {
+  it("expansion_name 'Classic' keeps the TBC Archimonde icon", async () => {
     const { container } = await renderWithExpansion('Classic')
 
-    expect(runCardIcon(container)).toContain(CLASSIC_ONYXIA_ART)
+    expect(runCardIcon(container)).toContain(TBC_HYJAL_ART)
   })
 
-  it('expansion_name null keeps the Classic Onyxia icon', async () => {
+  it('expansion_name null keeps the TBC Archimonde icon', async () => {
     const { container } = await renderWithExpansion(null)
 
-    expect(runCardIcon(container)).toContain(CLASSIC_ONYXIA_ART)
+    expect(runCardIcon(container)).toContain(TBC_HYJAL_ART)
   })
 })
 
@@ -176,7 +176,7 @@ describe('OG share card raid icon by the run expansion (D-04)', () => {
     vi.clearAllMocks()
     imageResponses.length = 0
     tableReads.length = 0
-    fixtures.raidTierName = ONYXIA
+    fixtures.raidTierName = HYJAL
     fixtures.expansionNames = { 'exp-forever': 'Forever', 'exp-classic': 'Classic' }
     // The two font requests; satori never runs because ImageResponse is mocked.
     vi.stubGlobal(
@@ -212,7 +212,7 @@ describe('OG share card raid icon by the run expansion (D-04)', () => {
 
     const calls = await renderCard()
 
-    expect(calls.at(-1)).toEqual([ONYXIA, 'forever'])
+    expect(calls.at(-1)).toEqual([HYJAL, 'forever'])
     expect(calls.every((call) => call.length === 2)).toBe(true)
     expect(tableReads).toContainEqual({ table: 'expansions', column: 'id', value: 'exp-forever' })
   })
@@ -222,7 +222,7 @@ describe('OG share card raid icon by the run expansion (D-04)', () => {
 
     const calls = await renderCard()
 
-    expect(calls.at(-1)).toEqual([ONYXIA, 'classic'])
+    expect(calls.at(-1)).toEqual([HYJAL, 'classic'])
     expect(calls.every((call) => call.length === 2)).toBe(true)
     expect(tableReads).toContainEqual({ table: 'expansions', column: 'id', value: 'exp-classic' })
   })
@@ -232,7 +232,7 @@ describe('OG share card raid icon by the run expansion (D-04)', () => {
 
     const calls = await renderCard()
 
-    expect(calls.at(-1)).toEqual([ONYXIA, 'classic'])
+    expect(calls.at(-1)).toEqual([HYJAL, 'classic'])
     expect(calls.every((call) => call.length === 2)).toBe(true)
     expect(tableReads.filter((read) => read.table === 'expansions')).toEqual([])
   })
