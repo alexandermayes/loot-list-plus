@@ -279,6 +279,19 @@ describe('LootListContext save result (D-27, D-07, D-10)', () => {
     expect(hoisted.showNotification).toHaveBeenLastCalledWith('error', 'Nope')
   })
 
+  it('shows a refused list as the draft it was stored as, with what was saved in it', async () => {
+    refuseSubmit(422, { error: 'Nope', code: 'NEED_BUDGET_EXCEEDED' })
+    const getApi = await mountProvider()
+    hoisted.swrMutate.mockClear()
+    await act(async () => {
+      await getApi().saveSubmission(true, { rankings: { '50-1': 'need-a' }, quiet: true })
+    })
+    expect(hoisted.swrMutate.mock.calls.map(([, saved]) => saved).filter(Boolean)).toEqual([
+      expect.objectContaining({ submission: expect.objectContaining({ status: 'draft' }), rankings: { '50-1': 'need-a' } }),
+    ])
+    expect(getApi().rankings).toEqual({ '50-1': 'need-a' })
+  })
+
   it('gives no code and the fallback message when the refusal body is not JSON', async () => {
     refuseSubmit(502, null)
     const getApi = await mountProvider()

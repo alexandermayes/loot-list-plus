@@ -1076,6 +1076,8 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     return queueSave(async (): Promise<SaveSubmissionResult> => {
     // Read after any running auto-save, which may have created or reopened the list.
     const submissionData = knownListsRef.current.get(listKey(scope)) ?? knownAtClick
+    // Set once the list is stored as a draft, so a refused submit still shows what was saved.
+    let recordAs: ((status: 'draft' | 'pending') => void) | null = null
 
     try {
       // Verify membership, the same check auto-save runs. Throwing (not
@@ -1142,6 +1144,23 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         throw new Error(saveError.message)
       }
 
+      recordAs = status => {
+        // Explicit rankings also become the editor state, so a later read of
+        // rankings sees what was saved.
+        if (options?.rankings && isOnScreen(listKey(scope))) {
+          rankingsRef.current = { ...toSave }
+          setRankings({ ...toSave })
+        }
+        recordSaved(scope, {
+          ...submissionData,
+          submission: { ...submissionData.submission, ...upsertedSub, status } as LootSubmission,
+          rankings: { ...toSave },
+        }, toSave)
+
+        // Invalidate phase statuses (for the tab badges)
+        invalidatePhaseSubmissionStatuses(activeCharacter.id, activeGuild.id, targetExpansionId)
+      }
+
       // If submitting, call the server-side validation + promotion API
       if (submit) {
         const response = await fetch('/api/loot-submissions/submit', {
@@ -1160,8 +1179,6 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
           throw new SubmitRefusal(data?.error || 'Couldn\'t submit list', data?.code, data ?? undefined)
         }
       }
-
-      const finalStatus = submit ? 'pending' : 'draft'
 
       if (!options?.quiet) {
         showNotification(
@@ -1191,22 +1208,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         }).catch(err => console.error('Failed to notify officers:', err))
       }
 
-      // Explicit rankings also become the editor state, so a later read of
-      // rankings sees what was saved.
-      if (options?.rankings && isOnScreen(listKey(scope))) {
-        rankingsRef.current = { ...toSave }
-        setRankings({ ...toSave })
-      }
-      recordSaved(scope, {
-        ...submissionData,
-        submission: { ...submissionData.submission, ...upsertedSub, status: finalStatus } as LootSubmission,
-        rankings: { ...toSave },
-      }, toSave)
-
-      // Invalidate phase statuses (for the tab badges)
-      if (activeCharacter && activeGuild && targetExpansionId) {
-        invalidatePhaseSubmissionStatuses(activeCharacter.id, activeGuild.id, targetExpansionId)
-      }
+      recordAs(submit ? 'pending' : 'draft')
 
       // Update sidebar badge count immediately (for officers viewing the nav)
       if (submit) {
@@ -1215,6 +1217,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
       setIsSaving(false)
       return { ok: true }
     } catch (error) {
+      recordAs?.('draft')
       const message = error instanceof Error ? error.message : 'Couldn\'t save. Try again.'
       if (!options?.quiet) showNotification('error', message)
       setIsSaving(false)
