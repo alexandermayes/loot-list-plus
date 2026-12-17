@@ -23,6 +23,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { toScoreResult } from '@/domain/scoring/engine'
 import { explainScore } from '@/domain/scoring/explain'
+import { TIE_MARGIN } from '@/domain/loot/ranking-entries'
 import { ScoreSplit, formatScoreValue } from '@/app/components/ScoreSplit'
 import type { ScoreResult, ScoreComponents, ScoringConfig } from '@/domain/types'
 import { classTextColor } from '@/lib/class-text-color'
@@ -195,6 +196,10 @@ function ComponentRow({
  * the raider's own lines alone miss a priority, role or rank only the leader has.
  */
 function getTip(rows: Map<string, { userValue: number; winnerValue: number }>, userRanking: PlayerRanking, totalDiff: number): string {
+  if (Math.abs(totalDiff) < TIE_MARGIN) {
+    return 'Your scores are equal. Ties go to a roll.'
+  }
+
   const gaps = [...rows].map(([key, { userValue, winnerValue }]) => ({ key, diff: winnerValue - userValue }))
   const biggestGap = gaps.reduce((max, gap) => gap.diff > max.diff ? gap : max, gaps[0])
 
@@ -266,11 +271,13 @@ export default function ScoreComparisonModal({
 
   const scoreDiff = winnerRanking.loot_score - userRanking.loot_score
   const tip = getTip(allKeys, userRanking, scoreDiff)
+  // A tie has no leader, so nothing here may say "behind" or "leading".
+  const tied = Math.abs(scoreDiff) < TIE_MARGIN
 
   return (
     <Modal open={open} onClose={onClose} size="default">
       <ModalHeader onClose={onClose}>
-        <ModalTitle>Why am I behind on this item?</ModalTitle>
+        <ModalTitle>{tied ? 'Why are we tied on this item?' : 'Why am I behind on this item?'}</ModalTitle>
         <ModalDescription>{itemName}</ModalDescription>
       </ModalHeader>
       <ModalBody className="space-y-4">
@@ -294,8 +301,8 @@ export default function ScoreComparisonModal({
           </section>
 
           <section
-            aria-label="Leading raider's score breakdown"
-            className="flex-1 min-w-0 bg-accent/10 border border-accent/30 rounded-lg p-3"
+            aria-label={tied ? 'Their score breakdown' : "Leading raider's score breakdown"}
+            className={`flex-1 min-w-0 border rounded-lg p-3 ${tied ? 'bg-background-subtle border-border' : 'bg-accent/10 border-accent/30'}`}
           >
             <p className="text-13 mb-2 truncate" style={{ color: classTextColor(winnerRanking.class_color) }}>
               {winnerRanking.player_name}
@@ -306,16 +313,20 @@ export default function ScoreComparisonModal({
               interest={winnerExplanation.interest}
               total={winnerRanking.loot_score}
               decimalPlaces={decimalPlaces}
-              totalLabel="Leading score"
+              totalLabel={tied ? 'Their score' : 'Leading score'}
             />
           </section>
         </div>
 
         {/* Difference Badge */}
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-destructive/10 border border-destructive/20 rounded-full text-destructive text-12 font-medium tabular-nums">
-            -{formatScoreValue(scoreDiff, decimalPlaces)} points behind
-          </span>
+          {tied ? (
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-warning text-warning-foreground text-12 font-medium">Tied</span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-destructive/10 border border-destructive/20 rounded-full text-destructive text-12 font-medium tabular-nums">
+              -{formatScoreValue(scoreDiff, decimalPlaces)} points behind
+            </span>
+          )}
         </div>
 
         {/* Detailed Breakdown, grouped under Standing and Interest */}
@@ -323,7 +334,7 @@ export default function ScoreComparisonModal({
           <div role="row" className="flex items-center gap-3 mb-3 pb-2 border-b border-border">
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide flex-1">Component</span>
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">You</span>
-            <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">Leading</span>
+            <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">{tied ? 'Them' : 'Leading'}</span>
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-12 text-right">Diff</span>
           </div>
 

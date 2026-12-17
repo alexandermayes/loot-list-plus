@@ -337,16 +337,44 @@ describe('ItemCandidateModal award safety', () => {
     expect(buttons[2].className).not.toBe(buttons[0].className)
   })
 
-  it('S3e a top scorer who is not eligible gets no filled Award button', async () => {
+  // The fill is the Button's primary variant; compare against known rows so the
+  // tests do not depend on its class names.
+  const fills = () => screen.getAllByRole('button', { name: 'Award' }).map(b => b.className)
+
+  it('S3e the fill goes to the best eligible raider, and the top scorer can still be awarded (MS-09)', async () => {
     stubFetch([])
     renderModal([
       ranking({ is_eligible: false }),
       ranking({ player_name: 'Uther', character_id: 'char-uther', loot_score: 5 }),
+      ranking({ player_name: 'Jaina', character_id: 'char-jaina', loot_score: 3 }),
     ])
-    const buttons = screen.getAllByRole('button', { name: 'Award' })
-    expect(buttons).toHaveLength(2)
-    expect(buttons[0].className).toBe(buttons[1].className)
-    expect(buttons[0]).toBeEnabled()
+    const [top, best, rest] = fills()
+    expect(best).not.toBe(top)
+    expect(top).toBe(rest)
+    for (const b of screen.getAllByRole('button', { name: 'Award' })) expect(b).toBeEnabled()
+  })
+
+  it('S3f every eligible raider tied for the best score gets the fill (MS-09)', async () => {
+    stubFetch([])
+    renderModal([
+      ranking({ is_eligible: false }),
+      ranking({ player_name: 'Uther', character_id: 'char-uther', loot_score: 5 }),
+      ranking({ player_name: 'Jaina', character_id: 'char-jaina', loot_score: 5 }),
+      ranking({ player_name: 'Rexxar', character_id: 'char-rexxar', loot_score: 2 }),
+    ])
+    const [top, uther, jaina, rexxar] = fills()
+    expect(uther).toBe(jaina)
+    expect(uther).not.toBe(top)
+    expect(rexxar).toBe(top)
+  })
+
+  it('S3g nobody gets the fill when nobody is eligible (MS-09)', async () => {
+    stubFetch([])
+    renderModal([
+      ranking({ is_eligible: false }),
+      ranking({ player_name: 'Uther', character_id: 'char-uther', loot_score: 5, is_eligible: false }),
+    ])
+    expect(new Set(fills()).size).toBe(1)
   })
 
   it('S4 the first Escape closes the award prompt and the second closes the dialog', async () => {
@@ -463,6 +491,62 @@ describe('ItemCandidateModal award safety', () => {
     expect(await screen.findByText('Jaina')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Award' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  })
+})
+
+describe('ItemCandidateModal ties (MS-09)', () => {
+  const jaina = (o: Partial<PlayerRanking> = {}) => ranking({ player_name: 'Jaina', character_id: 'char-jaina', ...o })
+  const uther = (o: Partial<PlayerRanking> = {}) => ranking({ player_name: 'Uther', character_id: 'char-uther', ...o })
+  const places = () => screen.getAllByRole('row').slice(1).map(row => row.querySelector('td')?.textContent)
+
+  it('T1 tied raiders share a place and the next one skips ahead', async () => {
+    stubFetch([])
+    renderModal([ranking(), jaina(), uther({ loot_score: 5 })])
+    expect(places()).toEqual(['1', '1', '3'])
+    expect(screen.getByText(/2-way tie at/)).toBeInTheDocument()
+  })
+
+  it('T2 the default reason does not claim a score win, and what is saved stays the same', async () => {
+    const { posts } = stubFetch([{ index: 0, success: true, id: 'hist-1' }])
+    renderModal([ranking(), jaina()])
+    await userEvent.click(screen.getAllByRole('button', { name: 'Award' })[1])
+    const reason = screen.getByRole('combobox', { name: 'Reason' }) as HTMLSelectElement
+    expect(reason.selectedOptions[0].textContent).toBe('No reason given')
+    expect([...reason.options].filter(o => /score winner/i.test(o.textContent ?? ''))).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm award' }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].items[0]).toMatchObject({
+      reason: null,
+      decision_context: { outcome_type: 'score', was_score_winner: true, tied_at_top: true },
+    })
+  })
+
+  it('T3 a raider who is not eligible makes neither a tie nor a close contest', async () => {
+    stubFetch([])
+    renderModal([ranking({ is_eligible: false }), jaina(), uther({ loot_score: 5 })])
+    expect(screen.queryByText(/-way tie at/)).toBeNull()
+    expect(screen.queryByText(/Close contest/)).toBeNull()
+  })
+
+  it('T4 a close contest names the eligible pair by the places the table shows', async () => {
+    stubFetch([])
+    renderModal([ranking({ loot_score: 12, is_eligible: false }), jaina({ loot_score: 10 }), uther({ loot_score: 9.5, attendance_score: 4.5 })])
+    const banner = screen.getByText(/Close contest/).closest('div')!.parentElement as HTMLElement
+    expect(banner.textContent).toMatch(/#2Jaina10\.00vs#3Uther9\.50/)
+    expect(banner.textContent).toContain('for #2)')
+    expect(banner.textContent).not.toContain('Thrall')
+    expect(places()).toEqual(['1', '2', '3'])
+  })
+
+  it('T5 the saved snapshot still counts every raider, eligible or not', async () => {
+    const { posts } = stubFetch([{ index: 0, success: true, id: 'hist-1' }])
+    renderModal([ranking({ loot_score: 12, is_eligible: false }), jaina({ loot_score: 10 })])
+    await startAward(1)
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].items[0]).toMatchObject({
+      decision_context: { was_score_winner: false, tied_at_top: false, gap_to_next: 2 },
+    })
   })
 })
 

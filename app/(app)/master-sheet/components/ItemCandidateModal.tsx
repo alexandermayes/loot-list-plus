@@ -24,7 +24,7 @@ import type {
 import type { PlayerRanking, LootItem } from './BossSection'
 import { PrioritySummary } from './PrioritySummary'
 import { useConfirm } from '@/components/ui/confirm-modal'
-import { rankingEntryKey, bestEntryPerCharacter } from '@/domain/loot/ranking-entries'
+import { rankingEntryKey, bestEntryPerCharacter, sharedPlaces, TIE_MARGIN } from '@/domain/loot/ranking-entries'
 import { readAwardResult } from '@/domain/loot/award-copies'
 import {
   equippedSlotsForLootItem,
@@ -52,7 +52,7 @@ interface LootAward {
 }
 
 const AWARD_REASONS: { value: AwardReason; label: string }[] = [
-  { value: '', label: 'No reason (score winner)' },
+  { value: '', label: 'No reason given' },
   { value: 'score', label: 'Score winner' },
   { value: 'loot_council', label: 'Loot council decision' },
   { value: 'override', label: 'Override (explain below)' },
@@ -281,6 +281,9 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   // contest banner, the award snapshot and the candidate count compare
   // raiders by their best entry so nobody ties with or contests themselves.
   const bestRankings = useMemo(() => bestEntryPerCharacter(sortedRankings), [sortedRankings])
+  const places = useMemo(() => sharedPlaces(sortedRankings), [sortedRankings])
+  // The score the filled Award button points at: the best one that is eligible.
+  const topEligibleScore = sortedRankings.find(r => r.is_eligible)?.loot_score
 
   // Which equipped slots this item is compared against; null means no
   // Equipped column (mounts, recipes, tokens with no slot word, and so on).
@@ -538,25 +541,28 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   }, [sortedRankings, guildSettings, decimalPlaces])
 
   // Close-score analysis: group tied candidates and identify close contests
-  // Raiders are compared by their best entry (bestRankings).
+  // Eligible raiders are compared by their best entry (bestRankings). A raider who
+  // is not eligible stays in the table but does not make a tie or a contest.
   const contestInfo = useMemo(() => {
-    if (bestRankings.length < 2) return null
-    const threshold = Math.max(1, bestRankings[0].loot_score * 0.1)
+    const contenders = bestRankings.filter(r => r.is_eligible)
+    if (contenders.length < 2) return null
+    const leader = contenders[0]
+    const topScore = leader.loot_score
+    const threshold = Math.max(1, topScore * 0.1)
 
-    // Find all candidates tied at #1
-    const topScore = bestRankings[0].loot_score
-    const tiedAtTop = bestRankings.filter(r => Math.abs(r.loot_score - topScore) < 0.01)
+    // Find all candidates tied for the lead
+    const tiedAtTop = contenders.filter(r => Math.abs(r.loot_score - topScore) < TIE_MARGIN)
 
     // Find the next candidate after the tied group
-    const nextAfterTied = bestRankings[tiedAtTop.length]
+    const nextAfterTied = contenders[tiedAtTop.length]
     const gapToNext = nextAfterTied ? topScore - nextAfterTied.loot_score : Infinity
 
-    // Get key differences between #1 and the closest non-tied candidate
+    // Get key differences between the leader and the closest non-tied candidate
     let keyDiffs: { key: string; label: string; diff: number }[] = []
     if (tiedAtTop.length === 1 && nextAfterTied) {
       const explain = (r: PlayerRanking) =>
         topExplanations.get(rankingEntryKey(r)) ?? rankingToExplanation(r, guildSettings, decimalPlaces)
-      const firstExp = explain(bestRankings[0])
+      const firstExp = explain(leader)
       const secondExp = explain(nextAfterTied)
       if (firstExp && secondExp) {
         keyDiffs = firstExp.lines.map(line => {
@@ -571,8 +577,15 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
 
     if (!isTied && !isClose) return null
 
-    return { tiedAtTop, nextAfterTied, gapToNext, isTied, isClose, keyDiffs }
-  }, [bestRankings, topExplanations, guildSettings, decimalPlaces])
+    // Places as the table shows them, so "#2" here is the row marked 2 there.
+    const placeOf = (r: PlayerRanking) => places[sortedRankings.indexOf(r)]
+
+    return {
+      tiedAtTop, nextAfterTied, gapToNext, isTied, isClose, keyDiffs, leader,
+      leaderPlace: placeOf(leader),
+      nextPlace: nextAfterTied ? placeOf(nextAfterTied) : null,
+    }
+  }, [bestRankings, sortedRankings, places, topExplanations, guildSettings, decimalPlaces])
 
   // Determine which score components are non-zero for any candidate to hide empty columns
   const visibleComponents = useMemo(() => {
@@ -681,15 +694,15 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                 </div>
                 <div className="flex items-center gap-4 text-13">
                   <div className="flex items-center gap-2">
-                    <span className="text-11 text-muted-foreground">#1</span>
-                    <span className="font-semibold" style={{ color: classTextColor(sortedRankings[0].class_color) }}>
-                      {sortedRankings[0].player_name}
+                    <span className="text-11 text-muted-foreground">#{contestInfo.leaderPlace}</span>
+                    <span className="font-semibold" style={{ color: classTextColor(contestInfo.leader.class_color) }}>
+                      {contestInfo.leader.player_name}
                     </span>
-                    <span className="font-bold tabular-nums">{sortedRankings[0].loot_score.toFixed(decimalPlaces)}</span>
+                    <span className="font-bold tabular-nums">{contestInfo.leader.loot_score.toFixed(decimalPlaces)}</span>
                   </div>
                   <span className="text-muted-foreground">vs</span>
                   <div className="flex items-center gap-2">
-                    <span className="text-11 text-muted-foreground">#2</span>
+                    <span className="text-11 text-muted-foreground">#{contestInfo.nextPlace}</span>
                     <span className="font-semibold" style={{ color: classTextColor(contestInfo.nextAfterTied.class_color) }}>
                       {contestInfo.nextAfterTied.player_name}
                     </span>
@@ -699,7 +712,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                 {contestInfo.keyDiffs.length > 0 && (
                   <Text size="xs" color="muted" className="mt-1.5">
                     Key difference: <span className="text-foreground-secondary font-medium">{contestInfo.keyDiffs[0].label}</span>
-                    {' '}({contestInfo.keyDiffs[0].diff > 0 ? '+' : ''}{contestInfo.keyDiffs[0].diff.toFixed(decimalPlaces)} for #1)
+                    {' '}({contestInfo.keyDiffs[0].diff > 0 ? '+' : ''}{contestInfo.keyDiffs[0].diff.toFixed(decimalPlaces)} for #{contestInfo.leaderPlace})
                     {contestInfo.keyDiffs.length > 1 && (
                       <span className="ml-1">
                         &middot; also: {contestInfo.keyDiffs.slice(1, 3).map(d => d.label).join(', ')}
@@ -746,7 +759,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
               </thead>
               <tbody className="divide-y divide-border">
                 {sortedRankings.map((r, i) => {
-                  const leads = r.is_eligible && Math.abs(r.loot_score - sortedRankings[0].loot_score) < 0.01
+                  const leads = r.is_eligible && topEligibleScore !== undefined && Math.abs(r.loot_score - topEligibleScore) < TIE_MARGIN
                   const hasReceived = receivedCharacterIds.has(r.character_id)
                   const entryKey = rankingEntryKey(r)
                   const explanation = topExplanations.get(entryKey)
@@ -758,7 +771,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                         !r.is_eligible ? 'opacity-50' : ''
                       } ${hasReceived ? 'bg-success/5' : ''} ${isConfirming ? 'bg-accent/10' : ''}`}
                     >
-                      <td className="px-4 py-2 text-muted-foreground text-12">{i + 1}</td>
+                      <td className="px-4 py-2 text-muted-foreground text-12">{places[i]}</td>
                       <td className="px-4 py-2">
                         <div className="flex items-center gap-2">
                           <span className="font-medium" style={{ color: classTextColor(r.class_color) }}>
@@ -846,8 +859,8 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                               else awardButtonsRef.current.delete(entryKey)
                             }}
                             // Always shown (actions are never hover-only). Filled for the
-                            // leader and anyone tied with them, outlined for the rest and
-                            // for a top scorer who isn't eligible.
+                            // best eligible raider and anyone tied with them, outlined for
+                            // the rest. Every raider can still be awarded.
                             variant={!isConfirming && leads ? 'primary' : 'outline'}
                             size="sm"
                             className="text-11 h-7 px-3"

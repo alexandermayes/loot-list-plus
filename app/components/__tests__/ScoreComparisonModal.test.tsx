@@ -143,6 +143,31 @@ describe('ScoreComparisonModal wording (MS-08)', () => {
   })
 })
 
+describe('ScoreComparisonModal tie (MS-09)', () => {
+  it('says tied, and nothing in it claims a lead or a gap', () => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 54, rank: 50, attendance_score: 4 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 54, rank: 49, attendance_score: 4, priority_bonus: 1 }),
+    })
+
+    expect(screen.getByRole('heading', { name: 'Why are we tied on this item?' })).toBeInTheDocument()
+    expect(screen.getByText('Tied')).toBeInTheDocument()
+    expect(screen.getByText('Your scores are equal. Ties go to a roll.')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Their score breakdown' })).getByText('Their score')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Them' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/behind|leading|-0\.00/i)
+  })
+
+  it('a small gap is still a gap', () => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 53.98, rank: 50, attendance_score: 3.98 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 54, rank: 50, attendance_score: 4 }),
+    })
+    expect(screen.getByRole('heading', { name: 'Why am I behind on this item?' })).toBeInTheDocument()
+    expect(screen.getByText('-0.02 points behind')).toBeInTheDocument()
+  })
+})
+
 describe('ScoreComparisonModal tip (MS-22)', () => {
   // explainScore leaves out a part that is zero, so none of these are in the
   // raider's own lines. Attendance is a smaller gap and must not take the credit.
