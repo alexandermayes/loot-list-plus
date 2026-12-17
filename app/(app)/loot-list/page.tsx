@@ -2,6 +2,7 @@ import LootListContent from './components/LootListContent'
 import { Heading } from '@/components/ui/typography'
 import { createClient } from '@/utils/supabase/server'
 import { getCachedUserBundle } from '@/lib/cache/user-bundle'
+import { classTextColor } from '@/lib/class-text-color'
 
 type ActiveCharacter = {
   name: string
@@ -42,7 +43,7 @@ export default async function LootList() {
   const serverHeading = (
     <Heading level={1}>
       Loot Lists{activeCharacter && (
-        <> for <span style={{ color: activeCharacter.colorHex ?? undefined }}>{activeCharacter.name}</span></>
+        <> for <span style={{ color: classTextColor(activeCharacter.colorHex) }}>{activeCharacter.name}</span></>
       )}
     </Heading>
   )

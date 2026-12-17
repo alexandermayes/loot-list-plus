@@ -43,23 +43,27 @@ describe('resolvePostAuthRedirect', () => {
     expect(resolvePostAuthRedirect({ next: null, hasMemberships: null })).toBe('/overview')
   })
 
-  it('honors next only when it is safe and points at /guild-select/create, with no memberships', () => {
+  it('honors the create-a-guild page with no memberships', () => {
     expect(
       resolvePostAuthRedirect({ next: '/guild-select/create?game=forever', hasMemberships: false })
     ).toBe('/guild-select/create?game=forever')
   })
 
   it.each([
+    '/guild-select/join?code=ABC123',
     '/guild-select/discord-join',
+    '/reserve/join/some-token',
     createGuildModalPath(),
     createGuildModalPath('classic'),
     DISCORD_JOIN_MODAL_PATH,
     '/overview?tab=raids&openGuildModal=discord',
-  ])('keeps %s, which only opens a guild dialog, with no memberships', (next) => {
+  ])('keeps %s, which works without a guild, for someone with no guild', next => {
     expect(resolvePostAuthRedirect({ next, hasMemberships: false })).toBe(next)
   })
 
   it('falls back to /guild-select for any other next, with no memberships', () => {
+    expect(resolvePostAuthRedirect({ next: '/reserve/join', hasMemberships: false })).toBe('/guild-select')
+    expect(resolvePostAuthRedirect({ next: '/reserve/join/../../overview', hasMemberships: false })).toBe('/guild-select')
     expect(resolvePostAuthRedirect({ next: '/overview', hasMemberships: false })).toBe('/guild-select')
     expect(resolvePostAuthRedirect({ next: '/overview?openGuildModal=settings', hasMemberships: false })).toBe('/guild-select')
     expect(resolvePostAuthRedirect({ next: '/loot-list?openGuildModal=discord', hasMemberships: false })).toBe('/guild-select')

@@ -3,7 +3,7 @@ import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { RaidModeView } from '../RaidModeView'
-import type { ItemRankings, LootItem } from '../BossSection'
+import type { ItemRankings, LootItem, PlayerRanking } from '../BossSection'
 
 // A need row has no boss and no Wowhead id (D-13), and a malformed row can
 // carry a null boss_name or item_slot. Raid Mode's search must never throw on
@@ -83,6 +83,99 @@ describe('RaidModeView need rows', () => {
     expect(screen.queryByText('Mystery Piece')).toBeNull()
     expect(() => search('mystery')).not.toThrow()
     expect(screen.getByText('Mystery Piece')).toBeInTheDocument()
+  })
+})
+
+function raider(player_name: string, loot_score: number, overrides: Partial<PlayerRanking> = {}): PlayerRanking {
+  return {
+    player_name,
+    class_name: 'Shaman',
+    class_color: '#0070DE',
+    loot_score,
+    rank: 1,
+    attendance_score: 5,
+    role_modifier: 0,
+    role_bonus: 0,
+    priority_bonus: 0,
+    bad_luck_bonus: 0,
+    trial_penalty: 0,
+    donation_bonus: 0,
+    raider_bonus: 0,
+    is_trial: false,
+    character_id: `char-${player_name}`,
+    is_eligible: true,
+    ...overrides,
+  } as PlayerRanking
+}
+
+describe('RaidModeView rows', () => {
+  it('R3: a tie at the top is marked on every tied raider, as in Rankings', () => {
+    render(
+      <RaidModeView
+        sortedRaidTiers={tiers([
+          { item: ITEM_ROW, rankings: [raider('Odrin', 54), raider('Vesperine', 54), raider('Tessaly', 53)] },
+        ])}
+        onItemClick={() => {}}
+      />,
+    )
+
+    expect(screen.getAllByText('tied')).toHaveLength(2)
+    expect(screen.getByText('Tessaly').parentElement?.textContent).not.toContain('tied')
+  })
+
+  it('R4: a clear lead shows no tie mark', () => {
+    render(
+      <RaidModeView
+        sortedRaidTiers={tiers([{ item: ITEM_ROW, rankings: [raider('Odrin', 54), raider('Vesperine', 50)] }])}
+        onItemClick={() => {}}
+      />,
+    )
+
+    expect(screen.queryByText('tied')).toBeNull()
+  })
+
+  it('R5: bosses come in kill order, not in the order they were read', () => {
+    const geddon: LootItem = { ...ITEM_ROW, id: 'item-geddon', name: 'Seal of the Archmagus', boss_name: 'Baron Geddon' }
+    const lucifron: LootItem = { ...ITEM_ROW, id: 'item-lucifron', name: 'Choker of Enlightenment', boss_name: 'Lucifron' }
+    render(
+      <RaidModeView
+        sortedRaidTiers={tiers([
+          { item: NEED_ROW, rankings: [] },
+          { item: geddon, rankings: [] },
+          { item: lucifron, rankings: [] },
+        ])}
+        onItemClick={() => {}}
+      />,
+    )
+
+    const names = screen.getAllByRole('button').map(row => row.textContent ?? '')
+    expect(names.findIndex(t => t.includes('Choker of Enlightenment')))
+      .toBeLessThan(names.findIndex(t => t.includes('Seal of the Archmagus')))
+    expect(names.findIndex(t => t.includes('Seal of the Archmagus')))
+      .toBeLessThan(names.findIndex(t => t.includes('Trinket, Healing')))
+  })
+
+  it('R6: an ineligible raider is named, not only marked with a symbol', () => {
+    render(
+      <RaidModeView
+        sortedRaidTiers={tiers([{ item: ITEM_ROW, rankings: [raider('Odrin', 54, { is_eligible: false })] }])}
+        onItemClick={() => {}}
+      />,
+    )
+
+    expect(screen.getByText('ineligible')).toBeInTheDocument()
+  })
+
+  it('R7: the candidate count is written once for each layout', () => {
+    render(
+      <RaidModeView
+        sortedRaidTiers={tiers([{ item: ITEM_ROW, rankings: [raider('Odrin', 54), raider('Vesperine', 50)] }])}
+        onItemClick={() => {}}
+      />,
+    )
+
+    // One beside the boss on a phone (sm:hidden), one in the right column from sm up (hidden sm:block).
+    expect(screen.getAllByText(/2 total/)).toHaveLength(2)
   })
 })
 

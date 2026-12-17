@@ -472,5 +472,6 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     raidsAttended,
     raidsInWindow: totalRaids,
     isEligible,
+    countedEventIds: [...creditedEventIds],
   }
 }

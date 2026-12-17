@@ -18,6 +18,7 @@ const { state, client } = vi.hoisted(() => {
     approvedSubmissions: 0,
     raidEvents: 0,
     inviteCodes: [] as string[],
+    failingTable: null as string | null,
     push: vi.fn(),
   }
 
@@ -37,7 +38,8 @@ const { state, client } = vi.hoisted(() => {
       select: () => builder,
       eq: () => builder,
       single: () => Promise.resolve({ data: { first_raid_day: state.firstRaidDay }, error: null }),
-      then: (resolve: (value: { count: number; error: null }) => void) => {
+      then: (resolve: (value: { count: number | null; error: { code: string } | null }) => void) => {
+        if (state.failingTable === table) return resolve({ count: null, error: { code: '500' } })
         resolve({ count: countForTable(table), error: null })
       },
     }
@@ -137,6 +139,7 @@ describe('SetupGuide', () => {
     state.approvedSubmissions = 0
     state.raidEvents = 0
     state.inviteCodes = []
+    state.failingTable = null
     state.push.mockClear()
     client.from.mockClear()
     lookupState.override = null
@@ -168,6 +171,16 @@ describe('SetupGuide', () => {
     expect(progress).toHaveAttribute('aria-valuetext', '2 of 5 steps done')
     expect(progress.children).toHaveLength(1)
     expect((progress.children[0] as HTMLElement).style.width).toBe('40%')
+  })
+
+  it('shows nothing, not "ready for loot", when the progress check fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    state.failingTable = 'raid_events'
+    const { container } = renderLiveForever()
+    await waitFor(() => expect(error).toHaveBeenCalled())
+    expect(container).toBeEmptyDOMElement()
+    expect(localStorage.getItem('setup-guide-celebrated-guild-1')).toBeNull()
+    error.mockRestore()
   })
 
   it('Test 2: done rows are readable, not buttons, no strikethrough/opacity, sr-only done text', async () => {

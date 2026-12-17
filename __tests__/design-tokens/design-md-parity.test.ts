@@ -212,7 +212,7 @@ describe('DESIGN.md frontmatter parity guard (ENF-01)', () => {
   })
 })
 
-// 12-03 Task 1: the body-layer guard. D-05 puts the complete 45-token
+// 12-03 Task 1: the body-layer guard. D-05 puts the complete 48-token
 // colour table and both themes in the body (the frontmatter above only
 // asserts the light theme, per D-06), so this describe block is where dark
 // mode is actually checked against source. It also covers the complete
@@ -228,13 +228,13 @@ describe('DESIGN.md body-layer guard (ENF-01, 12-03 Task 1)', () => {
   const colorsSection = sectionBody(body, '## Colors')
   const colorRows = parseTable(colorsSection, 'Token')
 
-  it('the Colors table has exactly 45 data rows, one per :root colour token, and the :root/.dark token sets are identical', () => {
+  it('the Colors table has exactly 48 data rows, one per :root colour token, and the :root/.dark token sets are identical', () => {
     const lightKeys = Object.keys(light).sort()
     const darkKeys = Object.keys(dark).sort()
-    expect(lightKeys).toHaveLength(45)
+    expect(lightKeys).toHaveLength(48)
     expect(darkKeys, ':root and .dark colour token sets differ').toEqual(lightKeys)
 
-    expect(colorRows).toHaveLength(45)
+    expect(colorRows).toHaveLength(48)
     const tableTokens = colorRows.map((row) => row[0]).sort()
     expect(tableTokens, 'Colors table token set differs from :root').toEqual(lightKeys)
   })

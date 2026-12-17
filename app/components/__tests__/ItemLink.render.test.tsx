@@ -50,6 +50,11 @@ describe('ItemLink render', () => {
     expect(anchor).toHaveTextContent('Some Sword')
   })
 
+  it('keeps the space held for the icon out of the line, so the name never drops below it', () => {
+    const { container } = render(<ItemLink name="Some Sword" wowheadId={19019} domain="classic" />)
+    expect(container.querySelector('a > span:first-child')).toHaveClass('absolute')
+  })
+
   it('calls onClick for a real item and prevents navigation', () => {
     const onClick = vi.fn()
     const { container } = render(<ItemLink name="Some Sword" wowheadId={19019} domain="classic" onClick={onClick} />)

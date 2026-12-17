@@ -101,11 +101,6 @@ export const BOSS_NAME_READERS: readonly BossNameReader[] = [
     note: 'shows \'Needs\' as plain text in officer review',
   },
   {
-    file: 'app/(app)/master-loot/_client.tsx',
-    dispositions: ['display'],
-    note: 'plain text',
-  },
-  {
     file: 'app/(app)/master-sheet/components/BossSection.tsx',
     dispositions: ['lookup'],
     note: 'getBossImage(\'Needs\') is null, so the header shows its fallback; the Needs group render is tested in 03-10',

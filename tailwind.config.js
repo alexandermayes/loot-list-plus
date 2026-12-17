@@ -197,6 +197,12 @@ module.exports = {
           foreground: "hsl(var(--accent-foreground))",
           subtle: "hsl(var(--accent-subtle))",
         },
+        // Text-only status colours for text on a tinted fill. Kept as their own
+        // utilities (text-warning-text) rather than remapped onto text-warning,
+        // which would recolour every existing use of it in light mode.
+        "destructive-text": "hsl(var(--destructive-text))",
+        "success-text": "hsl(var(--success-text))",
+        "warning-text": "hsl(var(--warning-text))",
       },
 
       // Border radius from design tokens

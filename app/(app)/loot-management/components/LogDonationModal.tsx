@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Text } from '@/components/ui/typography'
 import { useNotification } from '@/app/contexts/NotificationContext'
+import { classTextColor } from '@/lib/class-text-color'
 
 export type DonationKind = 'gold' | 'materials' | 'consumables' | 'other'
 
@@ -189,7 +190,7 @@ export default function LogDonationModal({
               </Select>
             )}
             {selectedMember && !isEdit && (
-              <Text size="xs" className="mt-1.5 ml-1" style={{ color: selectedMember.class_color }}>
+              <Text size="xs" className="mt-1.5 ml-1" style={{ color: classTextColor(selectedMember.class_color) }}>
                 {selectedMember.character_name}
               </Text>
             )}

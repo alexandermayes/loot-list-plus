@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
+import { isSafeNextPath } from '@/lib/post-auth-redirect'
 import type { Metadata } from 'next'
 
 // Login page (client component for Supabase OAuth)
@@ -32,10 +33,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
     const { data: { user: authUser } } = await supabase.auth.getUser()
     user = authUser
 
-    // If user is logged in and there's no invite code, redirect to overview
+    // Already signed in and not here to accept an invite: go where the link
+    // was meant to lead, the same place signing in would have.
     const hasInviteCode = next?.includes('code=')
     if (user && !hasInviteCode) {
-      redirect('/overview')
+      redirect(isSafeNextPath(next) ? next : '/overview')
     }
   }
 

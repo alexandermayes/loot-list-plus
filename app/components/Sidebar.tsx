@@ -67,7 +67,7 @@ const NAV_ROUTE_MAP: Record<string, string> = {
 export default function Sidebar({ currentView = 'overview', onViewChange, isMobileOverlay = false, onNavigate }: SidebarProps) {
   const router = useRouter()
   const pathname = usePathname()
-  const { user, activeGuild, userGuilds, switchGuild, isOfficer, hasPermission, activeMember, loading } = useGuildContext()
+  const { user, activeGuild, userGuilds, switchGuild, isOfficer, hasPermission, activeMember, loading, loadFailed } = useGuildContext()
   const { sidebarWidth, setSidebarWidth, isResizing, setIsResizing } = useSidebar()
   const { count: pendingSubmissionCount } = usePendingSubmissionCount(activeGuild?.id ?? null, hasPermission('manage_submissions'))
   const { count: resubmitCount } = useResubmitCount(activeGuild?.id ?? null)
@@ -320,7 +320,7 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
 
       {/* Main Navigation - Scrollable (extends to bottom) */}
       <div className={`flex-1 flex flex-col gap-6 min-h-0 overflow-y-auto overscroll-contain sidebar-scrollable px-2.5 ${
-        isMobileOverlay ? 'pt-[60px] pb-6' : 'pt-[88px] pb-[265px]'
+        isMobileOverlay ? 'pt-[60px] pb-6' : 'pt-[88px] pb-[265px] scroll-pt-[88px] scroll-pb-[265px]'
       }`}>
         {/* Guild Selector */}
         <div className="flex flex-col gap-[4px]">
@@ -340,6 +340,9 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
                 <div className="h-2 bg-border-strong rounded w-16" />
               </div>
             </Card>
+          ) : !activeGuild && loadFailed ? (
+            // Unknown, not "no guild": the page itself explains and offers a retry.
+            <Card className="w-full px-[14px] py-2 text-13 text-muted-foreground">Couldn&apos;t load guild</Card>
           ) : !activeGuild ? (
             <Button
               variant="ghost"
@@ -368,7 +371,13 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               role="button"
               tabIndex={0}
               onClick={() => setGuildDropdownOpen(!guildDropdownOpen)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setGuildDropdownOpen(!guildDropdownOpen) }}
+              aria-expanded={guildDropdownOpen}
+              onKeyDown={(e) => {
+                // Enter on the settings button inside must not toggle the menu too.
+                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+                e.preventDefault()
+                setGuildDropdownOpen(!guildDropdownOpen)
+              }}
               className="w-full bg-background-elevated border border-muted rounded-xl px-3.5 py-2 flex items-center gap-3 hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <GuildIcon

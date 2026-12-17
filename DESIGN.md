@@ -121,6 +121,7 @@ Alpha cell is empty.
 | `--chart-5` | #f4a462 | #e23670 | | Chart series 5 |
 | `--destructive` | #c52020 | #ef4343 | | Destructive action fill |
 | `--destructive-foreground` | #ffffff | #ffffff | | Text on the destructive fill |
+| `--destructive-text` | #ab1c1c | #f37777 | | Text-only red, contrast-safe on a 15% destructive fill |
 | `--discord` | #5966f3 | #5966f3 | | Discord brand fill used as a token |
 | `--discord-foreground` | #ffffff | #ffffff | | Text on the Discord fill |
 | `--error` | #dc2828 | #ef4343 | | Error status fill |
@@ -145,8 +146,10 @@ Alpha cell is empty.
 | `--standby-foreground` | #0a0a0a | #0a0a0a | | Text on the standby fill |
 | `--success` | #21c45d | #21c45d | | Success status fill |
 | `--success-foreground` | #072c15 | #072c15 | | Text on the success fill |
+| `--success-text` | #126d34 | #21c45d | | Text-only green, contrast-safe on a 15% success fill |
 | `--warning` | #e7b008 | #e7b008 | | Warning status fill |
 | `--warning-foreground` | #080a0c | #080a0c | | Text on the warning fill |
+| `--warning-text` | #7b5d04 | #e7b008 | | Text-only amber, contrast-safe on a 15% warning fill |
 
 ### Contrast record
 

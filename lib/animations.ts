@@ -153,6 +153,7 @@ export const glowPulse: Variants = {
 export const scrollToSection = (id: string) => {
   const element = document.getElementById(id)
   if (element) {
-    element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    element.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
   }
 }

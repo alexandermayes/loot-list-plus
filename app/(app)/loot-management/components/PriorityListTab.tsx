@@ -20,6 +20,7 @@ import type { BulkRaiderBonusDraft } from './BulkRaiderBonusModal'
 import type { RosterAlias } from '@/domain/guild/roster-name-match'
 import { toDateString } from '@/utils/date'
 import { Card } from '@/components/ui/card'
+import { useConfirm } from '@/components/ui/confirm-modal'
 import { getGuildGame } from '@/domain/expansion/game'
 
 // Lazy load the modal to reduce initial bundle size
@@ -153,6 +154,7 @@ export default function PriorityListTab() {
   const supabase = createClient()
   const { activeGuild, loading: guildLoading } = useGuildContext()
   const { showNotification } = useNotification()
+  const { confirm, ConfirmDialog } = useConfirm()
   const isForeverGuild = getGuildGame(activeGuild) === 'forever'
 
   // Get unique phases from raid tiers
@@ -511,7 +513,18 @@ export default function PriorityListTab() {
     }
   }
 
-  const handleClearPriority = async (itemId: string, raidTierId: string) => {
+  const handleClearPriority = (item: LootItem) => {
+    // Proposed copy; owner sign-off is pending.
+    confirm({
+      title: 'Clear item priority',
+      description: `This removes every priority set for ${item.name}. You can't undo it.`,
+      confirmLabel: 'Clear priority',
+      variant: 'danger',
+      onConfirm: () => clearPriority(item.id, item.raid_tier_id),
+    })
+  }
+
+  const clearPriority = async (itemId: string, raidTierId: string) => {
     if (!activeGuild) return
 
     try {
@@ -519,14 +532,13 @@ export default function PriorityListTab() {
         `/api/prio-list?guild_id=${activeGuild.id}&item_id=${itemId}&raid_tier_id=${raidTierId}`,
         { method: 'DELETE' }
       )
+      if (!response.ok) throw new Error('Clear failed')
 
-      if (response.ok) {
-        setPriorities(prev => {
-          const newPriorities = { ...prev }
-          delete newPriorities[itemId]
-          return newPriorities
-        })
-      }
+      setPriorities(prev => {
+        const newPriorities = { ...prev }
+        delete newPriorities[itemId]
+        return newPriorities
+      })
     } catch (error) {
       console.error('Error clearing priority:', error)
       showNotification('error', 'Couldn\'t clear priority. Try again.')
@@ -634,6 +646,7 @@ export default function PriorityListTab() {
 
   return (
     <div className="space-y-6">
+      {ConfirmDialog}
       {/* Phase Tabs */}
       {availablePhases.length > 0 && (
         <div>
@@ -643,6 +656,7 @@ export default function PriorityListTab() {
               variant="rounded"
               size="sm"
               value={selectedPhase ?? ''}
+              aria-label="Phase"
               onChange={(e) => setSelectedPhase(parseInt(e.target.value))}
             >
               {availablePhases.map((phase) => {
@@ -770,6 +784,7 @@ export default function PriorityListTab() {
                 <Select
                   variant="rounded"
                   size="sm"
+                  aria-label="Jump to boss"
                   onChange={(e) => {
                     const element = document.getElementById(`prio-boss-${e.target.value.replace(/\s+/g, '-')}`)
                     if (element) {
@@ -993,7 +1008,7 @@ export default function PriorityListTab() {
                                               </td>
                                               <td className="px-3 py-2.5">
                                                 {summary ? (
-                                                  <span className="text-12 text-green-400">{summary}</span>
+                                                  <span className="text-12 text-success">{summary}</span>
                                                 ) : (
                                                   <span className="text-12 text-muted-foreground italic">No priorities set</span>
                                                 )}
@@ -1004,7 +1019,7 @@ export default function PriorityListTab() {
                                                     {hasPriority ? 'Edit' : 'Set Priority'}
                                                   </Button>
                                                   {hasPriority && (
-                                                    <Button variant="ghost" size="sm" onClick={() => handleClearPriority(item.id, item.raid_tier_id)} className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
+                                                    <Button variant="ghost" size="sm" onClick={() => handleClearPriority(item)} className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
                                                       Clear
                                                     </Button>
                                                   )}

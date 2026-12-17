@@ -24,10 +24,12 @@
  * `system-ui` would also measure uniform, and only the rasterised family
  * separates that false pass from a real one. Two controls run on every
  * invocation: forcing the family to Poppins must measure non-uniform (or
- * the probe is not measuring glyph advances), and forcing it to
- * `system-ui` must measure uniform (or the probe cannot detect success
- * where success exists). Either control coming back the other way voids
- * the run.
+ * the probe is not measuring glyph advances), and forcing it to the
+ * fixed-pitch `monospace` generic must measure uniform (or the probe
+ * cannot detect success where success exists). Either control coming back
+ * the other way voids the run. This control was `system-ui` until it
+ * voided every Windows run: weight 600 there is Segoe UI Semibold, whose
+ * tabular digits still differ by 0.92px over four digits at 12px.
  *
  * SCREENING MODE (`--screen "Family One,Family Two"`): loads each named
  * family from the Google Fonts CSS2 stylesheet service inside the page for
@@ -332,8 +334,8 @@ function computeVerdict(widthsByString) {
 /**
  * Method-validation controls (T-11-16), run once per invocation regardless
  * of how many --url surfaces are measured. Control A forces the family to
- * Poppins and MUST measure non-uniform. Control B forces it to system-ui
- * and MUST measure uniform. Either coming back the other way means the
+ * Poppins and MUST measure non-uniform. Control B forces it to
+ * monospace and MUST measure uniform. Either coming back the other way means the
  * probe is not measuring what it claims to, and the run is void.
  */
 async function measureControls(page) {
@@ -357,7 +359,7 @@ async function measureControls(page) {
         try {
           await document.fonts.load(`${weight} ${fontSizeUsed} "${family.split(',')[0].trim()}"`)
         } catch {
-          // generic families (system-ui) are not a @font-face and throw; fine
+          // generic families (monospace) are not a @font-face and throw; fine
         }
         await document.fonts.ready
         const widths = {}
@@ -371,8 +373,8 @@ async function measureControls(page) {
       }
 
       const poppinsWidths = await measure('Poppins, sans-serif')
-      const systemUiWidths = await measure('system-ui, sans-serif')
-      return { poppinsWidths, systemUiWidths }
+      const monospaceWidths = await measure('monospace')
+      return { poppinsWidths, monospaceWidths }
     },
     { fontSizeUsed: await readCallSiteFontSize(page), strings: TEST_STRINGS, weight: CONTROL_WEIGHT }
   )
@@ -380,8 +382,8 @@ async function measureControls(page) {
   await removeProbeContainer(page, 'data-numeral-probe-controls')
 
   const poppins = computeVerdict(forced.poppinsWidths)
-  const systemUi = computeVerdict(forced.systemUiWidths)
-  return { poppins, systemUi }
+  const monospace = computeVerdict(forced.monospaceWidths)
+  return { poppins, monospace }
 }
 
 /** Scans the page for elements that natively carry the numerals class and contain a digit -- never let an injected-span pass imply page coverage that does not exist. Reports zero as zero. */
@@ -423,7 +425,7 @@ function formatAcceptanceMarkdown(result) {
     `- Poppins (forced): uniform=${result.controls.poppins.uniform} spread=${result.controls.poppins.advanceSpreadPx}px`
   )
   lines.push(
-    `- system-ui (forced): uniform=${result.controls.systemUi.uniform} spread=${result.controls.systemUi.advanceSpreadPx}px`
+    `- monospace (forced): uniform=${result.controls.monospace.uniform} spread=${result.controls.monospace.advanceSpreadPx}px`
   )
   lines.push('')
   for (const s of result.surfaces) {
@@ -520,7 +522,7 @@ async function runAcceptance({ urls, label, reportPath }) {
       }
     }
 
-    const controlsVoid = !controls || controls.poppins.uniform || !controls.systemUi.uniform
+    const controlsVoid = !controls || controls.poppins.uniform || !controls.monospace.uniform
     const anyWeightFailed = surfaces.some((s) =>
       s.weights.some((w) => !w.uniform || w.rasterisedFamily !== w.declaredFamily)
     )
@@ -542,7 +544,7 @@ async function runAcceptance({ urls, label, reportPath }) {
     console.log(formatAcceptanceMarkdown(result))
     if (controlsVoid) {
       console.error(
-        'VOID RUN: a control assertion failed (Poppins measured uniform, or system-ui measured non-uniform) -- the probe is not measuring glyph advances correctly.'
+        'VOID RUN: a control assertion failed (Poppins measured uniform, or monospace measured non-uniform) -- the probe is not measuring glyph advances correctly.'
       )
     }
     return exitCode

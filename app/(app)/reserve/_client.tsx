@@ -122,7 +122,7 @@ export default function ReservePage() {
       )}
 
       {/* Filter tabs */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         {(['all', 'open', 'locked', 'completed'] as StatusFilter[]).map((s) => (
           <Button
             key={s}

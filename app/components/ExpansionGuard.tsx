@@ -73,7 +73,7 @@ export function ExpansionGuard({
                 </p>
                 <div className="flex flex-col gap-2">
                   {isOfficer && (
-                    <Button onClick={() => router.push('/expansions')}>
+                    <Button onClick={() => router.push('/guild-settings')}>
                       Go to manage expansions
                     </Button>
                   )}
