@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import ItemLink from '@/app/components/ItemLink'
 import type { ItemRankings, PlayerRanking, LootItem } from './BossSection'
 import { Card } from '@/components/ui/card'
-import { rankingEntryKey, tiedForLead } from '@/domain/loot/ranking-entries'
+import { rankingEntryKey, sharedPlaces, tiedForLead } from '@/domain/loot/ranking-entries'
 import { classTextColor } from '@/lib/class-text-color'
 import { TrialMark } from '@/app/components/TrialMark'
 import { getBossOrder } from '@/utils/bossOrder'
@@ -110,6 +110,7 @@ interface RaidModeItemProps {
 function RaidModeItem({ ir, decimalPlaces, onClick }: RaidModeItemProps) {
   const top3 = ir.rankings.slice(0, 3)
   const tied = tiedForLead(ir.rankings)
+  const places = sharedPlaces(ir.rankings)
   const total = ir.rankings.length > 0 ? `${ir.rankings.length} total` : ''
 
   return (
@@ -151,7 +152,7 @@ function RaidModeItem({ ir, decimalPlaces, onClick }: RaidModeItemProps) {
         ) : (
           top3.map((r, i) => (
             <div key={rankingEntryKey(r)} className="flex items-baseline gap-1.5 min-w-0 max-w-full">
-              <span className="text-11 text-muted-foreground font-medium">#{i + 1}</span>
+              <span className="text-11 text-muted-foreground font-medium">#{places[i]}</span>
               <span
                 className="text-13 font-medium truncate"
                 style={{ color: classTextColor(r.class_color) }}

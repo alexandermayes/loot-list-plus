@@ -21,7 +21,7 @@ import { explainScore, RAIDER_BONUS_GENERIC_DETAIL } from '@/domain/scoring/expl
 import { toDateString } from '@/utils/date'
 import { classTextColor } from '@/lib/class-text-color'
 import { TrialMark } from '@/app/components/TrialMark'
-import { tiedForLead } from '@/domain/loot/ranking-entries'
+import { sharedPlaces, tiedForLead } from '@/domain/loot/ranking-entries'
 
 
 interface LootItem {
@@ -273,6 +273,7 @@ export const BossSection = memo(function BossSection({
           <div className="sm:hidden border-t border-border divide-y divide-border">
             {items.map((ir) => {
               const tied = tiedForLead(ir.rankings)
+              const places = sharedPlaces(ir.rankings)
               return (
               <div
                 key={ir.item.id}
@@ -311,7 +312,7 @@ export const BossSection = memo(function BossSection({
                             onCompare(ir.item.name, ranking, ir.rankings[0])
                           } : undefined}
                         >
-                          <span className="text-11 text-foreground-muted">#{index + 1}</span>
+                          <span className="text-11 text-foreground-muted">#{places[index]}</span>
                           <span
                             className={`text-12 font-medium ${isCurrentUser ? 'underline decoration-dotted underline-offset-2' : ''}`}
                             style={{ color: classTextColor(ranking.class_color) }}
@@ -411,6 +412,7 @@ const ItemRow = memo(function ItemRow({
 }: ItemRowProps) {
   const columnIndices = Array.from({ length: columnCount }, (_, i) => i)
   const tied = tiedForLead(ir.rankings)
+  const places = sharedPlaces(ir.rankings)
   // Officer score popover state — hover-based, per-cell
   const [hoveredPopover, setHoveredPopover] = useState<{ index: number; anchor: HTMLElement } | null>(null)
   const hideTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -492,6 +494,14 @@ const ItemRow = memo(function ItemRow({
                     )}
                   </span>
                   <span className="text-11 text-foreground-muted inline-flex items-center gap-0.5 tabular-nums">
+                    {/* The columns are numbered for the whole table, so a raider who
+                        shares an earlier place says which one, as in the award dialog. */}
+                    {places[index] !== index + 1 && (
+                      <span className="relative mr-1">
+                        <span aria-hidden="true">#{places[index]}</span>
+                        <span className="sr-only">shares place {places[index]}, score </span>
+                      </span>
+                    )}
                     {ranking.loot_score.toFixed(decimalPlaces)}
                     {/* Tied badge on every eligible raider sharing the lead, close-gap on #1 only */}
                     {(() => {
