@@ -21,6 +21,7 @@ import { explainScore, RAIDER_BONUS_GENERIC_DETAIL } from '@/domain/scoring/expl
 import { toDateString } from '@/utils/date'
 import { classTextColor } from '@/lib/class-text-color'
 import { TrialMark } from '@/app/components/TrialMark'
+import { tiedForLead } from '@/domain/loot/ranking-entries'
 
 
 interface LootItem {
@@ -270,7 +271,9 @@ export const BossSection = memo(function BossSection({
         <>
           {/* Mobile Cards */}
           <div className="sm:hidden border-t border-border divide-y divide-border">
-            {items.map((ir) => (
+            {items.map((ir) => {
+              const tied = tiedForLead(ir.rankings)
+              return (
               <div
                 key={ir.item.id}
                 data-item-id={ir.item.id}
@@ -321,10 +324,7 @@ export const BossSection = memo(function BossSection({
                             {ranking.loot_score.toFixed(decimalPlaces)}
                             {(() => {
                               const topScore = ir.rankings[0]?.loot_score ?? 0
-                              const isTiedAtTop = ir.rankings.length > 1
-                                && Math.abs(ranking.loot_score - topScore) < 0.01
-                                && Math.abs(ir.rankings[1].loot_score - topScore) < 0.01
-                              if (isTiedAtTop) return <span className="text-11 font-medium px-1 rounded bg-warning text-warning-foreground">tied</span>
+                              if (tied.includes(ranking)) return <span className="text-11 font-medium px-1 rounded bg-warning text-warning-foreground">tied</span>
                               if (index === 0 && ir.rankings[1]) {
                                 const gap = ranking.loot_score - ir.rankings[1].loot_score
                                 const threshold = Math.max(1, topScore * 0.1)
@@ -342,7 +342,8 @@ export const BossSection = memo(function BossSection({
                   <span className="text-11 text-muted-foreground">No one has ranked this item</span>
                 )}
               </div>
-            ))}
+              )
+            })}
           </div>
 
           {/* Desktop Table */}
@@ -409,6 +410,7 @@ const ItemRow = memo(function ItemRow({
   columnCount,
 }: ItemRowProps) {
   const columnIndices = Array.from({ length: columnCount }, (_, i) => i)
+  const tied = tiedForLead(ir.rankings)
   // Officer score popover state — hover-based, per-cell
   const [hoveredPopover, setHoveredPopover] = useState<{ index: number; anchor: HTMLElement } | null>(null)
   const hideTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -471,12 +473,7 @@ const ItemRow = memo(function ItemRow({
                   } ${
                     !ranking.is_eligible ? 'opacity-50' : ''
                   }`}
-                  title={
-                    index > 0 && ir.rankings[index - 1] &&
-                    ranking.loot_score === ir.rankings[index - 1].loot_score
-                      ? 'Tied score: /roll to decide!'
-                      : undefined
-                  }
+                  title={tied.includes(ranking) ? 'Tied score: /roll to decide!' : undefined}
                   onClick={canCompare && onCompare ? (e: React.MouseEvent) => {
                     e.stopPropagation()
                     onCompare(ir.item.name, ranking, ir.rankings[0])
@@ -496,13 +493,10 @@ const ItemRow = memo(function ItemRow({
                   </span>
                   <span className="text-11 text-foreground-muted inline-flex items-center gap-0.5 tabular-nums">
                     {ranking.loot_score.toFixed(decimalPlaces)}
-                    {/* Tied badge on all candidates sharing #1 score, close-gap on #1 only */}
+                    {/* Tied badge on every eligible raider sharing the lead, close-gap on #1 only */}
                     {(() => {
                       const topScore = ir.rankings[0]?.loot_score ?? 0
-                      const isTiedAtTop = ir.rankings.length > 1
-                        && Math.abs(ranking.loot_score - topScore) < 0.01
-                        && Math.abs(ir.rankings[1].loot_score - topScore) < 0.01
-                      if (isTiedAtTop) return <span className="ml-1 text-11 font-medium px-1 py-px rounded bg-warning text-warning-foreground">tied</span>
+                      if (tied.includes(ranking)) return <span className="ml-1 text-11 font-medium px-1 py-px rounded bg-warning text-warning-foreground">tied</span>
                       if (index === 0 && ir.rankings[1]) {
                         const gap = ranking.loot_score - ir.rankings[1].loot_score
                         const threshold = Math.max(1, topScore * 0.1)

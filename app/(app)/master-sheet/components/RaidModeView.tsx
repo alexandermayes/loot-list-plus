@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import ItemLink from '@/app/components/ItemLink'
 import type { ItemRankings, PlayerRanking, LootItem } from './BossSection'
 import { Card } from '@/components/ui/card'
-import { rankingEntryKey } from '@/domain/loot/ranking-entries'
+import { rankingEntryKey, tiedForLead } from '@/domain/loot/ranking-entries'
 import { classTextColor } from '@/lib/class-text-color'
 import { TrialMark } from '@/app/components/TrialMark'
 import { getBossOrder } from '@/utils/bossOrder'
@@ -109,9 +109,7 @@ interface RaidModeItemProps {
 
 function RaidModeItem({ ir, decimalPlaces, onClick }: RaidModeItemProps) {
   const top3 = ir.rankings.slice(0, 3)
-  // The same test as the Rankings view: two or more raiders share the top score.
-  const topScore = ir.rankings[0]?.loot_score ?? 0
-  const tiedAtTop = ir.rankings.length > 1 && Math.abs(ir.rankings[1].loot_score - topScore) < 0.01
+  const tied = tiedForLead(ir.rankings)
   const total = ir.rankings.length > 0 ? `${ir.rankings.length} total` : ''
 
   return (
@@ -163,7 +161,7 @@ function RaidModeItem({ ir, decimalPlaces, onClick }: RaidModeItemProps) {
               <span className="text-11 text-muted-foreground tabular-nums shrink-0">
                 {r.loot_score.toFixed(decimalPlaces)}
               </span>
-              {tiedAtTop && Math.abs(r.loot_score - topScore) < 0.01 && (
+              {tied.includes(r) && (
                 <span className="shrink-0 text-11 font-medium px-1 rounded bg-warning text-warning-foreground">tied</span>
               )}
               {r.is_trial && <TrialMark className="shrink-0" />}

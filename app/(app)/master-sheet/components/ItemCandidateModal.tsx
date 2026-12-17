@@ -24,7 +24,7 @@ import type {
 import type { PlayerRanking, LootItem } from './BossSection'
 import { PrioritySummary } from './PrioritySummary'
 import { useConfirm } from '@/components/ui/confirm-modal'
-import { rankingEntryKey, bestEntryPerCharacter, sharedPlaces, TIE_MARGIN } from '@/domain/loot/ranking-entries'
+import { rankingEntryKey, bestEntryPerCharacter, sharedPlaces, tiedForLead, TIE_MARGIN } from '@/domain/loot/ranking-entries'
 import { readAwardResult } from '@/domain/loot/award-copies'
 import {
   equippedSlotsForLootItem,
@@ -551,15 +551,16 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
     const threshold = Math.max(1, topScore * 0.1)
 
     // Find all candidates tied for the lead
-    const tiedAtTop = contenders.filter(r => Math.abs(r.loot_score - topScore) < TIE_MARGIN)
+    const tiedAtTop = tiedForLead(bestRankings)
+    const isTied = tiedAtTop.length > 0
 
-    // Find the next candidate after the tied group
-    const nextAfterTied = contenders[tiedAtTop.length]
+    // Find the next candidate after the leader or the tied group
+    const nextAfterTied = contenders[isTied ? tiedAtTop.length : 1]
     const gapToNext = nextAfterTied ? topScore - nextAfterTied.loot_score : Infinity
 
     // Get key differences between the leader and the closest non-tied candidate
     let keyDiffs: { key: string; label: string; diff: number }[] = []
-    if (tiedAtTop.length === 1 && nextAfterTied) {
+    if (!isTied && nextAfterTied) {
       const explain = (r: PlayerRanking) =>
         topExplanations.get(rankingEntryKey(r)) ?? rankingToExplanation(r, guildSettings, decimalPlaces)
       const firstExp = explain(leader)
@@ -572,7 +573,6 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       }
     }
 
-    const isTied = tiedAtTop.length > 1
     const isClose = !isTied && gapToNext <= threshold
 
     if (!isTied && !isClose) return null
