@@ -15,8 +15,7 @@ const DOTS = [1, 2, 3] as const
 export function NeedCostMarker({ slot }: { slot: NeedSlotKey }) {
   const cost = costForSlot(slot)
   return (
-    // The 12px size sits on the inner word: Badge carries text-xs (11px) and
-    // tailwind-merge would drop a text-12 passed beside a text colour.
+    // The 12px size sits on the inner word; Badge itself carries text-xs (11px).
     <Badge variant="outline" className="gap-2 px-2 py-1 text-foreground-secondary">
       <span className="text-12 font-semibold">{needCostWord(slot)}</span>
       <span aria-hidden="true" className="flex items-center gap-1">
