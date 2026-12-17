@@ -24,7 +24,7 @@ import {
 import { toScoreResult } from '@/domain/scoring/engine'
 import { explainScore } from '@/domain/scoring/explain'
 import { ScoreSplit, formatScoreValue } from '@/app/components/ScoreSplit'
-import type { ScoreResult, ScoreComponents, ScoreLine, ScoringConfig } from '@/domain/types'
+import type { ScoreResult, ScoreComponents, ScoringConfig } from '@/domain/types'
 import { classTextColor } from '@/lib/class-text-color'
 
 interface PlayerRanking {
@@ -189,20 +189,17 @@ function ComponentRow({
   )
 }
 
-/** Generate a contextual tip based on the biggest gap between two explanations */
-function getTip(userLines: ScoreLine[], winnerLines: ScoreLine[], userRanking: PlayerRanking, totalDiff: number): string {
-  // Build a gap map by key
-  const winnerMap = new Map(winnerLines.map(l => [l.key, l.value]))
-  const gaps = userLines.map(l => ({
-    key: l.key || '',
-    label: l.label,
-    diff: (winnerMap.get(l.key!) || 0) - l.value,
-  }))
-
+/**
+ * Generate a contextual tip based on the biggest gap between two scores.
+ * Takes the rows of both raiders: explainScore leaves out a part that is zero, so
+ * the raider's own lines alone miss a priority, role or rank only the leader has.
+ */
+function getTip(rows: Map<string, { userValue: number; winnerValue: number }>, userRanking: PlayerRanking, totalDiff: number): string {
+  const gaps = [...rows].map(([key, { userValue, winnerValue }]) => ({ key, diff: winnerValue - userValue }))
   const biggestGap = gaps.reduce((max, gap) => gap.diff > max.diff ? gap : max, gaps[0])
 
   if (totalDiff < 1) {
-    return "You were neck and neck. With scores this close, it often comes down to the roll."
+    return "You're neck and neck. With scores this close, it often comes down to the roll."
   }
 
   if (biggestGap.key === 'attendance' && biggestGap.diff > 1) {
@@ -268,12 +265,12 @@ export default function ScoreComparisonModal({
   const interestRows = [...allKeys.entries()].filter(([key]) => key === 'itemRank')
 
   const scoreDiff = winnerRanking.loot_score - userRanking.loot_score
-  const tip = getTip(userExplanation.lines, winnerExplanation.lines, userRanking, scoreDiff)
+  const tip = getTip(allKeys, userRanking, scoreDiff)
 
   return (
     <Modal open={open} onClose={onClose} size="default">
       <ModalHeader onClose={onClose}>
-        <ModalTitle>Why didn&apos;t I get this item?</ModalTitle>
+        <ModalTitle>Why am I behind on this item?</ModalTitle>
         <ModalDescription>{itemName}</ModalDescription>
       </ModalHeader>
       <ModalBody className="space-y-4">

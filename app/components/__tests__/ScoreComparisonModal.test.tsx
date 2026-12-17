@@ -122,13 +122,49 @@ describe('ScoreComparisonModal wording (MS-08)', () => {
   // The dialog opens from the rankings, before anything is awarded.
   it('calls the top score a lead, never a win', () => {
     renderModal({
-      userRanking: ranking({ player_name: 'Youname', loot_score: 51, rank: 50, priority_bonus: 1 }),
+      userRanking: ranking({ player_name: 'Youname', loot_score: 50, rank: 50 }),
       winnerRanking: ranking({ player_name: 'Topname', loot_score: 55, rank: 50, priority_bonus: 5 }),
     })
 
     expect(screen.getByRole('columnheader', { name: 'Leading' })).toBeInTheDocument()
     expect(screen.getByText(/The leading raider matched a priority/)).toBeInTheDocument()
     expect(screen.getByRole('dialog').outerHTML).not.toMatch(/winner/i)
+  })
+
+  it('asks why you are behind, not why you did not get the item (MS-21)', () => {
+    renderModal()
+    expect(screen.getByRole('heading', { name: 'Why am I behind on this item?' })).toBeInTheDocument()
+  })
+
+  it('speaks of a close score as still open (MS-21)', () => {
+    renderModal({ winnerRanking: ranking({ player_name: 'Topname', loot_score: 50.5, rank: 45, attendance_score: 3.5, bad_luck_bonus: 2 }) })
+    expect(screen.getByText(/You're neck and neck/)).toBeInTheDocument()
+    expect(screen.queryByText(/were neck and neck/)).toBeNull()
+  })
+})
+
+describe('ScoreComparisonModal tip (MS-22)', () => {
+  // explainScore leaves out a part that is zero, so none of these are in the
+  // raider's own lines. Attendance is a smaller gap and must not take the credit.
+  it.each([
+    ['priority', { priority_bonus: 5 }, /The leading raider matched a priority/],
+    ['raid role', { role_bonus: 5 }, /Their raid role/],
+    ['guild rank', { role_modifier: 5 }, /Guild rank contributed to their score/],
+  ])('names a %s only the leading raider has', (_name, part, tip) => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 52, rank: 50, attendance_score: 2 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 59, rank: 50, attendance_score: 4, ...part }),
+    })
+    expect(screen.getByText(tip)).toBeInTheDocument()
+    expect(screen.queryByText(/Attendance made the difference/)).toBeNull()
+  })
+
+  it('still names attendance when that is the biggest gap', () => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 51, rank: 50, attendance_score: 1 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 55, rank: 50, attendance_score: 4, priority_bonus: 1 }),
+    })
+    expect(screen.getByText(/Attendance made the difference/)).toBeInTheDocument()
   })
 })
 
