@@ -345,6 +345,38 @@ describe('ItemCandidateModal award safety', () => {
     expect(screen.getByRole('button', { name: 'Award' })).toHaveFocus()
   })
 
+  function modalProps(rankings: PlayerRanking[]): ComponentProps<typeof ItemCandidateModal> {
+    return {
+      open: true, onClose: () => {}, item: ITEM, rankings, priority: null, receivedCharacterIds: new Set(),
+      guildSettings: {}, guildId: 'guild-1', isOfficer: true,
+    }
+  }
+
+  it('S9 the prompt and the record follow a refresh that lands while it is open', async () => {
+    const { posts } = stubFetch([])
+    const { rerender } = render(<ItemCandidateModal {...modalProps([ranking()])} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    rerender(<ItemCandidateModal {...modalProps([
+      ranking({ character_id: 'char-jaina', player_name: 'Jaina', loot_score: 14 }),
+      ranking({ loot_score: 12, attendance_score: 7 }),
+    ])} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm award' }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].items[0]).toMatchObject({
+      character_id: 'char-thrall',
+      decision_context: { winner_score: 12, winner_components: { attendanceScore: 7 }, was_score_winner: false },
+    })
+  })
+
+  it('S10 a recorded award leaves focus in the dialog even when the row has gone', async () => {
+    stubFetch([])
+    const { rerender } = render(<ItemCandidateModal {...modalProps([ranking()])} />)
+    await startAward()
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    rerender(<ItemCandidateModal {...modalProps([])} />)
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+  })
+
   it('S7 a failed history read says so instead of "not awarded yet", and retries', async () => {
     let fail = true
     vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(

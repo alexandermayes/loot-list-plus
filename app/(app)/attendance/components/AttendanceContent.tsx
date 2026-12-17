@@ -19,7 +19,7 @@ import { isDateScheduled } from '@/domain/raid-team/schedule-history'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { TeamSelector } from '@/app/components/TeamSelector'
-import { paginatedSelect } from '@/utils/supabase/paginate'
+import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { describeYourRaids, getRaidState, RAID_STATES, type RaidState, type YourRaid } from './your-raids'
@@ -622,7 +622,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // Paginated — historical events × ~30 records each easily exceeds the
         // 1000-row PostgREST cap, which silently drops raids from the visible
         // grid because their existing-attendance flag goes missing.
-        const existingAttendance = await paginatedSelect<{ raid_event_id: string }>((start, end) =>
+        const existingAttendance = await selectAllPagesOrThrow<{ raid_event_id: string }>('tracked raids', (start, end) =>
           supabase
             .from('attendance_records')
             .select('raid_event_id')
@@ -749,7 +749,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // M raid events easily breaks the 1000-row PostgREST cap (40×28 = 1,120
         // for a 4-week window). Truncation silently corrupts every score on
         // the page.
-        paginatedSelect<AttendanceRow>((start, end) =>
+        selectAllPagesOrThrow<AttendanceRow>('attendance records', (start, end) =>
           supabase
             .from('attendance_records')
             .select('raid_event_id, character_id, signed_up, attended, no_call_no_show, was_late, was_benched, is_excused, points_override')
@@ -772,7 +772,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // or event filter and on an active guild crosses 1000 rows within
         // weeks, silently breaking fill-in credit at scale.
         activeTeamId
-          ? paginatedSelect<FillInRow>((start, end) =>
+          ? selectAllPagesOrThrow<FillInRow>('fill-in attendance', (start, end) =>
               supabase
                 .from('attendance_records')
                 .select('raid_event_id, character_id, attended')
@@ -876,15 +876,16 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         }
         // Fetch event dates for the fill-in events
         if (otherEventIds.size > 0) {
-          const fillInResult = await supabase
-            .from('raid_events')
-            .select('id, raid_date')
-            .in('id', Array.from(otherEventIds))
-            .eq('is_skipped', false)
-          assertRead(fillInResult)
-          const fillInEventData = fillInResult.data
-          for (const e of (fillInEventData || [])) {
-            fillInEventMap.set(e.id, e)
+          const fillInResults = await Promise.all(chunkIds([...otherEventIds]).map(ids =>
+            supabase
+              .from('raid_events')
+              .select('id, raid_date')
+              .in('id', ids)
+              .eq('is_skipped', false)
+          ))
+          for (const result of fillInResults) {
+            assertRead(result)
+            for (const e of result.data || []) fillInEventMap.set(e.id, e)
           }
         }
       }
@@ -1094,7 +1095,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           {activeCharacter && onSelectedTeam && (
         <>
           <div className="flex items-center gap-2 mb-2">
-            <span className="text-14 font-medium" style={{ color: (activeCharacter.class as { color_hex?: string } | null)?.color_hex || '#fff' }}>
+            <span className="text-14 font-medium" style={{ color: classTextColor((activeCharacter.class as { color_hex?: string } | null)?.color_hex) }}>
               {activeCharacter.name}
             </span>
             <span className="text-foreground-muted text-13">• Your attendance</span>

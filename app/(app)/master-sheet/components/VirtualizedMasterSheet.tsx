@@ -209,7 +209,10 @@ export const VirtualizedMasterSheet = forwardRef<MasterSheetHandle, VirtualizedM
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const behavior: ScrollBehavior = isVirtualized || reducedMotion ? 'auto' : 'smooth'
-    if (isVirtualized) virtualizer.scrollToIndex(index, { align: 'start' })
+    // Not scrollToIndex: that keeps correcting itself back to the section's start
+    // for several frames, which undoes the exact alignment below.
+    const nearby = isVirtualized ? virtualizer.getOffsetForIndex(index, 'start') : undefined
+    if (nearby) virtualizer.scrollToOffset(nearby[0])
 
     let frame = 0
     let framesLeft = JUMP_FRAMES

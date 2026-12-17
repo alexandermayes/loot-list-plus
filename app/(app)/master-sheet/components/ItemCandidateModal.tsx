@@ -237,13 +237,16 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   const [equippedLevels, setEquippedLevels] = useState<EquippedLevelsState | null>(null)
 
   // Award UI state
-  const [awardingCandidate, setAwardingCandidate] = useState<PlayerRanking | null>(null)
+  const [chosenCandidate, setAwardingCandidate] = useState<PlayerRanking | null>(null)
   const [awardReason, setAwardReason] = useState<AwardReason>('')
   const [awardNote, setAwardNote] = useState('')
   const [awarding, setAwarding] = useState(false)
   // The button's loading state lands a render late, so a held key or a double
   // click could post twice. The ref closes the gate in the same tick.
   const awardInFlight = useRef(false)
+  const awardPanelRef = useRef<HTMLFormElement>(null)
+  const awardButtonsRef = useRef(new Map<string, HTMLButtonElement>())
+  const lastAwardingKey = useRef<string | null>(null)
   const [undoingAwardId, setUndoingAwardId] = useState<string | null>(null)
   const { confirm, ConfirmDialog } = useConfirm()
   // FU-1 of #331, #293: set when the server reports the candidate already
@@ -255,6 +258,13 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
     setAwardingCandidate(candidate)
     setExtraCopy(null)
   }, [])
+  // A refresh can land while the prompt is open. The prompt and the recorded
+  // snapshot then follow the row on screen, not the one that was clicked.
+  const awardingCandidate = useMemo(() => {
+    if (!chosenCandidate) return null
+    const key = rankingEntryKey(chosenCandidate)
+    return rankings.find(r => rankingEntryKey(r) === key) ?? chosenCandidate
+  }, [chosenCandidate, rankings])
   const showExtraCopyPrompt =
     !!extraCopy && !!awardingCandidate && extraCopy.entryKey === rankingEntryKey(awardingCandidate)
 
@@ -438,6 +448,9 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       showNotification('success', `${item.name} awarded to ${awardingCandidate.player_name}`)
       // The dialog may be closed or on another item by the time this answers.
       if (openItemIdRef.current === item.id) {
+        // The raider's row can leave the table with this award, so focus goes to the dialog.
+        awardPanelRef.current?.closest<HTMLElement>('[role="dialog"]')?.focus()
+        lastAwardingKey.current = null
         setAwardingCandidate(null)
         setExtraCopy(null)
         setAwardReason('')
@@ -456,15 +469,18 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
 
   // Focus moves into the award prompt when it opens, so Enter confirms from
   // there and never from an unrelated control such as Cancel.
-  const awardPanelRef = useRef<HTMLFormElement>(null)
   const awardingKey = awardingCandidate ? rankingEntryKey(awardingCandidate) : null
-  const awardButtonsRef = useRef(new Map<string, HTMLButtonElement>())
-  const lastAwardingKey = useRef<string | null>(null)
   useEffect(() => {
-    if (awardingKey) awardPanelRef.current?.focus()
-    else if (lastAwardingKey.current) awardButtonsRef.current.get(lastAwardingKey.current)?.focus()
-    lastAwardingKey.current = awardingKey
-  }, [awardingKey])
+    if (awardingKey) {
+      awardPanelRef.current?.focus()
+      lastAwardingKey.current = awardingKey
+      return
+    }
+    // The row's button cannot take focus until the request has finished.
+    if (!lastAwardingKey.current || awarding) return
+    awardButtonsRef.current.get(lastAwardingKey.current)?.focus()
+    lastAwardingKey.current = null
+  }, [awardingKey, awarding])
 
   const handleAwardPanelKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Enter' || e.shiftKey) return
