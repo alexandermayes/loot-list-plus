@@ -9,6 +9,7 @@ import {
   contrastRatio,
   ratio,
 } from './design-tokens/contrast'
+import { matchesIn, sourceFiles } from './design-tokens/source-files'
 import defaultImportedConfig from '../tailwind.config.js'
 
 // The default ESM interop over a CommonJS `module.exports = {...}` file
@@ -127,20 +128,32 @@ describe('accent text (COLOR-01)', () => {
   })
 })
 
-// Classification badges put status text on a 15% tint of the same status
-// colour, so the floor is measured against that tint over every surface a
-// badge can sit on, not against the bare surface.
+// Badges, alerts and table cells put status text on a tint of the same status
+// colour, so the floor is measured against that tint over every surface it can
+// sit on, not against the bare surface. Light mode is held to 30%, the
+// strongest tint the app puts under success or warning text. Dark mode is held
+// to 15%: its text tokens equal the fills, which fall short on a 30% tint.
 describe('status text on its own tint', () => {
-  const FILL_ALPHA = 0.15
   const SURFACES = ['--background', '--background-elevated', '--background-subtle', '--muted']
+  const { light, dark } = loadThemeTokens()
+  const CASES = [
+    { theme: 'light', tokens: light, status: 'destructive', alphas: [0.15] },
+    { theme: 'light', tokens: light, status: 'success', alphas: [0, 0.15, 0.3] },
+    { theme: 'light', tokens: light, status: 'warning', alphas: [0, 0.15, 0.3] },
+    { theme: 'light', tokens: light, status: 'standby', alphas: [0, 0.15, 0.3] },
+    { theme: 'dark', tokens: dark, status: 'destructive', alphas: [0.15] },
+    { theme: 'dark', tokens: dark, status: 'success', alphas: [0, 0.15] },
+    { theme: 'dark', tokens: dark, status: 'warning', alphas: [0, 0.15] },
+    { theme: 'dark', tokens: dark, status: 'standby', alphas: [0, 0.15] },
+  ]
 
-  for (const [theme, tokens] of Object.entries(loadThemeTokens())) {
-    for (const status of ['destructive', 'success', 'warning']) {
-      it(`${theme} --${status}-text clears 4.5:1 on a 15% ${status} fill`, () => {
+  for (const { theme, tokens, status, alphas } of CASES) {
+    for (const alpha of alphas) {
+      it(`${theme} --${status}-text clears 4.5:1 on a ${alpha * 100}% ${status} fill`, () => {
         const fill = hslToRgb(tokens[`--${status}`])
         for (const surface of SURFACES) {
           const under = hslToRgb(tokens[surface])
-          const [r, g, b] = fill.map((c, i) => c * FILL_ALPHA + under[i] * (1 - FILL_ALPHA))
+          const [r, g, b] = fill.map((c, i) => c * alpha + under[i] * (1 - alpha))
           expect(
             contrastRatio(hslToRgb(tokens[`--${status}-text`]), [r, g, b]),
             `${theme} ${status}-text over ${surface}`
@@ -149,6 +162,13 @@ describe('status text on its own tint', () => {
       })
     }
   }
+
+  // The remap below cannot help text that is then made see-through. `dark:` is
+  // allowed: the dark colours start brighter, so some dimmed lines still pass.
+  it('no status text is dimmed with an opacity modifier in light mode', () => {
+    const files = sourceFiles(['app', 'components']).filter((file) => file.endsWith('.tsx'))
+    expect(matchesIn(files, /(?<!dark:)\btext-(success|warning|standby)\/\d/)).toEqual([])
+  })
 })
 
 // Tailwind's own Config type declares theme.extend.textColor/colors as
@@ -179,6 +199,21 @@ describe('text-accent wiring (D-06)', () => {
   it('theme.extend.textColor.accent.foreground still reads --accent-foreground, so the 9 text-accent-foreground sites keep resolving', () => {
     expect(textColorAccent?.foreground).toBe('hsl(var(--accent-foreground))')
   })
+})
+
+describe('status text wiring', () => {
+  const extend = tailwindConfig.theme?.extend
+  const textColor = extend?.textColor as Record<string, AccentColorScale> | undefined
+  const colors = extend?.colors as Record<string, AccentColorScale> | undefined
+
+  it.each(['success', 'warning', 'standby'])(
+    'text-%s reads the text token, while fills and text-*-foreground are unaffected',
+    (status) => {
+      expect(textColor?.[status]?.DEFAULT).toBe(`hsl(var(--${status}-text))`)
+      expect(textColor?.[status]?.foreground).toBe(`hsl(var(--${status}-foreground))`)
+      expect(colors?.[status]?.DEFAULT).toBe(`hsl(var(--${status}))`)
+    }
+  )
 })
 
 describe('surface and border ramp (COLOR-02)', () => {

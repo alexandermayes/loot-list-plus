@@ -7,7 +7,10 @@ import { CheckmarkCircle01Icon, Cancel01Icon, AlertCircleIcon, InformationCircle
 import { Button } from '@/components/ui/button'
 
 /**
- * Toast notification styles - matches inline alert styling
+ * Toast notification styles - matches inline alert styling. In light mode the
+ * toast has its own solid surface under the tint: it can appear over a modal's
+ * dark overlay, where dark status text would be unreadable. Dark mode stays
+ * see-through. Info has no tint, because accent text loses contrast on one.
  */
 const getNotificationStyles = (type: NotificationType) => {
   switch (type) {
@@ -18,7 +21,7 @@ const getNotificationStyles = (type: NotificationType) => {
     case 'warning':
       return 'bg-warning/10 border-warning/30 text-warning'
     case 'info':
-      return 'bg-accent/10 border-accent/30 text-accent'
+      return 'dark:bg-background/80 border-accent/30 text-accent'
   }
 }
 
@@ -62,30 +65,30 @@ export default function NotificationContainer() {
           <div
             key={notification.id}
             className={`
-              pointer-events-auto
-              flex items-center gap-3 px-4 py-3 rounded-xl border shadow-lg backdrop-blur-md bg-background/80
-              ${getNotificationStyles(notification.type)}
+              pointer-events-auto rounded-xl shadow-lg bg-background dark:bg-transparent backdrop-blur-md
               transition-all duration-300 ease-out
               ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4'}
             `}
           >
-            <div className="flex-shrink-0">
-              {getNotificationIcon(notification.type)}
+            <div className={`flex items-center gap-3 px-4 py-3 rounded-xl border ${getNotificationStyles(notification.type)}`}>
+              <div className="flex-shrink-0">
+                {getNotificationIcon(notification.type)}
+              </div>
+              <div className="flex-1 text-sm font-medium">
+                {notification.message}
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => dismissNotification(notification.id)}
+                className="flex-shrink-0 w-6 h-6 min-h-0 hover:opacity-70"
+                aria-label="Dismiss"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </Button>
             </div>
-            <div className="flex-1 text-sm font-medium">
-              {notification.message}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => dismissNotification(notification.id)}
-              className="flex-shrink-0 w-6 h-6 min-h-0 hover:opacity-70"
-              aria-label="Dismiss"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </Button>
           </div>
         )
       })}

@@ -530,7 +530,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                       <div className="p-4 bg-warning/10 border border-warning/50 rounded-xl">
                         <p className="text-warning text-13 mb-2">{discordError}</p>
                         {discordError.includes('log out') && (
-                          <p className="text-warning/70 text-12">
+                          <p className="text-warning dark:text-warning/70 text-12">
                             Your Discord session may have expired. Try logging out and back in, or use the manual entry below.
                           </p>
                         )}
@@ -665,7 +665,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                               </div>
                               <div>
                                 <p className="text-14 font-medium text-success">Bot connected</p>
-                                <p className="text-12 text-success/70">LootList+ bot is in your server</p>
+                                <p className="text-12 text-success">LootList+ bot is in your server</p>
                               </div>
                             </div>
                           ) : (

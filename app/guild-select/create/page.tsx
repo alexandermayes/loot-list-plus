@@ -491,7 +491,7 @@ export default function CreateGuildPage() {
               <div className="text-warning text-xl">⚠️</div>
               <div className="flex-1">
                 <p className="font-medium text-warning">Discord verification required</p>
-                <p className="text-sm text-warning/80 mt-1">
+                <p className="text-sm text-warning dark:text-warning/80 mt-1">
                   You need to verify your Discord account before creating a guild.
                 </p>
                 <Button
@@ -647,7 +647,7 @@ export default function CreateGuildPage() {
                     <div className="text-success text-2xl">✅</div>
                     <div className="flex-1">
                       <p className="font-semibold text-success text-lg">Bot installed</p>
-                      <p className="text-sm text-success/80 mt-1">
+                      <p className="text-sm text-success dark:text-success/80 mt-1">
                         The LootList+ bot is active in your Discord server. You&apos;re all set.
                       </p>
                     </div>
