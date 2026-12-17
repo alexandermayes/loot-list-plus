@@ -44,6 +44,8 @@ interface CreateGuildModalProps {
   onSuccess?: () => void
   preselectedServerId?: string
   suggestedName?: string
+  /** Game version tile to start on, when a link already chose one. */
+  initialGame?: GameVersion
 }
 
 type Step = 'discord' | 'details' | 'settings'
@@ -68,7 +70,7 @@ const GAME_VERSION_TILES: Array<{ id: GameVersion; name: string; image: string }
   { id: 'classic', name: GAME_VERSION_LABELS.classic, image: '/images/expansions/WoWlogo.webp' },
 ]
 
-export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServerId, suggestedName }: CreateGuildModalProps) {
+export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServerId, suggestedName, initialGame = DEFAULT_SIGNUP_GAME }: CreateGuildModalProps) {
   const router = useRouter()
   const supabase = createClient()
 
@@ -103,7 +105,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
   const [lootStyle, setLootStyle] = useState<LootStyleId>('reward_attendance')
   const [lootStyleOpen, setLootStyleOpen] = useState(false)
   const lootStyleRegionId = useId()
-  const [game, setGame] = useState<GameVersion>(DEFAULT_SIGNUP_GAME)
+  const [game, setGame] = useState<GameVersion>(initialGame)
   const [classicExpansion, setClassicExpansion] = useState('Classic')
   const expansion = resolveSignupExpansion(game, classicExpansion)
   const isForeverExpansion = game === 'forever'

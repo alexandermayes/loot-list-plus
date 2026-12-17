@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeletons'
 import { Text } from '@/components/ui/typography'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -17,6 +18,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { GiftIcon, Edit01Icon, Delete01Icon } from '@hugeicons/core-free-icons'
 import LogDonationModal, { type DonationRecord, type DonationKind } from './LogDonationModal'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface Member {
   character_id: string
@@ -67,6 +69,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   // Filters
   const [characterFilter, setCharacterFilter] = useState('')
   const [kindFilter, setKindFilter] = useState<'all' | DonationKind>('all')
+  const [loadFailed, setLoadFailed] = useState(false)
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
 
@@ -84,10 +87,12 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
     if (!activeGuild) return
     try {
       const res = await fetch(`/api/guild-settings?guild_id=${activeGuild.id}`)
-      const data = res.ok ? await res.json() : null
+      if (!res.ok) throw new Error('settings read failed')
+      const data = await res.json()
       setDonationsEnabled(!!data?.settings?.donation_bonuses_enabled)
     } catch {
-      setDonationsEnabled(false)
+      // Unknown is not "off": leave it unset so the tab doesn't say bonuses are off.
+      setDonationsEnabled(null)
     }
   }, [activeGuild])
 
@@ -135,6 +140,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         showNotification('error', data.error || 'Couldn’t load donations. Try again.')
+        if (!append) setLoadFailed(true)
         return
       }
 
@@ -146,12 +152,14 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
         rows = rows.filter(r => r.character_name.toLowerCase().includes(q))
       }
 
+      setLoadFailed(false)
       setDonations(prev => append ? [...prev, ...rows] : rows)
       setTotal(data.pagination?.total ?? rows.length)
       setHasMore(offset + (data.data?.length ?? 0) < (data.pagination?.total ?? 0))
     } catch (err) {
       console.error('Donations fetch error:', err)
       showNotification('error', 'Couldn’t load donations. Try again.')
+      if (!append) setLoadFailed(true)
     } finally {
       setLoading(false)
       setLoadingMore(false)
@@ -330,6 +338,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
               variant="rounded"
               size="sm"
               value={kindFilter}
+              aria-label="Kind"
               onChange={(e) => setKindFilter(e.target.value as 'all' | DonationKind)}
             >
               <option value="all">All kinds</option>
@@ -369,7 +378,9 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
       </Card>
 
       {/* Table */}
-      {donations.length === 0 ? (
+      {loadFailed ? (
+        <ErrorState message="Couldn’t load donations. Check your connection and try again." onRetry={() => { fetchSettings(); fetchDonations(0, false) }} variant="card" />
+      ) : donations.length === 0 ? (
         <EmptyState
           icon={GiftIcon}
           title="No donations logged yet"
@@ -390,7 +401,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
               return (
                 <div key={row.id} className="px-4 py-3 space-y-1">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-medium" style={{ color: member?.class_color }}>
+                    <span className="font-medium" style={{ color: classTextColor(member?.class_color) }}>
                       {row.character_name}
                     </span>
                     <span className={`text-sm font-semibold tabular-nums ${row.points >= 0 ? 'text-accent' : 'text-destructive'}`}>
@@ -441,7 +452,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
                     <tr key={row.id} className="hover:bg-muted/50">
                       <td className="px-4 py-3 text-foreground text-sm whitespace-nowrap">{formatDate(row.awarded_at)}</td>
                       <td className="px-4 py-3 text-sm">
-                        <span className="font-medium" style={{ color: member?.class_color }}>
+                        <span className="font-medium" style={{ color: classTextColor(member?.class_color) }}>
                           {row.character_name}
                         </span>
                       </td>

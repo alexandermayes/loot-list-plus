@@ -11,8 +11,10 @@ import { UserBlock01Icon, Time01Icon, CheckmarkSquare01Icon, Search01Icon, Sorti
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { moveToTeam } from './team-move'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { ROLE_POSITIONS } from '@/domain/guild/roles'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface Character {
   id: string
@@ -120,26 +122,7 @@ export default function MemberManager() {
 
     try {
       await refreshMembers(async () => {
-        // Remove from current team
-        if (member.raid_team?.id) {
-          await fetch(`/api/raid-teams/${member.raid_team.id}/members`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ character_ids: [mainChar.id] }),
-          })
-        }
-        // Add to new team
-        if (teamId) {
-          const res = await fetch(`/api/raid-teams/${teamId}/members`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ character_ids: [mainChar.id] }),
-          })
-          if (!res.ok) {
-            const data = await res.json()
-            throw new Error(data.error || 'Failed to assign team')
-          }
-        }
+        await moveToTeam(mainChar, member.raid_team?.id ?? null, teamId)
         return optimisticData
       }, { optimisticData, rollbackOnError: true, revalidate: false })
       const teamName = teamId ? raidTeams.find(t => t.id === teamId)?.name : null
@@ -176,24 +159,7 @@ export default function MemberManager() {
 
     try {
       await refreshMembers(async () => {
-        if (character.raid_team?.id) {
-          await fetch(`/api/raid-teams/${character.raid_team.id}/members`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ character_ids: [character.id] }),
-          })
-        }
-        if (teamId) {
-          const res = await fetch(`/api/raid-teams/${teamId}/members`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ character_ids: [character.id] }),
-          })
-          if (!res.ok) {
-            const data = await res.json().catch(() => ({}))
-            throw new Error(data.error || `Couldn't assign ${character.name}. Try again.`)
-          }
-        }
+        await moveToTeam(character, character.raid_team?.id ?? null, teamId)
         const teamName = teamId ? raidTeams.find(t => t.id === teamId)?.name : null
         showNotification('success', teamName ? `${character.name} assigned to ${teamName}` : `${character.name} removed from team`)
         return optimisticData
@@ -568,6 +534,7 @@ export default function MemberManager() {
           </div>
           <Select
             value={sortMode}
+            aria-label="Sort members"
             onChange={(e) => setSortMode(e.target.value as SortMode)}
             size="sm"
             className="w-[110px] flex-shrink-0"
@@ -656,7 +623,7 @@ export default function MemberManager() {
                       <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
                         <span
                           className="font-semibold text-13 truncate"
-                          style={{ color: classColor }}
+                          style={{ color: classTextColor(classColor) }}
                         >
                           {displayName}
                         </span>
@@ -690,7 +657,7 @@ export default function MemberManager() {
                         {canModify && (
                           <button
                             onClick={() => handleToggleTrialStatus(member.user_id, displayName, member.membership_status)}
-                            className={`p-1 rounded transition-colors ${member.membership_status === 'trial' ? 'text-success hover:bg-success/10' : 'text-muted-foreground hover:text-warning hover:bg-warning/10'} opacity-0 group-hover:opacity-100`}
+                            className={`p-1 rounded transition-colors ${member.membership_status === 'trial' ? 'text-success hover:bg-success/10' : 'text-muted-foreground hover:text-warning hover:bg-warning/10'} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100`}
                             title={member.membership_status === 'trial' ? 'Promote to full member' : 'Set as trial'}
                           >
                             <HugeiconsIcon icon={member.membership_status === 'trial' ? CheckmarkSquare01Icon : Time01Icon} size={14} />
@@ -699,7 +666,7 @@ export default function MemberManager() {
                         {canModify && (
                           <button
                             onClick={() => handleRemoveMember(member.user_id, displayName)}
-                            className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-0 group-hover:opacity-100"
+                            className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                             title="Remove from guild"
                           >
                             <HugeiconsIcon icon={UserBlock01Icon} size={14} />
@@ -708,6 +675,7 @@ export default function MemberManager() {
                         {showTeamAssignment && raidTeams.length > 0 && mainChar && (
                           <Select
                             value={member.raid_team?.id || ''}
+                            aria-label={`Team for ${displayName}`}
                             onChange={(e) => handleTeamChange(member, e.target.value || null)}
                             size="sm"
                             className="w-[120px] text-12"
@@ -721,6 +689,7 @@ export default function MemberManager() {
                         {canModify && assignableRoles.length > 0 ? (
                           <Select
                             value={member.role}
+                            aria-label={`Role for ${displayName}`}
                             onChange={(e) => handleChangeRole(member.user_id, e.target.value)}
                             size="sm"
                             className="w-[130px] text-12"

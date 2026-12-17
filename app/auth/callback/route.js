@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { resolvePostAuthRedirect } from '@/lib/post-auth-redirect'
+import { isSafeNextPath, resolvePostAuthRedirect } from '@/lib/post-auth-redirect'
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url)
@@ -52,20 +52,26 @@ export async function GET(request) {
         // Check if user has any guild memberships via character system
         let hasMemberships = false
         let firstGuildId = null
-        const { data: userCharacters } = await supabase
+        // A failed lookup is not "no guilds": leave the redirect as it was.
+        let lookupFailed = false
+        const { data: userCharacters, error: charactersError } = await supabase
           .from('characters')
           .select('id')
           .eq('user_id', user.id)
 
+        if (charactersError) lookupFailed = true
+
         if (userCharacters && userCharacters.length > 0) {
           const characterIds = userCharacters.map(c => c.id)
-          const { data: charMembership } = await supabase
+          const { data: charMembership, error: membershipError } = await supabase
             .from('character_guild_memberships')
             .select('guild_id')
             .in('character_id', characterIds)
             .eq('is_active', true)
             .limit(1)
             .maybeSingle()
+
+          if (membershipError) lookupFailed = true
 
           if (charMembership) {
             hasMemberships = true
@@ -76,16 +82,18 @@ export async function GET(request) {
         // If user has no guilds, redirect to guild selection (unless next
         // was the create-a-guild CTA, D-03)
         if (!hasMemberships) {
-          redirectPath = resolvePostAuthRedirect({ next, hasMemberships: false })
+          if (!lookupFailed) {
+            redirectPath = resolvePostAuthRedirect({ next, hasMemberships: false })
+          }
         } else {
           // If user has guilds, ensure they have an active guild set
-          const { data: existingActive } = await supabase
+          const { data: existingActive, error: activeError } = await supabase
             .from('user_active_characters')
             .select('active_guild_id')
             .eq('user_id', user.id)
             .maybeSingle()
 
-          if (!existingActive?.active_guild_id && firstGuildId) {
+          if (!activeError && !existingActive?.active_guild_id && firstGuildId) {
             await supabase
               .from('user_active_characters')
               .upsert({
@@ -107,5 +115,7 @@ export async function GET(request) {
     }
   }
 
-  return NextResponse.redirect(`${origin}/?error=auth_failed`)
+  // Keep the destination, so a retry still ends at the invite or reserve link.
+  const retryNext = isSafeNextPath(next) ? `&next=${encodeURIComponent(next)}` : ''
+  return NextResponse.redirect(`${origin}/?error=auth_failed${retryNext}`)
 }

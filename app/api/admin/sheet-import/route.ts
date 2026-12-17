@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     const serviceSupabase = createServiceRoleClient()
 
     const body = await request.json()
-    const { guildId, settingsCSV, itemsCSV, expansionId, dryRun } = body
+    const { guildId, settingsCSV, itemsCSV, expansionId, dryRun, settingsFields } = body
 
     if (!guildId) {
       return NextResponse.json({ error: 'guildId is required' }, { status: 400 })
@@ -75,6 +75,8 @@ export async function POST(request: Request) {
       // Filter to allowed fields only
       const sanitized: Record<string, unknown> = {}
       for (const field of ALLOWED_SETTINGS_FIELDS) {
+        // When the officer picked changes in the preview, apply only those.
+        if (Array.isArray(settingsFields) && !settingsFields.includes(field)) continue
         if (field in parsed) {
           sanitized[field] = (parsed as Record<string, unknown>)[field]
         }

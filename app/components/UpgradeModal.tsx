@@ -124,9 +124,9 @@ export default function UpgradeModal({ open, onClose, source }: UpgradeModalProp
           <div className="mt-auto flex flex-col gap-3 pt-2">
             {isOfficer ? (
               <div className="flex items-center justify-end gap-3">
-                <Link href="/premium" onClick={onClose}>
-                  <Button variant="outline">See full details</Button>
-                </Link>
+                <Button asChild variant="outline">
+                  <Link href="/premium" onClick={onClose}>See full details</Link>
+                </Button>
                 <Button
                   variant="primary"
                   onClick={() => startCheckout(interval)}
@@ -142,9 +142,9 @@ export default function UpgradeModal({ open, onClose, source }: UpgradeModalProp
                 <p className="text-13 text-muted-foreground">
                   Only guild officers can upgrade. Send one this way.
                 </p>
-                <Link href="/premium" onClick={onClose}>
-                  <Button variant="outline">See full details</Button>
-                </Link>
+                <Button asChild variant="outline">
+                  <Link href="/premium" onClick={onClose}>See full details</Link>
+                </Button>
               </div>
             )}
           </div>

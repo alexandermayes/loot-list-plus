@@ -2,6 +2,7 @@
 
 import { Character } from '@/app/contexts/GuildContext'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 // Get WoWhead class icon URL
 function getClassIconUrl(className: string | undefined): string {
@@ -56,7 +57,7 @@ export function CharacterCard({
           <div className="flex items-center gap-2">
             <h3
               className="font-semibold text-base truncate"
-              style={{ color: classColor }}
+              style={{ color: classTextColor(classColor) }}
             >
               {character.name}
             </h3>

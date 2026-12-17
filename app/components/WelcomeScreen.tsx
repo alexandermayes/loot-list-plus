@@ -237,7 +237,7 @@ export default function WelcomeScreen() {
               alt="LootList+"
               width={33}
               height={44}
-              className="w-[33px] h-[44px]"
+              className="logo-adaptive w-[33px] h-[44px]"
             />
             <h1 className="font-poppins font-bold text-42 leading-[43px] text-foreground text-balance">
               Welcome to LootList+
@@ -257,7 +257,7 @@ export default function WelcomeScreen() {
                   alt="Discord"
                   width={44}
                   height={44}
-                  className="w-11 h-11"
+                  className="icon-adaptive w-11 h-11"
                 />
                 <div className="flex flex-col gap-1 text-center w-full">
                   <h2 className="font-poppins font-bold text-xl text-foreground">
@@ -287,7 +287,7 @@ export default function WelcomeScreen() {
                   alt="Code"
                   width={44}
                   height={44}
-                  className="w-11 h-11"
+                  className="icon-adaptive w-11 h-11"
                 />
                 <div className="flex flex-col gap-1 text-center w-full">
                   <h2 className="font-poppins font-bold text-xl text-foreground">
@@ -332,7 +332,7 @@ export default function WelcomeScreen() {
                   alt="Create"
                   width={44}
                   height={44}
-                  className="w-11 h-11"
+                  className="icon-adaptive w-11 h-11"
                   onError={(e) => { (e.target as HTMLImageElement).src = '/lootlist-icon.svg' }}
                 />
                 <div className="flex flex-col gap-1 text-center w-full">

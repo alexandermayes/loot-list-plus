@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, useRef, ReactNode } from 'react'
 
 export type NotificationType = 'success' | 'error' | 'warning' | 'info'
 
@@ -22,23 +22,30 @@ const NotificationContext = createContext<NotificationContextType | undefined>(u
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([])
 
-  const showNotification = useCallback((type: NotificationType, message: string, duration: number = 5000) => {
-    const id = `notification-${Date.now()}-${Math.random()}`
-    const notification: Notification = { id, type, message, duration }
-
-    setNotifications(prev => [...prev, notification])
-
-    // Auto-dismiss after duration
-    if (duration > 0) {
-      setTimeout(() => {
-        dismissNotification(id)
-      }, duration)
-    }
-  }, [])
+  // What is on screen, keyed by type and message, with its dismiss timer.
+  const shown = useRef(new Map<string, { id: string; timer?: ReturnType<typeof setTimeout> }>())
 
   const dismissNotification = useCallback((id: string) => {
+    for (const [key, entry] of shown.current) {
+      if (entry.id !== id) continue
+      clearTimeout(entry.timer)
+      shown.current.delete(key)
+    }
     setNotifications(prev => prev.filter(n => n.id !== id))
   }, [])
+
+  // Errors stay up longer: they say what to do next, so they take longer to act on.
+  const showNotification = useCallback((type: NotificationType, message: string, duration: number = type === 'error' ? 10000 : 5000) => {
+    // Several requests failing the same way is one message, not a stack of them.
+    const key = `${type}:${message}`
+    const existing = shown.current.get(key)
+    clearTimeout(existing?.timer)
+
+    const id = existing?.id ?? `notification-${Date.now()}-${Math.random()}`
+    const timer = duration > 0 ? setTimeout(() => dismissNotification(id), duration) : undefined
+    shown.current.set(key, { id, timer })
+    if (!existing) setNotifications(prev => [...prev, { id, type, message, duration }])
+  }, [dismissNotification])
 
   return (
     <NotificationContext.Provider value={{ notifications, showNotification, dismissNotification }}>

@@ -138,6 +138,8 @@ img[alt=""] {
     --foreground: 220 20% 4%;           /* #09090c - Primary text */
     --foreground-secondary: 25 8% 32%;  /* #574f49 - Secondary text (darker) */
     --foreground-muted: 25 6% 42%;      /* #726a65 - Muted text (darker) */
+    --class-text-min-l: 0;
+    --class-text-max-l: 0.5;            /* Class colours as text, see lib/class-text-color.ts */
 
     /* Cards & Popovers */
     --card: 0 0% 100%;
@@ -231,6 +233,8 @@ img[alt=""] {
     --foreground: 0 0% 100%;            /* #ffffff - Primary */
     --foreground-secondary: 0 0% 63%;   /* #a1a1a1 - Secondary */
     --foreground-muted: 0 0% 53%;       /* #878787 - Muted */
+    --class-text-min-l: 0.64;
+    --class-text-max-l: 1;
 
     /* Cards & Popovers */
     --card: 228 12% 13%;                /* #1d1f25 - matches --background-elevated exactly */
@@ -390,7 +394,9 @@ img[alt=""] {
   }
 
   a[data-wowhead]:focus-visible {
-    outline: none;
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
   a[data-wowhead] .iconsmall,

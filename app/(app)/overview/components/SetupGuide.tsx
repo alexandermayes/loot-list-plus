@@ -196,6 +196,13 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           .eq('is_skipped', false),
       ])
 
+      // PGRST116 is "no settings row yet", a real answer; anything else means
+      // finished steps would show as undone.
+      const failed = [membersResult, settingsResult, submissionsResult, raidsResult]
+        .map(result => result.error)
+        .find(error => error && error.code !== 'PGRST116')
+      if (failed) throw failed
+
       const memberCount = membersResult.count ?? 0
       const hasMembers = memberCount > 1
       const hasInviteCode = inviteResult?.invite_codes?.length > 0
@@ -308,7 +315,8 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
     handleDismiss()
   }
 
-  if (dismissed || loading || foreverRaidsLoading) return null
+  // No steps means the progress check failed, not that setup is finished.
+  if (dismissed || loading || foreverRaidsLoading || steps.length === 0) return null
 
   const completedCount = steps.filter(s => s.complete).length
   const allComplete = completedCount === steps.length

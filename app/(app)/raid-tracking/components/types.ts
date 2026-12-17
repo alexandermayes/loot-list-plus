@@ -39,6 +39,8 @@ export interface RaidLootEntry {
   item_name: string
   item_wowhead_id: number | null // null for a need award (D-13)
   awarded_date: string
+  loot_item_id?: string | null
+  award_copy?: number | null // which copy of the item this is for the raider that night
 }
 
 export interface LootItem {

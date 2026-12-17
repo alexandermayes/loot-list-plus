@@ -128,10 +128,13 @@ const WowheadItemLink = memo(function WowheadItemLink({ name, wowheadId, classNa
             loading="eager"
           />
         ) : (
-          <span className="inline-block w-[18px] h-[18px] rounded-sm flex-shrink-0 bg-muted" />
+          // Out of the flow like the icon it stands for (globals.css makes the link a
+          // block with room on the left), or the name drops to a second line.
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-sm bg-muted" />
         )
       )}
-      <span className="truncate min-w-0">{name}</span>
+      {/* block: Wowhead makes the link inline-block, and an inline span cannot truncate */}
+      <span className="block truncate min-w-0">{name}</span>
     </a>
   )
 })

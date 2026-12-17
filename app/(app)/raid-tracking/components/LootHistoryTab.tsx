@@ -1,5 +1,6 @@
 'use client'
 
+import { parseDay } from '@/utils/date'
 import { createClient } from '@/utils/supabase/client'
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import ItemLink from '@/app/components/ItemLink'
@@ -20,6 +21,7 @@ import type { LootHistoryEntry } from '@/app/api/loot-history/route'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import PlayerLootModal from './PlayerLootModal'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface RaidTier {
   id: string
@@ -240,7 +242,7 @@ export default function LootHistoryTab() {
   const expansionNames = new Map(guildExpansions.map(e => [e.expansion_id, e.expansion_name]))
 
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
+    const date = parseDay(dateString)
     return date.toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
@@ -250,7 +252,7 @@ export default function LootHistoryTab() {
 
   // Calculate stats
   const thisWeek = entries.filter(e => {
-    const date = new Date(e.awarded_date)
+    const date = parseDay(e.awarded_date)
     const now = new Date()
     const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
     return date >= weekAgo
@@ -360,6 +362,7 @@ export default function LootHistoryTab() {
               variant="rounded"
               size="sm"
               value={filterPhase === 'all' ? 'all' : String(filterPhase)}
+              aria-label="Phase"
               onChange={(e) => handlePhaseChange(e.target.value)}
             >
               <option value="all">All phases</option>
@@ -378,6 +381,7 @@ export default function LootHistoryTab() {
               variant="rounded"
               size="sm"
               value={filterTier}
+              aria-label="Raid"
               onChange={(e) => setFilterTier(e.target.value)}
             >
               <option value="all">All raids</option>
@@ -452,7 +456,7 @@ export default function LootHistoryTab() {
                     type="button"
                     onClick={() => setSelectedPlayer(entry)}
                     className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                    style={{ color: entry.character_class_color || undefined }}
+                    style={{ color: classTextColor(entry.character_class_color) }}
                   >
                     {entry.character_name}
                   </button>
@@ -507,7 +511,7 @@ export default function LootHistoryTab() {
                         type="button"
                         onClick={() => setSelectedPlayer(entry)}
                         className="font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                        style={{ color: entry.character_class_color || undefined }}
+                        style={{ color: classTextColor(entry.character_class_color) }}
                       >
                         {entry.character_name}
                       </button>

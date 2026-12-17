@@ -188,6 +188,8 @@ export default function SearchableItemSelect({
       if (
         dropdownRef.current &&
         !dropdownRef.current.contains(target) &&
+        // The full-screen phone version is portaled out of dropdownRef.
+        !dropdownContentRef.current?.contains(target) &&
         buttonRef.current &&
         !buttonRef.current.contains(target)
       ) {
@@ -249,11 +251,16 @@ export default function SearchableItemSelect({
     refreshWowheadTooltips()
   }, [value, isOpen])
 
-  const handleSelect = useCallback((itemId: string) => {
-    onChange(itemId)
+  const closeToTrigger = useCallback(() => {
     setIsOpen(false)
     setSearch('')
-  }, [onChange])
+    buttonRef.current?.focus({ preventScroll: true })
+  }, [])
+
+  const handleSelect = useCallback((itemId: string) => {
+    onChange(itemId)
+    closeToTrigger()
+  }, [onChange, closeToTrigger])
 
   const handleClear = useCallback(() => {
     onChange('')
@@ -262,7 +269,16 @@ export default function SearchableItemSelect({
   }, [onChange])
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div
+      className="relative"
+      ref={dropdownRef}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !isOpen) return
+        // Handled here, so a dialog around the picker stays open.
+        e.preventDefault()
+        closeToTrigger()
+      }}
+    >
       {/* Trigger Container */}
       <div
         ref={buttonRef}
@@ -276,7 +292,8 @@ export default function SearchableItemSelect({
           isOpen ? setIsOpen(false) : handleOpen()
         }}
         onKeyDown={(e) => {
-          if (isSlotDisabled || inert) return
+          // Keys pressed on the clear button belong to that button.
+          if (isSlotDisabled || inert || e.target !== e.currentTarget) return
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
             isOpen ? setIsOpen(false) : handleOpen()
@@ -409,12 +426,8 @@ export default function SearchableItemSelect({
                       <Button
                         key={item.id}
                         variant="ghost"
-                        onMouseDown={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          if (!isDisabled) {
-                            handleSelect(item.id)
-                          }
+                        onClick={() => {
+                          if (!isDisabled) handleSelect(item.id)
                         }}
                         disabled={isDisabled}
                         className={`w-full px-3 py-2 h-auto text-left justify-start rounded-none flex items-center gap-2 min-w-0 ${
@@ -475,6 +488,7 @@ export default function SearchableItemSelect({
       {/* Mobile Full-Screen Modal */}
       {isOpen && mobile && createPortal(
         <div
+          ref={dropdownContentRef}
           className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[9999] flex flex-col"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
@@ -498,10 +512,7 @@ export default function SearchableItemSelect({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  setIsOpen(false)
-                  setSearch('')
-                }}
+                onClick={closeToTrigger}
               >
                 Cancel
               </Button>

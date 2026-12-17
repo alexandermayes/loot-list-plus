@@ -38,7 +38,7 @@ const YOU = ranking({
   bad_luck_bonus: 2,
 })
 
-// Winner: interest 50 (number 1 pick), standing 4 + 1.5 + 2 = 7.5, total 57.5.
+// The raider in the lead: interest 50 (number 1 pick), standing 4 + 1.5 + 2 = 7.5, total 57.5.
 const WINNER = ranking({
   player_name: 'Winname',
   loot_score: 57.5,
@@ -64,10 +64,10 @@ function renderModal(props: Partial<React.ComponentProps<typeof ScoreComparisonM
 afterEach(cleanup)
 
 describe('ScoreComparisonModal split tiles', () => {
-  it('C1 renders each person as tiles with the Your score and Winner\'s score labels', () => {
+  it('C1 renders each person as tiles with the Your score and Leading score labels', () => {
     renderModal()
     const you = screen.getByRole('region', { name: 'Your score breakdown' })
-    const winner = screen.getByRole('region', { name: "Winner's score breakdown" })
+    const winner = screen.getByRole('region', { name: "Leading raider's score breakdown" })
 
     expect(within(you).getByText('Your score')).toBeInTheDocument()
     expect(within(you).getByText('Standing')).toBeInTheDocument()
@@ -75,15 +75,15 @@ describe('ScoreComparisonModal split tiles', () => {
     expect(within(you).getByText('50.00')).toBeInTheDocument()
     expect(within(you).getByText('Youname')).toBeInTheDocument()
 
-    expect(within(winner).getByText("Winner's score")).toBeInTheDocument()
+    expect(within(winner).getByText('Leading score')).toBeInTheDocument()
     expect(within(winner).getByText('57.50')).toBeInTheDocument()
     expect(within(winner).getByText('Winname')).toBeInTheDocument()
   })
 
-  it('C2 writes your sentences in your voice and the winner\'s in their voice', () => {
+  it('C2 writes your sentences in your voice and the leader\'s in their voice', () => {
     renderModal()
     const you = screen.getByRole('region', { name: 'Your score breakdown' })
-    const winner = screen.getByRole('region', { name: "Winner's score breakdown" })
+    const winner = screen.getByRole('region', { name: "Leading raider's score breakdown" })
 
     expect(within(you).getByText('Interest 45: your number 6 pick.')).toBeInTheDocument()
     expect(within(you).getByText('Standing 5: attendance 3 of 4, bad luck protection 2.')).toBeInTheDocument()
@@ -105,7 +105,7 @@ describe('ScoreComparisonModal split tiles', () => {
 
   it('C4 follows the guild decimal places in the tiles', () => {
     renderModal({ decimalPlaces: 0 })
-    const winner = screen.getByRole('region', { name: "Winner's score breakdown" })
+    const winner = screen.getByRole('region', { name: "Leading raider's score breakdown" })
 
     expect(within(winner).getByText('58')).toBeInTheDocument()
   })
@@ -115,6 +115,81 @@ describe('ScoreComparisonModal split tiles', () => {
     const you = screen.getByRole('region', { name: 'Your score breakdown' })
 
     expect(within(you).getByText('Standing 5: attendance 3 of 10, bad luck protection 2.')).toBeInTheDocument()
+  })
+})
+
+describe('ScoreComparisonModal wording (MS-08)', () => {
+  // The dialog opens from the rankings, before anything is awarded.
+  it('calls the top score a lead, never a win', () => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 50, rank: 50 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 55, rank: 50, priority_bonus: 5 }),
+    })
+
+    expect(screen.getByRole('columnheader', { name: 'Leading' })).toBeInTheDocument()
+    expect(screen.getByText(/The leading raider matched a priority/)).toBeInTheDocument()
+    expect(screen.getByRole('dialog').outerHTML).not.toMatch(/winner/i)
+  })
+
+  it('asks why you are behind, not why you did not get the item (MS-21)', () => {
+    renderModal()
+    expect(screen.getByRole('heading', { name: 'Why am I behind on this item?' })).toBeInTheDocument()
+  })
+
+  it('speaks of a close score as still open (MS-21)', () => {
+    renderModal({ winnerRanking: ranking({ player_name: 'Topname', loot_score: 50.5, rank: 45, attendance_score: 3.5, bad_luck_bonus: 2 }) })
+    expect(screen.getByText(/You're neck and neck/)).toBeInTheDocument()
+    expect(screen.queryByText(/were neck and neck/)).toBeNull()
+  })
+})
+
+describe('ScoreComparisonModal tie (MS-09)', () => {
+  it('says tied, and nothing in it claims a lead or a gap', () => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 54, rank: 50, attendance_score: 4 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 54, rank: 49, attendance_score: 4, priority_bonus: 1 }),
+    })
+
+    expect(screen.getByRole('heading', { name: 'Why are we tied on this item?' })).toBeInTheDocument()
+    expect(screen.getByText('Tied')).toBeInTheDocument()
+    expect(screen.getByText('Your scores are equal. Ties go to a roll.')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Their score breakdown' })).getByText('Their score')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Them' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/behind|leading|-0\.00/i)
+  })
+
+  it('a small gap is still a gap', () => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 53.98, rank: 50, attendance_score: 3.98 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 54, rank: 50, attendance_score: 4 }),
+    })
+    expect(screen.getByRole('heading', { name: 'Why am I behind on this item?' })).toBeInTheDocument()
+    expect(screen.getByText('-0.02 points behind')).toBeInTheDocument()
+  })
+})
+
+describe('ScoreComparisonModal tip (MS-22)', () => {
+  // explainScore leaves out a part that is zero, so none of these are in the
+  // raider's own lines. Attendance is a smaller gap and must not take the credit.
+  it.each([
+    ['priority', { priority_bonus: 5 }, /The leading raider matched a priority/],
+    ['raid role', { role_bonus: 5 }, /Their raid role/],
+    ['guild rank', { role_modifier: 5 }, /Guild rank contributed to their score/],
+  ])('names a %s only the leading raider has', (_name, part, tip) => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 52, rank: 50, attendance_score: 2 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 59, rank: 50, attendance_score: 4, ...part }),
+    })
+    expect(screen.getByText(tip)).toBeInTheDocument()
+    expect(screen.queryByText(/Attendance made the difference/)).toBeNull()
+  })
+
+  it('still names attendance when that is the biggest gap', () => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 51, rank: 50, attendance_score: 1 }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 55, rank: 50, attendance_score: 4, priority_bonus: 1 }),
+    })
+    expect(screen.getByText(/Attendance made the difference/)).toBeInTheDocument()
   })
 })
 
@@ -131,7 +206,7 @@ describe('ScoreComparisonModal grouped breakdown', () => {
     return within(row).getAllByRole('cell').map(c => c.textContent ?? '')
   }
 
-  it('C6 shows the Standing group header with the standing subtotals for You, Winner and Diff', () => {
+  it('C6 shows the Standing group header with the standing subtotals for You, Leading and Diff', () => {
     renderModal()
     expect(cells(rowNamed('Standing'))).toEqual(['5.00', '7.50', '+2.50'])
   })

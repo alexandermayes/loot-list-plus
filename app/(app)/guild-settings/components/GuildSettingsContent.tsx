@@ -288,8 +288,8 @@ export default function GuildSettingsContent() {
         throw new Error(data.error || 'Couldn\'t delete guild. Try again.')
       }
 
-      // Force full page reload to guild select page
-      window.location.href = '/guild-select'
+      // Force a full page reload: the overview shows the next guild, or the welcome screen
+      window.location.href = '/overview'
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Couldn't delete guild. Try again."
       showNotification('error', message)

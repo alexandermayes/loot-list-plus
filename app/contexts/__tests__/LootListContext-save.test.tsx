@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, waitFor } from '@testing-library/react'
 
 import { LootListProvider, useLootList, type SaveSubmissionOptions } from '@/app/contexts/LootListContext'
@@ -282,6 +282,19 @@ describe('LootListContext save result (D-27, D-07, D-10)', () => {
     expect(hoisted.showNotification).toHaveBeenLastCalledWith('error', 'Nope')
   })
 
+  it('shows a refused list as the draft it was stored as, with what was saved in it', async () => {
+    refuseSubmit(422, { error: 'Nope', code: 'NEED_BUDGET_EXCEEDED' })
+    const getApi = await mountProvider()
+    hoisted.swrMutate.mockClear()
+    await act(async () => {
+      await getApi().saveSubmission(true, { rankings: { '50-1': 'need-a' }, quiet: true })
+    })
+    expect(hoisted.swrMutate.mock.calls.map(([, saved]) => saved).filter(Boolean)).toEqual([
+      expect.objectContaining({ submission: expect.objectContaining({ status: 'draft' }), rankings: { '50-1': 'need-a' } }),
+    ])
+    expect(getApi().rankings).toEqual({ '50-1': 'need-a' })
+  })
+
   it('gives no code and the fallback message when the refusal body is not JSON', async () => {
     refuseSubmit(502, null)
     const getApi = await mountProvider()
@@ -323,6 +336,80 @@ describe('LootListContext save result (D-27, D-07, D-10)', () => {
   })
 })
 
+describe('LootListContext draft save state (LL-02)', () => {
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('says nothing until the first edit, then saving, then saved with a time', async () => {
+    const getApi = await mountProvider()
+    expect(getApi().draftSave).toBeNull()
+
+    vi.useFakeTimers()
+    let finish!: (value: { error: null }) => void
+    hoisted.rpc.mockReturnValueOnce(new Promise(resolve => { finish = resolve }) as never)
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    expect(getApi()).toMatchObject({ draftSave: null, hasChanges: true })
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(getApi().draftSave).toEqual({ state: 'saving' })
+
+    await act(async () => { finish({ error: null }); await vi.advanceTimersByTimeAsync(0) })
+    expect(getApi().draftSave).toEqual({ state: 'saved', at: expect.any(Date) })
+    expect(getApi().hasChanges).toBe(false)
+  })
+
+  it('says it failed when the database refuses the save, and a retry can still save it', async () => {
+    const getApi = await mountProvider()
+    vi.useFakeTimers()
+    hoisted.rpc.mockResolvedValueOnce({ error: { code: '23514', message: 'locked' } } as never)
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(getApi()).toMatchObject({ draftSave: { state: 'failed' }, hasChanges: true })
+
+    await act(async () => { getApi().retryDraftSave(); await vi.advanceTimersByTimeAsync(0) })
+    expect(getApi()).toMatchObject({ draftSave: { state: 'saved' }, hasChanges: false })
+  })
+
+  it('never calls a failed connection saved: it stays on saving through the retries, then says it failed', async () => {
+    const getApi = await mountProvider()
+    vi.useFakeTimers()
+    for (let i = 0; i < 3; i++) hoisted.rpc.mockResolvedValueOnce({ error: { code: '', message: 'offline' } } as never)
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000 + 1500) })
+    expect(getApi().draftSave).toEqual({ state: 'saving' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+    expect(getApi().draftSave).toEqual({ state: 'failed' })
+  })
+
+  it('says saving again when a save that waited behind a failed one starts', async () => {
+    const getApi = await mountProvider()
+    vi.useFakeTimers()
+    for (let i = 0; i < 3; i++) hoisted.rpc.mockResolvedValueOnce({ error: { code: '', message: 'offline' } } as never)
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100) })
+    // A newer edit queues its own save while the first is still retrying.
+    act(() => { getApi().handleItemSelect(48, 1, 'cloak') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(hoisted.rpc).toHaveBeenCalledTimes(2)
+
+    let finish!: (value: { error: null }) => void
+    hoisted.rpc.mockReturnValueOnce(new Promise(resolve => { finish = resolve }) as never)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(hoisted.rpc).toHaveBeenCalledTimes(4)
+    expect(getApi().draftSave).toEqual({ state: 'saving' })
+
+    await act(async () => { finish({ error: null }); await vi.advanceTimersByTimeAsync(0) })
+    expect(getApi()).toMatchObject({ draftSave: { state: 'saved' }, hasChanges: false })
+  })
+
+  it('clears after a submit, which has its own status', async () => {
+    const getApi = await mountProvider()
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    await act(async () => { await getApi().saveSubmission(true) })
+    expect(getApi()).toMatchObject({ draftSave: null, originalStatus: 'pending' })
+  })
+})
+
 describe('LootListContext pasted BiS list', () => {
   beforeEach(() => {
     hoisted.items.current = ['blade', 'ring'].map((id, index) => ({
@@ -344,7 +431,7 @@ describe('LootListContext pasted BiS list', () => {
   it('applies the ranks as an unsaved change that the next save sends', async () => {
     const getApi = await mountProvider()
 
-    act(() => getApi().applyBisList({ '50-1': 'ring', '50-2': 'blade' }))
+    act(() => { getApi().applyBisList({ '50-1': 'ring', '50-2': 'blade' }) })
     expect(getApi().rankings).toEqual({ '50-1': 'ring', '50-2': 'blade' })
     expect(getApi().hasChanges).toBe(true)
     expect(hoisted.rpc).not.toHaveBeenCalled()
@@ -359,6 +446,25 @@ describe('LootListContext pasted BiS list', () => {
         { loot_item_id: 'blade', rank: 50, slot: 2 },
       ],
     })
+  })
+
+  it('leaves a list that did not load alone', async () => {
+    hoisted.submissionFailed.current = true
+    let api!: Api
+    render(
+      <LootListProvider>
+        <Capture onValue={(value) => { api = value }} />
+      </LootListProvider>,
+    )
+    await waitFor(() => expect(api.isLoading).toBe(false))
+    expect(api.loadFailed).toBe(true)
+
+    let applied: boolean | undefined
+    act(() => { applied = api.applyBisList({ '50-1': 'ring' }) })
+
+    expect(applied).toBe(false)
+    expect(api.rankings).toEqual({})
+    expect(api.hasChanges).toBe(false)
   })
 
   it('hands back the sentence the database gives an old tab that still ranks needs', async () => {

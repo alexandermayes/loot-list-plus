@@ -18,6 +18,8 @@ interface SupabaseStubOptions {
   userCharacters?: Array<{ id: string }>
   charMembership?: { guild_id: string } | null
   existingActive?: { active_guild_id: string } | null
+  /** Tables whose reads fail. */
+  failing?: string[]
 }
 
 /**
@@ -34,6 +36,7 @@ function createSupabaseStub(options: SupabaseStubOptions = {}) {
     userCharacters = [],
     charMembership = null,
     existingActive = null,
+    failing = [],
   } = options
 
   const upsertCalls: unknown[] = []
@@ -45,6 +48,7 @@ function createSupabaseStub(options: SupabaseStubOptions = {}) {
       in: () => chain,
       limit: () => chain,
       maybeSingle: async () => {
+        if (failing.includes(table)) return { data: null, error: { message: 'boom' } }
         if (table === 'character_guild_memberships') return { data: charMembership }
         if (table === 'user_active_characters') return { data: existingActive }
         return { data: null }
@@ -53,7 +57,8 @@ function createSupabaseStub(options: SupabaseStubOptions = {}) {
         upsertCalls.push(payload)
         return Promise.resolve({ data: null, error: null })
       },
-      then: (resolve: (value: { data: unknown }) => void) => {
+      then: (resolve: (value: { data: unknown; error?: unknown }) => void) => {
+        if (failing.includes(table)) return resolve({ data: null, error: { message: 'boom' } })
         if (table === 'characters') return resolve({ data: userCharacters })
         return resolve({ data: null })
       },
@@ -94,6 +99,13 @@ describe('GET /auth/callback', () => {
     expect(res.headers.get('location')).toBe(
       'http://localhost:3000/guild-select/create?game=forever'
     )
+  })
+
+  it('sends a brand-new user back to the Discord join dialog after a reconnect', async () => {
+    currentSupabaseStub = createSupabaseStub({ userCharacters: [] })
+    const { GET } = await import('../route')
+    const res = await GET(buildRequest('?code=abc&next=%2Foverview%3FopenGuildModal%3Ddiscord'))
+    expect(res.headers.get('location')).toBe('http://localhost:3000/overview?openGuildModal=discord')
   })
 
   it('sends a brand-new user with any other next to /guild-select', async () => {
@@ -145,6 +157,40 @@ describe('GET /auth/callback', () => {
     const location = res.headers.get('location')
     expect(location).toBe('http://localhost:3000/overview')
     expect(new URL(location as string).host).toBe('localhost:3000')
+  })
+
+  it('keeps a guild invite through a first sign-in', async () => {
+    currentSupabaseStub = createSupabaseStub({ userCharacters: [] })
+    const { GET } = await import('../route')
+    const res = await GET(buildRequest('?code=abc&next=%2Fguild-select%2Fjoin%3Fcode%3DABC123'))
+    expect(res.headers.get('location')).toBe('http://localhost:3000/guild-select/join?code=ABC123')
+  })
+
+  it.each(['characters', 'character_guild_memberships'])('does not treat a failed %s read as having no guild', async table => {
+    currentSupabaseStub = createSupabaseStub({ userCharacters: [{ id: 'char-1' }], failing: [table] })
+    const { GET } = await import('../route')
+    const res = await GET(buildRequest('?code=abc&next=%2Floot-list'))
+    expect(res.headers.get('location')).toBe('http://localhost:3000/loot-list')
+  })
+
+  it('does not replace the saved guild when it could not be read', async () => {
+    currentSupabaseStub = createSupabaseStub({
+      userCharacters: [{ id: 'char-1' }],
+      charMembership: { guild_id: 'guild-1' },
+      failing: ['user_active_characters'],
+    })
+    const { GET } = await import('../route')
+    await GET(buildRequest('?code=abc'))
+    expect(currentSupabaseStub.upsertCalls).toHaveLength(0)
+  })
+
+  it('keeps a safe destination, and drops an unsafe one, when sign-in fails', async () => {
+    currentSupabaseStub = createSupabaseStub({ exchangeError: { message: 'bad code' } })
+    const { GET } = await import('../route')
+    const safe = await GET(buildRequest('?code=abc&next=%2Freserve%2Fjoin%2Ftok'))
+    expect(safe.headers.get('location')).toBe('http://localhost:3000/?error=auth_failed&next=%2Freserve%2Fjoin%2Ftok')
+    const unsafe = await GET(buildRequest('?code=abc&next=%2F%2Fevil.com'))
+    expect(unsafe.headers.get('location')).toBe('http://localhost:3000/?error=auth_failed')
   })
 
   it('redirects to the auth_failed fallback when code exchange fails', async () => {

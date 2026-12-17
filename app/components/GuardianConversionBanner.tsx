@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { InformationCircleIcon, Cancel01Icon } from '@hugeicons/core-free-icons'
 import { useNotification } from '@/app/contexts/NotificationContext'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface Member {
   id: string
@@ -103,7 +104,7 @@ export default function GuardianConversionBanner({ guildId }: GuardianConversion
             <div key={member.id} className="flex items-center gap-3">
               <span
                 className="text-sm font-medium min-w-[100px]"
-                style={{ color: classColor }}
+                style={{ color: classTextColor(classColor) }}
               >
                 {member.name}
               </span>

@@ -75,11 +75,20 @@ describe('ScoreSplit tiles', () => {
 
   it('S7 keeps each tile column shrinkable so a long label wraps instead of clipping', () => {
     const { container } = renderSplit({ totalLabel: 'Total for your number 1 pick' })
-    const grid = container.querySelector('.grid-cols-3')!
-    expect(grid).not.toBeNull()
+    const grid = container.querySelector('.grid')!
+    expect(grid.children).toHaveLength(3)
     for (const column of Array.from(grid.children)) {
       expect(column.className).toContain('min-w-0')
     }
+  })
+
+  it('S9 sizes the tiles by their own box, with the total underneath when it is narrow (MS-20)', () => {
+    const { container } = renderSplit()
+    const grid = container.querySelector('.grid')!
+    expect((grid.parentElement as HTMLElement).className).toContain('[container-type:inline-size]')
+    expect(grid.className).toContain('grid-cols-2')
+    expect(grid.className).toContain('[@container_(min-width:312px)]:grid-cols-3')
+    expect(grid.children[2].className).toContain('col-span-2')
   })
 })
 

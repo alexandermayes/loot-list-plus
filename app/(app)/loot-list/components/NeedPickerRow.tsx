@@ -20,6 +20,9 @@ import { needCostWord } from '@/domain/loot/need-questions'
 import { findNeedDefinition } from '@/domain/loot/needs'
 import { LOCKED_RANK_LABEL } from '@/domain/loot/slot-locks'
 
+// Keeps a focused control above the sticky footer, whose height NeedPicker measures.
+const CLEAR_FOOTER = { scrollMarginBottom: 'calc(var(--need-footer-height, 9rem) + 0.5rem)' } as const
+
 export const EMPTY_ROW_LABEL = 'Pick a need'
 export const MOVE_UP_LABEL = 'Move up'
 
@@ -110,6 +113,7 @@ export function NeedPickerRow({
             disabled={locked}
             onClick={onChange}
             className="flex min-h-14 w-full items-center gap-2 rounded-lg text-left hover:bg-muted active:bg-muted disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+            style={CLEAR_FOOTER}
           >
             <span
               aria-hidden="true"
@@ -162,6 +166,7 @@ export function NeedPickerRow({
               aria-label={`Move ${sentence ?? EMPTY_ROW_LABEL.toLowerCase()} up to number ${number - 1}`}
               onClick={onMoveUp}
               className="shrink-0"
+              style={CLEAR_FOOTER}
             >
               <HugeiconsIcon icon={ArrowUp01Icon} size={16} aria-hidden="true" />
               {MOVE_UP_LABEL}

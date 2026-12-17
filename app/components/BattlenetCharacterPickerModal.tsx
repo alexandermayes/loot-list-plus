@@ -15,6 +15,7 @@ import { UserMultiple02Icon, Download04Icon, Link01Icon } from '@hugeicons/core-
 import type { GameVersion } from '@/lib/battlenet'
 import { getGuildGame } from '@/domain/expansion/game'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface BattlenetCharacter {
   name: string
@@ -397,7 +398,7 @@ export function BattlenetCharacterPickerModal({
                             <div className="flex items-center gap-2">
                               <span
                                 className="font-semibold text-14 truncate"
-                                style={{ color: CLASS_COLORS[char.class_name] || '#808080' }}
+                                style={{ color: classTextColor(CLASS_COLORS[char.class_name] || '#808080') }}
                               >
                                 {char.name}
                               </span>
