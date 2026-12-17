@@ -1042,6 +1042,8 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         // or submitted it. Writing it again would pull it back to a draft.
         const knownNow = knownListsRef.current.get(key) ?? known
         if (rankingsEqual(knownNow.rankings || {}, toSave)) break
+        // A save that waited behind a failed one is on its way again.
+        if (isOnScreen(key)) setDraftSave({ state: 'saving' })
         try {
           const refusal = await writeDraft(target, toSave, knownNow)
           if (refusal) {

@@ -182,6 +182,7 @@ describe('LootListContent picker switch (D-12)', () => {
     ['a newer edit than the last save', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, true, 'draft', 'Not saved yet'],
     ['a save on its way', { state: 'saving' }, true, 'draft', 'Saving...'],
     ['a saved draft', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, false, 'draft', /^Draft saved .*41/],
+    ['nothing once the edit that failed is undone', { state: 'failed' }, false, 'draft', null],
     ['a saved edit to a sent-back list', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, false, 'rejected', /^Saved .*41/],
   ])('says where the latest edit is: %s (LL-02)', (_label, draftSave, hasChanges, originalStatus, text) => {
     setLootList(null)

@@ -381,6 +381,27 @@ describe('LootListContext draft save state (LL-02)', () => {
     expect(getApi().draftSave).toEqual({ state: 'failed' })
   })
 
+  it('says saving again when a save that waited behind a failed one starts', async () => {
+    const getApi = await mountProvider()
+    vi.useFakeTimers()
+    for (let i = 0; i < 3; i++) hoisted.rpc.mockResolvedValueOnce({ error: { code: '', message: 'offline' } } as never)
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100) })
+    // A newer edit queues its own save while the first is still retrying.
+    act(() => { getApi().handleItemSelect(48, 1, 'cloak') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(hoisted.rpc).toHaveBeenCalledTimes(2)
+
+    let finish!: (value: { error: null }) => void
+    hoisted.rpc.mockReturnValueOnce(new Promise(resolve => { finish = resolve }) as never)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(hoisted.rpc).toHaveBeenCalledTimes(4)
+    expect(getApi().draftSave).toEqual({ state: 'saving' })
+
+    await act(async () => { finish({ error: null }); await vi.advanceTimersByTimeAsync(0) })
+    expect(getApi()).toMatchObject({ draftSave: { state: 'saved' }, hasChanges: false })
+  })
+
   it('clears after a submit, which has its own status', async () => {
     const getApi = await mountProvider()
     act(() => { getApi().handleItemSelect(49, 1, 'ring') })

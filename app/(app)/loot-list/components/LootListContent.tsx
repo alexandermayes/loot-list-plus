@@ -854,6 +854,8 @@ function DraftSaveStatus({ save, unsaved, isDraft, onRetry }: {
   onRetry: () => void
 }) {
   const saved = save?.state === 'saved' && !unsaved
+  // Undoing the edit that failed leaves nothing to save, and nothing to warn about.
+  const failed = save?.state === 'failed' && unsaved
   return (
     <span className="flex items-center gap-1.5 text-foreground-secondary">
       {/* Only a finished save is announced. A failed one already has its own error toast. */}
@@ -861,7 +863,7 @@ function DraftSaveStatus({ save, unsaved, isDraft, onRetry }: {
         {saved && `${isDraft ? 'Draft saved' : 'Saved'} ${save.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
       </span>
       {save?.state === 'saving' && 'Saving...'}
-      {save?.state === 'failed' && (
+      {failed && (
         <>
           <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-warning text-11 font-bold leading-none text-warning-foreground">!</span>
           <span className="font-medium text-foreground">Not saved</span>
@@ -870,7 +872,7 @@ function DraftSaveStatus({ save, unsaved, isDraft, onRetry }: {
           </button>
         </>
       )}
-      {unsaved && save?.state !== 'saving' && save?.state !== 'failed' && 'Not saved yet'}
+      {unsaved && save?.state !== 'saving' && !failed && 'Not saved yet'}
     </span>
   )
 }
