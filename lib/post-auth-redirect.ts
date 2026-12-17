@@ -56,13 +56,29 @@ export function isSafeNextPath(next: unknown): next is string {
 }
 
 /**
+ * Links that only open the create or join guild dialog, so they work for a
+ * user with no guild yet: the signup CTA ('/guild-select/create'), Discord
+ * join links ('/guild-select/discord-join') and the overview links those
+ * redirect to, which the Reconnect Discord round trip also uses. The param
+ * name and values match lib/guild-modal-url.ts, which this file cannot import.
+ */
+function isGuildDialogPath(path: string): boolean {
+  const url = new URL(path, PLACEHOLDER_ORIGIN)
+  if (url.pathname === '/guild-select/create' || url.pathname === '/guild-select/discord-join') {
+    return true
+  }
+  const dialog = url.searchParams.get('openGuildModal')
+  return url.pathname === '/overview' && (dialog === 'create' || dialog === 'discord')
+}
+
+/**
  * Resolve where the post-auth callback should send the user (D-03). A safe
  * `next` is honored whenever memberships are known-true or not yet known
  * (`null`, the callback's initial pre-check value). Once memberships are
- * known to be false, `next` is honored only when it is safe AND points at
- * exactly '/guild-select/create' (a brand-new user's signup CTA); any other
- * next -- safe or not -- sends a member-less user to '/guild-select'
- * instead, since every other destination assumes a guild already exists.
+ * known to be false, `next` is honored only when it is safe AND only opens
+ * the create or join guild dialog (see isGuildDialogPath); any other next --
+ * safe or not -- sends a member-less user to '/guild-select' instead, since
+ * every other destination assumes a guild already exists.
  */
 export function resolvePostAuthRedirect(args: {
   next: string | null
@@ -73,8 +89,7 @@ export function resolvePostAuthRedirect(args: {
 
   if (hasMemberships === false) {
     if (safeNext) {
-      const pathname = new URL(safeNext, PLACEHOLDER_ORIGIN).pathname
-      if (pathname === '/guild-select/create') {
+      if (isGuildDialogPath(safeNext)) {
         return safeNext
       }
     }

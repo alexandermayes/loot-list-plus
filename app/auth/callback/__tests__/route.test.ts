@@ -96,6 +96,13 @@ describe('GET /auth/callback', () => {
     )
   })
 
+  it('sends a brand-new user back to the Discord join dialog after a reconnect', async () => {
+    currentSupabaseStub = createSupabaseStub({ userCharacters: [] })
+    const { GET } = await import('../route')
+    const res = await GET(buildRequest('?code=abc&next=%2Foverview%3FopenGuildModal%3Ddiscord'))
+    expect(res.headers.get('location')).toBe('http://localhost:3000/overview?openGuildModal=discord')
+  })
+
   it('sends a brand-new user with any other next to /guild-select', async () => {
     currentSupabaseStub = createSupabaseStub({ userCharacters: [] })
     const { GET } = await import('../route')

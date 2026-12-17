@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { isSafeNextPath, resolvePostAuthRedirect, buildSignInPath } from '../post-auth-redirect'
+import { createGuildModalPath, DISCORD_JOIN_MODAL_PATH } from '../guild-modal-url'
 
 describe('isSafeNextPath', () => {
   it('is true for same-origin relative paths', () => {
@@ -48,8 +49,22 @@ describe('resolvePostAuthRedirect', () => {
     ).toBe('/guild-select/create?game=forever')
   })
 
+  it.each([
+    '/guild-select/discord-join',
+    createGuildModalPath(),
+    createGuildModalPath('classic'),
+    DISCORD_JOIN_MODAL_PATH,
+    '/overview?tab=raids&openGuildModal=discord',
+  ])('keeps %s, which only opens a guild dialog, with no memberships', (next) => {
+    expect(resolvePostAuthRedirect({ next, hasMemberships: false })).toBe(next)
+  })
+
   it('falls back to /guild-select for any other next, with no memberships', () => {
     expect(resolvePostAuthRedirect({ next: '/overview', hasMemberships: false })).toBe('/guild-select')
+    expect(resolvePostAuthRedirect({ next: '/overview?openGuildModal=settings', hasMemberships: false })).toBe('/guild-select')
+    expect(resolvePostAuthRedirect({ next: '/loot-list?openGuildModal=discord', hasMemberships: false })).toBe('/guild-select')
+    expect(resolvePostAuthRedirect({ next: '/guild-select/discord-join/x', hasMemberships: false })).toBe('/guild-select')
+    expect(resolvePostAuthRedirect({ next: '//evil.com/overview?openGuildModal=create', hasMemberships: false })).toBe('/guild-select')
     expect(resolvePostAuthRedirect({ next: null, hasMemberships: false })).toBe('/guild-select')
     expect(resolvePostAuthRedirect({ next: '@evil.com', hasMemberships: false })).toBe('/guild-select')
   })
