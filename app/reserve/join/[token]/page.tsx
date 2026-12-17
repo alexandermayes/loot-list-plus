@@ -27,6 +27,7 @@ import ManagementToolbar from './components/ManagementToolbar'
 import InlineSettingsEditor from './components/InlineSettingsEditor'
 import Image from 'next/image'
 import Link from 'next/link'
+import { classTextColor } from '@/lib/class-text-color'
 
 // Hardcoded WoW classes for the public form
 const WOW_CLASSES = [
@@ -1085,7 +1086,7 @@ export default function ReserveJoinPage() {
                                       isMine ? 'font-semibold' : ''
                                     }`}
                                   >
-                                    <span style={{ color: classInfo?.color || '#FFFFFF' }}>
+                                    <span style={{ color: classTextColor(classInfo?.color) }}>
                                       {sub.character_name}
                                     </span>
                                     {sub.character_spec && (
@@ -1125,7 +1126,7 @@ export default function ReserveJoinPage() {
                         <div className="flex items-center gap-2">
                           <span
                             className="text-14 font-semibold"
-                            style={{ color: classInfo?.color || '#FFFFFF' }}
+                            style={{ color: classTextColor(classInfo?.color) }}
                           >
                             {sub.character_name}
                           </span>
@@ -1143,7 +1144,7 @@ export default function ReserveJoinPage() {
                         {canManage && (
                           <button
                             onClick={() => deleteSubmission(sub)}
-                            className="text-muted-foreground hover:text-destructive transition-colors opacity-0 group-hover:opacity-100"
+                            className="text-muted-foreground hover:text-destructive transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                             title="Remove this reserve"
                             aria-label={`Remove ${sub.character_name}'s reserve`}
                           >

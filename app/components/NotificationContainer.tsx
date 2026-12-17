@@ -2,6 +2,7 @@
 
 import { useNotification, NotificationType } from '@/app/contexts/NotificationContext'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { CheckmarkCircle01Icon, Cancel01Icon, AlertCircleIcon, InformationCircleIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
@@ -41,6 +42,8 @@ const getNotificationIcon = (type: NotificationType) => {
 export default function NotificationContainer() {
   const { notifications, dismissNotification } = useNotification()
   const [visibleNotifications, setVisibleNotifications] = useState<string[]>([])
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
 
   useEffect(() => {
     // Animate in new notifications
@@ -57,16 +60,22 @@ export default function NotificationContainer() {
     setVisibleNotifications(prev => prev.filter(id => currentIds.includes(id)))
   }, [notifications])
 
-  return (
-    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[10000] flex flex-col gap-2 pointer-events-none w-full max-w-2xl px-4">
+  if (!mounted) return null
+
+  // A direct child of body, so an open dialog can leave it out of what it makes
+  // inert. The live region is always there: one added together with its first
+  // message is often not read out.
+  return createPortal(
+    <div data-toast-region role="status" aria-live="polite" aria-atomic="false" className="fixed top-4 left-1/2 -translate-x-1/2 z-[10000] flex flex-col gap-2 pointer-events-none w-full max-w-2xl px-4">
       {notifications.map((notification) => {
         const isVisible = visibleNotifications.includes(notification.id)
         return (
           <div
             key={notification.id}
+            role={notification.type === 'error' ? 'alert' : undefined}
             className={`
               pointer-events-auto rounded-xl shadow-lg bg-background dark:bg-transparent backdrop-blur-md
-              transition-all duration-300 ease-out
+              transition-all duration-300 ease-out motion-reduce:transition-none
               ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4'}
             `}
           >
@@ -92,6 +101,7 @@ export default function NotificationContainer() {
           </div>
         )
       })}
-    </div>
+    </div>,
+    document.body
   )
 }

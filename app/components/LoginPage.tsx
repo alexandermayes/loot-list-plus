@@ -18,6 +18,9 @@ interface LoginPageProps {
   authError?: string | null
 }
 
+// Proposed copy; owner sign-off is pending.
+const INVITE_CHECK_ERROR = "Couldn't check this invite. Check your connection and reload the page."
+
 export default function LoginPage({ nextParam = null, isAuthenticated = false, authError = null }: LoginPageProps) {
   const supabase = createClient()
 
@@ -29,6 +32,7 @@ export default function LoginPage({ nextParam = null, isAuthenticated = false, a
   const [showInviteModal, setShowInviteModal] = useState(false)
   const [joining, setJoining] = useState(false)
   const [joinError, setJoinError] = useState('')
+  const [inviteError, setInviteError] = useState('')
   const [joinSuccess, setJoinSuccess] = useState(false)
 
   useEffect(() => {
@@ -44,8 +48,14 @@ export default function LoginPage({ nextParam = null, isAuthenticated = false, a
             setGuildInfo(data)
             setShowInviteModal(true)
           }
+          return
         }
-      } catch {}
+        // The server names why a code no longer works; a crash is not the code's fault.
+        const data = res.status < 500 ? await res.json().catch(() => null) : null
+        setInviteError(data?.error || INVITE_CHECK_ERROR)
+      } catch {
+        setInviteError(INVITE_CHECK_ERROR)
+      }
     }
 
     init()
@@ -156,6 +166,19 @@ export default function LoginPage({ nextParam = null, isAuthenticated = false, a
                     {authError === 'auth_failed'
                       ? 'Discord sign-in failed. Try again or check that popups aren\'t blocked.'
                       : `Sign-in error: ${authError}`}
+                  </AlertDescription>
+                </Alert>
+              )}
+              {inviteError && (
+                <Alert variant="destructive" className="mb-2">
+                  <AlertDescription>
+                    {inviteError}
+                    {user && (
+                      <>
+                        {' '}
+                        <Link href="/overview" className="underline">Go to overview</Link>
+                      </>
+                    )}
                   </AlertDescription>
                 </Alert>
               )}

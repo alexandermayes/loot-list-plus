@@ -322,6 +322,11 @@ async function main() {
           // sequence from a fresh navigation is simpler and more robust
           // than trying to patch each intermediate step.
           await withTransientRetry(async () => {
+            // The app limits requests per address (proxy.ts). Without its own
+            // address each image would soon get 429s, and the capture would
+            // show load errors, or time out waiting for a control behind one.
+            await browserPage.setExtraHTTPHeaders({ 'x-forwarded-for': `10.0.1.${images.length + 1}` })
+
             // Set the viewport BEFORE navigating so the target page loads
             // fresh at that size rather than being resized after render.
             await browserPage.setViewport(viewport)

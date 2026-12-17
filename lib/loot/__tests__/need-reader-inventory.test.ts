@@ -150,12 +150,6 @@ export const NEED_READERS: readonly NeedReader[] = [
     note: 'officer review renders rows through ItemLink, which falls back to NeedLabel',
   },
   {
-    file: 'app/(app)/master-loot/_client.tsx',
-    dispositions: ['label'],
-    plan: '03-05',
-    note: 'ids and counts; names through ItemLink',
-  },
-  {
     file: 'app/(app)/master-sheet/components/MasterSheetContent.tsx',
     dispositions: ['exclude', 'key'],
     plan: '03-10',

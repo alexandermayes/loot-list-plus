@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
           : {}),
       },
       success_url: `${origin}/guild-settings?billing=success`,
-      cancel_url: `${origin}/premium?billing=cancelled`,
+      cancel_url: `${origin}/guild-settings?billing=cancelled`,
     })
 
     trackEvent({

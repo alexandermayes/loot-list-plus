@@ -12,6 +12,7 @@ import { useNotification } from '@/app/contexts/NotificationContext'
 import { createClient } from '@/utils/supabase/client'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 // Lazy load modal to reduce initial bundle size
 const CreateCharacterModal = dynamic(() => import('./CreateCharacterModal').then(mod => ({ default: mod.CreateCharacterModal })), {
@@ -267,7 +268,7 @@ export function CharacterSelector() {
         <div className="flex flex-col flex-1 min-w-0 leading-[normal] text-left">
           <p
             className="font-poppins font-medium text-13 truncate text-left"
-            style={{ color: classColor }}
+            style={{ color: classTextColor(classColor) }}
           >
             {activeCharacter.name}
           </p>
@@ -341,7 +342,7 @@ export function CharacterSelector() {
                       <div className="flex flex-col flex-1 min-w-0 leading-[normal] text-left">
                         <p
                           className="font-poppins font-medium text-13 truncate"
-                          style={{ color: charColor }}
+                          style={{ color: classTextColor(charColor) }}
                         >
                           {char.name}
                         </p>
@@ -412,7 +413,7 @@ export function CharacterSelector() {
                         <div className="flex flex-col flex-1 min-w-0 leading-[normal] text-left">
                           <p
                             className="font-poppins font-medium text-13 truncate"
-                            style={{ color: charColor }}
+                            style={{ color: classTextColor(charColor) }}
                           >
                             {char.name}
                           </p>

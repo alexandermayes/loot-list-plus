@@ -12,6 +12,14 @@ export function parseDate(dateString: string): Date {
   return new Date(y, m - 1, d)
 }
 
+/**
+ * Parse an award or raid date from the API. Takes the calendar day whether it
+ * comes as YYYY-MM-DD or with a time, so no one sees it a day early.
+ */
+export function parseDay(value: string): Date {
+  return parseDate(value.slice(0, 10))
+}
+
 /** Format a Date as YYYY-MM-DD in local time (avoids toISOString UTC shift) */
 export function toDateString(date: Date): string {
   const y = date.getFullYear()

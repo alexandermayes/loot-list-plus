@@ -23,6 +23,7 @@ export function TeamSelector({ teams, activeTeamId, onTeamChange, className }: T
     <Select
       variant="rounded"
       value={activeTeamId || ''}
+      aria-label="Team"
       onChange={(e) => onTeamChange(e.target.value || null)}
       className={className}
     >

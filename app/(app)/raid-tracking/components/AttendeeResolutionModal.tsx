@@ -15,6 +15,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Search01Icon } from '@hugeicons/core-free-icons'
 import type { Member } from './types'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface AttendeeResolutionTarget {
   index: number
@@ -85,7 +86,7 @@ export function AttendeeResolutionModal({
                 onClick={() => onResolve(m)}
                 className="w-full justify-between"
               >
-                <span className="text-sm font-medium" style={{ color: m.class_color }}>
+                <span className="text-sm font-medium" style={{ color: classTextColor(m.class_color) }}>
                   {m.character_name}
                 </span>
                 <span className="text-xs text-muted-foreground">{m.class_name}</span>
