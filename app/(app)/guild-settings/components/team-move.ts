@@ -1,6 +1,8 @@
 /**
  * Adding to a team already takes the character off their old one, so that runs
- * first: a failed move then leaves them where they were instead of teamless.
+ * first: a move the server refuses leaves them where they were. The server
+ * clears the old team before it writes the new one, though, so a write that
+ * fails there can still leave them on no team; only the API can close that gap.
  * The old team is cleared after, which also records the removal in the audit log.
  */
 export async function moveToTeam(character: { id: string; name: string }, fromTeamId: string | null, toTeamId: string | null) {

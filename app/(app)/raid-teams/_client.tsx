@@ -20,6 +20,7 @@ import { Delete02Icon, PencilEdit01Icon, UserAdd01Icon, Calendar01Icon, StarIcon
 import type { RaidTeam, RaidDaysOverride } from '@/domain/raid-team/types'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
+import { ErrorState } from '@/components/ui/error-state'
 import { classTextColor } from '@/lib/class-text-color'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -43,6 +44,8 @@ export default function RaidTeamsPage() {
   const router = useRouter()
 
   const [teams, setTeams] = useState<RaidTeam[]>([])
+  const [teamsFailed, setTeamsFailed] = useState(false)
+  // A team with no entry here is one whose roster could not be read.
   const [teamMembers, setTeamMembers] = useState<Record<string, TeamMember[]>>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -108,20 +111,23 @@ export default function RaidTeamsPage() {
 
     try {
       const res = await fetch(`/api/raid-teams?guild_id=${activeGuild.id}`)
-      const data = await res.json()
-      if (data.teams) {
-        setTeams(data.teams)
-        // Load members for each team
-        const membersMap: Record<string, TeamMember[]> = {}
-        await Promise.all(data.teams.map(async (team: RaidTeam) => {
+      const data = res.ok ? await res.json() : null
+      if (!data?.teams) throw new Error('raid teams read failed')
+      // Load members for each team
+      const membersMap: Record<string, TeamMember[]> = {}
+      await Promise.all(data.teams.map(async (team: RaidTeam) => {
+        try {
           const membersRes = await fetch(`/api/raid-teams/${team.id}/members`)
-          if (!membersRes.ok) throw new Error('team members read failed')
-          const membersData = await membersRes.json()
-          membersMap[team.id] = membersData.members || []
-        }))
-        setTeamMembers(membersMap)
-      }
+          if (membersRes.ok) membersMap[team.id] = (await membersRes.json()).members || []
+        } catch {
+          // Left out of the map: its card says the roster did not load.
+        }
+      }))
+      setTeams(data.teams)
+      setTeamMembers(membersMap)
+      setTeamsFailed(false)
     } catch {
+      setTeamsFailed(true)
       showNotification('error', "Couldn't load raid teams")
     } finally {
       setLoading(false)
@@ -331,26 +337,27 @@ export default function RaidTeamsPage() {
       const res = await fetch(`/api/guild-members?guild_id=${activeGuild?.id}`)
       if (!res.ok) throw new Error('guild members read failed')
       const data = await res.json()
-      if (data.members) {
-        const chars: GuildMemberCharacter[] = []
-        for (const member of data.members) {
-          for (const char of member.characters || []) {
-            chars.push({
-              id: char.id,
-              name: char.name,
-              class: char.class || null,
-            })
-          }
+      if (!data.members) throw new Error('guild members read failed')
+      const chars: GuildMemberCharacter[] = []
+      for (const member of data.members) {
+        for (const char of member.characters || []) {
+          chars.push({
+            id: char.id,
+            name: char.name,
+            class: char.class || null,
+          })
         }
-        // Sort alphabetically
-        chars.sort((a, b) => a.name.localeCompare(b.name))
-        setAllGuildMembers(chars)
-
-        // Pre-select characters already on this team
-        const existingIds = new Set((teamMembers[team.id] || []).map(m => m.character_id))
-        setSelectedCharacterIds(existingIds)
       }
+      // Sort alphabetically
+      chars.sort((a, b) => a.name.localeCompare(b.name))
+      setAllGuildMembers(chars)
+
+      // Pre-select characters already on this team
+      const existingIds = new Set((teamMembers[team.id] || []).map(m => m.character_id))
+      setSelectedCharacterIds(existingIds)
     } catch {
+      // Nothing is ticked yet, so saving this dialog would empty the team.
+      setAddingToTeam(null)
       showNotification('error', "Couldn't load guild members")
     } finally {
       setMembersLoading(false)
@@ -442,7 +449,9 @@ export default function RaidTeamsPage() {
       </div>
 
       {/* Team list */}
-      {teams.length === 0 ? (
+      {teams.length === 0 && teamsFailed ? (
+        <ErrorState variant="card" message="Couldn't load raid teams" onRetry={loadTeams} />
+      ) : teams.length === 0 ? (
         <EmptyState
           icon={UserMultipleIcon}
           title="No raid teams yet"
@@ -454,14 +463,14 @@ export default function RaidTeamsPage() {
       ) : (
         <div className="space-y-4">
           {teams.map(team => {
-            const members = teamMembers[team.id] || []
+            const members = teamMembers[team.id]
             return (
               <Card key={team.id} className="p-6">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3">
                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: team.color_hex }} />
                     <Text size="md" className="font-semibold">{team.name}</Text>
-                    <Text size="sm" color="muted">{members.length} members</Text>
+                    {members && <Text size="sm" color="muted">{members.length} members</Text>}
                     <Text size="sm" color="muted">· {teamScheduleLabel(team)}</Text>
                     {team.is_default && (
                       <Badge variant="secondary" className="text-accent bg-accent/10 border-accent/20">Default</Badge>
@@ -490,6 +499,7 @@ export default function RaidTeamsPage() {
                       variant="ghost"
                       size="sm"
                       onClick={() => openAddMembers(team)}
+                      disabled={!members}
                     >
                       <HugeiconsIcon icon={UserAdd01Icon} size={16} />
                       <span className="hidden sm:inline">Members</span>
@@ -512,7 +522,9 @@ export default function RaidTeamsPage() {
                 </div>
 
                 {/* Member list */}
-                {members.length > 0 ? (
+                {!members ? (
+                  <ErrorState size="compact" message="Couldn't load this team's members" onRetry={loadTeams} />
+                ) : members.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {members.map(member => (
                       <Text

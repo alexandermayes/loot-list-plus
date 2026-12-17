@@ -185,6 +185,8 @@ export default function LootSettingsContent({
   const [initialSettings, setInitialSettings] = useState<typeof settings | null>(null)
   const [initialGuildRoles, setInitialGuildRoles] = useState<typeof guildRoles | null>(null)
   const settingsLoadedRef = useRef(false)
+  /** The guild whose settings were asked for last. */
+  const settingsGuildRef = useRef<string | null>(null)
   // Set by an edit in the settings window, cleared by a load. Autosave needs it
   // because loading changes `settings` too, and that must not be saved back.
   const settingsEditedRef = useRef(false)
@@ -309,6 +311,7 @@ export default function LootSettingsContent({
   )
 
   const pendingSaveRef = useRef<(() => void) | null>(null)
+  const newestSaveRef = useRef(0)
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
 
   const editSettings = useCallback((next: typeof settings) => {
@@ -320,6 +323,7 @@ export default function LootSettingsContent({
   useEffect(() => {
     if (!settingsLoadedRef.current || !settingsEditedRef.current || !activeGuild) return
 
+    const saveNumber = ++newestSaveRef.current
     const save = async () => {
       setSettingsSaveStatus('saving')
       try {
@@ -397,11 +401,13 @@ export default function LootSettingsContent({
         // Stays until a save works: the change on screen is not saved yet.
         setSettingsSaveStatus('error')
         showNotification('error', SETTINGS_SAVE_ERROR)
-        pendingSaveRef.current ??= queueSave
+        // Every save carries all the settings, so a newer one covers this.
+        if (saveNumber === newestSaveRef.current) pendingSaveRef.current ??= queueSave
       }
     }
     // Saves run one at a time, so an older one can't land after a newer one.
     const queueSave = () => {
+      clearTimeout(timer)
       if (pendingSaveRef.current === queueSave) pendingSaveRef.current = null
       saveQueueRef.current = saveQueueRef.current.then(save)
     }
@@ -473,6 +479,10 @@ export default function LootSettingsContent({
   }, [lootItems, loading])
 
   const loadSettings = async (guildId: string) => {
+    // Until this guild's own settings are in, an edit would save the last guild's over them.
+    settingsLoadedRef.current = false
+    settingsGuildRef.current = guildId
+    const isStale = () => settingsGuildRef.current !== guildId
     setLootStyleLoad('loading')
     // A later failure (the roles lookup) must not turn a row we did read into a load error.
     let settingsRead = false
@@ -480,6 +490,7 @@ export default function LootSettingsContent({
       const response = await fetch(`/api/guild-settings?guild_id=${guildId}`)
       if (response.ok) {
         const data = await response.json()
+        if (isStale()) return
         // A 200 with no row means loot_style is unknown, which is a load failure for the picker.
         if (!data.settings) setLootStyleLoad('error')
         if (data.settings) {
@@ -538,6 +549,7 @@ export default function LootSettingsContent({
             })
           }
 
+          if (isStale()) return
           if (allRoles.length > 0) {
             setGuildRoles(allRoles)
 

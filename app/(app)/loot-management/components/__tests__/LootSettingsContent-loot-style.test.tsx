@@ -10,16 +10,17 @@ const renderCost = vi.hoisted(() => ({ ms: 0 }))
 
 // One stable object: the page reloads its data whenever activeGuild changes
 // identity, so a fresh object per render would loop forever.
-vi.mock('@/app/contexts/GuildContext', () => {
-  const value = {
-    activeGuild: { id: 'guild-1', active_expansion_id: null },
+const guildContext = vi.hoisted(() => {
+  const forGuild = (id: string) => ({
+    activeGuild: { id, active_expansion_id: null },
     activeMember: { id: 'member-1' },
     loading: false,
     isOfficer: true,
     hasPermission: () => true,
-  }
-  return { useGuildContext: () => value }
+  })
+  return { forGuild, value: forGuild('guild-1') }
 })
+vi.mock('@/app/contexts/GuildContext', () => ({ useGuildContext: () => guildContext.value }))
 vi.mock('@/app/contexts/NotificationContext', () => {
   const value = { showNotification: vi.fn() }
   return { useNotification: () => value }
@@ -104,9 +105,11 @@ const STORED_SETTINGS = {
 }
 
 // Each settings GET takes the next status in the list; the last one repeats.
-function installFetch(options: { stored?: Record<string, unknown>; statuses?: number[] } = {}) {
+// Saves work unless given their own statuses.
+function installFetch(options: { stored?: Record<string, unknown>; statuses?: number[]; saveStatuses?: number[] } = {}) {
   const stored = options.stored ?? STORED_SETTINGS
   const statuses = [...(options.statuses ?? [200])]
+  const saveStatuses = [...(options.saveStatuses ?? [])]
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -125,7 +128,8 @@ function installFetch(options: { stored?: Record<string, unknown>; statuses?: nu
         }
       }
       if (url === '/api/guild-settings' && method === 'PUT') {
-        return { ok: true, status: 200, json: async () => ({ success: true }) }
+        const status = saveStatuses.shift() ?? 200
+        return { ok: status === 200, status, json: async () => ({ success: status === 200 }) }
       }
       return { ok: true, status: 200, json: async () => ({}) }
     }),
@@ -135,6 +139,7 @@ function installFetch(options: { stored?: Record<string, unknown>; statuses?: nu
 beforeEach(() => {
   requests = []
   renderCost.ms = 0
+  guildContext.value = guildContext.forGuild('guild-1')
   installFetch()
 })
 
@@ -204,6 +209,63 @@ describe('LootSettingsContent loot style autosave', () => {
 
     await waitFor(() => expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(1))
     expect(requests.find((r) => r.method === 'PUT')!.body?.settings.decimal_places).toBe(1)
+  })
+
+  it('tries a failed save again on leaving, but never over a newer one', async () => {
+    const stored = { ...STORED_SETTINGS, ...LOOT_STYLE_PRESETS.officers_decide.knobs, loot_style: 'officers_decide' }
+    const decimals = () => requests.filter((r) => r.method === 'PUT').map((r) => r.body?.settings.decimal_places)
+    const user = userEvent.setup()
+
+    installFetch({ stored, saveStatuses: [500] })
+    const alone = render(<LootSettingsContent />)
+    await openSettingsModal(user)
+    await user.click(await screen.findByRole('button', { name: /Fine-tune/ }))
+    await user.selectOptions(screen.getByDisplayValue('Two decimals (e.g., 42.50)'), '1')
+    await waitFor(() => expect(decimals()).toEqual([1]), { timeout: 2000 })
+    alone.unmount()
+    await waitFor(() => expect(decimals()).toEqual([1, 1]))
+
+    // The first save is still out when the second edit is queued behind it, then it fails.
+    requests = []
+    installFetch({ stored })
+    const answered = fetch
+    let failFirst: (() => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await answered(input, init)
+      if (init?.method !== 'PUT' || failFirst) return response
+      await new Promise<void>((resolve) => { failFirst = resolve })
+      return { ok: false, status: 500, json: async () => ({}) }
+    }))
+    const { unmount } = render(<LootSettingsContent />)
+    await openSettingsModal(user)
+    await user.click(await screen.findByRole('button', { name: /Fine-tune/ }))
+    await user.selectOptions(screen.getByDisplayValue('Two decimals (e.g., 42.50)'), '1')
+    await waitFor(() => expect(failFirst).toBeDefined(), { timeout: 2000 })
+    await user.selectOptions(screen.getByDisplayValue('One decimal (e.g., 42.5)'), '0')
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    failFirst!()
+    await waitFor(() => expect(decimals()).toEqual([1, 0]))
+    unmount()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(decimals()).toEqual([1, 0])
+  })
+
+  it("never saves one guild's settings into another whose own did not load", async () => {
+    installFetch({ stored: { ...STORED_SETTINGS, ...LOOT_STYLE_PRESETS.officers_decide.knobs, loot_style: 'officers_decide' }, statuses: [200, 503] })
+    const user = userEvent.setup()
+    const { rerender } = render(<LootSettingsContent />)
+    await openSettingsModal(user)
+    await user.click(await screen.findByRole('button', { name: /Fine-tune/ }))
+
+    guildContext.value = guildContext.forGuild('guild-2')
+    rerender(<LootSettingsContent />)
+    await openSettingsModal(user).catch(() => {})
+    await screen.findByText("Couldn't load your loot style.")
+    const decimals = screen.queryByDisplayValue('Two decimals (e.g., 42.50)')
+    if (!decimals) await user.click(await screen.findByRole('button', { name: /Fine-tune/ }))
+    await user.selectOptions(screen.getByDisplayValue('Two decimals (e.g., 42.50)'), '1')
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(0)
   })
 
   it('shows the load error, saves nothing, and Retry loading it loads the stored style', async () => {
