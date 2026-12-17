@@ -74,6 +74,32 @@ describe('priorityReply', () => {
     expect(embed.footer).toEqual({ text: 'Sorted by loot list rank. Loot Scores are on the Master Sheet.' })
   })
 
+  // Raiders who gave the item the same rank share a place, as in the app.
+  const placesFor = (...ranks) => {
+    const raiders = ranks.map((rank, i) => ({ name: `Raider${i}`, class: 'Mage', rank }))
+    const embed = priorityReply(
+      { ok: true, status: 200, body: { item_name: 'Bilegrip Boots', item_wowhead_id: 1001, raiders } },
+      'bilegrip'
+    )
+    return embed.description.split('\n').slice(2).map((line) => line.replace(/ \*\(Mage\)\*/, ''))
+  }
+
+  it('gives raiders tied for first the same place and skips the next one', () => {
+    expect(placesFor(50, 50, 48)).toEqual([
+      '`#1` **Raider0** \u00b7 rank 50',
+      '`#1` **Raider1** \u00b7 rank 50',
+      '`#3` **Raider2** \u00b7 rank 48',
+    ])
+  })
+
+  it('shares a place further down the list too', () => {
+    expect(placesFor(50, 48, 48, 48, 40).map((line) => line.slice(0, 4))).toEqual(['`#1`', '`#2`', '`#2`', '`#2`', '`#5`'])
+  })
+
+  it('counts 1, 2, 3 when no two ranks are equal', () => {
+    expect(placesFor(50, 49, 48).map((line) => line.slice(0, 4))).toEqual(['`#1`', '`#2`', '`#3`'])
+  })
+
   it('returns the existing empty state with no footer for an ok answer with no raiders', () => {
     const embed = priorityReply(
       { ok: true, status: 200, body: { item_name: 'Bilegrip Boots', item_wowhead_id: 1001, raiders: [] } },
