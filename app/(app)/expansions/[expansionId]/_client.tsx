@@ -81,7 +81,8 @@ export function CompactRaidToggle({
   const showListModeControl = listMode?.canManage === true
   const showDiscoveryBadge = listMode !== undefined && !listMode.canManage && tier.list_mode === 'discovery'
   // The row wraps (name, then the controls) only when it carries the extra
-  // control, so rows on other expansions keep their single-line layout.
+  // control, so rows on other expansions keep their single-line layout. It wraps
+  // by its own width, not by breakpoints: phase cards stay narrow on wide screens.
   const wraps = showListModeControl || showDiscoveryBadge
 
   return (
@@ -94,7 +95,7 @@ export function CompactRaidToggle({
     >
       <div className={wraps ? 'flex flex-wrap items-center gap-2' : 'flex items-center gap-3'}>
         {/* Icon + Name */}
-        <div className={`flex items-center gap-2 min-w-0 ${wraps ? 'w-full sm:w-auto sm:flex-1' : 'flex-1'}`}>
+        <div className={`flex items-center gap-2 min-w-0 ${wraps ? 'grow basis-32' : 'flex-1'}`}>
           <img
             src={getRaidIcon(tier.name, game)}
             alt={tier.name}
@@ -106,7 +107,7 @@ export function CompactRaidToggle({
         </div>
 
         {/* Toggles */}
-        <div className={wraps ? 'flex flex-wrap items-center gap-2 sm:flex-shrink-0' : 'flex items-center gap-3 flex-shrink-0'}>
+        <div className={wraps ? 'flex flex-wrap items-center gap-2' : 'flex items-center gap-3 flex-shrink-0'}>
           {showListModeControl && (
             <div className="flex items-center gap-1.5">
               <span className="text-11 text-muted-foreground">List mode</span>
@@ -123,25 +124,27 @@ export function CompactRaidToggle({
           )}
           {showDiscoveryBadge && <Badge variant="outline">Discovery</Badge>}
 
-          <label className="flex items-center gap-1.5 cursor-pointer" title="Include in loot lists">
-            <span className="text-11 text-muted-foreground">Loot</span>
-            <Switch
-              checked={tier.is_guild_active}
-              onCheckedChange={() => onToggleActive(tier.id, tier.is_guild_active)}
-              disabled={isUpdating}
-              className="data-[state=checked]:bg-accent scale-90"
-            />
-          </label>
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-1.5 cursor-pointer" title="Include in loot lists">
+              <span className="text-11 text-muted-foreground">Loot</span>
+              <Switch
+                checked={tier.is_guild_active}
+                onCheckedChange={() => onToggleActive(tier.id, tier.is_guild_active)}
+                disabled={isUpdating}
+                className="data-[state=checked]:bg-accent scale-90"
+              />
+            </label>
 
-          <label className="flex items-center gap-1.5 cursor-pointer" title="Show rankings to players">
-            <span className="text-11 text-muted-foreground">Ranks</span>
-            <Switch
-              checked={tier.master_sheet_visible && tier.is_guild_active}
-              onCheckedChange={() => onToggleRankings(tier.id, tier.master_sheet_visible)}
-              disabled={isUpdating || !tier.is_guild_active}
-              className="data-[state=checked]:bg-green-600 scale-90"
-            />
-          </label>
+            <label className="flex items-center gap-1.5 cursor-pointer" title="Show rankings to players">
+              <span className="text-11 text-muted-foreground">Ranks</span>
+              <Switch
+                checked={tier.master_sheet_visible && tier.is_guild_active}
+                onCheckedChange={() => onToggleRankings(tier.id, tier.master_sheet_visible)}
+                disabled={isUpdating || !tier.is_guild_active}
+                className="data-[state=checked]:bg-green-600 scale-90"
+              />
+            </label>
+          </div>
         </div>
       </div>
 
