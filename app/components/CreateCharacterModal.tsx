@@ -335,9 +335,9 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
         }
       }
 
-      // If user has no guild, redirect to guild selection
+      // If user has no guild, send them to the welcome screen
       if (!targetGuildId) {
-        window.location.href = '/guild-select'
+        window.location.href = '/overview'
         return
       }
 

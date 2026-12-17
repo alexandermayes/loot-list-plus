@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
+import UpgradeModal from '@/app/components/UpgradeModal'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -89,20 +90,21 @@ export default function RaidTeamsPage() {
     if (activeGuild?.id) trackClientEvent('raid_teams_page_viewed', { guild_id: activeGuild.id })
   }, [activeGuild?.id])
 
-  // Redirect non-officers to overview; officers of free guilds go to the
-  // Premium page instead, since raid teams is what they came here for.
+  // Officers of free guilds stay here and see what Premium adds.
+  const hasRaidTeams = hasFeature(activeGuild, 'raid_teams')
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
+
+  // Redirect non-officers to overview.
   useEffect(() => {
     if (guildLoading) return
     if (!hasPermission('manage_roster')) {
       router.push('/overview')
-    } else if (!hasFeature(activeGuild, 'raid_teams')) {
-      router.push('/premium')
     }
-  }, [guildLoading, hasPermission, activeGuild, router])
+  }, [guildLoading, hasPermission, router])
 
   // Load teams
   const loadTeams = useCallback(async () => {
-    if (!activeGuild?.id) return
+    if (!activeGuild?.id || !hasRaidTeams) return
     setLoading(true)
 
     try {
@@ -124,7 +126,7 @@ export default function RaidTeamsPage() {
     } finally {
       setLoading(false)
     }
-  }, [activeGuild?.id, showNotification])
+  }, [activeGuild?.id, hasRaidTeams, showNotification])
 
   useEffect(() => { loadTeams() }, [loadTeams])
 
@@ -405,9 +407,25 @@ export default function RaidTeamsPage() {
   const selectAll = () => setSelectedCharacterIds(new Set(allGuildMembers.map(c => c.id)))
   const selectNone = () => setSelectedCharacterIds(new Set())
 
+  if (!guildLoading && activeGuild && hasPermission('manage_roster') && !hasRaidTeams) {
+    return (
+      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+        <Heading level={1}>Raid Teams</Heading>
+        <EmptyState
+          icon={UserMultipleIcon}
+          title="Raid teams need LootList+ Premium"
+          description="Run multiple raid teams with separate schedules and attendance."
+          variant="card"
+          action={{ label: 'See Premium', onClick: () => setShowUpgradeModal(true), variant: 'primary' }}
+        />
+        <UpgradeModal open={showUpgradeModal} onClose={() => setShowUpgradeModal(false)} source="raid_teams" />
+      </div>
+    )
+  }
+
   if (guildLoading || loading) {
     return (
-      <div className="p-8 space-y-6">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-4 w-72" />
         <div className="space-y-3">
@@ -419,7 +437,7 @@ export default function RaidTeamsPage() {
   }
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>

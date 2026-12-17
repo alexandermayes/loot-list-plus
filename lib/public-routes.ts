@@ -43,7 +43,8 @@ export function isPublicPathname(pathname: string): boolean {
   return (
     (exactPublicPaths as readonly string[]).includes(pathname)
     || pathname.startsWith('/legal/')
-    || pathname.startsWith('/guild-select/')
+    // Invite links only: the sign-in page reads the code and shows the guild.
+    || pathname === '/guild-select/join'
     || pathname.startsWith('/blog')
     || pathname.startsWith('/changelog')
     || pathname.startsWith('/terms')

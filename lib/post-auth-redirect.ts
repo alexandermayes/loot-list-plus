@@ -13,8 +13,8 @@
  * when parsed as a URL (so no scheme, no encoded host change, and no
  * '@'/'.' host trick can smuggle a different destination through).
  *
- * This file must import nothing: it runs in both the server route handler
- * and the client-side create page.
+ * This file must import nothing: it runs both on the server and in client
+ * components.
  */
 
 const PLACEHOLDER_ORIGIN = 'https://placeholder.invalid'

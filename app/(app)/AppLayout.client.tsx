@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { useState, useEffect } from 'react'
+import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import Link from 'next/link'
 import Sidebar from '@/app/components/Sidebar'
@@ -16,7 +17,8 @@ import { useGuildContext } from '@/app/contexts/GuildContext'
 import { DeploymentCheck } from '@/app/components/DeploymentCheck'
 import { KonamiEasterEgg } from '@/app/components/KonamiEasterEgg'
 import { Card } from '@/components/ui/card'
-import ForeverAnnouncementModal from '@/app/components/ForeverAnnouncementModal'
+
+const GuildModalFromUrl = dynamic(() => import('@/app/components/GuildModalFromUrl'), { ssr: false })
 
 function AppLayoutContent({
   children,
@@ -268,7 +270,7 @@ export default function AppLayout({
       <SidebarProvider>
         <DeploymentCheck />
         <KonamiEasterEgg />
-        <ForeverAnnouncementModal />
+        <GuildModalFromUrl />
         <AppLayoutContent>{children}</AppLayoutContent>
       </SidebarProvider>
     </AccentColorProvider>

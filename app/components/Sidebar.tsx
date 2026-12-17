@@ -73,7 +73,6 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
   const { count: resubmitCount } = useResubmitCount(activeGuild?.id ?? null)
   const [guildDropdownOpen, setGuildDropdownOpen] = useState(false)
   const [showJoinModal, setShowJoinModal] = useState(false)
-  const [joinModalInitialView, setJoinModalInitialView] = useState<'main' | 'discord'>('main')
   const [showToast, setShowToast] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
   const [showCreateGuildModal, setShowCreateGuildModal] = useState(false)
@@ -153,26 +152,6 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
       document.body.style.overflow = ''
     }
   }, [showJoinModal, showCreateGuildModal])
-
-  // Reopen Select guild → Discord view after a reconnect round-trip.
-  // The Reconnect button stashes ?openGuildModal=discord on the destination URL.
-  const reopenedAfterReconnectRef = useRef(false)
-  useEffect(() => {
-    if (!user || reopenedAfterReconnectRef.current) return
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('openGuildModal') !== 'discord') return
-    reopenedAfterReconnectRef.current = true
-
-    params.delete('openGuildModal')
-    const remaining = params.toString()
-    const cleaned = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`
-    window.history.replaceState(null, '', cleaned)
-
-    // Intentional setState in effect: URL-param-driven modal open. The param
-    // is consumed-and-removed so there's no equivalent render-time signal.
-    setJoinModalInitialView('discord')
-    setShowJoinModal(true)
-  }, [user])
 
   const handleSwitchGuild = useCallback(async (guildId: string) => {
     setGuildDropdownOpen(false)
@@ -518,7 +497,6 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
                 variant="ghost"
                 onClick={() => {
                   setGuildDropdownOpen(false)
-                  setJoinModalInitialView('main')
                   setShowJoinModal(true)
                 }}
                 className="w-full px-[14px] py-2 h-auto flex items-center gap-3 hover:!bg-muted text-left justify-start !rounded-none"
@@ -832,7 +810,6 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
 
     <JoinGuildModal
       open={showJoinModal}
-      initialView={joinModalInitialView}
       onClose={() => setShowJoinModal(false)}
       onError={showErrorToast}
     />

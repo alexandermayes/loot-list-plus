@@ -29,7 +29,7 @@ describe('isPublicPathname', () => {
       '/landing',
       ...exactPublicPaths,
       '/legal/privacy-policy',
-      '/guild-select/create',
+      '/guild-select/join',
       '/blog/some-post',
       '/changelog',
       '/terms',
@@ -47,6 +47,9 @@ describe('isPublicPathname', () => {
     expect(isPublicPathname('/master-sheet')).toBe(false)
     expect(isPublicPathname('/loot-submissions')).toBe(false)
     expect(isPublicPathname('/settings')).toBe(false)
+    // These redirect into the dashboard, so sign-in comes first and keeps the link.
+    expect(isPublicPathname('/guild-select/create')).toBe(false)
+    expect(isPublicPathname('/guild-select/discord-join')).toBe(false)
   })
 
   it('does not let a lookalike prefix slip past the boundary match', () => {
