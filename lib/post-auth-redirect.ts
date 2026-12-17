@@ -13,8 +13,8 @@
  * when parsed as a URL (so no scheme, no encoded host change, and no
  * '@'/'.' host trick can smuggle a different destination through).
  *
- * This file must import nothing: it runs in both the server route handler
- * and the client-side create page.
+ * This file must import nothing: it runs both on the server and in client
+ * components.
  */
 
 const PLACEHOLDER_ORIGIN = 'https://placeholder.invalid'
@@ -57,9 +57,19 @@ export function isSafeNextPath(next: unknown): next is string {
 
 /**
  * Pages that work without a guild, so signing in for the first time must not
- * lose them: creating a guild, joining one, and a shared reserve link.
+ * lose them: creating a guild, joining one, a shared reserve link, and the
+ * overview links that only open the create or join guild dialog (where
+ * /guild-select/create and /guild-select/discord-join redirect, and where the
+ * Reconnect Discord round trip lands). The param name and values match
+ * lib/guild-modal-url.ts, which this file cannot import.
  */
-function worksWithoutGuild(pathname: string): boolean {
+function worksWithoutGuild(path: string): boolean {
+  const url = new URL(path, PLACEHOLDER_ORIGIN)
+  const { pathname } = url
+  if (pathname === '/overview') {
+    const dialog = url.searchParams.get('openGuildModal')
+    return dialog === 'create' || dialog === 'discord'
+  }
   return (
     pathname === '/guild-select/create' ||
     pathname === '/guild-select/join' ||
@@ -86,8 +96,7 @@ export function resolvePostAuthRedirect(args: {
 
   if (hasMemberships === false) {
     if (safeNext) {
-      const pathname = new URL(safeNext, PLACEHOLDER_ORIGIN).pathname
-      if (worksWithoutGuild(pathname)) {
+      if (worksWithoutGuild(safeNext)) {
         return safeNext
       }
     }

@@ -107,6 +107,21 @@ async function openFinalizeStep(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByText('Faction')
 }
 
+describe('CreateGuildModal game version', () => {
+  it.each([
+    ['classic', 'WoW Classic'],
+    ['forever', 'WoW Forever'],
+  ] as const)('starts on %s when a link chose it', async (initialGame, name) => {
+    const user = userEvent.setup()
+    render(<CreateGuildModal isOpen onClose={vi.fn()} initialGame={initialGame} />)
+    await user.click(await screen.findByRole('button', { name: /Test Server/ }))
+    const toDetails = screen.getByRole('button', { name: /Continue/ })
+    await waitFor(() => expect(toDetails).toBeEnabled())
+    await user.click(toDetails)
+    expect(await screen.findByRole('button', { name: new RegExp(name), pressed: true })).toBeInTheDocument()
+  })
+})
+
 describe('CreateGuildModal loot style step', () => {
   it('shows the Loot style block after Faction and before Summary, with Reward attendance preselected', async () => {
     const user = userEvent.setup()

@@ -287,7 +287,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
       }
 
       if (!data.has_other_guilds) {
-        window.location.href = '/guild-select'
+        window.location.href = '/overview'
         return
       }
 
@@ -978,7 +978,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                   </div>
                   <h3 className="text-lg font-semibold text-foreground mb-1">No guilds yet</h3>
                   <p className="text-sm text-muted-foreground max-w-sm mb-4">Join a guild to start tracking loot with your team.</p>
-                  <Button variant="outline" onClick={() => router.push('/guild-select')}>
+                  <Button variant="outline" onClick={() => router.push('/overview')}>
                     Find a guild
                   </Button>
                 </div>

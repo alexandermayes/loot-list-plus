@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
+import UpgradeModal from '@/app/components/UpgradeModal'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
@@ -51,6 +51,7 @@ export default function ReservePage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<StatusFilter>('all')
   const [createOpen, setCreateOpen] = useState(false)
+  const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [reserve_access, setReserveAccess] = useState<boolean | null>(null)
 
   const loadRuns = useCallback(async () => {
@@ -112,10 +113,11 @@ export default function ReservePage() {
           <AlertTitle>Reserve runs need LootList+ Premium</AlertTitle>
           <AlertDescription className="flex flex-col sm:flex-row sm:items-center gap-3">
             <span>Your guild can still open its existing runs. Creating runs, taking sign-ups and recording awards need Premium.</span>
-            <Button variant="outline" size="sm" asChild className="flex-shrink-0">
-              <Link href="/premium">See Premium</Link>
+            <Button variant="outline" size="sm" onClick={() => setUpgradeOpen(true)} className="flex-shrink-0">
+              See Premium
             </Button>
           </AlertDescription>
+          <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} source="reserve" />
         </Alert>
       )}
 
