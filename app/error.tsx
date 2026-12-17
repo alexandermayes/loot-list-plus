@@ -81,16 +81,16 @@ export default function Error({
             <Button variant="primary" size="lg" onClick={reset}>
               Try again
             </Button>
-            <Link href="/overview">
-              <Button variant="outline" size="lg">
+            <Button asChild variant="outline" size="lg">
+              <Link href="/overview">
                 <img
                   src="/images/hearthstone-icon.png"
                   alt=""
                   className="w-5 h-5"
                 />
                 Go to overview
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </main>

@@ -12,6 +12,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Add01Icon, Delete01Icon, Shield01Icon, UserIcon, Edit01Icon, Tick01Icon, Cancel01Icon, CrownIcon, ArrowUp01Icon, ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { Switch } from '@/components/ui/switch'
 import { PERMISSIONS, type PermissionCode, ALL_PERMISSION_CODES } from '@/domain/guild/roles'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface GuildRole {
   id: string
@@ -182,12 +183,14 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
       variant: 'danger',
       onConfirm: async () => {
         try {
-          const { error } = await supabase
+          const { data: deleted, error } = await supabase
             .from('guild_roles')
             .delete()
             .eq('id', roleId)
+            .select('id')
 
-          if (error) throw error
+          // A blocked delete comes back with no error and no rows.
+          if (error || !deleted?.length) throw error ?? new Error('Couldn\'t delete role. Try again.')
 
           showNotification('success', 'Role deleted')
           await loadRoles()
@@ -216,16 +219,18 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
         supabase
           .from('guild_roles')
           .update({ position: swapRole.position })
-          .eq('id', role.id),
+          .eq('id', role.id)
+          .select('id'),
         supabase
           .from('guild_roles')
           .update({ position: role.position })
           .eq('id', swapRole.id)
+          .select('id')
       ]
 
       const results = await Promise.all(updates)
 
-      if (results.some(r => r.error)) {
+      if (results.some(r => r.error || !r.data?.length)) {
         throw new Error('Couldn\'t update positions. Try again.')
       }
 
@@ -326,7 +331,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                           className="w-8 h-8 rounded-full flex items-center justify-center"
                           style={{ backgroundColor: role.color_hex + '20', border: `1px solid ${role.color_hex}` }}
                         >
-                          <span style={{ color: role.color_hex }}>
+                          <span style={{ color: classTextColor(role.color_hex) }}>
                             {getRoleIcon(role.position)}
                           </span>
                         </div>
@@ -347,6 +352,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                             <Button
                               variant="outline"
                               size="icon"
+                              aria-label={`Move ${role.name} up`}
                               onClick={() => handleMoveRole(role, 'up')}
                               disabled={roles.filter(r => r.position !== 100 && r.position !== 50).findIndex(r => r.id === role.id) === 0}
                             >
@@ -355,6 +361,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                             <Button
                               variant="outline"
                               size="icon"
+                              aria-label={`Move ${role.name} down`}
                               onClick={() => handleMoveRole(role, 'down')}
                               disabled={roles.filter(r => r.position !== 100 && r.position !== 50).findIndex(r => r.id === role.id) === roles.filter(r => r.position !== 100 && r.position !== 50).length - 1}
                             >
@@ -365,6 +372,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                         <Button
                           variant="outline"
                           size="icon"
+                          aria-label={`Edit ${role.name}`}
                           onClick={() => handleStartEditRole(role)}
                         >
                           <HugeiconsIcon icon={Edit01Icon} size={16} />
@@ -373,6 +381,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                           <Button
                             variant="destructive-outline"
                             size="icon"
+                            aria-label={`Delete ${role.name}`}
                             onClick={() => handleDeleteRole(role.id, role.name)}
                           >
                             <HugeiconsIcon icon={Delete01Icon} size={16} />

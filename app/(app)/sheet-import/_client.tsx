@@ -157,6 +157,7 @@ export default function SheetImportPage() {
         body: JSON.stringify({
           guildId: activeGuild.id,
           settingsCSV: importSettings ? settingsCSV : undefined,
+          settingsFields: settingsChanges.filter(c => c.enabled).map(c => c.field),
           itemsCSV: importItems ? itemsCSV : undefined,
           expansionId: importItems ? selectedExpansionId : undefined,
           dryRun: false,
@@ -382,6 +383,7 @@ export default function SheetImportPage() {
                     <div key={change.field} className="flex items-center gap-3 py-2.5">
                       <Checkbox
                         checked={change.enabled}
+                        aria-label={formatFieldName(change.field)}
                         onCheckedChange={() => toggleSettingsChange(idx)}
                       />
                       <div className="flex-1 min-w-0">

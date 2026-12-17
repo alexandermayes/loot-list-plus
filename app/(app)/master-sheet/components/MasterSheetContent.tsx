@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { createClient } from '@/utils/supabase/client'
-import { paginatedSelect } from '@/utils/supabase/paginate'
+import { chunkIds, paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { computeScore, computeAttendance, resolveAttendanceWindow, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
@@ -43,13 +43,14 @@ const LootListSummaryView = dynamic(() => import('@/app/components/LootListSumma
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
-import { VirtualizedMasterSheet } from './VirtualizedMasterSheet'
+import { VirtualizedMasterSheet, type MasterSheetHandle } from './VirtualizedMasterSheet'
 const ItemCandidateModal = dynamic(() => import('./ItemCandidateModal').then(mod => ({ default: mod.ItemCandidateModal })), { loading: () => null })
 import { RaidModeView } from './RaidModeView'
 import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { resolveRaidDays } from '@/domain/raid-team/settings'
 import { TeamSelector } from '@/app/components/TeamSelector'
+import { TrialMark } from '@/app/components/TrialMark'
 
 // WR-02: most ids one BLP GET may carry, so its URL stays short. Matches
 // IN_FILTER_CHUNK_SIZE in the visibility route; a Forever phase can rank up to
@@ -235,6 +236,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const supabase = createClient()
   const searchParams = useSearchParams()
   const scrollPendingRef = useRef<string | null>(null)
+  const sheetRef = useRef<MasterSheetHandle>(null)
+  // Recording or undoing an award reads the sheet again behind the open dialog,
+  // without swapping the page for its loading skeleton.
+  const [awardRefresh, setAwardRefresh] = useState(0)
+  const handledAwardRefresh = useRef(0)
+  const sheetLoadPending = useRef(false)
   const { activeTeamId, activeTeam, teams, hasTeams, setTeam } = useRaidTeam()
 
   // Set page title
@@ -293,7 +300,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   // Batched attendance calculation for multiple characters
   // Bulk-fetches data (4 queries), then uses computeAttendance() per character
   const calculateAttendanceBatch = async (
-    characters: Array<{ id: string; user_id: string }>
+    characters: Array<{ id: string; user_id: string }>,
+    isStale: () => boolean = () => false,
   ): Promise<Record<string, AttendanceResult>> => {
     if (!guildId || !guildSettings || characters.length === 0) {
       return {}
@@ -305,11 +313,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // Query 1: Fetch ALL memberships in one query (for join dates in fair/minimum_gate modes)
     const membershipsByCharacter = new Map<string, { joined_at: string | null }>()
     if (newMemberMode === 'fair' || newMemberMode === 'minimum_gate') {
-      const { data: memberships } = await supabase
+      const { data: memberships, error } = await supabase
         .from('character_guild_memberships')
         .select('character_id, joined_at')
         .in('character_id', characterIds)
         .eq('guild_id', guildId)
+      if (error) throw error
 
       if (memberships) {
         for (const m of memberships) {
@@ -378,7 +387,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     if (activeTeamId) {
       raidEventsQuery = raidEventsQuery.or(`raid_team_id.eq.${activeTeamId},raid_team_id.is.null`)
     }
-    const { data: recentRaids } = await raidEventsQuery
+    // A read that fails must stop here: scoring on without it would show every
+    // raider with no attendance.
+    const { data: recentRaids, error: raidsError } = await raidEventsQuery
+    if (raidsError) throw raidsError
 
     if (!recentRaids || recentRaids.length === 0) {
       return Object.fromEntries(characterIds.map(id => [id, { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }]))
@@ -386,7 +398,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
     // Track most recent raid event for award attribution
     const sorted = [...recentRaids].sort((a: { raid_date: string }, b: { raid_date: string }) => b.raid_date.localeCompare(a.raid_date))
-    if (sorted.length > 0) setMostRecentRaidEventId(sorted[0].id)
+    if (sorted.length > 0 && !isStale()) setMostRecentRaidEventId(sorted[0].id)
 
     const raidIds = recentRaids.map((r: { id: string }) => r.id)
 
@@ -406,7 +418,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       is_excused: boolean
       points_override: number | null
     }
-    const allAttendanceRecords = await paginatedSelect<RawAttendanceRecord>((start, end) =>
+    const allAttendanceRecords = await selectAllPagesOrThrow<RawAttendanceRecord>('attendance records', (start, end) =>
       supabase
         .from('attendance_records')
         .select('character_id, user_id, raid_event_id, signed_up, attended, no_call_no_show, was_late, was_benched, is_excused, points_override')
@@ -417,11 +429,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     )
 
     // Query 4b: Raid team membership per character — drives team-aware scoring
-    const { data: teamMembers } = await supabase
+    const { data: teamMembers, error: teamError } = await supabase
       .from('raid_team_members')
       .select('character_id, raid_team_id')
       .eq('guild_id', guildId)
       .in('character_id', characterIds)
+    if (teamError) throw teamError
     const teamIdByCharacterId = new Map<string, string>()
     for (const m of teamMembers ?? []) teamIdByCharacterId.set(m.character_id, m.raid_team_id)
 
@@ -447,11 +460,11 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     if (activeTeamId) {
       // Paginated — same truncation risk as Query 4 above (and on a guild with
       // long history, this set is even bigger because there's no event-id filter).
-      const allGuildAtt = await paginatedSelect<{
+      const allGuildAtt = await selectAllPagesOrThrow<{
         raid_event_id: string
         character_id: string | null
         attended: boolean
-      }>((start, end) =>
+      }>('fill-in attendance', (start, end) =>
         supabase
           .from('attendance_records')
           .select('raid_event_id, character_id, attended')
@@ -470,13 +483,16 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         }
       }
       if (otherEventIds.size > 0) {
-        const { data: fillInEventData } = await supabase
-          .from('raid_events')
-          .select('id, raid_date')
-          .in('id', Array.from(otherEventIds))
-          .eq('is_skipped', false)
-        for (const e of (fillInEventData || [])) {
-          fillInEventMap.set(e.id, e)
+        const fillInResults = await Promise.all(chunkIds([...otherEventIds]).map(ids =>
+          supabase
+            .from('raid_events')
+            .select('id, raid_date')
+            .in('id', ids)
+            .eq('is_skipped', false)
+        ))
+        for (const { data, error } of fillInResults) {
+          if (error) throw error
+          for (const e of data || []) fillInEventMap.set(e.id, e)
         }
       }
     }
@@ -640,9 +656,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             // Only set default phase if we don't have one selected yet
             if (selectedPhase === null && canonicalPhases.length > 0) {
               // Check if there's a phase in the query params first
-              const phaseFromUrl = searchParams.get('phase')
-              if (phaseFromUrl && canonicalPhases.includes(parseInt(phaseFromUrl))) {
-                setSelectedPhase(parseInt(phaseFromUrl))
+              const phaseFromUrl = parseInt(searchParams.get('phase') ?? '')
+              const groupFromUrl = groups.find(g => g.phases.includes(phaseFromUrl))
+              if (groupFromUrl) {
+                setSelectedPhase(groupFromUrl.canonicalPhase)
               } else {
                 // Otherwise use phase with an active tier or first canonical phase
                 const activeTierPhase = sortedTiers.find((t: RaidTier) => t.is_active)?.phase
@@ -714,6 +731,13 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
   // Load all item rankings when phase is selected
   useEffect(() => {
+    // A refresh after an award stays in the background, unless it replaces a
+    // load the page is still waiting for.
+    const inBackground = handledAwardRefresh.current !== awardRefresh && !sheetLoadPending.current
+    handledAwardRefresh.current = awardRefresh
+    sheetLoadPending.current = !inBackground
+    // Changing phase or team starts a new load; a slower old one must not land on top.
+    let stale = false
     const loadAllRankings = async () => {
       // Get active tier IDs for this phase
       const activeTierIds = phaseTiers
@@ -737,13 +761,13 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         return
       }
 
-      setContentLoading(true)
+      if (!inBackground) setContentLoading(true)
 
       try {
         // Get all loot items for all active tiers in this phase. D-19: the
         // item read is item-only; need rows are read by tier below so a Discovery
         // tier's seeded needs never reach this query or a URL (Pitfall 7).
-        const [{ data: itemsDataRaw }, needRows] = await Promise.all([
+        const [{ data: itemsDataRaw, error: itemsError }, needRows] = await Promise.all([
           supabase
             .from('loot_items')
             .select('id, name, boss_name, item_slot, wowhead_id, raid_tier_id, is_loot_council, kind')
@@ -754,6 +778,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             .order('name'),
           fetchTierNeedRows(supabase, activeTierIds),
         ])
+        if (itemsError) throw itemsError
+        if (stale) return
         // A Discovery tier holds its known drops too, for recording loot, but its
         // raiders rank needs, so a drop there shows only when a list ranks it
         // (one made before the raid switched), as needs do.
@@ -827,7 +853,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           // D-19: a need row matches by its own id, so the embed also reads id and kind
           // and the key comes from itemIdentityKey (item keys are unchanged).
           // Paginated + ordered to defeat Supabase's 1000-row cap — see utils/supabase/paginate.
-          paginatedSelect<{ character_id: string; loot_item: { id: string; wowhead_id: number | null; kind: string | null } | null }>((start, end) =>
+          selectAllPagesOrThrow<{ character_id: string; loot_item: { id: string; wowhead_id: number | null; kind: string | null } | null }>('loot history', (start, end) =>
             supabase
               .from('loot_history')
               .select('character_id, loot_item:loot_items(id, wowhead_id, kind)')
@@ -851,6 +877,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           )
         ])
 
+        if (stale) return
         const allRankingsData = visibility.rankings
         const { data: lootHistoryData } = lootHistoryResult
         const blpDataMap: Record<string, number> = { ...blpResult }
@@ -870,7 +897,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         const shownDrops = discoveryDrops.filter(item => rankedIds.has(item.id))
         if (guildSettings.blp_enabled) {
           // Pitfall 7: only the ranked need ids reach these GETs.
-          Object.assign(blpDataMap, await fetchBlp(guildId, [...shownDrops.map(item => item.id), ...shownNeedIds]))
+          const rankedBlp = await fetchBlp(guildId, [...shownDrops.map(item => item.id), ...shownNeedIds])
+          if (stale) return
+          Object.assign(blpDataMap, rankedBlp)
         }
         // Items first, then the ranked needs (they group under 'Needs' after
         // every boss because getBossOrder falls to 999, D-13).
@@ -910,6 +939,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         if (visibility.error) {
           console.error('Error loading master-sheet visibility:', visibility.error)
           showNotification('error', 'Couldn\'t load rankings. Check your connection and try again.')
+          // Keep the rankings already on screen when only the refresh failed.
+          if (inBackground) return
           setAllItemRankings(itemsData.map((item: LootItem) => ({ item, rankings: [] })))
           setContentLoading(false)
           return
@@ -933,10 +964,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         // no team) are kept so new members who haven't been rostered yet don't
         // vanish; see buildTeamVisibility and issue #165.
         if (activeTeamId && charactersData.length > 0) {
-          const { data: teamMembers } = await supabase
+          const { data: teamMembers, error: teamError } = await supabase
             .from('raid_team_members')
             .select('character_id, raid_team_id')
             .eq('guild_id', guildId)
+          if (teamError) throw teamError
+          if (stale) return
           const isTeamVisible = buildTeamVisibility(teamMembers || [], activeTeamId)
           charactersData = charactersData.filter(c => isTeamVisible(c.id))
           subsData = subsData.filter(s => !!s.character_id && isTeamVisible(s.character_id))
@@ -956,7 +989,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         // Pre-calculate attendance for all characters in a single batched query
         // This replaces N individual queries with just 4 bulk queries total
         const attendanceCache = await calculateAttendanceBatch(
-          (charactersData || []).map((c: CharacterWithRelations) => ({ id: c.id, user_id: c.user_id }))
+          (charactersData || []).map((c: CharacterWithRelations) => ({ id: c.id, user_id: c.user_id })),
+          () => stale,
         )
 
         // Pre-calculate donation bonus for all characters in one query.
@@ -967,6 +1001,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           guildSettings,
           (charactersData || []).map((c: CharacterWithRelations) => c.id),
         )
+        if (stale) return
 
         // Determine minimum raids required for eligibility
         // Eligibility is now computed by computeAttendance() via attendanceCache
@@ -1080,16 +1115,19 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         setAllItemRankings(sortedItemRankings)
 
       } catch (err) {
+        if (stale) return
         console.error('Error loading rankings:', err)
         showNotification('error', 'Couldn\'t load master sheet data. Check your connection and try again.')
+        if (inBackground) return
         setAllItemRankings([])
       }
 
       setContentLoading(false)
     }
 
-    loadAllRankings()
-  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId])
+    void loadAllRankings().finally(() => { if (!stale) sheetLoadPending.current = false })
+    return () => { stale = true }
+  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, awardRefresh])
 
   // Refresh Wowhead tooltips after items are loaded
   // Uses centralized debounced refresh to prevent excessive API calls
@@ -1127,15 +1165,22 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     loadAggregateData()
   }, [viewMode, selectedPhase, phaseTiers, guildId, canManageLoot, activeTeamId])
 
-  // Handle phase switching from query params
+  // Handle phase switching from query params. Each link is followed once, so
+  // choosing another phase afterwards is not undone.
+  const followedLinkRef = useRef<string | null>(null)
   useEffect(() => {
+    const link = searchParams.toString()
+    if (followedLinkRef.current === link) return
     const phaseParam = searchParams.get('phase')
     const itemId = searchParams.get('item')
 
     // If we have a phase parameter, switch to it and store scroll target
     if (phaseParam && phases.length > 0) {
-      const phaseNum = parseInt(phaseParam)
+      // A link may name any phase of a merged group; the sheet opens the group.
+      const linkedPhase = parseInt(phaseParam)
+      const phaseNum = resolvedGroups.find(g => g.phases.includes(linkedPhase))?.canonicalPhase ?? linkedPhase
       const phaseExists = phases.includes(phaseNum)
+      followedLinkRef.current = link
       if (phaseExists && phaseNum !== selectedPhase) {
         if (itemId) {
           scrollPendingRef.current = itemId
@@ -1148,9 +1193,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     } else if (itemId && !phaseParam) {
       // No phase specified, just scroll to item
       scrollPendingRef.current = itemId
+      followedLinkRef.current = link
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, selectedPhase, phases.length])
+  }, [searchParams, selectedPhase, phases.length, resolvedGroups])
 
   // Scroll to item when items are loaded
   useEffect(() => {
@@ -1161,19 +1207,11 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       const itemExists = allItemRankings.some(ir => ir.item.id === itemId)
 
       if (itemExists) {
+        // The sheet mounts a moment after the rankings arrive.
         const timer = setTimeout(() => {
-          const element = document.getElementById(`item-${itemId}`)
-          if (element) {
-            element.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            // Highlight the item briefly
-            element.classList.add('ring-2', 'ring-accent')
-            setTimeout(() => {
-              element.classList.remove('ring-2', 'ring-accent')
-            }, 2000)
-
-            // Clear the pending scroll
-            scrollPendingRef.current = null
-          }
+          if (!sheetRef.current) return
+          sheetRef.current.scrollToItem(itemId)
+          scrollPendingRef.current = null
         }, 600)
 
         return () => clearTimeout(timer)
@@ -1237,10 +1275,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const bossNames = useMemo(() => Object.keys(groupedByBoss).sort((a, b) => getBossOrder(a) - getBossOrder(b)), [groupedByBoss])
 
   const scrollToBoss = useCallback((bossName: string) => {
-    const element = document.getElementById(`boss-${bossName.replace(/\s+/g, '-')}`)
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
+    sheetRef.current?.scrollToBoss(bossName)
   }, [])
 
   const toggleBossCollapse = useCallback((bossName: string) => {
@@ -1293,6 +1328,13 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     item: BossLootItem
     rankings: PlayerRanking[]
   } | null>(null)
+  // Read the open item's rankings from the sheet, so a refresh after an award
+  // also moves the dialog on to the next raider.
+  const candidateRankings = useMemo(() => {
+    if (!candidateModalData) return []
+    return allItemRankings.find(ir => ir.item.id === candidateModalData.item.id)?.rankings ?? candidateModalData.rankings
+  }, [allItemRankings, candidateModalData])
+  const handleAwardComplete = useCallback(() => setAwardRefresh(n => n + 1), [])
 
   const handleItemClick = useCallback((item: BossLootItem, rankings: PlayerRanking[]) => {
     setCandidateModalData({ item, rankings })
@@ -1307,14 +1349,14 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     const ids = new Set<string>()
     if (identity == null) return ids
     // Keys are `${character_id}-${identity}` — match candidates by checking their specific key
-    for (const r of candidateModalData.rankings) {
+    for (const r of candidateRankings) {
       const key = `${r.character_id}-${identity}`
       if (lootReceivedCounts.has(key)) {
         ids.add(r.character_id)
       }
     }
     return ids
-  }, [candidateModalData, lootReceivedCounts])
+  }, [candidateModalData, candidateRankings, lootReceivedCounts])
 
   // Build the Gargul DFT export string. See `formatRankingsForGargul` in
   // domain/loot/gargul-dft.ts — it groups rows that share a wowhead id (e.g.
@@ -1657,7 +1699,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             ) : (
               <div>
                 <Heading level={1}>
-                  Loot Rankings{!initialLoading && selectedPhase !== null && <span className="text-muted-foreground"> · P{selectedPhase}{activePhaseTiers.length > 0 ? ` ${activePhaseTiers.map(t => getRaidShorthand(t.name)).join(', ')}` : ''}</span>}
+                  Loot Rankings{!initialLoading && selectedPhase !== null && <span className="hidden sm:inline text-muted-foreground"> · P{selectedPhase}{activePhaseTiers.length > 0 ? ` ${activePhaseTiers.map(t => getRaidShorthand(t.name)).join(', ')}` : ''}</span>}
                 </Heading>
                 <p className="text-muted-foreground mt-1 text-base">
                   {viewMode === 'aggregate' && canManageLoot
@@ -1666,17 +1708,19 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                 </p>
               </div>
             )}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            {/* On a phone the two buttons share one row, so the sheet starts higher. */}
+            <div className="flex flex-wrap items-center gap-2">
               {hasTeams && (
                 <TeamSelector
                   teams={teams}
                   activeTeamId={activeTeamId}
                   onTeamChange={setTeam}
-                  className="w-40"
+                  className="w-full sm:w-40"
                 />
               )}
               <Button
                 variant="outline"
+                className="flex-1 sm:flex-none"
                 onClick={() => { setShowScoreBreakdown(true); trackClientEvent('score_breakdown_viewed') }}
               >
                 <HugeiconsIcon icon={InformationCircleIcon} size={18} />
@@ -1689,7 +1733,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                   disabled={contentLoading || raidTiers.length === 0 || isExporting}
                   loading={isExporting}
                   loadingText="Exporting..."
-                  className="bg-accent hover:bg-accent/90 text-accent-foreground border-0 shadow-lg"
+                  className="flex-1 sm:flex-none bg-accent hover:bg-accent/90 text-accent-foreground border-0 shadow-lg"
                 >
                   <Image src="/icons/gargul.png" alt="Gargul" width={20} height={20} priority />
                   <span className="hidden sm:inline">Export to Gargul</span>
@@ -1715,6 +1759,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                   variant="rounded"
                   size="sm"
                   value={selectedPhase ?? ''}
+                  aria-label="Phase"
                   onChange={(e) => setSelectedPhase(parseInt(e.target.value))}
                   className="w-full bg-background-elevated font-medium"
                 >
@@ -1795,6 +1840,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                       variant="rounded"
                       size="sm"
                       value={viewMode}
+                      aria-label="View"
                       onChange={(e) => setViewMode(e.target.value as 'rankings' | 'aggregate' | 'raid')}
                       className="bg-background-elevated font-medium"
                     >
@@ -1843,6 +1889,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               <Select
                 variant="rounded"
                 size="sm"
+                aria-label="Jump to boss"
                 onChange={(e) => {
                   if (e.target.value) scrollToBoss(e.target.value)
                   e.target.value = '' // Reset to placeholder
@@ -2013,12 +2060,13 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                 }
                 variant="card"
                 action={canManageLoot
-                  ? { label: 'View submissions', onClick: () => router.push('/master-loot'), variant: 'primary' as const }
+                  ? hasPermission('manage_submissions') ? { label: 'View submissions', onClick: () => router.push('/loot-submissions'), variant: 'primary' as const } : undefined
                   : hasApprovedSubmission ? undefined : { label: 'Create my loot list', onClick: () => router.push('/loot-list'), variant: 'primary' as const }
                 }
               />
             ) : (
               <VirtualizedMasterSheet
+                ref={sheetRef}
                 sortedRaidTiers={sortedRaidTiers}
                 collapsedRaidTiers={collapsedRaidTiers}
                 collapsedBosses={collapsedBosses}
@@ -2045,7 +2093,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <p className="text-foreground-muted text-12">
-              Scores = item rank + attendance + role modifiers + priority bonuses + trial penalty. Ties go to roll. <span className="inline-flex items-center gap-1"><span className="text-yellow-400">(T)</span> = Trial member <InfoTooltip content="Trial members receive a score penalty configured by officers. The penalty is removed when promoted to full member." iconSize={12} /></span>{guildSettings?.new_member_mode === 'minimum_gate' && <> <span className="inline-flex items-center gap-1"><span className="text-red-400">⊘</span> = Ineligible <InfoTooltip content={`Must attend ${guildSettings?.minimum_raid_days || 2}+ raids before becoming eligible for loot. Score still tracks in the background.`} iconSize={12} /></span></>}
+              Scores = item rank + attendance + role modifiers + priority bonuses + trial penalty. Ties go to roll. <span className="inline-flex items-center gap-1"><TrialMark /> = Trial member <InfoTooltip content="Trial members receive a score penalty configured by officers. The penalty is removed when promoted to full member." iconSize={12} /></span>{guildSettings?.new_member_mode === 'minimum_gate' && <> <span className="inline-flex items-center gap-1"><span className="text-destructive" aria-hidden="true">⊘</span> = Ineligible <InfoTooltip content={`Must attend ${guildSettings?.minimum_raid_days || 2}+ raids before becoming eligible for loot. Score still tracks in the background.`} iconSize={12} /></span></>}
             </p>
             {Object.keys(itemPriorities).length > 0 && (
               <p className="text-foreground-muted text-12">
@@ -2080,7 +2128,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             open={!!candidateModalData}
             onClose={() => setCandidateModalData(null)}
             item={candidateModalData?.item ?? null}
-            rankings={candidateModalData?.rankings ?? []}
+            rankings={candidateRankings}
             priority={candidateModalData?.item ? (itemPriorities[candidateModalData.item.id] ?? null) : null}
             receivedCharacterIds={candidateReceivedIds}
             guildSettings={guildSettings ?? {}}
@@ -2088,6 +2136,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             isOfficer={canManageLoot}
             raidTierId={candidateModalData?.item?.raid_tier_id}
             mostRecentRaidEventId={mostRecentRaidEventId}
+            onAwardComplete={handleAwardComplete}
           />
         )}
         </div>

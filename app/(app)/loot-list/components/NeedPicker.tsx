@@ -56,6 +56,7 @@ import type { NeedQuestion, NeedOptionKey } from '@/domain/loot/need-questions'
 import type { NeedDefinition, NeedSlotKey } from '@/domain/loot/needs'
 import { lockedRankTitle } from '@/domain/loot/slot-locks'
 import { cn } from '@/lib/utils'
+import { classTextColor } from '@/lib/class-text-color'
 
 const EditCharacterModal = dynamic(() =>
   import('@/app/components/EditCharacterModal').then((mod) => ({ default: mod.EditCharacterModal })),
@@ -410,6 +411,8 @@ function NeedPickerBody({ character }: { character: Character }) {
     if (!footer || !list || typeof ResizeObserver === 'undefined') return
     const apply = () => {
       list.style.paddingBottom = `${footer.offsetHeight}px`
+      // A row scrolled into view by Tab must also clear the footer (NeedPickerRow reads this).
+      list.style.setProperty('--need-footer-height', `${footer.offsetHeight}px`)
     }
     apply()
     const observer = new ResizeObserver(apply)
@@ -537,7 +540,7 @@ function NeedPickerBody({ character }: { character: Character }) {
           <h2 className="text-3xl font-semibold">{NEED_PICKER_COPY.title}</h2>
           <p className="mt-1 text-md text-foreground-secondary">{NEED_PICKER_COPY.orderHelper}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="text-lg font-semibold" style={{ color: character.class?.color_hex }}>
+            <span className="text-lg font-semibold" style={{ color: classTextColor(character.class?.color_hex) }}>
               {character.name}
             </span>
             <button

@@ -36,7 +36,7 @@ export function WeekGroup({
       <Button
         variant="ghost"
         onClick={() => onToggle(weekStart)}
-        className="flex items-center gap-3 w-full group p-0 h-auto hover:bg-transparent"
+        className="flex flex-wrap items-center justify-start gap-x-3 gap-y-1 w-full group p-0 h-auto hover:bg-transparent whitespace-normal text-left"
       >
         {isExpanded ? (
           <HugeiconsIcon

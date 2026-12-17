@@ -99,9 +99,13 @@ function priorityEmbed(payload) {
       description: `${itemLine}\n\n_No raiders have ranked this item._`,
     };
   }
+  // Raiders who gave the item the same rank share a place: 1, 1, 3. The list
+  // comes sorted by rank, and the app shares places on a tie the same way.
+  let place = 1;
   const lines = payload.raiders.map((r, i) => {
+    if (i > 0 && r.rank !== payload.raiders[i - 1].rank) place = i + 1;
     const classPart = r.class ? ` *(${r.class})*` : '';
-    return `\`#${i + 1}\` **${r.name}**${classPart} · rank ${r.rank}`;
+    return `\`#${place}\` **${r.name}**${classPart} · rank ${r.rank}`;
   });
   return {
     color: EMBED_COLOR_ORANGE,

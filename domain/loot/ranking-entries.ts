@@ -25,6 +25,35 @@ export function bestEntryPerCharacter<T extends { character_id: string }>(rankin
   return out
 }
 
+/** Two scores this close are a tie. The app never orders tied raiders itself. */
+export const TIE_MARGIN = 0.01
+
+/**
+ * The entries tied for the lead, or none when nobody shares it. Pass rankings
+ * sorted best first. Only eligible raiders count, each by their best entry, so
+ * a raider who is not eligible neither makes a tie nor hides one below them.
+ * Every view that marks a tie uses this, so they cannot disagree.
+ */
+export function tiedForLead<T extends { character_id: string; loot_score: number; is_eligible: boolean }>(
+  rankings: readonly T[],
+): T[] {
+  const eligible = bestEntryPerCharacter(rankings.filter(r => r.is_eligible))
+  const tied = eligible.filter(r => Math.abs(r.loot_score - eligible[0].loot_score) < TIE_MARGIN)
+  return tied.length > 1 ? tied : []
+}
+
+/**
+ * The place of each entry in rankings sorted best first. Equal scores share a
+ * place and the next one skips ahead: 1, 1, 3.
+ */
+export function sharedPlaces(rankings: readonly { loot_score: number }[]): number[] {
+  let first = 0
+  return rankings.map((r, i) => {
+    if (Math.abs(rankings[first].loot_score - r.loot_score) >= TIE_MARGIN) first = i
+    return first + 1
+  })
+}
+
 /**
  * Summary counts for one item: the number of lists (distinct raiders) and the
  * mean of each list's best rank (highest rank number).

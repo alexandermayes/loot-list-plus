@@ -64,12 +64,12 @@ export default function ManagementToolbar({
               </Button>
             </>
           )}
-          <Link href={`/reserve/runs/${runId}`}>
-            <Button variant="ghost" size="sm">
+          <Button asChild variant="ghost" size="sm">
+            <Link href={`/reserve/runs/${runId}`}>
               Awards, exports, audit log
               <HugeiconsIcon icon={ArrowRight02Icon} size={16} />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </div>
     </div>

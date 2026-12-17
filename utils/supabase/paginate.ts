@@ -10,6 +10,15 @@
  */
 export const IN_FILTER_CHUNK_SIZE = 100
 
+/** Split an id list into the pieces one `.in()` filter can carry. */
+export function chunkIds(ids: readonly string[]): string[][] {
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += IN_FILTER_CHUNK_SIZE) {
+    chunks.push(ids.slice(i, i + IN_FILTER_CHUNK_SIZE))
+  }
+  return chunks
+}
+
 /**
  * Iterate a Supabase select query past the server-side 1000-row cap.
  *

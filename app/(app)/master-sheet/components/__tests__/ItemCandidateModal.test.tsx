@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ItemCandidateModal } from '../ItemCandidateModal'
 import type { PlayerRanking, LootItem } from '../BossSection'
@@ -202,10 +202,10 @@ describe('ItemCandidateModal second copy on one raid night', () => {
     ])
     renderModal([ranking(), ranking({ player_name: 'Jaina', character_id: 'char-jaina', loot_score: 5 })])
 
-    // Cancel (the row button reads Cancel while confirming).
+    // Cancel (the row button reads Cancel while confirming; the prompt has its own, after it).
     await startAward()
     expect(await screen.findByText(C1)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0])
     expect(screen.queryByText(C1)).not.toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Award' })[0])
     expect(screen.getByRole('button', { name: 'Confirm award' })).toBeInTheDocument()
@@ -239,6 +239,314 @@ describe('ItemCandidateModal second copy on one raid night', () => {
     expect(screen.queryByRole('button', { name: C2 })).not.toBeInTheDocument()
     expect(toasts('error')).toEqual([])
     expect(onAwardComplete).toHaveBeenCalledTimes(1)
+  })
+})
+
+// One intended award is one request, whatever key or button confirms it, and
+// Escape backs out of the award prompt without closing the whole dialog.
+describe('ItemCandidateModal award safety', () => {
+  beforeEach(() => {
+    showNotification.mockReset()
+    vi.unstubAllGlobals()
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  async function openNote() {
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'override')
+    const note = screen.getByPlaceholderText('Explain the override...')
+    await userEvent.type(note, 'Council vote')
+    return note
+  }
+
+  it('S1 Enter in the note field sends one award', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    await openNote()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    expect(posts).toHaveLength(1)
+    expect(posts[0].items[0]).toMatchObject({ reason: 'override', note: 'Council vote' })
+  })
+
+  it('S2 holding Enter or double-clicking Confirm sends one award', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    const note = await openNote()
+    for (const repeat of [false, true, true]) fireEvent.keyDown(note, { key: 'Enter', repeat })
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    expect(posts).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    const confirm = screen.getByRole('button', { name: 'Confirm award' })
+    act(() => {
+      confirm.click()
+      confirm.click()
+    })
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS, SUCCESS]))
+    expect(posts).toHaveLength(2)
+  })
+
+  it('S3 Enter on Cancel cancels and records nothing', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    screen.getAllByRole('button', { name: 'Cancel' })[0].focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.queryByRole('button', { name: 'Confirm award' })).not.toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+  })
+
+  it('S3b the prompt has its own Cancel, which records nothing and returns focus to the row', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    const prompt = screen.getByRole('form', { name: /^Award / })
+    await userEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('button', { name: 'Confirm award' })).not.toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Award' })).toHaveFocus()
+  })
+
+  it('S3c Enter on the prompt\'s Cancel cancels instead of confirming', async () => {
+    const { posts } = stubFetch([])
+    renderModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    within(screen.getByRole('form', { name: /^Award / })).getByRole('button', { name: 'Cancel' }).focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.queryByRole('button', { name: 'Confirm award' })).not.toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+  })
+
+  it('S3d every candidate has a visible Award button, filled only for the leaders', async () => {
+    stubFetch([])
+    renderModal([
+      ranking(),
+      ranking({ player_name: 'Jaina', character_id: 'char-jaina' }),
+      ranking({ player_name: 'Uther', character_id: 'char-uther', loot_score: 5 }),
+    ])
+    const buttons = screen.getAllByRole('button', { name: 'Award' })
+    expect(buttons).toHaveLength(3)
+    for (const b of buttons) expect(b.className).not.toContain('opacity-0')
+    // Thrall and Jaina share the top score; Uther trails.
+    expect(buttons[0].className).toBe(buttons[1].className)
+    expect(buttons[2].className).not.toBe(buttons[0].className)
+  })
+
+  // The fill is the Button's primary variant; compare against known rows so the
+  // tests do not depend on its class names.
+  const fills = () => screen.getAllByRole('button', { name: 'Award' }).map(b => b.className)
+
+  it('S3e the fill goes to the best eligible raider, and the top scorer can still be awarded (MS-09)', async () => {
+    stubFetch([])
+    renderModal([
+      ranking({ is_eligible: false }),
+      ranking({ player_name: 'Uther', character_id: 'char-uther', loot_score: 5 }),
+      ranking({ player_name: 'Jaina', character_id: 'char-jaina', loot_score: 3 }),
+    ])
+    const [top, best, rest] = fills()
+    expect(best).not.toBe(top)
+    expect(top).toBe(rest)
+    for (const b of screen.getAllByRole('button', { name: 'Award' })) expect(b).toBeEnabled()
+  })
+
+  it('S3f every eligible raider tied for the best score gets the fill (MS-09)', async () => {
+    stubFetch([])
+    renderModal([
+      ranking({ is_eligible: false }),
+      ranking({ player_name: 'Uther', character_id: 'char-uther', loot_score: 5 }),
+      ranking({ player_name: 'Jaina', character_id: 'char-jaina', loot_score: 5 }),
+      ranking({ player_name: 'Rexxar', character_id: 'char-rexxar', loot_score: 2 }),
+    ])
+    const [top, uther, jaina, rexxar] = fills()
+    expect(uther).toBe(jaina)
+    expect(uther).not.toBe(top)
+    expect(rexxar).toBe(top)
+  })
+
+  it('S3g nobody gets the fill when nobody is eligible (MS-09)', async () => {
+    stubFetch([])
+    renderModal([
+      ranking({ is_eligible: false }),
+      ranking({ player_name: 'Uther', character_id: 'char-uther', loot_score: 5, is_eligible: false }),
+    ])
+    expect(new Set(fills()).size).toBe(1)
+  })
+
+  it('S4 the first Escape closes the award prompt and the second closes the dialog', async () => {
+    stubFetch([])
+    const onClose = vi.fn()
+    render(
+      <ItemCandidateModal
+        open
+        onClose={onClose}
+        item={ITEM}
+        rankings={[ranking()]}
+        priority={null}
+        receivedCharacterIds={new Set()}
+        guildSettings={{}}
+        guildId="guild-1"
+        isOfficer
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: 'Confirm award' })).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('S5 a failed award keeps the reason and note so the officer can retry', async () => {
+    const { posts } = stubFetch([{ index: 0, success: false, error: 'boom' }])
+    renderModal()
+    const note = await openNote()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm award' }))
+    await waitFor(() => expect(toasts('error')).toEqual(['Failed to award: boom']))
+    expect(note).toHaveValue('Council vote')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm award' }))
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    expect(posts).toHaveLength(2)
+  })
+
+  it('S5b a failed award leaves focus in the note field', async () => {
+    stubFetch([{ index: 0, success: false, error: 'boom' }])
+    renderModal()
+    const note = await openNote()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(toasts('error')).toEqual(['Failed to award: boom']))
+    expect(note).toHaveFocus()
+  })
+
+  it('S6 cancelling gives focus back to the row that opened the prompt', async () => {
+    stubFetch([])
+    renderModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Award' })).toHaveFocus()
+  })
+
+  function modalProps(rankings: PlayerRanking[]): ComponentProps<typeof ItemCandidateModal> {
+    return {
+      open: true, onClose: () => {}, item: ITEM, rankings, priority: null, receivedCharacterIds: new Set(),
+      guildSettings: {}, guildId: 'guild-1', isOfficer: true,
+    }
+  }
+
+  it('S9 the prompt and the record follow a refresh that lands while it is open', async () => {
+    const { posts } = stubFetch([])
+    const { rerender } = render(<ItemCandidateModal {...modalProps([ranking()])} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Award' }))
+    rerender(<ItemCandidateModal {...modalProps([
+      ranking({ character_id: 'char-jaina', player_name: 'Jaina', loot_score: 14 }),
+      ranking({ loot_score: 12, attendance_score: 7 }),
+    ])} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm award' }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].items[0]).toMatchObject({
+      character_id: 'char-thrall',
+      decision_context: { winner_score: 12, winner_components: { attendanceScore: 7 }, was_score_winner: false },
+    })
+  })
+
+  it('S10 a recorded award leaves focus in the dialog even when the row has gone', async () => {
+    stubFetch([])
+    const { rerender } = render(<ItemCandidateModal {...modalProps([ranking()])} />)
+    await startAward()
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    rerender(<ItemCandidateModal {...modalProps([])} />)
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+  })
+
+  it('S7 a failed history read says so instead of "not awarded yet", and retries', async () => {
+    let fail = true
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(
+      url.startsWith('/api/loot-history') && fail
+        ? ({ ok: false, status: 500, json: () => Promise.resolve({}) } as Response)
+        : ({ ok: true, status: 200, json: () => Promise.resolve({ data: [], characters: {} }) } as Response),
+    )))
+    renderModal()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load recent awards")
+    expect(screen.queryByText("This item hasn't been awarded yet.")).not.toBeInTheDocument()
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText("This item hasn't been awarded yet.")).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('S8 a viewer without loot permission gets no award or undo control', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ data: [{ id: 'a1', character_name: 'Jaina', character_class_color: null, awarded_date: '2026-12-01', awarded_by_name: null, notes: null }] }),
+    } as Response)))
+    render(
+      <ItemCandidateModal open onClose={() => {}} item={ITEM} rankings={[ranking()]} priority={null}
+        receivedCharacterIds={new Set()} guildSettings={{}} guildId="guild-1" isOfficer={false} />,
+    )
+    expect(await screen.findByText('Jaina')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Award' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  })
+})
+
+describe('ItemCandidateModal ties (MS-09)', () => {
+  const jaina = (o: Partial<PlayerRanking> = {}) => ranking({ player_name: 'Jaina', character_id: 'char-jaina', ...o })
+  const uther = (o: Partial<PlayerRanking> = {}) => ranking({ player_name: 'Uther', character_id: 'char-uther', ...o })
+  const places = () => screen.getAllByRole('row').slice(1).map(row => row.querySelector('td')?.textContent)
+
+  it('T1 tied raiders share a place and the next one skips ahead', async () => {
+    stubFetch([])
+    renderModal([ranking(), jaina(), uther({ loot_score: 5 })])
+    expect(places()).toEqual(['1', '1', '3'])
+    expect(screen.getByText(/2-way tie at/)).toBeInTheDocument()
+  })
+
+  it('T2 the default reason does not claim a score win, and what is saved stays the same', async () => {
+    const { posts } = stubFetch([{ index: 0, success: true, id: 'hist-1' }])
+    renderModal([ranking(), jaina()])
+    await userEvent.click(screen.getAllByRole('button', { name: 'Award' })[1])
+    const reason = screen.getByRole('combobox', { name: 'Reason' }) as HTMLSelectElement
+    expect(reason.selectedOptions[0].textContent).toBe('No reason given')
+    expect([...reason.options].filter(o => /score winner/i.test(o.textContent ?? ''))).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm award' }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].items[0]).toMatchObject({
+      reason: null,
+      decision_context: { outcome_type: 'score', was_score_winner: true, tied_at_top: true },
+    })
+  })
+
+  it('T3 a raider who is not eligible makes neither a tie nor a close contest', async () => {
+    stubFetch([])
+    renderModal([ranking({ is_eligible: false }), jaina(), uther({ loot_score: 5 })])
+    expect(screen.queryByText(/-way tie at/)).toBeNull()
+    expect(screen.queryByText(/Close contest/)).toBeNull()
+  })
+
+  it('T4 a close contest names the eligible pair by the places the table shows', async () => {
+    stubFetch([])
+    renderModal([ranking({ loot_score: 12, is_eligible: false }), jaina({ loot_score: 10 }), uther({ loot_score: 9.5, attendance_score: 4.5 })])
+    const banner = screen.getByText(/Close contest/).closest('div')!.parentElement as HTMLElement
+    expect(banner.textContent).toMatch(/#2Jaina10\.00vs#3Uther9\.50/)
+    expect(banner.textContent).toContain('for #2)')
+    expect(banner.textContent).not.toContain('Thrall')
+    expect(places()).toEqual(['1', '2', '3'])
+  })
+
+  it('T5 the saved snapshot still counts every raider, eligible or not', async () => {
+    const { posts } = stubFetch([{ index: 0, success: true, id: 'hist-1' }])
+    renderModal([ranking({ loot_score: 12, is_eligible: false }), jaina({ loot_score: 10 })])
+    await startAward(1)
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].items[0]).toMatchObject({
+      decision_context: { was_score_winner: false, tied_at_top: false, gap_to_next: 2 },
+    })
   })
 })
 

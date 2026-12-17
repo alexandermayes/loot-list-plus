@@ -7,6 +7,8 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import nextDynamic from 'next/dynamic'
 import { Card } from '@/components/ui/card'
+import { ErrorState } from '@/components/ui/error-state'
+import { diffAttendance, diffLoot, lootToText, numberNewAwards, type SavedAttendance } from './components/import-diff'
 import { sendAttendanceBulk, importSaveFailureMessage, type AttendanceSaveFailure } from './components/attendance-save'
 
 const LootHistoryTab = nextDynamic(() => import('./components/LootHistoryTab'), {
@@ -109,6 +111,7 @@ interface LinkedAttendanceUpdate {
   no_call_no_show: boolean
   was_late: boolean
   was_benched: boolean
+  is_excused: boolean
 }
 
 interface UnlinkedAttendanceUpdate {
@@ -119,7 +122,11 @@ interface UnlinkedAttendanceUpdate {
   no_call_no_show: boolean
   was_late: boolean
   was_benched: boolean
+  is_excused: boolean
 }
+
+// Proposed copy; owner sign-off is pending.
+const RAID_LOAD_ERROR = "Couldn't load raid days. Check your connection and try again."
 
 export default function RaidTrackingPage() {
   const [members, setMembers] = useState<Member[]>([])
@@ -131,6 +138,10 @@ export default function RaidTrackingPage() {
   const [expandedRaids, setExpandedRaids] = useState<Set<string>>(new Set())
   const [expandedWeeks, setExpandedWeeks] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  // Raids whose attendance could not be read; their rows must not look unmarked.
+  const [failedRaids, setFailedRaids] = useState<Set<string>>(new Set())
   const [guildSettings, setGuildSettings] = useState<GuildSettings | null>(null)
   const [showSkipModal, setShowSkipModal] = useState<{ raidId: string, date: string } | null>(null)
   const [skipReason, setSkipReason] = useState('')
@@ -276,11 +287,7 @@ export default function RaidTrackingPage() {
 
       // Pre-fill loot so users can see existing data
       const lootEntries = raidLoot[raidId] || []
-      const formattedDate = raidDate.replace(/-/g, '/').split('/').reverse().join('/')
-      const lootLines = lootEntries.map(entry =>
-        `${formattedDate};[${entry.item_wowhead_id}];${entry.character_name}`
-      )
-      const lootStr = lootLines.join('\n')
+      const lootStr = lootToText(lootEntries, raidDate)
       setLootData(lootStr)
       setInitialLootData(lootStr)
     }
@@ -288,6 +295,9 @@ export default function RaidTrackingPage() {
 
   useEffect(() => {
     if (guildLoading) return
+    // A team or guild switch mid-load must not let the older answer land last.
+    let stale = false
+    const isStale = () => stale
 
     const loadData = async () => {
       if (!hasPermission('manage_attendance')) {
@@ -301,6 +311,7 @@ export default function RaidTrackingPage() {
       }
 
       setLoading(true)
+      setLoadFailed(false)
       try {
         // Fire auto-link in the background so it overlaps with the cold-load
         // reads. We still await it before generateRaidDates because that path
@@ -317,7 +328,7 @@ export default function RaidTrackingPage() {
               .from('raid_team_members')
               .select('character_id')
               .eq('raid_team_id', activeTeamId)
-          : Promise.resolve({ data: null as { character_id: string }[] | null })
+          : Promise.resolve({ data: null as { character_id: string }[] | null, error: null })
 
         const [settingsResponse, membersResponse, aliasResult, teamMembersResult] =
           await Promise.all([
@@ -331,6 +342,12 @@ export default function RaidTrackingPage() {
               .eq('guild_id', activeGuild.id),
             teamMembersQuery,
           ])
+
+        if (isStale()) return
+        // Missing settings, members or team would show the wrong days or raiders.
+        if (!settingsResponse.ok || !membersResponse.ok || teamMembersResult.error) {
+          throw new Error('raid tracking read failed')
+        }
 
         // Settings
         let settings: GuildSettings | null = null
@@ -379,19 +396,21 @@ export default function RaidTrackingPage() {
 
         // Generate and load raid dates
         if (settings) {
-          await generateRaidDates(activeGuild.id, settings, currentExpansion)
+          await generateRaidDates(activeGuild.id, settings, currentExpansion, isStale)
         }
       } catch (error) {
         console.error('Error loading raid tracking data:', error)
+        if (!isStale()) setLoadFailed(true)
       } finally {
-        setLoading(false)
+        if (!isStale()) setLoading(false)
       }
     }
 
     loadData().catch(console.error)
-  }, [guildLoading, activeGuild, hasPermission, currentExpansion, activeTeamId])
+    return () => { stale = true }
+  }, [guildLoading, activeGuild, hasPermission, currentExpansion, activeTeamId, reloadKey])
 
-  const generateRaidDates = async (guildId: string, settings: GuildSettings | null, expansion: GuildExpansion | null) => {
+  const generateRaidDates = async (guildId: string, settings: GuildSettings | null, expansion: GuildExpansion | null, isStale: () => boolean) => {
     // Use expansion raid schedule if available, fall back to guild settings for backwards compatibility
     const raidScheduleSource = expansion?.raid_days_per_week != null ? expansion : settings
     const { raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day } = raidScheduleSource!
@@ -438,27 +457,21 @@ export default function RaidTrackingPage() {
     // events, and returns all events in the date range.
     let allEvents: (RaidEvent & { raid_team_id?: string | null })[] = []
     if (dates.length > 0) {
-      try {
-        const res = await fetch('/api/raid-events/ensure', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            guild_id: guildId,
-            dates,
-            expansion_id: expansion?.expansion_id,
-            raid_team_id: activeTeamId || undefined,
-          })
+      const res = await fetch('/api/raid-events/ensure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guild_id: guildId,
+          dates,
+          expansion_id: expansion?.expansion_id,
+          raid_team_id: activeTeamId || undefined,
         })
-        if (res.ok) {
-          const result = await res.json()
-          allEvents = result.events || []
-        } else {
-          const err = await res.json().catch(() => ({}))
-          console.error('Failed to ensure raid events:', err)
-        }
-      } catch (e) {
-        console.error('Failed to ensure raid events:', e)
+      })
+      if (!res.ok) {
+        console.error('Failed to ensure raid events:', await res.json().catch(() => ({})))
+        throw new Error('raid events read failed')
       }
+      allEvents = (await res.json()).events || []
     }
 
     // Filter events by team when a team is selected
@@ -516,8 +529,11 @@ export default function RaidTrackingPage() {
 
     }
 
-    if (deduplicatedEvents && deduplicatedEvents.length > 0) {
-      setRaidDates(deduplicatedEvents)
+    if (isStale()) return
+    // Also when there are none: the previous team's raids must not stay on screen.
+    setRaidDates(deduplicatedEvents)
+
+    if (deduplicatedEvents.length > 0) {
 
       // Batch-fetch summary counts for all raid headers (attended/signed-up/loot).
       // Paginate both reads — they easily exceed the 1000-row PostgREST cap on
@@ -556,10 +572,13 @@ export default function RaidTrackingPage() {
         for (const r of lootCounts) {
           if (counts[r.raid_event_id]) counts[r.raid_event_id].loot++
         }
+        if (isStale()) return
         setRaidSummaryCounts(counts)
       } catch {
         // Not critical - headers will show 0 until expanded
       }
+
+      if (isStale()) return
 
       // Auto-expand the two most recent weeks (covers "this week + last week")
       const effectiveFirstRaidDay = raidScheduleSource?.first_raid_day ?? 0
@@ -599,12 +618,27 @@ export default function RaidTrackingPage() {
     return toDateString(weekStart)
   }
 
-  const loadRaidAttendance = useCallback(async (raidId: string) => {
+  /** Reads one raid's attendance and loot. False when either read failed. */
+  const loadRaidAttendance = useCallback(async (raidId: string): Promise<boolean> => {
+    setFailedRaids(prev => {
+      if (!prev.has(raidId)) return prev
+      const next = new Set(prev)
+      next.delete(raidId)
+      return next
+    })
+
     // Load attendance records
-    const { data: records } = await supabase
+    const { data: records, error: recordsError } = await supabase
       .from('attendance_records')
       .select('character_id, character_name, signed_up, attended, no_call_no_show, was_late, was_benched, is_excused')
       .eq('raid_event_id', raidId)
+
+    // An empty roster here would invite "Mark all attended" over saved marks.
+    if (recordsError) {
+      console.error('Error loading attendance:', recordsError)
+      setFailedRaids(prev => new Set(prev).add(raidId))
+      return false
+    }
 
     const attendanceMap: Record<string, AttendanceStatus> = {}
     const unlinked: UnlinkedAttendee[] = []
@@ -625,7 +659,8 @@ export default function RaidTrackingPage() {
           attended: r.attended,
           no_call_no_show: r.no_call_no_show,
           was_late: r.was_late,
-          was_benched: r.was_benched
+          was_benched: r.was_benched,
+          is_excused: r.is_excused
         }
       } else if (r.character_name) {
         // Unlinked attendee - only skip if a linked record for this member already exists
@@ -641,7 +676,8 @@ export default function RaidTrackingPage() {
               attended: r.attended,
               no_call_no_show: r.no_call_no_show,
               was_late: r.was_late,
-              was_benched: r.was_benched
+              was_benched: r.was_benched,
+              is_excused: r.is_excused
             }
           })
         }
@@ -661,6 +697,8 @@ export default function RaidTrackingPage() {
           awarded_date,
           character_name,
           character_id,
+          loot_item_id,
+          award_copy,
           loot_items (
             name,
             wowhead_id,
@@ -670,7 +708,9 @@ export default function RaidTrackingPage() {
         .eq('raid_event_id', raidId)
         .order('awarded_date', { ascending: false })
 
-      if (!lootError && lootRecords) {
+      if (lootError) throw lootError
+
+      if (lootRecords) {
         // Get character IDs that are not null
         const characterIds = lootRecords
           .map((r: { character_id: string | null }) => r.character_id)
@@ -694,7 +734,7 @@ export default function RaidTrackingPage() {
           }
         }
 
-        const lootEntries: RaidLootEntry[] = lootRecords.map((r: { id: string; character_id: string | null; character_name: string | null; awarded_date: string; loot_items?: { name?: string | null; wowhead_id?: number | null; kind?: string | null } | null }) => {
+        const lootEntries: RaidLootEntry[] = lootRecords.map((r: { id: string; character_id: string | null; character_name: string | null; awarded_date: string; loot_item_id: string | null; award_copy: number | null; loot_items?: { name?: string | null; wowhead_id?: number | null; kind?: string | null } | null }) => {
           const charInfo = r.character_id ? characterMap[r.character_id] : null
           return {
             id: r.id,
@@ -705,17 +745,18 @@ export default function RaidTrackingPage() {
             item_name: r.loot_items?.name || 'Unknown Item',
             // D-13: null for a need award so ItemLink renders a NeedLabel, never item=0
             item_wowhead_id: wowheadIdForDisplay(r.loot_items),
-            awarded_date: r.awarded_date
+            awarded_date: r.awarded_date,
+            loot_item_id: r.loot_item_id,
+            award_copy: r.award_copy
           }
         })
         setRaidLoot(prev => ({ ...prev, [raidId]: lootEntries }))
-      } else {
-        setRaidLoot(prev => ({ ...prev, [raidId]: [] }))
       }
+      return true
     } catch (e) {
       console.error('Loot history loading exception:', e)
       showNotification('error', 'Couldn\'t load loot history for this raid. Try again.')
-      setRaidLoot(prev => ({ ...prev, [raidId]: [] }))
+      return false
     }
   }, [supabase, showNotification])
 
@@ -735,8 +776,29 @@ export default function RaidTrackingPage() {
     }
   }, [loadRaidAttendance])
 
+  // Saves for one raider run in order, so quick clicks end on the last one.
+  const saveQueueRef = useRef(new Map<string, Promise<unknown>>())
+  const saveAttendance = useCallback(async (raidId: string, records: Array<Record<string, unknown> & { character_id: string }>, message: string) => {
+    const keys = records.map(record => `${raidId}:${record.character_id}`)
+    const queue = saveQueueRef.current
+    const run = Promise.all(keys.map(key => queue.get(key))).then(() => sendAttendanceBulk('POST', {
+      guild_id: latestRef.current.activeGuild?.id,
+      action: 'upsert',
+      records,
+      onConflict: 'raid_event_id,character_id'
+    }))
+    keys.forEach(key => queue.set(key, run))
+    const failure = await run
+    if (failure) {
+      showNotification('error', failure.error || message)
+      await loadRaidAttendance(raidId)
+    }
+  }, [showNotification, loadRaidAttendance])
+
   const setAttendanceStatus = useCallback(async (raidId: string, characterId: string, userId: string, state: CellState) => {
-    const { attendance: latestAttendance, activeGuild: latestGuild } = latestRef.current
+    const { attendance: latestAttendance } = latestRef.current
+    // Not read yet: saving now would overwrite a mark we have not seen.
+    if (!latestAttendance[raidId]) return
     const current = latestAttendance[raidId]?.[characterId]
     const preserveSignedUp = current?.signed_up || false
 
@@ -771,25 +833,12 @@ export default function RaidTrackingPage() {
       }
     }))
 
-    const payload = { raid_event_id: raidId, character_id: characterId, user_id: userId, ...newStatus }
-    const res = await fetch('/api/attendance/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        guild_id: latestGuild?.id,
-        action: 'upsert',
-        records: [payload],
-        onConflict: 'raid_event_id,character_id'
-      })
-    })
-
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}))
-      console.error('Failed to save attendance:', errBody)
-      showNotification('error', errBody.error || 'Couldn\'t save attendance. Try again.')
-      await loadRaidAttendance(raidId)
-    }
-  }, [showNotification, loadRaidAttendance])
+    await saveAttendance(
+      raidId,
+      [{ raid_event_id: raidId, character_id: characterId, user_id: userId, ...newStatus }],
+      'Couldn\'t save attendance. Try again.'
+    )
+  }, [saveAttendance])
 
   const cycleStatus = useCallback((raidId: string, characterId: string, userId: string) => {
     const current = latestRef.current.attendance[raidId]?.[characterId]
@@ -801,59 +850,58 @@ export default function RaidTrackingPage() {
   }, [setAttendanceStatus])
 
   const markAllAttended = useCallback(async (raidId: string, raidMembers: Member[]) => {
-    for (const member of raidMembers) {
-      const state = getCellState(latestRef.current.attendance[raidId]?.[member.character_id])
-      if (state === 'empty') {
-        await setAttendanceStatus(raidId, member.character_id, member.user_id, 'attended')
-      }
-    }
-  }, [setAttendanceStatus])
-
-  const toggleSignup = useCallback(async (raidId: string, characterId: string, userId: string) => {
-    const { attendance: latestAttendance, activeGuild: latestGuild } = latestRef.current
-    const current = latestAttendance[raidId]?.[characterId]
-    const newSignedUp = !current?.signed_up
+    const current = latestRef.current.attendance[raidId]
+    if (!current) return
+    const records = raidMembers
+      .filter(member => getCellState(current[member.character_id]) === 'empty')
+      .map(member => ({
+        raid_event_id: raidId,
+        character_id: member.character_id,
+        user_id: member.user_id,
+        signed_up: current[member.character_id]?.signed_up || false,
+        attended: true,
+        no_call_no_show: false,
+        was_late: false,
+        was_benched: false,
+        is_excused: false,
+      }))
+    if (records.length === 0) return
 
     setAttendance(prev => ({
       ...prev,
       [raidId]: {
         ...(prev[raidId] || {}),
-        [characterId]: {
-          signed_up: newSignedUp,
-          attended: current?.attended || false,
-          no_call_no_show: current?.no_call_no_show || false,
-          was_late: current?.was_late || false,
-          was_benched: current?.was_benched || false
-        }
+        ...Object.fromEntries(records.map(({ character_id, raid_event_id: _raid, user_id: _user, ...status }) => [character_id, status])),
       }
     }))
+    await saveAttendance(raidId, records, 'Couldn\'t save attendance. Try again.')
+  }, [saveAttendance])
 
-    const res = await fetch('/api/attendance/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        guild_id: latestGuild?.id,
-        action: 'upsert',
-        records: [{
-          raid_event_id: raidId,
-          character_id: characterId,
-          user_id: userId,
-          signed_up: newSignedUp,
-          attended: current?.attended || false,
-          no_call_no_show: current?.no_call_no_show || false,
-          was_late: current?.was_late || false,
-          was_benched: current?.was_benched || false
-        }],
-        onConflict: 'raid_event_id,character_id'
-      })
-    })
-
-    if (!res.ok) {
-      console.error('Failed to toggle signup')
-      showNotification('error', 'Couldn\'t save signup status. Try again.')
-      await loadRaidAttendance(raidId)
+  const toggleSignup = useCallback(async (raidId: string, characterId: string, userId: string) => {
+    const { attendance: latestAttendance } = latestRef.current
+    // Not read yet: saving now would overwrite a mark we have not seen.
+    if (!latestAttendance[raidId]) return
+    const current = latestAttendance[raidId]?.[characterId]
+    const newStatus: AttendanceStatus = {
+      signed_up: !current?.signed_up,
+      attended: current?.attended || false,
+      no_call_no_show: current?.no_call_no_show || false,
+      was_late: current?.was_late || false,
+      was_benched: current?.was_benched || false,
+      is_excused: current?.is_excused || false,
     }
-  }, [showNotification, loadRaidAttendance])
+
+    setAttendance(prev => ({
+      ...prev,
+      [raidId]: { ...(prev[raidId] || {}), [characterId]: newStatus }
+    }))
+
+    await saveAttendance(
+      raidId,
+      [{ raid_event_id: raidId, character_id: characterId, user_id: userId, ...newStatus }],
+      'Couldn\'t save signup status. Try again.'
+    )
+  }, [saveAttendance])
 
   const removeFromAttendance = useCallback((raidId: string, characterId: string) => {
     confirm({
@@ -1072,8 +1120,11 @@ export default function RaidTrackingPage() {
       await loadLootItems()
 
       if (hasImportedData) {
-        if (!latestRef.current.attendance[raid.id]) {
-          await loadRaidAttendance(raid.id)
+        // Editing starts from what is saved; without it the boxes would look empty.
+        const { attendance: loaded, raidLoot: loadedLoot } = latestRef.current
+        if ((!loaded[raid.id] || !loadedLoot[raid.id]) && !(await loadRaidAttendance(raid.id))) {
+          showNotification('error', 'Couldn\'t load this raid\'s saved data. Try again.')
+          return
         }
         setLootData('')
         setShowImportModal({ raidId: raid.id, date: raid.raid_date, isEdit: true })
@@ -1092,7 +1143,7 @@ export default function RaidTrackingPage() {
     // loadLootItems is intentionally not in deps — it's defined later in the file
     // and is stable via useCallback below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadRaidAttendance])
+  }, [loadRaidAttendance, showNotification])
 
   const deleteLootEntry = useCallback((lootId: string, raidId: string) => {
     confirm({
@@ -1155,7 +1206,8 @@ export default function RaidTrackingPage() {
           attended: importType === 'attendance',
           no_call_no_show: false,
           was_late: false,
-          was_benched: false
+          was_benched: false,
+          is_excused: false
         })
       } else {
         const nameLower = name.toLowerCase()
@@ -1169,7 +1221,8 @@ export default function RaidTrackingPage() {
           attended: importType === 'attendance',
           no_call_no_show: false,
           was_late: false,
-          was_benched: false
+          was_benched: false,
+          is_excused: false
         })
       }
     })
@@ -1368,70 +1421,37 @@ export default function RaidTrackingPage() {
   }
 
   // Clear all saved attendance and loot data for a raid
-  const clearRaidData = async () => {
+  const clearRaidData = () => {
     if (!showImportModal || !activeGuild) return
+    const { raidId } = showImportModal
+    const guildId = activeGuild.id
 
-    const confirmed = window.confirm(
-      'Are you sure you want to clear ALL attendance and loot data for this raid? This cannot be undone.'
-    )
-    if (!confirmed) return
+    confirm({
+      title: 'Clear raid data',
+      description: 'This removes all attendance and loot saved for this raid. You can\'t undo it.',
+      confirmLabel: 'Clear data',
+      variant: 'danger',
+      onConfirm: async () => {
+        setImporting(true)
+        const attendanceFailure = await sendAttendanceBulk('DELETE', { guild_id: guildId, raid_event_id: raidId })
+        const lootCleared = await fetch('/api/loot-history/bulk', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, raid_event_id: raidId })
+        }).then(res => res.ok, () => false)
 
-    setImporting(true)
+        if (attendanceFailure) showNotification('error', 'Couldn\'t clear attendance data. Try again.')
+        if (!lootCleared) showNotification('error', 'Couldn\'t clear loot data. Try again.')
 
-    try {
-      // Delete all attendance records for this raid
-      const attendanceRes = await fetch('/api/attendance/bulk', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guild_id: activeGuild.id, raid_event_id: showImportModal.raidId })
-      })
-
-      if (!attendanceRes.ok) {
-        console.error('❌ Clear attendance error')
-        showNotification('error', 'Couldn\'t clear attendance data. Try again.')
+        // Show what is really saved now, whichever part went through. Its counts
+        // come from these maps, and the open editor refills from them.
+        await loadRaidAttendance(raidId)
+        if (!attendanceFailure && lootCleared) {
+          showNotification('success', 'Raid data cleared successfully')
+        }
+        setImporting(false)
       }
-
-      // Delete all loot history for this raid
-      const lootRes = await fetch('/api/loot-history/bulk', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guild_id: activeGuild.id, raid_event_id: showImportModal.raidId })
-      })
-
-      if (!lootRes.ok) {
-        console.error('❌ Clear loot error')
-        showNotification('error', 'Couldn\'t clear loot data. Try again.')
-      }
-
-      // Clear local state
-      setAttendance(prev => {
-        const newState = { ...prev }
-        delete newState[showImportModal.raidId]
-        return newState
-      })
-      setUnlinkedAttendees(prev => {
-        const newState = { ...prev }
-        delete newState[showImportModal.raidId]
-        return newState
-      })
-      setRaidLoot(prev => {
-        const newState = { ...prev }
-        delete newState[showImportModal.raidId]
-        return newState
-      })
-
-      // Clear form fields
-      setAttendanceData('')
-      setLootData('')
-      setSignupsData('')
-
-      showNotification('success', 'Raid data cleared successfully')
-    } catch (e) {
-      console.error('❌ Clear raid data error:', e)
-      showNotification('error', 'Couldn\'t clear raid data. Try again.')
-    } finally {
-      setImporting(false)
-    }
+    })
   }
 
   // Resolve a name using direct match, alias, or manual resolution from the modal
@@ -1497,6 +1517,166 @@ export default function RaidTrackingPage() {
     // silently discarding its response.
     const saveFailures: AttendanceSaveFailure[] = []
 
+    // Import Loot. When editing, only the lines that changed are saved or removed.
+    const itemsToUse = lootItems.length === 0 && lootData.trim() ? await loadLootItems() : lootItems
+    const lootDiff = showImportModal.isEdit
+      ? diffLoot(raidLoot[showImportModal.raidId] ?? [], lootData, {
+          resolveCharacterId: name => resolveNameForImport(name, resolvedMap)?.character_id ?? null,
+          items: itemsToUse,
+        })
+      : { addLines: lootData.split('\n').map(line => line.trim()).filter(Boolean), removeIds: [], kept: [] }
+    const removeIds = lootData.trim() ? lootDiff.removeIds : []
+    const saveLoot = lootDiff.addLines.length > 0
+    let lootRemoved = 0
+    // False when the old awards are still there, so the new lines must wait too:
+    // saving a correction beside the line it replaces would record both.
+    const removeOldLoot = async () => {
+      if (removeIds.length === 0) return true
+      const removed = await fetch('/api/loot-history/bulk', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guild_id: activeGuild.id, ids: removeIds })
+      }).then(res => res.ok, () => false)
+      if (removed) lootRemoved = removeIds.length
+      else showNotification('error', 'Couldn\'t update loot, so nothing about loot was changed. Try again.')
+      return removed
+    }
+    // Resolves false when nothing about loot was changed and the import should stop.
+    const importLoot = async (): Promise<boolean> => {
+      if (!saveLoot) return removeOldLoot()
+
+      if (itemsToUse.length === 0) {
+        showNotification('error', 'Couldn\'t import loot. Items database not available.')
+        return false
+      }
+
+      const lines = lootDiff.addLines
+
+      // Parse all lines first, collecting valid items for bulk insert
+      const bulkItems: { loot_item_id: string; raid_tier_id: string; raid_event_id: string; awarded_date: string; character_id?: string; character_name?: string; notes?: string; award_copy?: number }[] = []
+      const itemNameMap: Map<number, string> = new Map() // index -> charName for error mapping
+
+      for (const line of lines) {
+        const parts = line.split(';')
+        if (parts.length !== 3) {
+          results.loot.failed++
+          results.loot.errors.push(`Invalid format: ${line}`)
+          continue
+        }
+
+        const [, itemIdStr, characterName] = parts
+        const itemIdMatch = itemIdStr.match(/\[(\d+)\]/)
+        if (!itemIdMatch) {
+          results.loot.failed++
+          results.loot.errors.push(`Invalid item ID: ${itemIdStr}`)
+          continue
+        }
+
+        const itemId = parseInt(itemIdMatch[1])
+        const matchedItem = findByWowheadId(itemsToUse, itemId)
+        const matchedCharacter = resolveNameForImport(characterName.trim(), resolvedMap)
+
+        if (!matchedItem) {
+          results.loot.failed++
+          // Guild-scoped fallback (GH #277 D-03, SCOPE-01): search the
+          // guild's OWN raid tiers across all its expansions (not just the
+          // current one) so this "exists elsewhere" message is accurate
+          // without ever leaking another guild's row, and matches the
+          // Horde id's faction alias too. A query failure here must NOT be
+          // swallowed into "not in database" — that would hide a real
+          // error behind an ordinary-looking result, so it is surfaced
+          // through the same import-errors list instead.
+          try {
+            const directLookup = await findGuildLootItemsByWowheadIds(
+              supabase,
+              activeGuild.id,
+              wowheadIdCandidates(itemId)
+            )
+
+            if (directLookup.length > 0) {
+              results.loot.errors.push(`Item #${itemId} (${directLookup[0].name}) exists but not in current expansion`)
+            } else {
+              results.loot.errors.push(`Item #${itemId} not in database - may need to add to loot tables`)
+            }
+          } catch (lookupError) {
+            console.error('Failed to look up item for guild scope:', lookupError)
+            results.loot.errors.push(`Item #${itemId}: couldn't verify against your guild's data - try again`)
+          }
+          continue
+        }
+
+        const charName = characterName.trim()
+        const itemData: typeof bulkItems[number] = {
+          loot_item_id: matchedItem.id,
+          raid_tier_id: matchedItem.raid_tier_id,
+          raid_event_id: showImportModal.raidId,
+          awarded_date: showImportModal.date,
+          character_name: charName,
+          notes: 'Imported from Gargul',
+        }
+        if (matchedCharacter) {
+          itemData.character_id = matchedCharacter.character_id
+        }
+        itemNameMap.set(bulkItems.length, charName)
+        bulkItems.push(itemData)
+      }
+
+      // A line that can't be read may be the correction of an award that is about
+      // to be removed, so the saved awards stay until every line can be read.
+      if (removeIds.length > 0 && results.loot.failed > 0) {
+        showNotification('error', 'Some loot lines couldn\'t be read, so nothing about loot was changed. Fix them and import again.')
+        return false
+      }
+      if (!await removeOldLoot()) return false
+
+      if (showImportModal.isEdit) {
+        numberNewAwards(lootDiff.kept, bulkItems).forEach((copy, index) => { bulkItems[index].award_copy = copy })
+      }
+
+      // Bulk insert via API (bypasses RLS, verifies officer server-side)
+      if (bulkItems.length > 0) {
+        try {
+          const res = await fetch('/api/loot-history/bulk', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ guild_id: activeGuild.id, items: bulkItems })
+          })
+
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}))
+            results.loot.errors.push(errBody.error || 'Loot import failed. Check permissions.')
+            results.loot.failed += bulkItems.length
+          } else {
+            const { results: bulkResults } = await res.json()
+            for (const r of bulkResults) {
+              if (r.success) {
+                results.loot.success++
+              } else {
+                results.loot.failed++
+                const charName = itemNameMap.get(r.index) || 'Unknown'
+                if (r.error === 'duplicate') {
+                  results.loot.errors.push(`${charName} already has that item`)
+                } else {
+                  results.loot.errors.push(`${charName}: ${r.error}`)
+                }
+              }
+            }
+          }
+        } catch {
+          results.loot.errors.push('Network error during loot import')
+          results.loot.failed += bulkItems.length
+        }
+      }
+      return true
+    }
+
+    // An edit settles its loot before anything else, so a line that can't be
+    // read stops it with the editor still open and nothing changed.
+    if (showImportModal.isEdit && !await importLoot()) {
+      setImporting(false)
+      return
+    }
+
     // Import Attendance — only if attendance data was actually provided AND
     // the user changed it from the pre-fill. In edit mode the text field is
     // pre-populated with only "attended" names, which excludes no-show /
@@ -1508,7 +1688,6 @@ export default function RaidTrackingPage() {
     const attendanceChanged = !showImportModal.isEdit || attendanceData !== initialAttendanceData
     if (attendanceData.trim() && attendanceChanged) {
       const names = parseMRTNames(attendanceData)
-      const namesLower = names.map(n => n.toLowerCase())
 
       const linkedUpdates: LinkedAttendanceUpdate[] = []
       const unlinkedUpdates: UnlinkedAttendanceUpdate[] = []
@@ -1533,7 +1712,8 @@ export default function RaidTrackingPage() {
             attended: true,
             no_call_no_show: false,
             was_late: false,
-            was_benched: false
+            was_benched: false,
+            is_excused: false
           })
           results.attendance.success++
         } else {
@@ -1547,45 +1727,49 @@ export default function RaidTrackingPage() {
             attended: true,
             no_call_no_show: false,
             was_late: false,
-            was_benched: false
+            was_benched: false,
+            is_excused: false
           })
           results.attendance.failed++
         }
       })
 
-      // When editing, first remove attendance for members not in the new list
+      // When editing, remove attendees no longer listed and leave the others as they are
+      const shownNames = parseMRTNames(initialAttendanceData)
+      let unchangedCharacterIds = new Set<string>()
+      let savedReadFailed = false
       if (showImportModal.isEdit) {
         const { data: currentRecords, error: currentRecordsError } = await supabase
           .from('attendance_records')
-          .select('id, character_id, character_name')
+          .select('id, character_id, character_name, attended')
           .eq('raid_event_id', showImportModal.raidId)
 
         if (currentRecordsError) {
+          savedReadFailed = true
           saveFailures.push({ status: null, error: null })
-        } else if (currentRecords) {
-          type AttendanceRecord = { id: string; character_id: string | null; character_name: string | null }
-          const linkedToRemove = currentRecords
-            .filter((r: AttendanceRecord) => r.character_id && !linkedCharacterIds.includes(r.character_id))
-            .map((r: AttendanceRecord) => r.id)
-
-          const unlinkedToRemove = currentRecords
-            .filter((r: AttendanceRecord) => !r.character_id && r.character_name && !namesLower.includes(r.character_name.toLowerCase()))
-            .map((r: AttendanceRecord) => r.id)
-
-          const idsToRemove = [...linkedToRemove, ...unlinkedToRemove]
-
-          if (idsToRemove.length > 0) {
-            const failure = await sendAttendanceBulk('DELETE', { guild_id: activeGuild.id, ids: idsToRemove })
+        } else {
+          const diff = diffAttendance(
+            (currentRecords ?? []) as SavedAttendance[],
+            linkedCharacterIds,
+            names,
+            shownNames,
+            id => members.find(m => m.character_id === id)?.character_name,
+          )
+          unchangedCharacterIds = diff.unchangedCharacterIds
+          if (diff.removeIds.length > 0) {
+            const failure = await sendAttendanceBulk('DELETE', { guild_id: activeGuild.id, ids: diff.removeIds })
             if (failure) saveFailures.push(failure)
           }
         }
       }
 
-      if (linkedUpdates.length > 0) {
+      // Without the saved marks an upsert could turn "late" into "attended".
+      const recordsToSave = savedReadFailed ? [] : linkedUpdates.filter(u => !unchangedCharacterIds.has(u.character_id))
+      if (recordsToSave.length > 0) {
         const failure = await sendAttendanceBulk('POST', {
           guild_id: activeGuild.id,
           action: 'upsert',
-          records: linkedUpdates,
+          records: recordsToSave,
           onConflict: 'raid_event_id,character_id'
         })
         if (failure) saveFailures.push(failure)
@@ -1596,18 +1780,21 @@ export default function RaidTrackingPage() {
       // rather than nuking all unlinked records (which caused data loss when names
       // were filtered from the pre-fill due to matching a newly-linked member).
       const newUnlinkedNames = new Set(unlinkedUpdates.map(u => u.character_name?.toLowerCase()))
-      type UnlinkedRecord = { id: string; character_name: string | null }
+      type UnlinkedRecord = { id: string; character_name: string | null; attended: boolean }
       const { data: existingUnlinked, error: existingUnlinkedError } = await supabase
         .from('attendance_records')
-        .select('id, character_name')
+        .select('id, character_name, attended')
         .eq('raid_event_id', showImportModal.raidId)
         .is('character_id', null)
 
       if (existingUnlinkedError) {
         saveFailures.push({ status: null, error: null })
       } else {
+        // An edit may only take out names its text showed.
+        const removable = showImportModal.isEdit ? new Set(shownNames.map(name => name.toLowerCase())) : null
         const staleIds = (existingUnlinked as UnlinkedRecord[] || [])
-          .filter(r => r.character_name && !newUnlinkedNames.has(r.character_name.toLowerCase()))
+          .filter(r => r.attended && r.character_name && !newUnlinkedNames.has(r.character_name.toLowerCase())
+            && (!removable || removable.has(r.character_name.toLowerCase())))
           .map(r => r.id)
 
         if (staleIds.length > 0) {
@@ -1706,143 +1893,14 @@ export default function RaidTrackingPage() {
       }
     }
 
-    // Import Loot
-    if (lootData.trim()) {
-      let itemsToUse = lootItems
-      if (itemsToUse.length === 0) {
-        itemsToUse = await loadLootItems()
+    if (!showImportModal.isEdit && !await importLoot()) {
+      const saveFailureMessage = importSaveFailureMessage(saveFailures)
+      if (saveFailureMessage) {
+        showNotification('error', saveFailureMessage)
       }
-
-      if (itemsToUse.length === 0) {
-        results.loot.errors.push('Could not load loot items database. Please try again.')
-        const saveFailureMessage = importSaveFailureMessage(saveFailures)
-        if (saveFailureMessage) {
-          showNotification('error', saveFailureMessage)
-        }
-        showNotification('error', 'Couldn\'t import loot. Items database not available.')
-        setImporting(false)
-        setShowImportModal(null)
-        return
-      }
-
-      // Clear existing loot for this raid event before re-importing to prevent duplicates
-      if (showImportModal.isEdit) {
-        await fetch('/api/loot-history/bulk', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ guild_id: activeGuild.id, raid_event_id: showImportModal.raidId })
-        })
-      }
-
-      const lines = lootData
-        .trim()
-        .split('\n')
-        .map(line => line.trim())
-        .filter(line => line.length > 0)
-
-      // Parse all lines first, collecting valid items for bulk insert
-      const bulkItems: { loot_item_id: string; raid_tier_id: string; raid_event_id: string; awarded_date: string; character_id?: string; character_name?: string; notes?: string }[] = []
-      const itemNameMap: Map<number, string> = new Map() // index -> charName for error mapping
-
-      for (const line of lines) {
-        const parts = line.split(';')
-        if (parts.length !== 3) {
-          results.loot.failed++
-          results.loot.errors.push(`Invalid format: ${line}`)
-          continue
-        }
-
-        const [, itemIdStr, characterName] = parts
-        const itemIdMatch = itemIdStr.match(/\[(\d+)\]/)
-        if (!itemIdMatch) {
-          results.loot.failed++
-          results.loot.errors.push(`Invalid item ID: ${itemIdStr}`)
-          continue
-        }
-
-        const itemId = parseInt(itemIdMatch[1])
-        const matchedItem = findByWowheadId(itemsToUse, itemId)
-        const matchedCharacter = resolveNameForImport(characterName.trim(), resolvedMap)
-
-        if (!matchedItem) {
-          results.loot.failed++
-          // Guild-scoped fallback (GH #277 D-03, SCOPE-01): search the
-          // guild's OWN raid tiers across all its expansions (not just the
-          // current one) so this "exists elsewhere" message is accurate
-          // without ever leaking another guild's row, and matches the
-          // Horde id's faction alias too. A query failure here must NOT be
-          // swallowed into "not in database" — that would hide a real
-          // error behind an ordinary-looking result, so it is surfaced
-          // through the same import-errors list instead.
-          try {
-            const directLookup = await findGuildLootItemsByWowheadIds(
-              supabase,
-              activeGuild.id,
-              wowheadIdCandidates(itemId)
-            )
-
-            if (directLookup.length > 0) {
-              results.loot.errors.push(`Item #${itemId} (${directLookup[0].name}) exists but not in current expansion`)
-            } else {
-              results.loot.errors.push(`Item #${itemId} not in database - may need to add to loot tables`)
-            }
-          } catch (lookupError) {
-            console.error('Failed to look up item for guild scope:', lookupError)
-            results.loot.errors.push(`Item #${itemId}: couldn't verify against your guild's data - try again`)
-          }
-          continue
-        }
-
-        const charName = characterName.trim()
-        const itemData: typeof bulkItems[number] = {
-          loot_item_id: matchedItem.id,
-          raid_tier_id: matchedItem.raid_tier_id,
-          raid_event_id: showImportModal.raidId,
-          awarded_date: showImportModal.date,
-          character_name: charName,
-          notes: 'Imported from Gargul',
-        }
-        if (matchedCharacter) {
-          itemData.character_id = matchedCharacter.character_id
-        }
-        itemNameMap.set(bulkItems.length, charName)
-        bulkItems.push(itemData)
-      }
-
-      // Bulk insert via API (bypasses RLS, verifies officer server-side)
-      if (bulkItems.length > 0) {
-        try {
-          const res = await fetch('/api/loot-history/bulk', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ guild_id: activeGuild.id, items: bulkItems })
-          })
-
-          if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}))
-            results.loot.errors.push(errBody.error || 'Loot import failed. Check permissions.')
-            results.loot.failed += bulkItems.length
-          } else {
-            const { results: bulkResults } = await res.json()
-            for (const r of bulkResults) {
-              if (r.success) {
-                results.loot.success++
-              } else {
-                results.loot.failed++
-                const charName = itemNameMap.get(r.index) || 'Unknown'
-                if (r.error === 'duplicate') {
-                  results.loot.errors.push(`${charName} already has that item`)
-                } else {
-                  results.loot.errors.push(`${charName}: ${r.error}`)
-                }
-              }
-            }
-          }
-        } catch {
-          results.loot.errors.push('Network error during loot import')
-          results.loot.failed += bulkItems.length
-        }
-      }
+      setImporting(false)
+      setShowImportModal(null)
+      return
     }
 
     // Save any aliases that were marked "remember"
@@ -1917,8 +1975,8 @@ export default function RaidTrackingPage() {
       parts.push(`Attendance: ${results.attendance.success} matched${results.attendance.failed > 0 ? `, ${results.attendance.failed} unmatched` : ''}`)
     }
 
-    if (lootData.trim()) {
-      parts.push(`Loot: ${results.loot.success} recorded${results.loot.failed > 0 ? `, ${results.loot.failed} failed` : ''}`)
+    if (saveLoot || lootRemoved > 0) {
+      parts.push(`Loot: ${results.loot.success} recorded${lootRemoved > 0 ? `, ${lootRemoved} removed` : ''}${results.loot.failed > 0 ? `, ${results.loot.failed} failed` : ''}`)
     }
 
     if (guildSettings?.use_signups && signupsData.trim()) {
@@ -2462,7 +2520,7 @@ export default function RaidTrackingPage() {
           creation (GH-267). */}
       {hasTeams && !activeTeamId && activeTab === 'tracking' && (
         <Alert variant="warning">
-          <AlertDescription>
+          <AlertDescription className="text-foreground">
             No team selected. Raid events are only created for a selected team, so this view shows
             existing events but will not add new raid days. Select a team above to track this week.
           </AlertDescription>
@@ -2536,8 +2594,12 @@ export default function RaidTrackingPage() {
         </Card>
       )}
 
+      {loadFailed && !raidStartDateInFuture && (
+        <ErrorState message={RAID_LOAD_ERROR} onRetry={() => setReloadKey(n => n + 1)} variant="card" size="lg" />
+      )}
+
       {/* Raid Days Grouped by Week */}
-      {!raidStartDateInFuture && (
+      {!raidStartDateInFuture && !loadFailed && (
         <div className="space-y-6">
 
         {/* Upcoming Week Preview */}
@@ -2617,6 +2679,8 @@ export default function RaidTrackingPage() {
                     lootCount={lootCount}
                     members={members}
                     attendanceMap={attendance[raid.id]}
+                    attendanceFailed={failedRaids.has(raid.id)}
+                    onRetryAttendance={loadRaidAttendance}
                     loot={raidLoot[raid.id]}
                     unlinkedAttendees={unlinkedAttendees[raid.id]}
                     useSignups={!!guildSettings?.use_signups}

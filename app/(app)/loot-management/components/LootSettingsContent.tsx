@@ -135,6 +135,9 @@ const getRaidTierOrder = (tierName: string): number => {
   return order[tierName] || 999
 }
 
+// Proposed copy; owner sign-off is pending.
+const SETTINGS_SAVE_ERROR = "Couldn't save loot settings. Your last change isn't saved yet. Check your connection and try again."
+
 export default function LootSettingsContent({
   serverHeading,
 }: { serverHeading?: React.ReactNode } = {}) {
@@ -182,6 +185,8 @@ export default function LootSettingsContent({
   const [initialSettings, setInitialSettings] = useState<typeof settings | null>(null)
   const [initialGuildRoles, setInitialGuildRoles] = useState<typeof guildRoles | null>(null)
   const settingsLoadedRef = useRef(false)
+  /** The guild whose settings were asked for last. */
+  const settingsGuildRef = useRef<string | null>(null)
   // Set by an edit in the settings window, cleared by a load. Autosave needs it
   // because loading changes `settings` too, and that must not be saved back.
   const settingsEditedRef = useRef(false)
@@ -305,6 +310,10 @@ export default function LootSettingsContent({
     JSON.stringify(guildRoles) !== JSON.stringify(initialGuildRoles)
   )
 
+  const pendingSaveRef = useRef<(() => void) | null>(null)
+  const newestSaveRef = useRef(0)
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
+
   const editSettings = useCallback((next: typeof settings) => {
     settingsEditedRef.current = true
     setSettings(next)
@@ -314,7 +323,8 @@ export default function LootSettingsContent({
   useEffect(() => {
     if (!settingsLoadedRef.current || !settingsEditedRef.current || !activeGuild) return
 
-    const timer = setTimeout(async () => {
+    const saveNumber = ++newestSaveRef.current
+    const save = async () => {
       setSettingsSaveStatus('saving')
       try {
         const safeSettings = {
@@ -380,20 +390,36 @@ export default function LootSettingsContent({
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ guild_id: activeGuild.id, settings: safeSettings }),
+          // Lets the save finish when the officer leaves the page right after an edit.
+          keepalive: true,
         })
 
         if (!response.ok) throw new Error('Save failed')
         setSettingsSaveStatus('saved')
-        setTimeout(() => setSettingsSaveStatus('idle'), 2000)
+        setTimeout(() => setSettingsSaveStatus(status => status === 'saved' ? 'idle' : status), 2000)
       } catch {
+        // Stays until a save works: the change on screen is not saved yet.
         setSettingsSaveStatus('error')
-        setTimeout(() => setSettingsSaveStatus('idle'), 3000)
+        showNotification('error', SETTINGS_SAVE_ERROR)
+        // Every save carries all the settings, so a newer one covers this.
+        if (saveNumber === newestSaveRef.current) pendingSaveRef.current ??= queueSave
       }
-    }, 800)
+    }
+    // Saves run one at a time, so an older one can't land after a newer one.
+    const queueSave = () => {
+      clearTimeout(timer)
+      if (pendingSaveRef.current === queueSave) pendingSaveRef.current = null
+      saveQueueRef.current = saveQueueRef.current.then(save)
+    }
+    pendingSaveRef.current = queueSave
+    const timer = setTimeout(queueSave, 800)
 
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings])
+
+  // Leaving the page or switching guild saves an edit still waiting on the timer.
+  useEffect(() => () => pendingSaveRef.current?.(), [activeGuild?.id])
 
   // Set page title
   useEffect(() => {
@@ -453,6 +479,10 @@ export default function LootSettingsContent({
   }, [lootItems, loading])
 
   const loadSettings = async (guildId: string) => {
+    // Until this guild's own settings are in, an edit would save the last guild's over them.
+    settingsLoadedRef.current = false
+    settingsGuildRef.current = guildId
+    const isStale = () => settingsGuildRef.current !== guildId
     setLootStyleLoad('loading')
     // A later failure (the roles lookup) must not turn a row we did read into a load error.
     let settingsRead = false
@@ -460,6 +490,7 @@ export default function LootSettingsContent({
       const response = await fetch(`/api/guild-settings?guild_id=${guildId}`)
       if (response.ok) {
         const data = await response.json()
+        if (isStale()) return
         // A 200 with no row means loot_style is unknown, which is a load failure for the picker.
         if (!data.settings) setLootStyleLoad('error')
         if (data.settings) {
@@ -518,6 +549,7 @@ export default function LootSettingsContent({
             })
           }
 
+          if (isStale()) return
           if (allRoles.length > 0) {
             setGuildRoles(allRoles)
 
@@ -1391,10 +1423,10 @@ export default function LootSettingsContent({
     <ExpansionGuard>
       <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
         {/* Header with Tabs and Settings Button */}
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4">
           {headingBlock}
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {/* Tabs */}
             <SegmentedControl
               options={[
@@ -1407,14 +1439,14 @@ export default function LootSettingsContent({
             />
 
             {/* Import Button */}
-            <Link href="/sheet-import">
-              <Button variant="outline">
+            <Button asChild variant="outline">
+              <Link href="/sheet-import">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                 </svg>
                 Import
-              </Button>
-            </Link>
+              </Link>
+            </Button>
 
             {/* Settings Button */}
             <Button
@@ -1498,6 +1530,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={filterTier}
+                    aria-label="Raid"
                     onChange={(e) => setFilterTier(e.target.value)}
                     className="bg-background-elevated"
                   >
@@ -1513,6 +1546,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={filterSlot}
+                    aria-label="Slot"
                     onChange={(e) => setFilterSlot(e.target.value)}
                     className="bg-background-elevated"
                   >
@@ -1528,6 +1562,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={filterClassification}
+                    aria-label="Classification"
                     onChange={(e) => setFilterClassification(e.target.value)}
                     className="bg-background-elevated"
                   >
@@ -1543,6 +1578,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={sortField || ''}
+                    aria-label="Sort by"
                     onChange={(e) => setSortField(e.target.value as 'name' | 'boss' | 'slot' | 'raid' | 'classification' || null)}
                     className="bg-background-elevated"
                   >
@@ -1560,6 +1596,7 @@ export default function LootSettingsContent({
                     variant="pill"
                     size="sm"
                     value={sortDirection}
+                    aria-label="Order"
                     onChange={(e) => setSortDirection(e.target.value as 'asc' | 'desc')}
                     disabled={!sortField}
                     className="bg-background-elevated"
@@ -1587,7 +1624,7 @@ export default function LootSettingsContent({
                 <col className="w-[17%]" />
                 <col className="w-[44px]" />
               </colgroup>
-              <thead className="sticky top-14 sm:top-0 z-10">
+              <thead className="sticky top-0 z-10">
                 <tr className="bg-background-subtle border-b border-border">
                   <th className="px-4 py-2.5 text-left text-12 font-medium text-foreground-muted bg-background-subtle">On</th>
                   <th className="px-2 py-2.5 text-center text-12 font-medium text-foreground-muted bg-background-subtle"><span className="inline-flex items-center gap-1">LC <InfoTooltip content="Loot Council. When enabled, officers decide the winner instead of using Loot Score. Use for progression-critical items." iconSize={11} /></span></th>
@@ -1641,6 +1678,7 @@ export default function LootSettingsContent({
                   <Button
                     variant="outline"
                     size="icon"
+                    aria-label="Previous page"
                     onClick={() => goToPage(prev => Math.max(1, prev - 1))}
                     disabled={currentPage === 1}
                   >
@@ -1724,6 +1762,7 @@ export default function LootSettingsContent({
                   <Button
                     variant="outline"
                     size="icon"
+                    aria-label="Next page"
                     onClick={() => goToPage(prev => Math.min(totalPages, prev + 1))}
                     disabled={currentPage === totalPages}
                   >
@@ -1741,6 +1780,7 @@ export default function LootSettingsContent({
                   variant="pill"
                   size="sm"
                   value={itemsPerPage}
+                  aria-label="Rows per page"
                   onChange={(e) => setItemsPerPage(Number(e.target.value))}
                   className="bg-background-elevated w-auto"
                 >

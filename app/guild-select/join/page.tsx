@@ -24,6 +24,8 @@ export default function JoinGuildPage() {
 /**
  * This page redirects to the login page with the invite code preserved.
  * The login page handles both authenticated and unauthenticated invite flows via a modal.
+ * Without a code there is nothing to come back to: the login page would send a
+ * signed-in visitor straight here again.
  */
 function JoinGuildRedirect() {
   const router = useRouter()
@@ -31,10 +33,7 @@ function JoinGuildRedirect() {
 
   useEffect(() => {
     const code = searchParams.get('code')
-    const nextUrl = code
-      ? `/guild-select/join?code=${code}`
-      : '/guild-select/join'
-    router.replace(`/?next=${encodeURIComponent(nextUrl)}`)
+    router.replace(code ? `/?next=${encodeURIComponent(`/guild-select/join?code=${code}`)}` : '/')
   }, [])
 
   return <RedirectSkeleton />

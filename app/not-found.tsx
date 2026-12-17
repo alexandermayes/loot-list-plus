@@ -48,8 +48,8 @@ export default function NotFound() {
 
           {/* Action Button */}
           <div className="mt-8">
-            <Link href="/">
-              <Button variant="outline" size="lg">
+            <Button asChild variant="outline" size="lg">
+              <Link href="/">
                 <img
                   src="/images/hearthstone-icon.png"
                   alt=""
@@ -57,8 +57,8 @@ export default function NotFound() {
                   loading="lazy"
                 />
                 Hearth back home
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </main>

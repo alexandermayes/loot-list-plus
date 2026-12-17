@@ -107,13 +107,14 @@ const TIPS = [
 
 type ArticleWithCategory = HelpArticle & { categoryId: string; categoryTitle: string }
 
-export default function HelpPage() {
+/** `tipSeed` (0 to 1) comes from the server, so both renders pick the same tip. */
+export default function HelpPage({ tipSeed }: { tipSeed: number }) {
   const router = useRouter()
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<ArticleWithCategory[]>([])
   // Approved community answers grown from Discord /help questions (DB-only).
   const [extraArticles, setExtraArticles] = useState<ArticleWithCategory[]>([])
-  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)])
+  const [tip] = useState(() => TIPS[Math.floor(tipSeed * TIPS.length)])
   const { activeGuild } = useGuildContext()
   const isForeverGuild = getGuildGame(activeGuild) === 'forever'
   const displayedTip = isForeverGuild && tip === EXPANSION_PHASE_TIP ? FOREVER_PHASE_TIP : tip

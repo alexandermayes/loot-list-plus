@@ -24,13 +24,16 @@ import { cn } from "@/lib/utils"
  * - center (default): the centred dialog every call site gets today
  * - sheet: below 640px a bottom sheet (full width, rounded top, 85vh tall,
  *   slides up); from 640px the same centred dialog at size sm (UI-01)
+ * - page: below 640px it fills the screen, for long content with its own
+ *   actions; from 640px the same centred dialog at the size you pass. Use it
+ *   with size lg or wider, which a phone screen never reaches
  */
 
 const TRANSITION_MS = 150
 // The sheet slides with duration-normal (200ms), so it unmounts after that.
 const SHEET_TRANSITION_MS = 200
 
-type ModalPlacement = "center" | "sheet"
+type ModalPlacement = "center" | "sheet" | "page"
 
 // Below sm the sheet sits on the bottom edge with no page padding; from sm up
 // it is centred again. max-w-none/sm:max-w-md replaces the size variant, so a
@@ -38,6 +41,10 @@ type ModalPlacement = "center" | "sheet"
 const SHEET_BACKDROP_CLASSES = "items-end sm:items-center p-0 sm:p-4"
 const SHEET_CONTAINER_CLASSES =
   "rounded-b-none sm:rounded-b-xl max-w-none sm:max-w-md max-h-[85vh] pb-[env(safe-area-inset-bottom)] sm:pb-0"
+
+const PAGE_BACKDROP_CLASSES = "p-0 sm:p-4"
+const PAGE_CONTAINER_CLASSES =
+  "h-dvh sm:h-auto max-h-[100dvh] rounded-none sm:rounded-xl border-0 sm:border bg-background sm:bg-background-subtle pb-[env(safe-area-inset-bottom)] sm:pb-0"
 
 // Context carrying the current Modal's generated titleId down to a
 // descendant ModalTitle, so ModalTitle can self-assign an `id` that the
@@ -54,6 +61,8 @@ const ModalTitleContext = React.createContext<string | undefined>(undefined)
 type ModalStackEntry = { id: string; zIndex: number }
 let modalStack: ModalStackEntry[] = []
 const modalStackListeners = new Set<() => void>()
+let scrollLocks = 0
+let lockedScrollY = 0
 
 function registerOpenModal(id: string, zIndex: number) {
   modalStack = [...modalStack.filter((entry) => entry.id !== id), { id, zIndex }]
@@ -168,6 +177,7 @@ const ModalHeader = React.forwardRef<HTMLDivElement, ModalHeaderProps>(
       <div className="flex-1 min-w-0">{children}</div>
       {showCloseButton && onClose && (
         <button
+          type="button"
           onClick={onClose}
           className="p-1 -m-1 text-muted-foreground hover:text-foreground transition-colors rounded-lg hover:bg-muted"
           aria-label="Close"
@@ -265,6 +275,7 @@ const Modal = ({
   "aria-describedby": ariaDescribedBy,
 }: ModalProps) => {
   const isSheet = placement === "sheet"
+  const isPage = placement === "page"
   // Two-phase state: `mounted` controls whether the DOM exists, `visible`
   // controls the CSS transition. When closing, we drop `visible` first,
   // wait for the transition to play, then unmount.
@@ -309,7 +320,9 @@ const Modal = ({
   React.useEffect(() => {
     if (!open || !isTopmost) return
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose()
+      // A menu or picker open inside the dialog marks Escape as handled, so one
+      // press closes that and not the whole dialog with it.
+      if (e.key === "Escape" && !e.defaultPrevented) onClose()
     }
     document.addEventListener("keydown", handleEscape)
     return () => document.removeEventListener("keydown", handleEscape)
@@ -343,7 +356,9 @@ const Modal = ({
     if (!root || typeof document === "undefined" || !document.body) return
     const inerted = Array.from(document.body.children).filter(
       (child): child is Element =>
-        child !== root && !child.contains(root) && !child.hasAttribute("inert")
+        child !== root && !child.contains(root) && !child.hasAttribute("inert") &&
+        // Toasts sit above the dialog and must stay announced and dismissible.
+        !child.hasAttribute("data-toast-region")
     )
     inerted.forEach((el) => el.setAttribute("inert", ""))
     return () => {
@@ -375,11 +390,15 @@ const Modal = ({
     const getFocusable = () =>
       Array.from(container.querySelectorAll<HTMLElement>(focusableSelector))
 
-    const focusables = getFocusable()
-    if (focusables.length > 0) {
-      focusables[0].focus()
-    } else {
-      container.focus()
+    // Focus is already inside when a dialog stacked on this one has just
+    // closed and handed it back, or when a field uses autoFocus. Leave it there.
+    if (!container.contains(document.activeElement)) {
+      const focusables = getFocusable()
+      if (focusables.length > 0) {
+        focusables[0].focus()
+      } else {
+        container.focus()
+      }
     }
 
     const handleTab = (e: KeyboardEvent) => {
@@ -405,7 +424,11 @@ const Modal = ({
   // Prevent body scroll when open (including iOS Safari)
   React.useEffect(() => {
     if (!mounted) return
-    const scrollY = window.scrollY
+    // Only the first open dialog locks the page and only the last one to close
+    // releases it. Otherwise closing a stacked dialog unlocks the page under the
+    // one still open and jumps it to the top.
+    if (scrollLocks++ === 0) lockedScrollY = window.scrollY
+    const scrollY = lockedScrollY
     document.body.style.position = "fixed"
     document.body.style.top = `-${scrollY}px`
     document.body.style.left = "0"
@@ -413,6 +436,7 @@ const Modal = ({
     document.body.style.overflow = "hidden"
 
     return () => {
+      if (--scrollLocks > 0) return
       document.body.style.position = ""
       document.body.style.top = ""
       document.body.style.left = ""
@@ -459,6 +483,7 @@ const Modal = ({
         className={cn(
           "fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 transition-opacity duration-150 motion-reduce:transition-none",
           isSheet && SHEET_BACKDROP_CLASSES,
+          isPage && PAGE_BACKDROP_CLASSES,
           visible ? "opacity-100" : "opacity-0"
         )}
         style={{ zIndex }}
@@ -485,7 +510,7 @@ const Modal = ({
             aria-describedby={ariaDescribedBy}
             tabIndex={-1}
             size={size}
-            className={cn(isSheet && SHEET_CONTAINER_CLASSES, className)}
+            className={cn(isSheet && SHEET_CONTAINER_CLASSES, isPage && PAGE_CONTAINER_CLASSES, className)}
             maxHeight={maxHeight}
           >
             {children}

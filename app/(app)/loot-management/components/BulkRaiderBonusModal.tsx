@@ -35,6 +35,7 @@ import {
   RAIDER_BONUS_LABEL_MAX,
   type BonusWindowMode,
 } from '@/domain/scoring'
+import { classTextColor } from '@/lib/class-text-color'
 
 export interface BulkRaiderBonusDraft {
   characterIds: string[]
@@ -79,7 +80,7 @@ function NameChip({ name, classColor }: { name: string; classColor?: string | nu
   return (
     <span
       className={`text-12 font-medium${classColor ? '' : ' text-foreground'}`}
-      style={classColor ? { color: classColor } : undefined}
+      style={classColor ? { color: classTextColor(classColor) } : undefined}
     >
       {name}
     </span>

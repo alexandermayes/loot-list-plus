@@ -85,7 +85,8 @@ export function ConfirmModal({
   const actualLoading = loading || isLoading
 
   return (
-    <Modal open={open} onClose={onClose} size="sm">
+    // Above every dialog and the full-page phone review (z-100) it can open from.
+    <Modal open={open} onClose={onClose} size="sm" zIndex={110}>
       <ModalHeader showCloseButton={false}>
         <div className="flex items-start gap-4">
           <div className={cn("p-2.5 rounded-xl", config.iconBg)}>

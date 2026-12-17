@@ -12,8 +12,15 @@ const FONT_SIZES = [
   "40", "42", "44", "48", "56", "64", "72", "80",
 ]
 
+// The custom radii and shadows in tailwind.config.js, for the same reason:
+// tailwind-merge reads `shadow-glow-accent` as a shadow colour and does not know
+// `rounded-pill` replaces another radius. The test checks these against the config.
+export const CUSTOM_RADII = ["pill-sm", "pill", "pill-lg"]
+export const CUSTOM_SHADOWS = ["glow-accent", "glow-success", "glow-error"]
+
 const twMerge = extendTailwindMerge({
   extend: {
+    theme: { radius: CUSTOM_RADII, shadow: CUSTOM_SHADOWS },
     classGroups: {
       "font-size": [{ text: FONT_SIZES }],
     },
