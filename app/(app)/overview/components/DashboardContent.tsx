@@ -60,6 +60,7 @@ import { bestScoringRow, buildTierContext, toNeedLines } from '@/lib/loot/need-l
 import { classTextColor } from '@/lib/class-text-color'
 import { getRaidState, RAID_STATES, type RaidState } from '@/app/(app)/attendance/components/your-raids'
 import { daysUntilRaid, raidNightLine, todayInTimezone } from './raid-night'
+import { ListRankLine } from './ListRankLine'
 
 // Get next N raid dates from configured raid days
 function getNextRaidDates(raidDays: number[], timezone: string, count = 2): Date[] {
@@ -2426,42 +2427,15 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                               </>
                             )}
                           </div>
-                          {!item.is_loot_council && (() => {
-                            // If the user is on a raid team, filter tied chars to team members only
-                            const teamFilteredTied = teamCharacterIds
-                              ? item.tied_characters.filter(c => teamCharacterIds.has(c.character_id))
-                              : item.tied_characters
-                            const shown = teamFilteredTied.slice(0, 2)
-                            const remaining = teamFilteredTied.length - shown.length
-                            const rank = competitionData[item.item_id]?.userRank
-                            if (rank == null && teamFilteredTied.length === 0) return null
-                            return (
-                              <div className="flex items-center gap-1.5 text-11 sm:text-xs text-muted-foreground flex-wrap mt-1">
-                                {rank != null && (
-                                  <span className={rank === 1 ? 'text-success font-medium' : ''}>
-                                    you&apos;re #{rank}
-                                  </span>
-                                )}
-                                {rank != null && teamFilteredTied.length > 0 && <span>•</span>}
-                                {teamFilteredTied.length > 0 && (
-                                  <>
-                                    <span className="font-medium text-foreground">Tied with:</span>
-                                    {shown.map((char, idx) => (
-                                      <span key={idx} className="flex items-center gap-1">
-                                        <span style={{ color: classTextColor(char.class_color) }} className="font-semibold">
-                                          {char.name}
-                                        </span>
-                                        {idx < shown.length - 1 && <span className="text-muted-foreground">,</span>}
-                                      </span>
-                                    ))}
-                                    {remaining > 0 && (
-                                      <span className="text-muted-foreground">+{remaining} other{remaining !== 1 ? 's' : ''}</span>
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                            )
-                          })()}
+                          {!item.is_loot_council && (
+                            <ListRankLine
+                              rank={competitionData[item.item_id]?.userRank}
+                              // If the user is on a raid team, list team members only
+                              sameRank={teamCharacterIds
+                                ? item.tied_characters.filter(c => teamCharacterIds.has(c.character_id))
+                                : item.tied_characters}
+                            />
+                          )}
                         </div>
                       </div>
                     </Card>
