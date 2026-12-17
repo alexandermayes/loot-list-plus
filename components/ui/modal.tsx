@@ -24,13 +24,16 @@ import { cn } from "@/lib/utils"
  * - center (default): the centred dialog every call site gets today
  * - sheet: below 640px a bottom sheet (full width, rounded top, 85vh tall,
  *   slides up); from 640px the same centred dialog at size sm (UI-01)
+ * - page: below 640px it fills the screen, for long content with its own
+ *   actions; from 640px the same centred dialog at the size you pass. Use it
+ *   with size lg or wider, which a phone screen never reaches
  */
 
 const TRANSITION_MS = 150
 // The sheet slides with duration-normal (200ms), so it unmounts after that.
 const SHEET_TRANSITION_MS = 200
 
-type ModalPlacement = "center" | "sheet"
+type ModalPlacement = "center" | "sheet" | "page"
 
 // Below sm the sheet sits on the bottom edge with no page padding; from sm up
 // it is centred again. max-w-none/sm:max-w-md replaces the size variant, so a
@@ -38,6 +41,10 @@ type ModalPlacement = "center" | "sheet"
 const SHEET_BACKDROP_CLASSES = "items-end sm:items-center p-0 sm:p-4"
 const SHEET_CONTAINER_CLASSES =
   "rounded-b-none sm:rounded-b-xl max-w-none sm:max-w-md max-h-[85vh] pb-[env(safe-area-inset-bottom)] sm:pb-0"
+
+const PAGE_BACKDROP_CLASSES = "p-0 sm:p-4"
+const PAGE_CONTAINER_CLASSES =
+  "h-dvh sm:h-auto max-h-[100dvh] rounded-none sm:rounded-xl border-0 sm:border bg-background sm:bg-background-subtle pb-[env(safe-area-inset-bottom)] sm:pb-0"
 
 // Context carrying the current Modal's generated titleId down to a
 // descendant ModalTitle, so ModalTitle can self-assign an `id` that the
@@ -268,6 +275,7 @@ const Modal = ({
   "aria-describedby": ariaDescribedBy,
 }: ModalProps) => {
   const isSheet = placement === "sheet"
+  const isPage = placement === "page"
   // Two-phase state: `mounted` controls whether the DOM exists, `visible`
   // controls the CSS transition. When closing, we drop `visible` first,
   // wait for the transition to play, then unmount.
@@ -475,6 +483,7 @@ const Modal = ({
         className={cn(
           "fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 transition-opacity duration-150 motion-reduce:transition-none",
           isSheet && SHEET_BACKDROP_CLASSES,
+          isPage && PAGE_BACKDROP_CLASSES,
           visible ? "opacity-100" : "opacity-0"
         )}
         style={{ zIndex }}
@@ -501,7 +510,7 @@ const Modal = ({
             aria-describedby={ariaDescribedBy}
             tabIndex={-1}
             size={size}
-            className={cn(isSheet && SHEET_CONTAINER_CLASSES, className)}
+            className={cn(isSheet && SHEET_CONTAINER_CLASSES, isPage && PAGE_CONTAINER_CLASSES, className)}
             maxHeight={maxHeight}
           >
             {children}

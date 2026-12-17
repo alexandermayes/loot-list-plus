@@ -2,7 +2,6 @@
 
 import { createClient } from '@/utils/supabase/client'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
@@ -207,45 +206,6 @@ async function toSubmissions(rows: RawSubmission[], groups: PhaseGroup[]): Promi
   })
 }
 
-/**
- * Phone review view. It fills the screen, so the page behind it has to leave
- * the tab order and the screen reader's view, the way Modal does it. Without
- * that, Tab walked through the list hidden underneath.
- */
-function PhoneReviewPage({ label, children }: { label: string; children: React.ReactNode }) {
-  const rootRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root) return
-    const previouslyFocused = document.activeElement as HTMLElement | null
-    const inerted = Array.from(document.body.children).filter(
-      (child) =>
-        child !== root && !child.hasAttribute('inert') &&
-        // Toasts sit above the view and must stay announced and dismissible.
-        !child.hasAttribute('data-toast-region')
-    )
-    inerted.forEach((el) => el.setAttribute('inert', ''))
-    root.focus()
-    return () => {
-      inerted.forEach((el) => el.removeAttribute('inert'))
-      previouslyFocused?.focus?.()
-    }
-  }, [])
-  return createPortal(
-    <div
-      ref={rootRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label={label}
-      tabIndex={-1}
-      className="fixed inset-0 z-[100] bg-background flex flex-col focus:outline-none"
-    >
-      {children}
-    </div>,
-    document.body
-  )
-}
-
 export default function LootSubmissionsContent({ serverHeading }: LootSubmissionsContentProps = {}) {
   const [submissions, setSubmissions] = useState<Submission[]>([])
   const [phases, setPhases] = useState<Phase[]>([])
@@ -281,16 +241,6 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   const [removingItemId, setRemovingItemId] = useState<string | null>(null)
   const [revertingChanges, setRevertingChanges] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [isMobile, setIsMobile] = useState(false)
-
-  // Track viewport for mobile full-page vs desktop modal
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 639px)')
-    setIsMobile(mq.matches)
-    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches)
-    mq.addEventListener('change', handler)
-    return () => mq.removeEventListener('change', handler)
-  }, [])
 
   // PERFORMANCE: Track current request to prevent race conditions when rapidly clicking submissions
   const currentDetailRequestRef = useRef<string | null>(null)
@@ -1268,8 +1218,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           </div>
         </div>
 
-      {/* Submission Details Modal */}
-      {/* Mobile: Full-page view */}
+      {/* Submission Details Modal: fills the screen below 640px */}
       {!!viewingSubmission && (() => {
         const viewedSubmission = submissions.find(s => s.id === viewingSubmission)
         const canRemove = viewedSubmission?.status === 'approved'
@@ -1441,16 +1390,17 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
 
         const headerContent = (
           <div className="flex flex-col gap-1">
-            <h2 className="text-20 font-semibold text-foreground">
+            <ModalTitle>
+              <span className="sr-only">Loot List review for</span>{' '}
               <span style={{ color: classTextColor(viewedSubmission?.member?.class?.color_hex) }}>
                 {viewedSubmission?.member?.character_name || 'Unknown Character'}
-              </span>
+              </span>{' '}
               {viewedSubmission?.member?.class?.name && (
-                <span className="text-muted-foreground font-normal text-base ml-2">
+                <span className="text-muted-foreground font-normal text-base ml-1">
                   {viewedSubmission.member.class.name}
                 </span>
               )}
-            </h2>
+            </ModalTitle>
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               {viewedSubmission?.tier_name && <span>{viewedSubmission.tier_name}</span>}
               {viewedSubmission?.tier_name && viewedSubmission?.submitted_at && <span>•</span>}
@@ -1490,8 +1440,14 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                     <thead className="sticky top-0 z-10">
                       <tr className="bg-background-subtle border-b border-border">
                         <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground w-12 bg-background-subtle">Rank</th>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground bg-background-subtle">Item #1</th>
-                        <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground bg-background-subtle">Item #2</th>
+                        {isNeedList ? (
+                          <th colSpan={2} className="px-3 py-2 text-left text-xs font-medium text-muted-foreground bg-background-subtle">Need</th>
+                        ) : (
+                          <>
+                            <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground bg-background-subtle">Item #1</th>
+                            <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground bg-background-subtle">Item #2</th>
+                          </>
+                        )}
                       </tr>
                     </thead>
                     <tbody>
@@ -1646,35 +1602,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           </div>
         ) : null
 
-        return isMobile ? (
-          /* Mobile: Full-page view with fixed header/footer, scrollable body */
-          <PhoneReviewPage label={`Loot List review for ${viewedSubmission?.member?.character_name || 'this raider'}`}>
-            {/* Fixed header */}
-            <div className="shrink-0 p-4 pb-3 border-b border-border">
-              <div className="flex items-start justify-between gap-3">
-                {headerContent}
-                <Button variant="outline" size="sm" className="shrink-0" onClick={closeSubmission}>
-                  Close
-                </Button>
-              </div>
-            </div>
-
-            {/* Scrollable loot area */}
-            <div className="flex-1 overflow-y-auto overscroll-contain">
-              {bodyContent}
-              {diffContent}
-            </div>
-
-            {/* Fixed footer with review actions */}
-            {reviewFooter && (
-              <div className="shrink-0 border-t border-border p-4">
-                {reviewFooter}
-              </div>
-            )}
-          </PhoneReviewPage>
-        ) : (
-          /* Desktop: Modal */
-          <Modal open={true} onClose={closeSubmission} size="xl" zIndex={60}>
+        return (
+          <Modal open={true} onClose={closeSubmission} size="xl" zIndex={60} placement="page">
             <ModalHeader onClose={closeSubmission}>
               {headerContent}
             </ModalHeader>

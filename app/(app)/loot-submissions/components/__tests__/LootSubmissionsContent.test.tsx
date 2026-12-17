@@ -90,6 +90,28 @@ async function openList(name: string) {
   return dialog
 }
 
+describe('LootSubmissionsContent review dialog (LS-02)', () => {
+  it('is named after the raider, fills the screen on a phone and closes on Escape', async () => {
+    render(<LootSubmissionsContent />)
+    const dialog = await openList('Aldra')
+    expect(dialog).toHaveAccessibleName('Loot List review for Aldra Mage')
+    expect(dialog).toHaveClass('h-dvh', 'max-h-[100dvh]', 'sm:h-auto', 'sm:max-h-[85vh]')
+    expect(dialog).not.toHaveClass('max-h-[95vh]')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it.each([
+    ['item', detail, ['Rank', 'Item #1', 'Item #2']],
+    ['five-need', { ...detail, loot_item: { ...detail.loot_item, name: 'Test Blade need', kind: 'need', need_key: 'trinket' } }, ['Rank', 'Need']],
+  ])('heads the columns of an %s list with what they hold', async (_label, row, headings) => {
+    state.tables.loot_submission_items = { data: [row], error: null }
+    render(<LootSubmissionsContent />)
+    const dialog = await openList('Aldra')
+    expect(within(dialog).getAllByRole('columnheader').map(th => th.textContent)).toEqual(headings)
+  })
+})
+
 describe('LootSubmissionsContent rejection note', () => {
   it.each([
     ['a first submission', 0, 'Reject'],
