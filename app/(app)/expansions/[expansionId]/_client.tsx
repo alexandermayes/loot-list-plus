@@ -112,11 +112,8 @@ export function CompactRaidToggle({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-11 text-muted-foreground">List mode</span>
               <div role="group" aria-label={`List mode for ${tier.name}`} className="whitespace-nowrap">
-                {/* cn() drops the control's own text-12 next to its text color class,
-                    and at the 16px fallback these labels do not fit a phase card. */}
                 <SegmentedControl
                   size="sm"
-                  className="[&>button]:text-12"
                   options={LIST_MODE_OPTIONS}
                   value={tier.list_mode}
                   onChange={listMode.onChange}
