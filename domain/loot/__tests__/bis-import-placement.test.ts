@@ -34,6 +34,34 @@ function place(
 }
 
 describe('placeBisItems behaviour', () => {
+  it('reports why each matched item got no rank, and stays quiet about ids outside the loot table', () => {
+    const items = [
+      item('owned', { wowhead_id: 77 }),
+      item('council', { is_loot_council: true }),
+      item('fine'),
+    ]
+    const { skipped } = placeBisItems({
+      orderedBisItemIds: ['unknown', ...items.map(i => i.id)],
+      lootItems: items,
+      lockedPositions: {},
+      currentRankings: {},
+      equippedWowheadIds: new Set([77]),
+      enforceSlotRestrictions: false,
+    })
+    expect(skipped).toEqual([
+      { itemId: 'owned', reason: 'owned' },
+      { itemId: 'council', reason: 'loot_council' },
+    ])
+  })
+
+  it('reports an item that no open rank can take', () => {
+    const items = Array.from({ length: 101 }, (_, i) => item(`i${i}`))
+    const { importedCount, skipped } = place(items)
+    expect(skipped).toHaveLength(items.length - importedCount)
+    expect(skipped.every(entry => entry.reason === 'no_room')).toBe(true)
+    expect(skipped.length).toBeGreaterThan(0)
+  })
+
   it('fills Bracket 1 in BiS order, then moves to Bracket 2 at the point cap', () => {
     const items = ['a', 'b', 'c', 'd'].map(id => item(id))
     const { rankings, importedCount } = place(items)

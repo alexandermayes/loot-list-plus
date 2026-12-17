@@ -10,7 +10,12 @@ import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { verifyPermission } from '@/utils/server-roles'
 import { logAudit } from '@/utils/audit/log'
 import { NEED_DEFINITIONS } from '@/domain/loot/needs'
-import { DISCOVERY_FOREVER_ONLY_REASON, KNOWN_SWITCH_BLOCKED_REASON } from '@/domain/loot/list-mode'
+import {
+  DISCOVERY_FOREVER_ONLY_REASON,
+  DISCOVERY_ITEMS_RANKED_REASON,
+  ITEM_LIST_NOTE,
+  noItemsToRankReason,
+} from '@/domain/loot/list-mode'
 
 vi.mock('@/utils/supabase/service-role', () => ({ createServiceRoleClient: vi.fn() }))
 vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: vi.fn() }))
@@ -39,7 +44,7 @@ const OFFICER_USER_ID = 'eeeeeeee-0000-0000-0000-000000000001'
 // ─── Recording fake client ──────────────────────────────────
 
 type Op = 'select' | 'insert' | 'update' | 'delete' | 'upsert'
-type Filter = ['eq' | 'in', string, unknown]
+type Filter = ['eq' | 'in' | 'is', string, unknown]
 interface Call {
   table: string
   op: Op
@@ -52,19 +57,23 @@ interface Call {
 interface TierRow {
   id: string
   expansion_id: string
+  name: string
+  phase: number
   list_mode: string
   is_guild_active: boolean
   master_sheet_visible: boolean
 }
-interface ExpansionRow { id: string; guild_id: string | null; name: string; current_phase?: number }
+interface ExpansionRow { id: string; guild_id: string | null; name: string; current_phase?: number; phase_groups?: number[][] }
 interface NeedRowState { id: string; raid_tier_id: string; need_key: string; kind: 'need' }
+
+interface RpcError { message: string; code?: string; details?: string }
 
 interface Fixture {
   tiers: TierRow[]
   expansions: ExpansionRow[]
   needRows: NeedRowState[]
-  rankedLootItemIds: string[] // one loot_submission_items row per entry
-  awardedLootItemIds: string[] // one loot_history row per entry
+  rankedItemCount: number // live rankings of real items on the requested tier
+  rpcError?: RpcError
   // Blanket error for every call to `${table}:${op}`.
   errors?: Partial<Record<string, string>>
   // Per-call errors for `${table}:${op}`: the nth call fails when the nth entry is a message.
@@ -72,7 +81,7 @@ interface Fixture {
 }
 
 function tier(id: string, expansionId: string, listMode: string): TierRow {
-  return { id, expansion_id: expansionId, list_mode: listMode, is_guild_active: true, master_sheet_visible: true }
+  return { id, expansion_id: expansionId, name: `Raid ${id.slice(-1)}`, phase: 1, list_mode: listMode, is_guild_active: true, master_sheet_visible: true }
 }
 
 function needRowsFor(tierId: string, idPrefix: string): NeedRowState[] {
@@ -102,8 +111,7 @@ function baseFixture(): Fixture {
       ...needRowsFor(T_DISC, 'need-disc'),
       ...needRowsFor(T_FOREVER_KNOWN_WITH_NEEDS, 'need-known'),
     ],
-    rankedLootItemIds: [],
-    awardedLootItemIds: [],
+    rankedItemCount: 0,
   }
 }
 
@@ -175,16 +183,22 @@ function makeClient(fixture: Fixture, calls: Call[]) {
       return { data: null, error: null }
     }
 
-    if ((call.table === 'loot_submission_items' || call.table === 'loot_history') && call.op === 'select') {
-      const ids = (filterValue(call, 'in', 'loot_item_id') as string[] | undefined) ?? []
-      const source = call.table === 'loot_submission_items' ? fixture.rankedLootItemIds : fixture.awardedLootItemIds
-      return { data: null, error: null, count: source.filter(id => ids.includes(id)).length }
+    if (call.table === 'loot_submission_items' && call.op === 'select') {
+      return { data: null, error: null, count: fixture.rankedItemCount }
     }
 
     return { data: null, error: null }
   }
 
+  const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = []
   const client = {
+    async rpc(name: string, args: Record<string, unknown>) {
+      rpcCalls.push({ name, args })
+      if (fixture.rpcError) return { data: null, error: fixture.rpcError }
+      const ids = args.p_tier_ids as string[]
+      for (const row of tiers) if (ids.includes(row.id)) row.list_mode = 'known'
+      return { data: { tier_ids: ids, lists_reset: 4, credits_carried: 2 }, error: null }
+    },
     from(table: string) {
       const call: Call = { table, op: 'select', filters: [] }
       calls.push(call)
@@ -197,6 +211,7 @@ function makeClient(fixture: Fixture, calls: Call[]) {
         upsert: (payload: unknown) => { call.op = 'upsert'; call.payload = payload; return builder },
         eq: (col: string, val: unknown) => { call.filters.push(['eq', col, val]); return builder },
         in: (col: string, val: unknown) => { call.filters.push(['in', col, val]); return builder },
+        is: (col: string, val: unknown) => { call.filters.push(['is', col, val]); return builder },
         lte: () => builder,
         order: () => builder,
         range: () => builder,
@@ -209,7 +224,7 @@ function makeClient(fixture: Fixture, calls: Call[]) {
       return builder
     },
   }
-  return { client, tiers, needRows }
+  return { client, tiers, needRows, rpcCalls }
 }
 
 function patchRequest(body: unknown) {
@@ -262,10 +277,11 @@ describe('PATCH /api/raid-tiers list_mode: switching a Forever tier to Discovery
     expect(json.tier.list_mode).toBe('discovery')
     expect(tiers.find(t => t.id === T1)?.list_mode).toBe('discovery')
 
-    // Call order: tier read, expansion read, switch, need-key read, one insert.
+    // Call order: tier read, expansion read, ranked-item count, switch, need-key read, one insert.
     expect(calls.map(c => `${c.table}:${c.op}`)).toEqual([
       'raid_tiers:select',
       'expansions:select',
+      'loot_submission_items:select',
       'raid_tiers:update',
       'loot_items:select',
       'loot_items:insert',
@@ -381,91 +397,33 @@ describe('PATCH /api/raid-tiers list_mode: guards', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
-  it('[D-03] a loot_submission_items row on a need of the tier blocks the switch to Known with 409', async () => {
+  it('a ranked item on the tier blocks the switch to Discovery with 409, because the picker never shows items', async () => {
     const fixture = baseFixture()
-    fixture.rankedLootItemIds = ['need-disc-3']
-    const { res, json, calls } = await run(fixture, { tier_id: T_DISC, updates: { list_mode: 'known' } })
+    fixture.rankedItemCount = 1
+    const { res, json, calls } = await run(fixture, { tier_id: T1, updates: { list_mode: 'discovery' } })
 
     expect(res.status).toBe(409)
-    expect(json.error).toBe(KNOWN_SWITCH_BLOCKED_REASON)
+    expect(json.error).toBe(DISCOVERY_ITEMS_RANKED_REASON)
     expect(writes(calls)).toHaveLength(0)
     expect(logAudit).not.toHaveBeenCalled()
+    // Only live rankings of real items of this tier count.
+    const count = calls.find(c => c.table === 'loot_submission_items')
+    expect(count?.head).toBe(true)
+    expect(count?.filters).toEqual([
+      ['eq', 'loot_items.raid_tier_id', T1],
+      ['eq', 'loot_items.kind', 'item'],
+      ['is', 'removed_at', null],
+    ])
   })
 
-  it('[D-03] a loot_history row on a need of the tier blocks the switch to Known with 409', async () => {
+  it('a failing ranked-item count answers 500 and writes nothing', async () => {
     const fixture = baseFixture()
-    fixture.awardedLootItemIds = ['need-disc-7']
-    const { res, json, calls } = await run(fixture, { tier_id: T_DISC, updates: { list_mode: 'known' } })
-
-    expect(res.status).toBe(409)
-    expect(json.error).toBe(KNOWN_SWITCH_BLOCKED_REASON)
-    expect(writes(calls)).toHaveLength(0)
-  })
-
-  it('[D-03] with need rows but no ranking and no award the switch to Known answers 200 and keeps the need rows', async () => {
-    const { res, json, calls, needRows, tiers } = await run(baseFixture(), { tier_id: T_DISC, updates: { list_mode: 'known' } })
-
-    expect(res.status).toBe(200)
-    expect(json.tier.list_mode).toBe('known')
-    expect(tiers.find(t => t.id === T_DISC)?.list_mode).toBe('known')
-    expect(calls.filter(c => c.table === 'loot_items' && c.op === 'delete')).toHaveLength(0)
-    expect(needRows.filter(r => r.raid_tier_id === T_DISC)).toHaveLength(145)
-    // Both counts were read, scoped to the tier's need ids.
-    const counts = calls.filter(c => c.head)
-    expect(counts.map(c => c.table).sort()).toEqual(['loot_history', 'loot_submission_items'])
-
-    const [update] = tierUpdates(calls)
-    expect(update.payload).toEqual({ list_mode: 'known' })
-    expect(update.filters).toEqual(expect.arrayContaining([['eq', 'id', T_DISC], ['eq', 'list_mode', 'discovery']]))
-    expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({
-      tableName: 'raid_tiers',
-      oldData: { list_mode: 'discovery' },
-      newData: { list_mode: 'known' },
-    }))
-  })
-
-  it('[WR-01] the switch to Known carries the other field in the same statement', async () => {
-    const { res, calls, tiers } = await run(baseFixture(), {
-      tier_id: T_DISC,
-      updates: { list_mode: 'known', is_guild_active: false },
-    })
-
-    expect(res.status).toBe(200)
-    const updates = tierUpdates(calls)
-    expect(updates).toHaveLength(1)
-    expect(updates[0].payload).toEqual({ list_mode: 'known', is_guild_active: false })
-    expect(tiers.find(t => t.id === T_DISC)).toMatchObject({ list_mode: 'known', is_guild_active: false })
-  })
-
-  it('[D-03] a tier with no need rows switches to Known with no count queries', async () => {
-    const fixture = baseFixture()
-    fixture.tiers.push(tier('cccccccc-0000-0000-0000-000000000006', X_FOREVER, 'discovery'))
-    const { res, calls } = await run(fixture, { tier_id: 'cccccccc-0000-0000-0000-000000000006', updates: { list_mode: 'known' } })
-
-    expect(res.status).toBe(200)
-    expect(calls.filter(c => c.table === 'loot_submission_items' || c.table === 'loot_history')).toHaveLength(0)
-  })
-
-  it.each([
-    ['loot_submission_items'],
-    ['loot_history'],
-  ])('a failing %s count read answers 500 and writes nothing', async table => {
-    const fixture = baseFixture()
-    fixture.errors = { [`${table}:select`]: 'count exploded' }
-    const { res, calls } = await run(fixture, { tier_id: T_DISC, updates: { list_mode: 'known' } })
+    fixture.errors = { 'loot_submission_items:select': 'count exploded' }
+    const { res, calls } = await run(fixture, { tier_id: T1, updates: { list_mode: 'discovery' } })
 
     expect(res.status).toBe(500)
     expect(writes(calls)).toHaveLength(0)
     expect(logAudit).not.toHaveBeenCalled()
-  })
-
-  it('a failing need-row read answers 500 and writes nothing', async () => {
-    const fixture = baseFixture()
-    fixture.errors = { 'loot_items:select': 'read exploded' }
-    const { res, calls } = await run(fixture, { tier_id: T_DISC, updates: { list_mode: 'known' } })
-
-    expect(res.status).toBe(500)
-    expect(writes(calls)).toHaveLength(0)
   })
 
   it('a failing tier read answers 500 and writes nothing', async () => {
@@ -579,6 +537,114 @@ describe('PATCH /api/raid-tiers list_mode: guards', () => {
     expect(res.status).toBe(403)
     expect(calls).toHaveLength(0)
     expect(verifyPermission).toHaveBeenCalledWith(expect.anything(), OFFICER_USER_ID, GUILD_A, 'manage_settings')
+  })
+})
+
+describe('PATCH /api/raid-tiers list_mode: switching Discovery raids to ranked items', () => {
+  const T_DISC_TWO = 'cccccccc-0000-0000-0000-000000000006'
+  const T_DISC_OFF = 'cccccccc-0000-0000-0000-000000000007'
+  const T_DISC_LATER = 'cccccccc-0000-0000-0000-000000000008'
+  const toKnown = { tier_id: T_DISC, updates: { list_mode: 'known' } }
+
+  const groupFixture = () => {
+    const fixture = baseFixture()
+    fixture.tiers.push(
+      tier(T_DISC_TWO, X_FOREVER, 'discovery'),
+      { ...tier(T_DISC_OFF, X_FOREVER, 'discovery'), is_guild_active: false },
+      { ...tier(T_DISC_LATER, X_FOREVER, 'discovery'), phase: 2 },
+    )
+    return fixture
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  it('sends every Discovery raid of the phase to the database function, in one call', async () => {
+    const { res, json, calls, rpcCalls } = await run(groupFixture(), toKnown)
+
+    expect(res.status).toBe(200)
+    expect(rpcCalls).toEqual([{
+      name: 'switch_raid_tiers_to_items',
+      args: {
+        p_guild_id: GUILD_A,
+        p_tier_ids: [T_DISC, T_DISC_TWO, T_DISC_OFF],
+        p_user_id: OFFICER_USER_ID,
+        p_note: ITEM_LIST_NOTE,
+      },
+    }])
+    expect(json).toMatchObject({
+      success: true,
+      tier: { id: T_DISC, list_mode: 'known' },
+      switched_tier_ids: [T_DISC, T_DISC_TWO, T_DISC_OFF],
+      lists_reset: 4,
+    })
+    // The function writes the mode and the audit rows itself.
+    expect(writes(calls)).toHaveLength(0)
+    expect(logAudit).not.toHaveBeenCalled()
+  })
+
+  it('includes the raids of a merged phase, because they share one list', async () => {
+    const fixture = groupFixture()
+    fixture.expansions[0].phase_groups = [[1, 2]]
+    const { rpcCalls } = await run(fixture, toKnown)
+
+    expect(rpcCalls[0].args.p_tier_ids).toEqual([T_DISC, T_DISC_TWO, T_DISC_OFF, T_DISC_LATER])
+  })
+
+  it('answers 409 and names the raid that has no items to rank', async () => {
+    const fixture = groupFixture()
+    fixture.rpcError = {
+      message: 'raid tier has no items to rank',
+      code: '23514',
+      details: `raid_tier_id ${T_DISC_TWO}`,
+    }
+    const { res, json } = await run(fixture, toKnown)
+
+    expect(res.status).toBe(409)
+    expect(json.error).toBe(noItemsToRankReason('Raid 6'))
+  })
+
+  it.each(['P0002', '40P01', '55P03'])('asks for another try on database error %s', async code => {
+    const fixture = groupFixture()
+    fixture.rpcError = { message: 'anything', code }
+    const { res, json } = await run(fixture, toKnown)
+
+    expect(res.status).toBe(409)
+    expect(json.error).toBe('Raid tier changed, please try again')
+  })
+
+  it('hides any other database error behind a 500', async () => {
+    const fixture = groupFixture()
+    fixture.rpcError = { message: 'relation exploded', code: 'XX000' }
+    const { res, json } = await run(fixture, toKnown)
+
+    expect(res.status).toBe(500)
+    expect(json.error).toBe('Failed to switch this raid to ranked items')
+  })
+
+  it('[WR-01] refuses another field beside the switch, so nothing half-lands', async () => {
+    const { res, calls, rpcCalls } = await run(groupFixture(), {
+      tier_id: T_DISC,
+      updates: { list_mode: 'known', is_guild_active: false },
+    })
+
+    expect(res.status).toBe(400)
+    expect(rpcCalls).toHaveLength(0)
+    expect(writes(calls)).toHaveLength(0)
+  })
+
+  it('makes no call without manage_settings or for another guild', async () => {
+    const denied = await run(groupFixture(), toKnown, { hasPermission: false })
+    expect(denied.res.status).toBe(403)
+    expect(denied.rpcCalls).toHaveLength(0)
+
+    const fixture = groupFixture()
+    fixture.tiers.find(t => t.id === T_FOREIGN)!.list_mode = 'discovery'
+    const foreign = await run(fixture, { tier_id: T_FOREIGN, updates: { list_mode: 'known' } })
+    expect(foreign.res.status).toBe(404)
+    expect(foreign.rpcCalls).toHaveLength(0)
   })
 })
 

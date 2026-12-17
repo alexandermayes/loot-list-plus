@@ -5,9 +5,15 @@ import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-rol
 import { verifyPermission } from '@/utils/server-roles'
 import type { TablesUpdate } from '@/lib/database.types'
 import { logAudit } from '@/utils/audit/log'
-import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { seedNeedRows } from '@/app/services/need-row-seeder'
-import { canSwitchToDiscovery, canSwitchToKnown, isListMode } from '@/domain/loot/list-mode'
+import {
+  DISCOVERY_FOREVER_ONLY_REASON,
+  ITEM_LIST_NOTE,
+  canSwitchToDiscovery,
+  isListMode,
+  noItemsToRankReason,
+  tiersSwitchingToItems,
+} from '@/domain/loot/list-mode'
 
 // GET - Fetch raid tiers for an expansion
 // By default, filters to only show phases <= current_phase (linear unlock)
@@ -102,10 +108,11 @@ export async function GET(request: NextRequest) {
  *   }
  * }
  *
- * list_mode (DISC-01): 'discovery' is Forever-only (D-17) and seeds the tier's
- * need rows; 'known' is refused once any need is ranked or awarded (D-03). The
- * database repeats both rules in enforce_raid_tier_list_mode_rules for writes
- * that skip this route, so the route checks first and answers with the reason.
+ * list_mode (DISC-01): 'discovery' is Forever-only (D-17), is refused while
+ * raiders rank items of the tier, and seeds the tier's need rows. 'known' moves
+ * every Discovery tier of the phase group to ranked items and clears the
+ * raiders' needs, all in switch_raid_tiers_to_items; it cannot be combined with
+ * another field, and the answer adds switched_tier_ids and lists_reset.
  * The expansion page's List mode control (D-15) calls this with list_mode and shows
  * the 400 and 409 reasons as they come back.
  */
@@ -169,7 +176,7 @@ export async function PATCH(request: NextRequest) {
 
     const { data: expansion, error: expansionError } = await serviceSupabase
       .from('expansions')
-      .select('id, guild_id, name')
+      .select('id, guild_id, name, phase_groups')
       .eq('id', tier.expansion_id)
       .maybeSingle()
     if (expansionError) {
@@ -191,52 +198,38 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: true, tier })
     }
 
-    // Every decision is made before the first write, so a refused request writes nothing.
-    if (modeChange === 'discovery') {
-      const decision = canSwitchToDiscovery({ expansionName: expansion.name })
-      if (!decision.allowed) {
-        return NextResponse.json({ error: decision.reason }, { status: 400 })
+    if (modeChange === 'known') {
+      // The mode changes inside the database function, so a second field could
+      // only land in a second statement, and a failure would leave it half done.
+      if (Object.keys(otherFields).length > 0) {
+        return NextResponse.json({ error: 'list_mode known cannot be combined with other fields' }, { status: 400 })
       }
+      return switchToItems(serviceSupabase, {
+        guildId: guild_id,
+        userId: user.id,
+        tier,
+        expansionId: expansion.id,
+        phaseGroups: expansion.phase_groups as number[][] | null,
+      })
     }
 
-    if (modeChange === 'known') {
-      // Need rows stay on the way back (readers filter on kind, D-03); only the
-      // counts of rankings and awards decide the switch.
-      const needRows = await selectAllPagesOrThrow<{ id: string }>('loot_items need rows', (start, end) =>
-        serviceSupabase
-          .from('loot_items')
-          .select('id')
-          .eq('raid_tier_id', tier_id)
-          .eq('kind', 'need')
-          .order('id', { ascending: true })
-          .range(start, end)
-      )
-
-      let rankedNeedCount = 0
-      let needAwardCount = 0
-      if (needRows.length > 0) {
-        const needIds = needRows.map(row => row.id)
-        const [ranked, awarded] = await Promise.all([
-          serviceSupabase
-            .from('loot_submission_items')
-            .select('id', { count: 'exact', head: true })
-            .in('loot_item_id', needIds),
-          serviceSupabase
-            .from('loot_history')
-            .select('id', { count: 'exact', head: true })
-            .in('loot_item_id', needIds),
-        ])
-        if (ranked.error || awarded.error || ranked.count === null || awarded.count === null) {
-          console.error('Error counting need use for PATCH /api/raid-tiers:', ranked.error ?? awarded.error)
-          return NextResponse.json({ error: 'Failed to check whether this raid can return to Known' }, { status: 500 })
-        }
-        rankedNeedCount = ranked.count
-        needAwardCount = awarded.count
+    // The decision is made before the first write, so a refused request writes nothing.
+    if (modeChange === 'discovery') {
+      const { count: rankedItemCount, error: rankedError } = await serviceSupabase
+        .from('loot_submission_items')
+        .select('id, loot_items!inner(raid_tier_id, kind)', { count: 'exact', head: true })
+        .eq('loot_items.raid_tier_id', tier_id)
+        .eq('loot_items.kind', 'item')
+        .is('removed_at', null)
+      if (rankedError || rankedItemCount === null) {
+        console.error('Error counting ranked items for PATCH /api/raid-tiers:', rankedError)
+        return NextResponse.json({ error: 'Failed to check whether this raid can use Discovery' }, { status: 500 })
       }
 
-      const decision = canSwitchToKnown({ rankedNeedCount, needAwardCount })
+      const decision = canSwitchToDiscovery({ expansionName: expansion.name, rankedItemCount })
       if (!decision.allowed) {
-        return NextResponse.json({ error: decision.reason }, { status: 409 })
+        const status = decision.reason === DISCOVERY_FOREVER_ONLY_REASON ? 400 : 409
+        return NextResponse.json({ error: decision.reason }, { status })
       }
     }
 
@@ -284,20 +277,6 @@ export async function PATCH(request: NextRequest) {
         }
         return NextResponse.json({ error: 'Failed to set up Discovery needs for this raid' }, { status: 500 })
       }
-    } else if (modeChange === 'known') {
-      const { data: switched, error: switchError } = await serviceSupabase
-        .from('raid_tiers')
-        .update({ ...otherUpdate, list_mode: 'known' })
-        .eq('id', tier_id)
-        .eq('list_mode', 'discovery')
-        .select()
-      if (switchError) {
-        return NextResponse.json({ error: switchError.message }, { status: 500 })
-      }
-      if (!switched || switched.length === 0) {
-        return NextResponse.json({ error: 'Raid tier changed, please try again' }, { status: 409 })
-      }
-      updatedTier = switched[0]
     }
 
     if (modeChange !== null) {
@@ -331,4 +310,66 @@ export async function PATCH(request: NextRequest) {
     console.error('Error in PATCH /api/raid-tiers:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
+}
+
+type TypedServiceClient = ReturnType<typeof createTypedServiceRoleClient>
+
+/**
+ * Moves the Discovery tiers of one phase group to ranked items. The database
+ * function writes the audit rows, so this does not call logAudit.
+ */
+async function switchToItems<T extends { id: string }>(
+  serviceSupabase: TypedServiceClient,
+  { guildId, userId, tier, expansionId, phaseGroups }: {
+    guildId: string
+    userId: string
+    tier: T
+    expansionId: string
+    phaseGroups: number[][] | null
+  }
+) {
+  const { data: expansionTiers, error: tiersError } = await serviceSupabase
+    .from('raid_tiers')
+    .select('id, name, phase, list_mode')
+    .eq('expansion_id', expansionId)
+  if (tiersError) {
+    console.error('Error loading the phase group for PATCH /api/raid-tiers:', tiersError)
+    return NextResponse.json({ error: 'Failed to load raid tier' }, { status: 500 })
+  }
+
+  const switching = tiersSwitchingToItems(expansionTiers ?? [], phaseGroups, tier.id)
+  if (switching.length === 0) {
+    return NextResponse.json({ error: 'Raid tier changed, please try again' }, { status: 409 })
+  }
+
+  const { data, error } = await serviceSupabase.rpc('switch_raid_tiers_to_items', {
+    p_guild_id: guildId,
+    p_tier_ids: switching.map(t => t.id),
+    p_user_id: userId,
+    p_note: ITEM_LIST_NOTE,
+  })
+
+  if (error) {
+    // 23514 also covers the D-03 trigger, so the tier in DETAIL decides.
+    const emptyTier = error.message === 'raid tier has no items to rank'
+      ? switching.find(t => error.details?.includes(t.id))
+      : undefined
+    if (emptyTier) {
+      return NextResponse.json({ error: noItemsToRankReason(emptyTier.name) }, { status: 409 })
+    }
+    // P0002: a tier was deleted. 40P01 and 55P03: a raider was saving a list.
+    if (error.code === 'P0002' || error.code === '40P01' || error.code === '55P03') {
+      return NextResponse.json({ error: 'Raid tier changed, please try again' }, { status: 409 })
+    }
+    console.error('Error switching raid tiers to items for PATCH /api/raid-tiers:', error)
+    return NextResponse.json({ error: 'Failed to switch this raid to ranked items' }, { status: 500 })
+  }
+
+  const summary = data as { tier_ids: string[]; lists_reset: number }
+  return NextResponse.json({
+    success: true,
+    tier: { ...tier, list_mode: 'known' },
+    switched_tier_ids: summary.tier_ids,
+    lists_reset: summary.lists_reset,
+  })
 }

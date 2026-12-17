@@ -209,6 +209,52 @@ export type Database = {
         }
         Relationships: []
       }
+      blp_carryover: {
+        Row: {
+          carried_on: string
+          character_id: string
+          guild_id: string
+          loot_item_id: string
+          times_passed: number
+        }
+        Insert: {
+          carried_on?: string
+          character_id: string
+          guild_id: string
+          loot_item_id: string
+          times_passed: number
+        }
+        Update: {
+          carried_on?: string
+          character_id?: string
+          guild_id?: string
+          loot_item_id?: string
+          times_passed?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "blp_carryover_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "blp_carryover_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "guilds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "blp_carryover_loot_item_id_fkey"
+            columns: ["loot_item_id"]
+            isOneToOne: false
+            referencedRelation: "loot_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       blp_credits: {
         Row: {
           character_id: string
@@ -2543,6 +2589,15 @@ export type Database = {
       seed_tbc_expansion_for_guild: {
         Args: { p_guild_id: string }
         Returns: undefined
+      }
+      switch_raid_tiers_to_items: {
+        Args: {
+          p_guild_id: string
+          p_note?: string
+          p_tier_ids: string[]
+          p_user_id: string
+        }
+        Returns: Json
       }
     }
     Enums: {

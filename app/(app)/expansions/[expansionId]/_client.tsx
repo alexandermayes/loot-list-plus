@@ -13,7 +13,7 @@ import { getExpansionVisuals, getExpansionDisplayName } from '@/utils/expansionV
 import { getRaidIcon, getRaidShorthand } from '@/utils/raidIcons'
 import { resolvePhaseGroups, isMergedGroup, type PhaseGroup } from '@/domain/expansion/phase-groups'
 import { getGuildGame, FOREVER_EXPANSION_NAME, type GameVersion } from '@/domain/expansion/game'
-import { isListMode, type ListMode } from '@/domain/loot/list-mode'
+import { isListMode, tiersSwitchingToItems, type ListMode } from '@/domain/loot/list-mode'
 import { Button } from '@/components/ui/button'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { Switch } from '@/components/ui/switch'
@@ -61,6 +61,8 @@ interface CompactRaidToggleProps {
 
 // Copy signed off 2026-11-11 (04-19).
 const LIST_MODE_FALLBACK_REASON = "Couldn't change the list mode. Try again."
+
+const formatList = (names: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names)
 
 const LIST_MODE_OPTIONS: { value: ListMode; label: string }[] = [
   { value: 'known', label: 'Known' },
@@ -527,12 +529,22 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
         return
       }
 
-      setListModeReasons((prev) => {
-        const { [tierId]: _cleared, ...rest } = prev
-        void _cleared
-        return rest
-      })
-      setRaidTiers((prev) => prev.map((t) => (t.id === tierId ? { ...t, list_mode: nextMode } : t)))
+      // Known moves every Discovery raid of the phase group at once.
+      const result = await res.json().catch(() => ({}))
+      const changedIds = new Set<string>(
+        Array.isArray(result?.switched_tier_ids) ? [tierId, ...result.switched_tier_ids] : [tierId]
+      )
+      setListModeReasons((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !changedIds.has(id))))
+      setRaidTiers((prev) => prev.map((t) => (changedIds.has(t.id) ? { ...t, list_mode: nextMode } : t)))
+      if (nextMode === 'known') {
+        const cleared = typeof result?.lists_reset === 'number' ? result.lists_reset : 0
+        showNotification(
+          'success',
+          cleared > 0
+            ? `Raiders rank items now. ${cleared === 1 ? '1 list is' : `${cleared} lists are`} back to an empty draft, so tell your raiders.`
+            : 'Raiders rank items now.'
+        )
+      }
       mutate((key: string) => typeof key === 'string' && (key.startsWith('/api/raid-tiers') || key.startsWith('/api/loot-items')), undefined, { revalidate: true })
     } catch (error: unknown) {
       console.error('List mode change error:', error)
@@ -546,11 +558,11 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
     const tier = raidTiers.find((t) => t.id === tierId)
     if (!tier || tier.list_mode === nextMode || updating === tierId) return
 
-    // Only Known to Discovery asks first: it is hard to undo once a need is ranked.
+    // Both directions ask first.
     if (nextMode === 'discovery') {
       confirm({
         title: `Switch ${tier.name} to Discovery?`,
-        description: 'Raiders will pick five gear needs instead of ranking items. You can switch back until a need is ranked or won.',
+        description: 'Raiders will pick five gear needs instead of ranking items. If you switch back later, those needs are cleared.',
         confirmLabel: 'Switch to Discovery',
         cancelLabel: 'Not now',
         variant: 'default',
@@ -558,7 +570,16 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
       })
       return
     }
-    return applyListMode(tierId, nextMode)
+
+    const raidNames = tiersSwitchingToItems(raidTiers, phaseGroupsConfig, tierId).map((t) => t.name)
+    confirm({
+      title: 'Switch to ranked items?',
+      description: `Raiders will rank the real drops from ${formatList(raidNames)} instead of five gear needs. This clears every raider's needs for these raids, and they make a new list. Bad luck credit moves to items of the same slot.`,
+      confirmLabel: 'Clear needs and switch',
+      cancelLabel: 'Not now',
+      variant: 'warning',
+      onConfirm: () => applyListMode(tierId, nextMode),
+    })
   }
 
   const handleDismissListModeReason = (tierId: string) => {

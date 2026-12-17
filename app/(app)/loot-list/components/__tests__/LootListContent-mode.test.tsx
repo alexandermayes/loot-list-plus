@@ -11,6 +11,8 @@ import { DEFAULT_MAX_ALLOCATION_POINTS, DEFAULT_MAX_TOKENS, DEFAULT_MAX_CATEGORY
 const hoisted = vi.hoisted(() => ({
   lootList: { current: {} as Record<string, unknown> },
   linkBlocking: { current: false },
+  game: { current: undefined as string | undefined },
+  showNotification: vi.fn(),
 }))
 
 vi.mock('@/app/contexts/LootListContext', () => ({
@@ -18,7 +20,7 @@ vi.mock('@/app/contexts/LootListContext', () => ({
 }))
 vi.mock('@/app/contexts/GuildContext', () => ({
   useGuildContext: () => ({
-    activeGuild: { id: 'guild-1', name: 'Test guild' },
+    activeGuild: { id: 'guild-1', name: 'Test guild', game: hoisted.game.current },
     activeCharacter: { id: 'char-1', name: 'Testchar', class: { name: 'Mage', color_hex: '#3fc7eb' } },
     guildExpansions: [],
     viewingExpansionId: null,
@@ -26,7 +28,7 @@ vi.mock('@/app/contexts/GuildContext', () => ({
   }),
 }))
 vi.mock('@/app/contexts/NotificationContext', () => ({
-  useNotification: () => ({ showNotification: vi.fn() }),
+  useNotification: () => ({ showNotification: hoisted.showNotification }),
 }))
 vi.mock('@/app/components/ExpansionGuard', () => ({
   ExpansionGuard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -57,7 +59,12 @@ vi.mock('@/utils/analytics/client', () => ({
   trackClientEvent: vi.fn(),
   usePagePerf: vi.fn(),
 }))
-vi.mock('@/app/components/BisImportModal', () => ({ BisImportModal: () => null }))
+vi.mock('@/app/components/BisImportModal', () => ({ BisImportModal: () => <div data-testid="bis-import" /> }))
+vi.mock('@/app/components/BisPasteModal', () => ({
+  BisPasteModal: ({ onApply }: { onApply: (rankings: Record<string, string>, count: number) => void }) => (
+    <button onClick={() => onApply({ '50-1': 'item-1' }, 1)}>apply paste</button>
+  ),
+}))
 
 function setLootList(needTierSlots: Record<string, number> | null) {
   hoisted.lootList.current = {
@@ -94,6 +101,8 @@ function setLootList(needTierSlots: Record<string, number> | null) {
     clearAllRankings: vi.fn(),
     saveSubmission: vi.fn(),
     importBisItems: vi.fn(),
+    previewBisList: vi.fn(),
+    applyBisList: vi.fn(),
     refreshGear: vi.fn(),
     removeApprovedItem: vi.fn(),
     restoreRemovedItem: vi.fn(),
@@ -103,6 +112,7 @@ function setLootList(needTierSlots: Record<string, number> | null) {
 describe('LootListContent picker switch (D-12)', () => {
   beforeEach(() => {
     hoisted.linkBlocking.current = false
+    hoisted.game.current = undefined
     window.matchMedia =
       window.matchMedia ??
       ((query: string) =>
@@ -163,5 +173,32 @@ describe('LootListContent picker switch (D-12)', () => {
     setLootList(null)
     render(<LootListContent />)
     expect(screen.queryByRole('button', { name: 'Raid loot' })).toBeNull()
+  })
+
+  it('offers a Forever raider the paste box in place of Import BIS, and fills the list from it', async () => {
+    hoisted.game.current = 'forever'
+    const user = userEvent.setup()
+    setLootList(null)
+    render(<LootListContent />)
+
+    expect(screen.queryByRole('button', { name: 'Import BIS' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Paste BiS list' })).toBeInTheDocument()
+    // The empty list offers it as well.
+    await user.click(screen.getByRole('button', { name: 'Paste it' }))
+    await user.click(await screen.findByRole('button', { name: 'apply paste' }))
+
+    expect(hoisted.lootList.current.applyBisList).toHaveBeenCalledWith({ '50-1': 'item-1' })
+    expect(hoisted.showNotification).toHaveBeenCalledWith('success', expect.stringMatching(/^1 item added/))
+  })
+
+  it('keeps Import BIS for every other game', async () => {
+    const user = userEvent.setup()
+    setLootList(null)
+    render(<LootListContent />)
+
+    expect(screen.queryByRole('button', { name: 'Paste BiS list' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Paste it' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Import BIS' }))
+    expect(await screen.findByTestId('bis-import')).toBeInTheDocument()
   })
 })

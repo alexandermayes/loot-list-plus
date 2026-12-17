@@ -379,9 +379,9 @@ export const NEED_READERS: readonly NeedReader[] = [
   },
   {
     file: 'app/api/raid-tiers/route.ts',
-    dispositions: ['branch'],
+    dispositions: ['exclude'],
     plan: '03-14',
-    note: 'reads the tier\'s need rows to decide the D-03 switch',
+    note: 'counts live item rankings to decide the switch to Discovery; need rows are handled in switch_raid_tiers_to_items',
   },
   {
     file: 'app/api/reserve-runs/[id]/awards/route.ts',

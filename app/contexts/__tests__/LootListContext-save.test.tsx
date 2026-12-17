@@ -32,6 +32,8 @@ const hoisted = vi.hoisted(() => {
     showNotification: vi.fn(),
     swrMutate: vi.fn(),
     needTierSlots: { current: null as Record<string, number> | null },
+    // One array per test: the context syncs on every new identity.
+    items: { current: [] as unknown[] },
     bootstrapBody: { current: {} as Record<string, unknown> },
     submissionFailed: { current: false },
   }
@@ -83,7 +85,7 @@ vi.mock('@/app/hooks/use-api', () => {
     usePhaseSubmissionStatuses: () => statuses,
     useCharacterGear: () => gear,
     usePhaseLootItems: () => ({
-      data: { items: [], need_tier_slots: hoisted.needTierSlots.current },
+      data: { items: hoisted.items.current, need_tier_slots: hoisted.needTierSlots.current },
       isLoading: false,
     }),
     invalidatePhaseSubmissionStatuses: vi.fn(),
@@ -116,6 +118,7 @@ const fetchMock = vi.fn()
 beforeEach(() => {
   vi.clearAllMocks()
   hoisted.needTierSlots.current = null
+  hoisted.items.current = []
   hoisted.submissionFailed.current = false
   hoisted.bootstrapBody.current = {
     tiers: [],
@@ -317,5 +320,56 @@ describe('LootListContext save result (D-27, D-07, D-10)', () => {
     )
     await waitFor(() => expect(api.isLoading).toBe(false))
     expect(api.loadFailed).toBe(true)
+  })
+})
+
+describe('LootListContext pasted BiS list', () => {
+  beforeEach(() => {
+    hoisted.items.current = ['blade', 'ring'].map((id, index) => ({
+      id, name: id, wowhead_id: 1001 + index, item_type: id, item_slot: id, allocation_cost: 1,
+    }))
+  })
+
+  it('previews the ranks without touching the list', async () => {
+    const getApi = await mountProvider()
+
+    const preview = getApi().previewBisList(['ring', 'blade', 'not-in-these-raids'])
+
+    expect(preview.rankings).toEqual({ '50-1': 'ring', '50-2': 'blade' })
+    expect(preview.importedCount).toBe(2)
+    expect(getApi().rankings).toEqual({ '50-1': 'item-from-state' })
+    expect(getApi().hasChanges).toBe(false)
+  })
+
+  it('applies the ranks as an unsaved change that the next save sends', async () => {
+    const getApi = await mountProvider()
+
+    act(() => getApi().applyBisList({ '50-1': 'ring', '50-2': 'blade' }))
+    expect(getApi().rankings).toEqual({ '50-1': 'ring', '50-2': 'blade' })
+    expect(getApi().hasChanges).toBe(true)
+    expect(hoisted.rpc).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await getApi().saveSubmission(false)
+    })
+    expect(hoisted.rpc).toHaveBeenCalledWith('save_submission_items', {
+      p_submission_id: 'sub-1',
+      p_items: [
+        { loot_item_id: 'ring', rank: 50, slot: 1 },
+        { loot_item_id: 'blade', rank: 50, slot: 2 },
+      ],
+    })
+  })
+
+  it('hands back the sentence the database gives an old tab that still ranks needs', async () => {
+    const sentence = 'Your guild now ranks items for this raid. Refresh the page to make your new list.'
+    const getApi = await mountProvider()
+    hoisted.rpc.mockResolvedValueOnce({ error: { code: '23514', message: sentence } } as never)
+
+    let result: unknown
+    await act(async () => {
+      result = await getApi().saveSubmission(true, { rankings: { '50-1': 'need-a' }, quiet: true })
+    })
+    expect(result).toMatchObject({ ok: false, message: sentence })
   })
 })
