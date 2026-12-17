@@ -16,7 +16,7 @@ const hoisted = vi.hoisted(() => {
     upserts: [] as { phase: number; status: string }[],
     saves: [] as { submission: string; items: { loot_item_id: string; rank: number; slot: number }[] }[],
     /** Answers for the next item saves, oldest first; a promise holds the save open. */
-    answers: [] as (Promise<{ error: { message: string } | null }> | { error: { message: string } | null })[],
+    answers: [] as (Promise<{ error: { message: string; code?: string } | null }> | { error: { message: string; code?: string } | null })[],
   }
   const supabase = {
     rpc: vi.fn(async (_name: string, args: { p_submission_id: string; p_items: never }) => {
@@ -222,6 +222,64 @@ describe('LootListContext automatic saving', () => {
     expect(state.upserts.map(u => u.phase)).toEqual([1])
   })
 
+  it('still shows an edit when the raider comes back before it has saved', async () => {
+    await mount()
+    const release = heldSave()
+    act(() => api.handleItemSelect(49, 1, 'first'))
+    act(() => api.setSelectedPhase(2))
+    await tick(50)
+    act(() => api.setSelectedPhase(1))
+    await tick(50)
+    expect(api.rankings).toEqual({ '50-1': 'one', '49-1': 'first' })
+    release()
+    // A short tick first: one long one would hold back the save this guards against.
+    await tick(20)
+    await tick(8000)
+    expect(api.rankings).toEqual({ '50-1': 'one', '49-1': 'first' })
+    expect(itemsOf(state.saves.at(-1)!.items)).toEqual({ '50-1': 'one', '49-1': 'first' })
+    expect(api.hasChanges).toBe(false)
+  })
+
+  it('keeps trying when the raider comes back while a failed save waits', async () => {
+    await mount()
+    state.answers.push({ error: { message: 'offline' } })
+    act(() => api.handleItemSelect(49, 1, 'first'))
+    act(() => api.setSelectedPhase(2))
+    await tick(50)
+    act(() => api.setSelectedPhase(1))
+    await tick(50)
+    await tick(12000)
+    expect(api.rankings).toEqual({ '50-1': 'one', '49-1': 'first' })
+    expect(itemsOf(state.saves.at(-1)!.items)).toEqual({ '50-1': 'one', '49-1': 'first' })
+    expect(state.saves.length).toBeGreaterThan(1)
+    expect(api.hasChanges).toBe(false)
+  })
+
+  it('gives back an edit that never saved, and tries it again', async () => {
+    await mount()
+    for (let i = 0; i < 3; i++) state.answers.push({ error: { message: 'offline' } })
+    act(() => api.handleItemSelect(49, 1, 'first'))
+    act(() => api.setSelectedPhase(2))
+    await tick(12000)
+    expect(hoisted.showNotification.mock.calls).toEqual([['error', 'offline']])
+    act(() => api.setSelectedPhase(1))
+    await tick(50)
+    expect(api.rankings).toEqual({ '50-1': 'one', '49-1': 'first' })
+    await tick(5000)
+    expect(state.saves).toHaveLength(4)
+    expect(api.hasChanges).toBe(false)
+  })
+
+  it('says at once when the database refuses a save, instead of trying again', async () => {
+    await mount()
+    state.answers.push({ error: { message: 'Rank 49 is locked to Ashkandi', code: '23514' } })
+    act(() => api.handleItemSelect(49, 1, 'first'))
+    await tick(1100)
+    expect(hoisted.showNotification.mock.calls).toEqual([['error', 'Rank 49 is locked to Ashkandi']])
+    await tick(12000)
+    expect(state.saves).toHaveLength(1)
+  })
+
   it('ignores edits to the old phase while the new one is loading', async () => {
     delete state.lists[2]
     await mount()
@@ -281,6 +339,26 @@ describe('LootListContext submitting', () => {
     expect(done).toBe(true)
     expect(itemsOf(state.saves.at(-1)!.items)).toEqual({ '50-1': 'one', '49-1': 'first', '48-1': 'second' })
     expect(api.submission?.status).toBe('pending')
+  })
+
+  it('leaves a submitted list submitted when the raider switches phase meanwhile', async () => {
+    await mount()
+    const release = heldSave()
+    act(() => api.handleItemSelect(49, 1, 'first'))
+    let result: unknown
+    act(() => { void api.saveSubmission(true).then(value => { result = value }) })
+    await tick(50)
+    act(() => api.setSelectedPhase(2))
+    await tick(50)
+    release()
+    await tick(20)
+    await tick(8000)
+    expect(result).toEqual({ ok: true })
+    expect(state.upserts).toHaveLength(1)
+    act(() => api.setSelectedPhase(1))
+    await tick(50)
+    expect(api.submission?.status).toBe('pending')
+    expect(api.rankings).toEqual({ '50-1': 'one', '49-1': 'first' })
   })
 
   it('refuses to save over a list that did not load', async () => {

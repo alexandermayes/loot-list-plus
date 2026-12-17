@@ -91,6 +91,12 @@ const AUTOSAVE_MIN_GAP_MS = 2000
 /** Waits between attempts when a save fails on the way, e.g. a dropped connection. */
 const AUTOSAVE_RETRY_MS = [1500, 4000]
 
+/**
+ * Postgres codes for a save the database will never accept as it stands: an
+ * award lock holds the rank (23514), or the raider may not write it (42501).
+ */
+const REFUSED_SAVE_CODES = new Set(['23514', '42501'])
+
 /** Shown when a save is refused because the list never loaded. Proposed copy; owner sign-off is pending. */
 export const LIST_LOAD_ERROR = "Couldn't load your Loot List. Check your connection and try again."
 
@@ -276,6 +282,10 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
   const savingRef = useRef<Record<string, string> | null>(null)
   const lastSavedRankingsRef = useRef<Record<string, string> | null>(null) // Last saved rankings object (for value comparison)
   const submissionDataRef = useRef<NonNullable<ReturnType<typeof usePhaseSubmission>['data']> | null>(null)
+  /** The newest copy of each list this page has read or written, so a save that runs after the raider left still knows it. */
+  const knownListsRef = useRef(new Map<string, NonNullable<ReturnType<typeof usePhaseSubmission>['data']>>())
+  /** Edits left behind in a list that had not saved them yet, put back when the raider returns. */
+  const leftEditsRef = useRef(new Map<string, Record<string, string>>())
   const lastSavedRef = useRef<Date | null>(null)
   const autoSaveRef = useRef<() => Promise<void>>(async () => {})
   const localChangesRef = useRef(false) // Track if user made local changes - prevents sync effect from overwriting
@@ -310,6 +320,8 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { openListRef.current = openList }, [openList])
   useEffect(() => { loadedListRef.current = loadedList }, [loadedList])
   const canEditRef = useRef(() => openListRef.current !== null && openListRef.current === loadedListRef.current)
+  /** True while this list is the one on screen. Opening it is not enough: until it loads, the refs hold the last one. */
+  const isOnScreen = useCallback((key: string) => openListRef.current === key && loadedListRef.current === key, [])
 
   // --- Bootstrap fast path ---
   //
@@ -518,7 +530,8 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
   // Keep submissionDataRef in sync (must be after submissionData is declared)
   useEffect(() => {
     submissionDataRef.current = submissionData || null
-  }, [submissionData])
+    if (openList && submissionData) knownListsRef.current.set(openList, submissionData)
+  }, [submissionData, openList])
 
   // Award slot locks by position. save_submission_items refuses a save that
   // breaks one, so the guards below keep the editor from building a list the
@@ -600,7 +613,12 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
   // Declared before the sync effect: cleanups run first, while the refs still
   // hold the list being left.
   useEffect(() => {
+    const leftEdits = leftEditsRef.current
     return () => {
+      if (openList && canEditRef.current() && localChangesRef.current
+        && !rankingsEqual(initialRankingsRef.current, rankingsRef.current)) {
+        leftEdits.set(openList, rankingsRef.current)
+      }
       void autoSaveRef.current()
       savingRef.current = null
       localChangesRef.current = false
@@ -617,6 +635,18 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
 
     const serverRankings = submissionData.rankings || {}
     setOriginalStatus(submissionData.submission?.status || null)
+
+    // Back on a list whose last edits are still on their way, or never made
+    // it: show those edits, not the copy from before them.
+    const leftEdits = leftEditsRef.current.get(openList)
+    leftEditsRef.current.delete(openList)
+    if (leftEdits && !rankingsEqual(leftEdits, serverRankings)) {
+      localChangesRef.current = true
+      setRankings(leftEdits)
+      setInitialRankings(serverRankings)
+      setLoadedList(openList)
+      return
+    }
 
     // Local changes take priority, and a server copy that only confirms our
     // own save has nothing to add.
@@ -834,6 +864,32 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     return run
   }, [])
 
+  // Records a save that landed: the cache and the status banner then hold what
+  // the server has, and coming back to this list later shows that copy.
+  const recordSaved = useCallback((
+    target: ListScope,
+    saved: NonNullable<typeof submissionData>,
+    toSave: Record<string, string>,
+  ) => {
+    const key = listKey(target)
+    knownListsRef.current.set(key, saved)
+    const leftEdits = leftEditsRef.current.get(key)
+    if (leftEdits && rankingsEqual(leftEdits, toSave)) leftEditsRef.current.delete(key)
+
+    if (isOnScreen(key)) {
+      submissionDataRef.current = saved
+      initialRankingsRef.current = { ...toSave }
+      setInitialRankings({ ...toSave })
+      setOriginalStatus(saved.submission?.status ?? null)
+      // Store what we saved so the sync effect doesn't overwrite local state
+      lastSavedRankingsRef.current = { ...toSave }
+      lastSavedRef.current = new Date()
+      // An edit made while this was saving is still waiting for its own save.
+      localChangesRef.current = !rankingsEqual(rankingsRef.current, toSave)
+    }
+    void swrMutate(key, saved, { revalidate: false })
+  }, [isOnScreen])
+
   // Writes the list as it is now. Resolves the message to show when the save
   // was refused; throws when it failed on the way and is worth another try.
   const writeDraft = useCallback(async (
@@ -841,8 +897,6 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     toSave: Record<string, string>,
     known: NonNullable<typeof submissionData>,
   ): Promise<string | null> => {
-    const isOpen = () => openListRef.current === listKey(target)
-
     // Editing an approved or pending list drops it back to a draft (the raider
     // will need to resubmit); the drop itself is made by the reopen route
     // below, which also clears the stale review fields and writes the audit row.
@@ -889,6 +943,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
 
     if (subError) {
       console.error('[doAutoSave] Failed to upsert submission:', subError)
+      if (REFUSED_SAVE_CODES.has(subError.code)) return subError.message
       throw new Error(subError.message)
     }
     submissionId = upsertedSub.id
@@ -906,32 +961,20 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
 
     if (saveError) {
       console.error('[doAutoSave] Failed to save items:', saveError)
+      if (REFUSED_SAVE_CODES.has(saveError.code)) return saveError.message
       throw new Error(saveError.message)
     }
 
-    // The cache holds what the server now has, so the status banner is right
-    // and coming back to this list later does not show the copy from before.
-    const saved = {
+    recordSaved(target, {
       ...known,
       submission: { ...known.submission, ...upsertedSub, status: targetStatus } as LootSubmission,
       rankings: { ...toSave },
-    }
-    if (isOpen()) {
-      submissionDataRef.current = saved
-      lastSavedRankingsRef.current = { ...toSave }
-      initialRankingsRef.current = toSave
-      lastSavedRef.current = new Date()
-      // An edit made while this was saving is still waiting for its own save.
-      localChangesRef.current = !rankingsEqual(rankingsRef.current, toSave)
-      setInitialRankings({ ...toSave })
-      setOriginalStatus(targetStatus)
-    }
-    void swrMutate(listKey(target), saved, { revalidate: false })
+    }, toSave)
     if (targetStatus !== known.submission?.status) {
       void invalidatePhaseSubmissionStatuses(target.characterId, target.guildId, target.expansionId)
     }
     return null
-  }, [supabase, reopenForEdit])
+  }, [supabase, reopenForEdit, recordSaved])
 
   // Saves the waiting edits of the open list. Safe to call at any time: it does
   // nothing when there is nothing to save or the list never loaded.
@@ -940,20 +983,23 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     if (!scope || !known || !canEditRef.current() || !hasUnsavedEdits()) return Promise.resolve()
 
     const target = scope
+    const key = listKey(target)
     let toSave = rankingsRef.current
-    let knownNow = known
     savingRef.current = toSave
 
     return queueSave(async () => {
       for (let attempt = 0; ; attempt++) {
-        // Still open: take the edits made while this waited. Left: keep the
+        // On screen: take the edits made while this waited. Left: keep the
         // list as it was when the raider left it.
-        if (openListRef.current === listKey(target)) {
+        if (isOnScreen(key)) {
           toSave = rankingsRef.current
-          knownNow = submissionDataRef.current ?? knownNow
           savingRef.current = toSave
           if (rankingsEqual(initialRankingsRef.current, toSave)) break
         }
+        // The save this waited behind may have written the same list already,
+        // or submitted it. Writing it again would pull it back to a draft.
+        const knownNow = knownListsRef.current.get(key) ?? known
+        if (rankingsEqual(knownNow.rankings || {}, toSave)) break
         try {
           const refusal = await writeDraft(target, toSave, knownNow)
           if (refusal) showNotification('error', refusal)
@@ -969,7 +1015,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
       }
       if (savingRef.current === toSave) savingRef.current = null
     })
-  }, [scope, queueSave, writeDraft, showNotification])
+  }, [scope, queueSave, writeDraft, showNotification, isOnScreen])
 
   // Keep autoSave ref up to date
   useEffect(() => {
@@ -1029,8 +1075,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
 
     return queueSave(async (): Promise<SaveSubmissionResult> => {
     // Read after any running auto-save, which may have created or reopened the list.
-    const isOpen = () => openListRef.current === listKey(scope)
-    const submissionData = (isOpen() ? submissionDataRef.current : null) ?? knownAtClick
+    const submissionData = knownListsRef.current.get(listKey(scope)) ?? knownAtClick
 
     try {
       // Verify membership, the same check auto-save runs. Throwing (not
@@ -1146,35 +1191,17 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         }).catch(err => console.error('Failed to notify officers:', err))
       }
 
-      const saved = {
+      // Explicit rankings also become the editor state, so a later read of
+      // rankings sees what was saved.
+      if (options?.rankings && isOnScreen(listKey(scope))) {
+        rankingsRef.current = { ...toSave }
+        setRankings({ ...toSave })
+      }
+      recordSaved(scope, {
         ...submissionData,
         submission: { ...submissionData.submission, ...upsertedSub, status: finalStatus } as LootSubmission,
         rankings: { ...toSave },
-      }
-
-      // Update initial state to reflect saved state. Explicit rankings also
-      // become the editor state, so a later read of rankings sees what was
-      // saved; lastSavedRankingsRef below keeps autosave from writing it again.
-      if (isOpen()) {
-        if (options?.rankings) {
-          rankingsRef.current = { ...toSave }
-          setRankings({ ...toSave })
-        }
-        submissionDataRef.current = saved
-        initialRankingsRef.current = { ...toSave }
-        setInitialRankings({ ...toSave })
-        setOriginalStatus(finalStatus)
-
-        // Store what we saved so the sync effect doesn't overwrite local state
-        lastSavedRankingsRef.current = { ...toSave }
-        lastSavedRef.current = new Date()
-        // An edit made while this was saving is still waiting for its own save.
-        localChangesRef.current = !rankingsEqual(rankingsRef.current, toSave)
-      }
-
-      // Optimistically update the SWR submission data so the status banner updates
-      // immediately. Keyed by list, since another phase may be open by now.
-      void swrMutate(listKey(scope), saved, { revalidate: false })
+      }, toSave)
 
       // Invalidate phase statuses (for the tab badges)
       if (activeCharacter && activeGuild && targetExpansionId) {
@@ -1196,7 +1223,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         : { ok: false, message }
     }
     })
-  }, [scope, activeCharacter, selectedPhase, targetExpansionId, activeGuild, rankings, supabase, showNotification, queueSave, reopenForEdit])
+  }, [scope, activeCharacter, selectedPhase, targetExpansionId, activeGuild, rankings, supabase, showNotification, queueSave, reopenForEdit, recordSaved, isOnScreen])
 
   // Refresh data - clears local changes to allow fresh data to load
   const refreshData = useCallback(() => {
