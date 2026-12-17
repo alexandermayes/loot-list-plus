@@ -746,7 +746,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
               </thead>
               <tbody className="divide-y divide-border">
                 {sortedRankings.map((r, i) => {
-                  const leads = Math.abs(r.loot_score - sortedRankings[0].loot_score) < 0.01
+                  const leads = r.is_eligible && Math.abs(r.loot_score - sortedRankings[0].loot_score) < 0.01
                   const hasReceived = receivedCharacterIds.has(r.character_id)
                   const entryKey = rankingEntryKey(r)
                   const explanation = topExplanations.get(entryKey)
@@ -846,7 +846,8 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                               else awardButtonsRef.current.delete(entryKey)
                             }}
                             // Always shown (actions are never hover-only). Filled for the
-                            // leader and anyone tied with them, outlined for the rest.
+                            // leader and anyone tied with them, outlined for the rest and
+                            // for a top scorer who isn't eligible.
                             variant={!isConfirming && leads ? 'primary' : 'outline'}
                             size="sm"
                             className="text-11 h-7 px-3"

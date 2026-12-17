@@ -337,6 +337,18 @@ describe('ItemCandidateModal award safety', () => {
     expect(buttons[2].className).not.toBe(buttons[0].className)
   })
 
+  it('S3e a top scorer who is not eligible gets no filled Award button', async () => {
+    stubFetch([])
+    renderModal([
+      ranking({ is_eligible: false }),
+      ranking({ player_name: 'Uther', character_id: 'char-uther', loot_score: 5 }),
+    ])
+    const buttons = screen.getAllByRole('button', { name: 'Award' })
+    expect(buttons).toHaveLength(2)
+    expect(buttons[0].className).toBe(buttons[1].className)
+    expect(buttons[0]).toBeEnabled()
+  })
+
   it('S4 the first Escape closes the award prompt and the second closes the dialog', async () => {
     stubFetch([])
     const onClose = vi.fn()
