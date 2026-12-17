@@ -123,10 +123,11 @@ export async function GET(request: NextRequest) {
       { items: enrichedItems, need_tier_slots: scope.tierSlots },
       {
         headers: {
-          // Spec-filtered loot list for a character. Stable until admins edit
-          // loot_items or the character changes spec. 60s browser cache keeps
-          // back-nav instant; SWR window absorbs the rare officer edit.
-          'Cache-Control': 'private, max-age=60, stale-while-revalidate=300',
+          // need_tier_slots decides between the need picker and the item
+          // editor, so a browser cached copy would bring the old one back
+          // after a list mode switch (see GET /api/raid-tiers). The in-memory
+          // SWR cache keeps navigation fast.
+          'Cache-Control': 'private, no-cache',
         },
       }
     )

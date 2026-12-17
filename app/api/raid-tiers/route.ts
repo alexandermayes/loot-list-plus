@@ -79,10 +79,11 @@ export async function GET(request: NextRequest) {
       { tiers: tiers || [], current_phase: currentPhase, phase_groups: phaseGroups },
       {
         headers: {
-          // Changes when an officer toggles a tier or advances a phase. 60s
-          // browser cache + 5min SWR keeps repeat navigations snappy while
-          // bounding staleness.
-          'Cache-Control': 'private, max-age=60, stale-while-revalidate=300',
+          // Changes when an officer switches the list mode, toggles a tier or
+          // advances a phase. The loot list asks for this right after its
+          // bootstrap, so a browser cached copy would put the old raids back
+          // over the fresh ones. The in-memory SWR cache keeps navigation fast.
+          'Cache-Control': 'private, no-cache',
         },
       }
     )
