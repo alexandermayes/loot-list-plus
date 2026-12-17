@@ -6,19 +6,35 @@ Claims are marked **O** (observed in the running local app), **C** (read from co
 
 ## Where it stands
 
-The behaviour half is done: lost work, wrong states, failed reads shown as empty, controls that could not be used. The visual half (hierarchy, density, phone layout of Raid mode and the candidate dialog) is **held**, because the brief requires the Impeccable skill first and this session cannot load it.
+Both halves have had a pass. The behaviour half came first: lost work, wrong states, failed reads shown as empty, controls that could not be used. The visual half started on 2026-12-16, once the Impeccable skill loaded: three critiques (Master Sheet 23/40, Loot Lists 23/40, Overview and Attendance 20/40), one technical audit of the Master Sheet (10/20 before, 13/20 after), and the small fixes those justified. The four reports are in `impeccable-2026-12/` beside this file.
 
-**Next concrete step:** finish the checks marked not done under Verification, then start a new session in this worktree, run `/impeccable init`, then `/impeccable critique Master Sheet rankings, Raid mode and the candidate dialog`. The critiques and audits of sections 1 and 6 of the brief follow from there.
+The critiques raised 149 findings: 26 are fixed, 8 partly fixed, 1 rejected as a tested decision, and 114 are open. The open ones are grouped under Still open with who decides each one.
+
+**Next concrete step:** the owner's decisions in "Waiting on the owner" below. After that, the largest open items, in order: a card for what is waiting on an officer on Overview (OV-03), a state for an awarded drop on the Master Sheet (MS-15), "saved" on Loot Lists (LL-02), and a tooltip that works on touch and keyboard (DS-08).
+
+## Waiting on the owner
+
+1. **Wording sign-off.** Every new or changed sentence is in "Copy waiting for sign-off". All of it is live on the branch.
+2. **MS-08.** The score dialog says "Winner" for a score lead.
+3. **MS-09.** The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two award reasons mean the same thing.
+4. **Two changes outside this work's limits**, found by the branch review. Keep or revert each: RV-1 (analytics events lost when `/master-loot` became a redirect) and RV-2 (sign-in redirect changes).
+5. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
+6. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
+7. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
+8. **The three walkthrough prompts** at the end of this file. Nobody has run them.
+9. **`/impeccable init`.** There is no PRODUCT.md, so the critiques used no project personas. The command asks the owner questions.
+10. **Merge with main.** `main` has moved 32 commits since this branch started, and a test merge has one conflict, in `MasterSheetContent.tsx` (see Verification). It needs resolving before this branch can become a PR.
 
 ## Tool log
 
 | Tool | Status | Version, scope | What was run | Result |
 |---|---|---|---|---|
 | Impeccable detector | verified | 4.13.16, project, `--no-hooks` | `detect --json` on `app/`, `components/`, and `/landing` at 390x844 and 1440x900, before and after | Same counts both times, see Verification |
-| Impeccable skill | **blocked** | same install, `.claude/skills/impeccable` | Called through the Skill tool five times, the last after all edits | "Unknown skill". Skills load when a session starts; this one started before the install. No critique or audit has been run, and none was imitated |
+| Impeccable skill | verified | same install, `.claude/skills/impeccable` | Loaded in a new session. `context` once; `critique` on Master Sheet, Loot Lists, and Overview with Attendance, each as two isolated assessments (design review, detector); `audit` on the Master Sheet | Reports in `impeccable-2026-12/`. The in-page overlay step is blocked by the app's Content Security Policy, so that step has no result. The reports were not saved with the skill's storage helper, which can also save to an Impeccable account: this run is local only |
+| Impeccable detector, after the visual fixes | verified | 4.13.16 | `detect --json --changed`, and `detect --json` on `app/` and `components/` | Changed files: 0 findings. `app/` 63, the same 63 as the baseline (none new, none gone); `components/` 0 |
 | Refero skill | verified | user scope | Invoked for a dense ranked table with a decision dialog | Loaded, method followed |
 | Refero live search | verified | MCP `refero` | 3 style, several screen and flow searches, 2 full styles, 1 full flow, screen images | See Research |
-| `lootlist-ux` skill | created, **not invoked** | project, `.claude/skills/lootlist-ux` | Skill tool | Same session limit as Impeccable. Its rules were followed by hand: "failed is not empty" set the Attendance and audit log errors, "never print an id" set the priority summary |
+| `lootlist-ux` skill | read, not invoked | project, `.claude/skills/lootlist-ux` | Read by hand and given to the three design reviewers | Its rules decided several findings: "actions are never hover-only" (Award, Undo), "failed is not empty" (Attendance, audit log, and the open MS-17), "never print an id" (priority summary) |
 | PostHog | verified | project 310668 | Aggregates only, 18 Nov to 15 Dec 2026 | See Usage. No recordings or identities opened |
 
 ## Usage, 18 Nov to 15 Dec 2026 (closed 28 days, project 310668)
@@ -44,14 +60,14 @@ These four are 859 of 1,237 (69%). Small numbers: they say where to look, not wh
 
 | Surface | Mark | State |
 |---|---|---|
-| Master Sheet rankings | fix | Clicks, award flow, undo, priority text fixed. Density and phone toolbar held |
-| Master Sheet Raid mode | fix, **blocked** | Space key fixed. Phone layout is 421px wide on a 390px screen (O), held |
-| Candidate dialog | fix, **blocked** | Behaviour fixed. Phone order and Edit priority next to Close held |
+| Master Sheet rankings | fix | Clicks, award flow, undo, priority text fixed. Critiqued and audited: unranked rows no longer red, phone header fits, collapse state announced. Search, "my items" and awarded state open |
+| Master Sheet Raid mode | fix | Space key fixed. Phone layout fixed: 390px wide, 0 of 238 rows overlap (O). Ties marked, kill order |
+| Candidate dialog | fix | Behaviour fixed. Award always visible and pinned on phones, Edit priority under the title, Cancel in the prompt (O) |
 | Score comparison dialog | fix | MS-08: still says "Winner" for a score lead. Wording needs sign-off |
-| Loot Lists, ranked and Discovery editors | fix | Lost edits and wrong-phase saves fixed. Saved-state indicator not added |
+| Loot Lists, ranked and Discovery editors | fix | Lost edits and wrong-phase saves fixed. Critiqued: phone header no longer pinned, light-theme text readable, brackets open by keyboard. Saved-state indicator not added |
 | Loot Submissions (officer review) | fix | Notes kept, no judging a list that did not load, named empty filter |
-| Overview | fix | Rejected lists shown, real schedule, wording matches Attendance |
-| Attendance | fix | Done, see AT findings |
+| Overview | fix | Rejected lists shown, real schedule. Critiqued: raid-night line fixed, missed-raid words now come from Attendance. Nothing for officers yet (OV-03) |
+| Attendance | fix | See AT findings. Critiqued: status colour as text and hover-only help are open (DS-07, DS-08) |
 | Raid Tracking | fix | Edits keep excused, awards, notes |
 | Raid Tracking import page | retire | Superseded by the dialog; confirm before deleting |
 | Loot Management, Donations, Bonuses | fix | Save failures reported, clear asks first |
@@ -96,6 +112,17 @@ Ranked by harm. Commit in brackets.
 16. **DS-04** Toasts were not announced, were unusable over a dialog and stacked in fours. Fixed [`dd7ff323`]. (O, and unit tests)
 17. **LY-01** Four pages were wider than the screen at some sizes, and Help showed two different tips while loading. Fixed [`405bc033`]. (O)
 18. **PB-01** "Create your guild free" forgot why you came; Premium told a signed-in visitor to sign in; empty counts read "0+ raiders". Fixed [`0f8dacbd`]. (O)
+19. **KB-01** Keyboard: item links showed no focus ring, more than 30 selects and icon buttons had no name, and focus could land on stops hidden under the sidebar footer or inside the closed unranked pool. Fixed [`e6548fcc`]. (O)
+20. **KB-02** Keyboard, second round: the Loot List rank table scrolled sideways with no name and no focus stop; Discovery rows and their Move buttons sat under the sticky footer; the first Loot Management row hid under its own header on phones (there since `567b6195`, May 2026); the phone review page left the 45 stops behind it reachable. Fixed [`f31ac806`]. (O)
+21. **DS-06** Trial "(T)" and "tied" were yellow text on light surfaces, 1.98:1, against the DESIGN.md rule that status is a fill. Now filled marks, 10.02:1 in both themes at 1440 and 390 [`5437bef2`]. (O)
+22. **MS-14** A failed award pulled focus out of the note field the officer was typing in. Fixed [`a25aab1b`]. (unit test, which fails without the fix)
+23. **DS-06, regression** The trial mark's hidden text made the Master Sheet 2,411px wide at 1440 and 1024: it was positioned against an ancestor outside the sheet's sideways scroller. Introduced by `5437bef2`, found by this session's own evidence run, fixed [`e1876ca8`]. Now 1,430px at 1440 and 390px at 390. (O, and a unit test)
+24. **MS-12** Raid mode on a phone: the page was 420px wide on a 390px screen and all 238 rows overlapped. Now a stacked card per item below the `sm` breakpoint: 390px wide, 0 of 238 overlap. Raiders who share the top score both carry "tied", and items follow kill order. Fixed [`7d861ad2`]. (O at 390 and 1440 in both themes; unit tests)
+25. **MS-06, MS-13** Candidate dialog: Award showed only on hover and sat off-screen on a phone, the prompt had no Cancel on touch, Edit priority covered Close (gap -15px). Award is always visible and pinned to the right edge, filled for the top score; the prompt has Cancel; Edit priority sits under the title (gap 210px). Fixed [`769ffee6`]. (O; unit tests)
+26. **MS-13** Rankings: rows nobody ranked used the error red; collapse state was not announced; the phone header took half the screen. Fixed [`36ab51ae`]. (O)
+27. **LL-03** Loot Lists: a sent-back list pinned about 485px of header on a phone; in the light theme "Sent back for changes" (about 1.2:1) and every bracket rule line could not be read; collapsed brackets could not be opened by keyboard on a phone; two closed warnings were still read aloud; the "..." menu opened off-screen on a phone. Fixed [`a1a53c61`]. (O: header static at 390 and sticky at 1440, chevron toggles `aria-expanded`, both closed warnings inert, menu inside the screen; the warnings' open look by code only, since showing them needs a write)
+28. **OV-02** Overview said "Raid night is today" all through the day before a raid and never on the day. It also called a record "Absent" that Attendance called "Signed up only". The sent-back alert was 1.75:1 in the light theme, and the no-guild screen's icons were white on white. Fixed [`6bf7eb99`]. (unit tests for the date; O for the rest)
+29. **DS-06, follow-up** The yellow colour guard pins an exact count per file. The Loot List change [`a1a53c61`] took its file from 11 yellow lines to 6, so the guard would have failed on CI. This was hidden locally: the guard already fails on Windows for path separators. Pinned count lowered [`5bf1ae71`]. (C: with separators normalised, files and counts match)
 
 ### Overview and Attendance disagreed
 
@@ -103,14 +130,30 @@ Overview said "No raids logged yet" when no raid fell inside the scoring window,
 
 ### Still open
 
+Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists), OA (Overview and Attendance).
+
 | Id | What | Why open |
 |---|---|---|
-| MS-06, MS-12, MS-13 | Edit priority beside Close, Raid mode overflow, red tint on every unranked row, candidate table scrolls sideways on phones | Visual, held |
 | MS-08 | "Winner" for a score lead | Copy sign-off |
-| MS-09 | Tie wording differs between views | Business rule, owner decides |
-| LL-02 | Sticky status block fills a phone; duplicate warning names nothing; no saved indicator | Visual and copy |
+| MS-09 | The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, two award reasons mean the same thing (MS F7, F18, F39) | Business rule, owner decides |
+| MS-15 | An awarded drop has no state on the sheet or in Raid mode (MS F8) | Needs a design |
+| MS-16 | Rankings has no search and no "my items"; a raider ranked 7th or lower scrolls sideways to find themselves; each boss table is its own scroll box (MS F9, F11, F12) | Structural |
+| MS-17 | A failed sheet load shows "No rankings yet" (MS F10) | Touches data loading; wants its own tested change |
+| MS-18 | The score popover is hover-only; "Why?" is a 30x17px div; no skip link, 40 Tab stops before the sheet (MS F21, F22, F24) | Not small |
+| LL-02 | No "saved" indicator; the duplicate warning names nothing (LL F9) | Visual and copy. The phone header part is fixed [`a1a53c61`] |
+| LL-04 | Discovery picks are local until sent, nothing says so, and leaving loses them (LL F4, F5) | Copy sign-off and a tested leave guard |
+| LL-05 | A sent-back list shows two submit buttons; the unranked pool cannot be used on a phone (LL F6, F11) | Owner: which control stays. Nothing was removed |
+| OV-03 | Overview shows an officer nothing that is waiting on them, though the count is loaded (OA F1, the only open P0); the "ready for loot" card never goes away (OA F2) | Owner: a new card and its words |
+| OV-04 | "Missed raids" lists late and excused nights; "Counts" does not say whether credit was earned; 81% sits beside 3.40 of 4.00 with no bridge (OA F4, F6, F7) | Copy sign-off |
 | LS-02 | Five-need review headers; phone review page is not a Modal | Visual |
 | DS-05 | About 190 of 240 fields have no tied label; guild switcher still nests a button in a button role | Needs its own pass |
+| DS-07 | Status colour used as text on light surfaces: the shared `Alert` (warning 1.75:1, success 2.3:1), `StatusBadge`, Attendance credit numbers and grid letters, "Ineligible", "Approved" and "Pending" on Overview (OA F19, F33) | DESIGN.md says status is a fill. Changing the shared pieces changes every page, so the owner decides. DESIGN.md has no rule yet for dense letter cells or for bracket colours |
+| DS-09 | White text on the orange accent fill measures 2.51:1 in the dark theme (the Export button and every accent control) | DESIGN.md sets `--accent-foreground` to white. Protected in this work, so the owner decides |
+| DS-08 | `InfoTooltip` opens on hover only, so every explanation on Overview, Attendance and Loot Lists is out of reach on touch and keyboard (OA F8, LL F19) | Shared piece, wants its own tested change |
+| KB-03 | 240 small targets on the final keyboard pass, 185 on the earlier one, which ran while some phone pages were part loaded (item links 18 to 20px tall, 22px remove buttons, 16px checkboxes). Raid mode rows nest the Wowhead link inside the row button (axe: 238) | The tooltip needs the link; target size is a density decision |
+| RV-1 | `/master-loot` is now a redirect, so `master_loot_page_viewed` and `master_loot_awarded` no longer fire [`01402c58`] | Outside this work's limits (analytics). Owner: keep or revert |
+| RV-2 | Sign-in redirects changed: `app/auth/callback/route.js`, `lib/post-auth-redirect.ts`, `app/page.tsx` [`bd309429`]. Every path still goes through `isSafeNextPath` | Outside this work's limits (auth). Owner: keep or revert |
+| RV-3 | Low: `computeAttendance` also returns `countedEventIds`, visible in the admin diagnose JSON; the Gargul export now errors on a failed read instead of exporting zero attendance; the landing "Log in" link fires `landing_cta_clicked`; `user-bundle` throws on read errors (callers catch) | For the owner to read. None changes a calculation |
 | PB-02 | Example scores on the landing page cannot be traced to a source | Owner |
 | PF-01 | Guild data fetched on the server never reaches the provider, which sits above the prefetch | Performance follow-up |
 
@@ -160,28 +203,46 @@ All of these are live on the branch so the states could be built. Change any of 
 | Loot settings failed | (silent) | Couldn't save loot settings. Your last change isn't saved yet. Check your connection and try again. |
 | Team move failed | (silent) | Couldn't update NAME's team. Try again. |
 | Premium, no guild | Sign in to upgrade your guild | Create a guild |
+| Trial mark in rankings, the candidate dialog and the score dialog | (T), in yellow text | T, as a filled badge. Legend: "T = Trial member". Score dialog: "Trial members are shown with T in rankings." Read aloud as "T (trial member)" |
+| Controls that had no name, read aloud only | (unnamed) | Invite link / Copy invite link / Remove invite link / Sort members / Team for NAME / Role for NAME / Move ROLE up / Move ROLE down / Edit ROLE / Delete ROLE / Expansion / Phase / Kind / Classification / Classification for ITEM / Raid / Slot / Sort by / Order / Previous page / Next page / Rows per page / Jump to boss / Reason / View / Team / Filter by boss / Raid on DATE / Loot list review updates / Resubmit reminders |
+| Loot List rank table, read aloud only | (unnamed) | BRACKET ranks |
+| Phone review page, read aloud only | (unnamed) | Loot List review for NAME |
+| Raid mode, raiders who share the top score | (no mark) | tied, as a filled mark on each |
+| Raid mode on a phone | N total, at the right edge | · N total, beside the slot |
+| Raid mode, the ineligible sign | ⊘ (unnamed) | Read aloud as "ineligible"; hover text "Ineligible" |
+| Candidate dialog, award prompt | (no button) | Cancel |
+| Candidate dialog, action column, read aloud only | (unnamed) | Award |
+| Master Sheet title on a phone | Loot Rankings · PHASE | Loot Rankings (the phase picker is directly below) |
+| Loot List, bracket open and close on a phone, read aloud only | (not a control) | BRACKET, N ranked |
+| Overview, missed raids | Absent / No show | No record / Signed up only / No-show (the words Attendance already uses) |
 
 ## Verification
 
+Run on the final code (`a1a53c61`, plus the guard count in `5bf1ae71`) on 2026-12-16 unless a row says otherwise. Browser checks used a fresh local dev server and the local stand-in database.
+
 | Check | Result |
 |---|---|
-| Typecheck | Passes |
-| Lint | 0 errors on the files in the last commit. The last full run had 1 error, in a new test, since fixed |
-| Full tests | Last full run, before `405bc033`: 6,688 pass, 7 fail. Six also fail on the base on this Windows machine (path separators). The seventh came from a new test and is fixed. **Full suite not rerun since** |
-| Page widths | 192 checks: 320, 390, 768, 1023, 1024, and 1440x900 at 200% zoom, 32 page and role pairs. None wider than the screen, no page errors. Found and fixed Overview, Raid Tracking, Loot Management and Reserve |
-| Detector, before and after | `app/` 63 and 63 (exit 2), `components/` 0 and 0 (exit 0), `/landing` 11 and 11 at 390, 13 and 13 at 1440 (exit 2). No findings resolved, none added |
-| Score columns | Digits align (zero spread) on Master Sheet, Attendance and Overview, measured directly |
-| `visual:numerals` | **Void**, exit 2: its system font control measured uneven (0.922px), so its result proves nothing |
-| `visual:baseline ux-after` | **Incomplete**: 12 of 48 images, stopped with a 15 second wait on Loot Management. The cause is not known. No before and after comparison made |
-| Production build | **Not proven**. It listed every route, then Next.js ended the command with its security upgrade notice, exit 1. Not retried |
-| Independent review of the branch | **Not done**, stopped early |
-| Earlier browser scripts for Master Sheet, lists, invites and raids | Passed before the shared dialog and toast change; **not rerun since** |
-| Full keyboard, screen reader and WCAG 2.2 AA pass, performance | **Not done** |
-| Merge with open PRs 532 and 542 | Test merge is clean |
+| Typecheck | Passes: `tsc --noEmit` exit 0 (O) |
+| Lint | 0 errors on the full run, 372 warnings, the same count as earlier in this session (O) |
+| Full tests | Full `npm test`: 350 files, 6,740 tests pass, 6 fail in 3 files (`purple-gradient-guard` 2, `react-server-client-directive` 3, `drop-unused-guild-update-functions-migration` 1). All six are path-separator failures on Windows, and they fail the same way on the base commit (O). One real mismatch was hiding behind them, the yellow guard's pinned count, fixed in `5bf1ae71`; that one guard file was rerun afterwards, the full suite was not. The folders for the changed pages: 44 files, 531 tests, all pass (O) |
+| Page widths | 192 checks rerun: 320, 390, 768, 1023, 1024, and 1440x900 at 200% zoom, 32 page and role pairs. None wider than the screen, no page errors (O) |
+| Browser scripts | All eight rerun, each from a clean snapshot: Master Sheet 14 of 14, Loot Lists 12 of 12, navigation and invites 8 of 8, guild loading 8 of 8, Raid Tracking 11 of 11, Attendance 12 of 12, shared dialog and toast 9 of 9, public pages 15 of 15: 89 checks, none failed (O). A first run on the long-running dev server had 6 failed checks and 1 script error in the first three scripts; that server was answering in 3 to 5 seconds a request, and the same checks pass on a fresh one |
+| Keyboard | Pass 4, on the final code: 24 page states at 1440 and 390, 818 Tab stops. 0 without visible focus, 0 unnamed, 0 hidden. 240 small-target notes remain (KB-03). Pass 3 counted 184 because several 390 pages had only partly loaded on the slow server. Loot List at 390 gained 6 stops, the new bracket buttons (O). Item-link focus, unnamed selects and hidden focus stops: all three confirmed fixed (O) |
+| WCAG 2.2 AA scan (axe) | Settled scan of the branch, waiting for content and fade-in: 65 page states (main routes, both themes, 1440 and 390), no scan errors. Against the earlier base scan on the 53 states both cover: button-name 118 to 0, select-name 483 to 20, nested-interactive 829 to 17, scrollable-region-focusable 12 to 0, label 13 to 12, aria-input-field-name 496 to 496 (DS-05). color-contrast 1,305 to 635, but the base scan read some pages mid fade-in, so that pair is not a strict comparison. Across all 65 now: nested-interactive 971 and target-size 952 (almost all Raid mode rows, which the base scan did not open; KB-03), color-contrast 641 (DS-07, DS-09), aria-input-field-name 496 (DS-05), select-name 20 and label 12 (the Loot settings dialog). Overview, light, 1440: contrast 25 on base, 13 now (O) |
+| Screen reader | **Not possible here.** No screen reader can be driven from this setup. Names, roles and states were checked through the accessibility tree and axe instead; real speech output is unverified (U) |
+| Detector, before and after | `app/` 63 and 63, the same 63 findings (exit 2). `components/` 0 and 0. Files changed in the visual pass: 0. `/landing` at 390x844: 11 and 11; at 1440x900: 13 and 13; both identical to the baseline. No findings resolved, none added (O) |
+| Master Sheet, before and after | Raid mode at 390: 420px wide with 238 of 238 rows overlapping, now 390px and 0 of 238. Candidate dialog at 390: Edit priority overlapped Close by 15px, now 210px clear; Award pinned in view. Rankings at 1440: 1,430px. axe on the dialog and the award form: clean at both widths in both themes (O) |
+| Score columns | Digits align (zero spread) on Master Sheet, Attendance and Overview, measured directly (earlier session; not rerun) |
+| `visual:numerals` | Passes on the final code, exit 0. The script's two controls behave: its Poppins control is uneven (14.344px spread), its monospace control is even. Digits are uniform at weights 400 to 700 on `/design-system` and `/landing` (O) |
+| `visual:baseline` | All 48 images captured on the final code. The command then exits 1 on its last step, `git rev-parse`, because the scratch copy it ran in is not a git checkout; the images were written first (O). Against the base set: the public pages (blog post, compare, pricing, research) are identical at 1440 and differ by 0.1 to 0.4% at 390, all in the header band. Profile 0.04 to 0.06%. Design System 1.2 to 2.5%. Overview and home 0.7 to 1.8%. Loot Management 4.8 to 9.8%. Master Sheet 7 to 36%, and taller (10,964 to 11,184px at 1440; 16,373 to 17,522px at 390). Guild Settings 16 to 38%, and taller (2,704 to 3,003px; 3,842 to 4,494px). Raid Tracking 0.3% in dark at 1440 and 16 to 17% at 390, where the base page was 420px wide and now fits. Raid Tracking in light at 1440 reads 10.5% only because the base image caught the loading skeleton (viewed). The large figures on long pages come from content moving down the page (I). Against the earlier branch set, taken before this session's commits, only two things moved, both intended: Master Sheet (0.15% at 1440; 11 to 16% at 390, where the page is 104px shorter) and the header line on Overview and home (0.3 to 1.6%). Two more images differ by 0.01% or less (a 1px line, a 7 by 8px patch). Loot Lists and Attendance are not among this script's 48 images; they were checked with their own captures (O) |
+| Production build | Passes on the second run. The first run compiled, generated all 147 pages and listed the routes, then Next.js ended the command with its security upgrade notice, exit 1; the retry exits 0. The base build behaves the same way. The upgrade is in PR 521 and was not run here (O) |
+| Performance | Local production builds of base and branch, 7 runs each, cache off. Load event in ms, base then branch, at 1440 and at 390: Master Sheet 155/165 and 107/111, Overview 149/147 and 113/112, Attendance 148/148 and 106/100, Loot List 149/158 and 127/116. JavaScript sent grew by 1 to 7 KB a page (Master Sheet 440 to 442 KB, Overview 501 to 508 KB at 1440). Largest paint equal or lower, within noise. This is localhost with made-up data: it compares the two builds and says nothing about a real network or a real phone. Scroll frame rate was not measured (O) |
+| Independent review of the branch | Done, read-only, over `0bb80676..HEAD` before the five visual commits. No high-severity bugs. Two changes outside this work's limits (RV-1, RV-2) and four low notes (RV-3). The five later commits were checked by their own tests and in the browser, not by a second reviewer |
+| Merge with main | PRs 532 and 542 have merged. A test merge of the branch with `origin/main` at `3de6053b` (32 commits on from the base) has **one conflict**: `MasterSheetContent.tsx`, two hunks in data loading, where this branch's error and stale-response guards meet main's Discovery drops and `fetchBlp` helper. The conflict comes from an earlier commit on this branch, not from the visual pass. Not merged here: main carries a migration the local stand-in does not have (O) |
 
 ## Rollback
 
-Each commit stands on its own user task and can be reverted alone with `git revert <hash>`, newest first. Two to know about: `dd7ff323` and `f9f4bfe0` both touch Attendance, so revert `dd7ff323` first. No migrations, no stored data changes, no new dependencies.
+Each commit stands on its own user task and can be reverted alone with `git revert <hash>`, newest first. Four to know about: `dd7ff323` and `f9f4bfe0` both touch Attendance, so revert `dd7ff323` first; `e1876ca8` fixes `5437bef2`, so revert it first too; `769ffee6` and `a25aab1b` both touch the candidate dialog, so revert `769ffee6` first; `5bf1ae71` only re-pins a guard for `a1a53c61`, so revert the two together. No migrations, no stored data changes, no new dependencies.
 
 ## Walkthrough for one officer and one raider
 
