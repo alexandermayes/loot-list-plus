@@ -35,6 +35,10 @@ const NEED_LISTS_FILE = path.resolve(
   __dirname,
   '../../../supabase/migrations/20261111120000_need_lists.sql',
 )
+const SWITCH_FILE = path.resolve(
+  __dirname,
+  '../../../supabase/migrations/20261217120100_switch_raid_tiers_to_items.sql',
+)
 
 // Synthetic ids only: this repo is public.
 const GUILD_ID = '00000000-0000-4000-8000-000000000001'
@@ -131,6 +135,8 @@ beforeAll(async () => {
   await db.exec('SET search_path TO public, extensions; RESET role;')
   await db.exec(fs.readFileSync(DISCOVERY_FILE, 'utf8'))
   await db.exec(fs.readFileSync(NEED_LISTS_FILE, 'utf8'))
+  // It redefines a Discovery function, so it has to come last again.
+  await db.exec(fs.readFileSync(SWITCH_FILE, 'utf8'))
 
   // Seed as the superuser, which stands in for the service role: the guard
   // locks check only anon and authenticated sessions.
@@ -220,6 +226,7 @@ afterAll(async () => {
 describe('applies on the full chain', () => {
   it('applies the Discovery file a third time without error', async () => {
     await expect(db.exec(fs.readFileSync(DISCOVERY_FILE, 'utf8'))).resolves.toBeDefined()
+    await db.exec(fs.readFileSync(SWITCH_FILE, 'utf8'))
   })
 
   it('gives a raid tier that names no list_mode the value known', async () => {
@@ -380,7 +387,7 @@ describe('guards stop direct writes', () => {
     expect(await tierMode(CLASSIC_TIER_ID)).toBe('known')
   })
 
-  it('[D-03] rejects leaving Discovery while a need is ranked (removed or not) or awarded, for the officer and the superuser, and allows it with no references', async () => {
+  it('[D-03] rejects leaving Discovery while a need is ranked (removed or not) for every role, or awarded for a browser session, and allows it with no references', async () => {
     const leave = `UPDATE raid_tiers SET list_mode = 'known' WHERE id = $1`
 
     await expectRejected(
@@ -415,15 +422,14 @@ describe('guards stop direct writes', () => {
       },
       MSG_CANNOT_LEAVE,
     )
-    await expectRejected(
-      db,
-      async () => {
-        await awardOnF1(NEED_ID)
-        await db.query(leave, [FOREVER_TIER_ID])
-      },
-      MSG_CANNOT_LEAVE,
-    )
     expect(await tierMode(FOREVER_TIER_ID)).toBe('discovery')
+
+    // switch_raid_tiers_to_items leaves Discovery with awards on the tier (20261217120100).
+    await inRolledBackTransaction(db, async () => {
+      await awardOnF1(NEED_ID)
+      await db.query(leave, [FOREVER_TIER_ID])
+      expect(await tierMode(FOREVER_TIER_ID)).toBe('known')
+    })
 
     // F2 has no references: the same officer update goes through and reads back.
     await inRolledBackTransaction(db, async () => {

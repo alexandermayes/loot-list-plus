@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
   DISCOVERY_FOREVER_ONLY_REASON,
-  KNOWN_SWITCH_BLOCKED_REASON,
+  DISCOVERY_ITEMS_RANKED_REASON,
+  ITEM_LIST_NOTE,
   LIST_MODES,
   canSwitchToDiscovery,
-  canSwitchToKnown,
   isListMode,
+  noItemsToRankReason,
+  tiersSwitchingToItems,
 } from '@/domain/loot/list-mode'
 
 const EM_DASH = String.fromCharCode(0x2014)
@@ -22,50 +24,64 @@ describe('isListMode', () => {
   })
 })
 
-describe('canSwitchToKnown (D-03)', () => {
-  it('allows the switch when nobody ranked a need and no need award exists', () => {
-    expect(canSwitchToKnown({ rankedNeedCount: 0, needAwardCount: 0 })).toEqual({ allowed: true })
-  })
-
-  it('[DISC-01 adjacency] blocks at a count of 1 in either input', () => {
-    const blocked = { allowed: false, reason: KNOWN_SWITCH_BLOCKED_REASON }
-    expect(canSwitchToKnown({ rankedNeedCount: 1, needAwardCount: 0 })).toEqual(blocked)
-    expect(canSwitchToKnown({ rankedNeedCount: 0, needAwardCount: 1 })).toEqual(blocked)
-  })
-
-  it('[DISC-01 adjacency] fails closed on negative, fractional and non-number counts', () => {
-    const blocked = { allowed: false, reason: KNOWN_SWITCH_BLOCKED_REASON }
-    expect(canSwitchToKnown({ rankedNeedCount: -1, needAwardCount: 0 })).toEqual(blocked)
-    expect(canSwitchToKnown({ rankedNeedCount: 0.5, needAwardCount: 0 })).toEqual(blocked)
-    expect(canSwitchToKnown({ rankedNeedCount: NaN, needAwardCount: 0 })).toEqual(blocked)
-    expect(canSwitchToKnown({ rankedNeedCount: 0, needAwardCount: Infinity })).toEqual(blocked)
-    expect(
-      canSwitchToKnown({ rankedNeedCount: '0' as unknown as number, needAwardCount: 0 }),
-    ).toEqual(blocked)
-    expect(
-      canSwitchToKnown({ rankedNeedCount: 0, needAwardCount: null as unknown as number }),
-    ).toEqual(blocked)
-  })
-})
-
 describe('canSwitchToDiscovery (D-17)', () => {
   it('allows only the exact Forever expansion name', () => {
-    expect(canSwitchToDiscovery({ expansionName: 'Forever' })).toEqual({ allowed: true })
+    expect(canSwitchToDiscovery({ expansionName: 'Forever', rankedItemCount: 0 })).toEqual({ allowed: true })
   })
 
   it('blocks every other value, including prototype-shaped ones', () => {
     const blocked = { allowed: false, reason: DISCOVERY_FOREVER_ONLY_REASON }
     for (const expansionName of ['Classic', 'forever', '', 'constructor', undefined]) {
-      expect(canSwitchToDiscovery({ expansionName })).toEqual(blocked)
+      expect(canSwitchToDiscovery({ expansionName, rankedItemCount: 0 })).toEqual(blocked)
+    }
+  })
+
+  it('[DISC-01 adjacency] blocks from one ranked item, and fails closed on a malformed count', () => {
+    const blocked = { allowed: false, reason: DISCOVERY_ITEMS_RANKED_REASON }
+    for (const rankedItemCount of [1, -1, 0.5, NaN, Infinity, '0', null, undefined]) {
+      expect(
+        canSwitchToDiscovery({ expansionName: 'Forever', rankedItemCount: rankedItemCount as number }),
+      ).toEqual(blocked)
     }
   })
 })
 
-describe('switch reasons', () => {
-  it('contain no em dash or en dash', () => {
-    for (const reason of [KNOWN_SWITCH_BLOCKED_REASON, DISCOVERY_FOREVER_ONLY_REASON]) {
-      expect(reason).not.toContain(EM_DASH)
-      expect(reason).not.toContain(EN_DASH)
+describe('tiersSwitchingToItems', () => {
+  const tiers = [
+    { id: 'a', phase: 1, list_mode: 'discovery' },
+    { id: 'b', phase: 1, list_mode: 'discovery' },
+    { id: 'c', phase: 1, list_mode: 'known' },
+    { id: 'd', phase: 2, list_mode: 'discovery' },
+  ]
+  const ids = (phaseGroups: number[][] | null, tierId: string) =>
+    tiersSwitchingToItems(tiers, phaseGroups, tierId).map(t => t.id)
+
+  it('takes every Discovery raid of the phase, and leaves other phases alone', () => {
+    expect(ids(null, 'a')).toEqual(['a', 'b'])
+    expect(ids(null, 'd')).toEqual(['d'])
+  })
+
+  it('follows merged phases, because they share one list', () => {
+    expect(ids([[1, 2]], 'd')).toEqual(['a', 'b', 'd'])
+  })
+
+  it('takes a raid without a phase on its own, and nothing for an unknown raid', () => {
+    const noPhase = [...tiers, { id: 'e', phase: null, list_mode: 'discovery' }]
+    expect(tiersSwitchingToItems(noPhase, null, 'e').map(t => t.id)).toEqual(['e'])
+    expect(ids(null, 'missing')).toEqual([])
+  })
+})
+
+describe('list mode copy', () => {
+  it('contains no em dash or en dash', () => {
+    for (const text of [
+      DISCOVERY_FOREVER_ONLY_REASON,
+      DISCOVERY_ITEMS_RANKED_REASON,
+      ITEM_LIST_NOTE,
+      noItemsToRankReason('Raid One'),
+    ]) {
+      expect(text).not.toContain(EM_DASH)
+      expect(text).not.toContain(EN_DASH)
     }
   })
 })

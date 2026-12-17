@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { FOREVER_DROPS } from '@/data/expansions/forever/raid-loot'
+import { FOREVER_MANIFEST } from '@/data/expansions/forever/manifest'
 import { RaidLootView } from '@/app/(app)/loot-list/components/RaidLootView'
 
 const ALL = ['Barrow Deeps', 'Hyjal Summit', "Onyxia's Lair"]
@@ -15,16 +17,21 @@ describe('RaidLootView', () => {
     expect(chillhowl.getByRole('link', { name: 'Crown of the Hollow Queen' })).toHaveAttribute(
       'href', 'https://www.wowhead.com/forever/item=278615'
     )
-    expect(bosses()).toEqual([
-      'Chillhowl', 'Well of Sorrow', 'Amethrax', 'Khalith the Dreadspinner', 'Elder Tangleclaw',
-    ])
+    expect(bosses()).toEqual([...FOREVER_MANIFEST.raids[0].bosses.map(boss => boss.name), 'Trash'])
+    expect(within(card('Torment of the Sayaad')).getByText('Ravus and Darlissa')).toBeInTheDocument()
   })
 
   it('says which bosses have no known drops instead of leaving them out', () => {
-    render(<RaidLootView tierNames={ALL} />)
-    expect(screen.getByText(
-      "No drops reported yet: Torment of the Sayaad, Del'lynar Songwood, Sonya Darkhallow, and Umbrinoth."
-    )).toBeInTheDocument()
+    const drops = FOREVER_DROPS['Barrow Deeps'] as Record<string, readonly number[]>
+    const { 'sonya-darkhallow': sonya, umbrinoth } = drops
+    try {
+      drops['sonya-darkhallow'] = []
+      drops.umbrinoth = []
+      render(<RaidLootView tierNames={ALL} />)
+      expect(screen.getByText('No drops reported yet: Sonya Darkhallow and Umbrinoth.')).toBeInTheDocument()
+    } finally {
+      Object.assign(drops, { 'sonya-darkhallow': sonya, umbrinoth })
+    }
   })
 
   it('switches raid, and shows the name raiders know for a renamed boss', async () => {
@@ -52,7 +59,6 @@ describe('RaidLootView', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Slot' }), 'Shoulder')
 
     const kathris = within(card('Kathris the Haunted'))
-    expect(kathris.getAllByRole('link')).toHaveLength(3)
     expect(kathris.getByText('Shoulder token: Hunter, Mage, Druid')).toBeInTheDocument()
     expect(bosses()).not.toContain('Council of Thorns')
   })

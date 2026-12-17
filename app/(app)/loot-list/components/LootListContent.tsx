@@ -63,6 +63,10 @@ const RaidLootView = dynamic(
 const BisImportModal = dynamic(
   () => import('@/app/components/BisImportModal').then(m => m.BisImportModal),
 )
+// Forever has no BiS data of its own yet, so raiders paste their own list.
+const BisPasteModal = dynamic(
+  () => import('@/app/components/BisPasteModal').then(m => m.BisPasteModal),
+)
 import { HorizontalScroll } from '@/components/ui/horizontal-scroll'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import ItemLink from '@/app/components/ItemLink'
@@ -884,6 +888,8 @@ export default function LootListContent({
     clearAllRankings,
     saveSubmission,
     importBisItems,
+    previewBisList,
+    applyBisList,
     refreshGear,
     removeApprovedItem,
     restoreRemovedItem
@@ -1929,7 +1935,7 @@ export default function LootListContent({
                           variant="outline"
                           onClick={() => setShowBisImportModal(true)}
                         >
-                          Import BIS
+                          {guildGame === 'forever' ? 'Paste BiS list' : 'Import BIS'}
                         </Button>
                       )}
                       {/* Submit for Review / Done editing Button */}
@@ -2048,6 +2054,19 @@ export default function LootListContent({
               <p className="text-sm text-foreground-secondary">
                 <span className="text-foreground font-medium">Click any empty slot</span> to pick an item, rank from 50 (highest) to 1, then hit Submit for officer review.
               </p>
+              {guildGame === 'forever' && (
+                <p className="mt-1 text-sm text-foreground-secondary">
+                  Already have a BiS list?{' '}
+                  <button
+                    type="button"
+                    onClick={() => setShowBisImportModal(true)}
+                    className="font-medium text-accent hover:underline"
+                  >
+                    Paste it
+                  </button>{' '}
+                  and we fill your ranks from it.
+                </p>
+              )}
             </Card>
           </div>
         )}
@@ -2290,7 +2309,22 @@ export default function LootListContent({
 
         {/* BIS Import Modal — only mount once the user opens it, so the
             lazy-loaded chunk doesn't download on initial page load. */}
-        {showBisImportModal && activeCharacter && (
+        {showBisImportModal && activeCharacter && guildGame === 'forever' && (
+          <BisPasteModal
+            onClose={() => setShowBisImportModal(false)}
+            items={lootItems}
+            rankedCount={rankedCount}
+            onPreview={previewBisList}
+            onApply={(newRankings, importedCount) => {
+              applyBisList(newRankings)
+              showNotification(
+                'success',
+                `${importedCount === 1 ? '1 item' : `${importedCount} items`} added. Check the order, then submit your list.`,
+              )
+            }}
+          />
+        )}
+        {showBisImportModal && activeCharacter && guildGame !== 'forever' && (
           <BisImportModal
             isOpen={true}
             onClose={() => setShowBisImportModal(false)}

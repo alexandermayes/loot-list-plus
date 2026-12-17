@@ -379,9 +379,9 @@ export const NEED_READERS: readonly NeedReader[] = [
   },
   {
     file: 'app/api/raid-tiers/route.ts',
-    dispositions: ['branch'],
+    dispositions: ['exclude'],
     plan: '03-14',
-    note: 'reads the tier\'s need rows to decide the D-03 switch',
+    note: 'counts live item rankings to decide the switch to Discovery; need rows are handled in switch_raid_tiers_to_items',
   },
   {
     file: 'app/api/reserve-runs/[id]/awards/route.ts',
@@ -425,6 +425,12 @@ export const NEED_READERS: readonly NeedReader[] = [
     dispositions: ['writer'],
     plan: '-',
     note: 'legacy insert payload golden-pinned; column defaults',
+  },
+  {
+    file: 'app/services/forever-item-seeder.ts',
+    dispositions: ['writer'],
+    plan: '-',
+    note: 'known drops, always kind item; its one read filters kind item, so need rows never count as drops',
   },
   {
     file: 'app/services/need-row-seeder.ts',
@@ -931,6 +937,7 @@ export interface SqlFunctionReader {
 }
 
 const PGLITE = 'app/services/__tests__/discovery-schema-pglite.test.ts'
+const SWITCH_PGLITE = 'app/services/__tests__/switch-raid-tiers-to-items-pglite.test.ts'
 
 // Every SQL function whose latest definition names a table, sorted by name.
 // The D-27 lock (enforce_loot_item_need_delete_lock) names none of them today.
@@ -969,10 +976,17 @@ export const SQL_FUNCTION_READERS: readonly SqlFunctionReader[] = [
     note: 'list status rules by parent list',
   },
   {
+    name: 'enforce_need_ranking_discovery_only',
+    dispositions: ['branch'],
+    definedIn: '20261217120100',
+    note: 'a need is ranked only while its tier is in Discovery, for every role',
+    test: SWITCH_PGLITE,
+  },
+  {
     name: 'enforce_raid_tier_list_mode_rules',
     dispositions: ['branch'],
-    definedIn: '20261020120000',
-    note: 'D-17 and the D-03 backstop',
+    definedIn: '20261217120100',
+    note: 'D-17 and the D-03 backstop; a need award blocks browser sessions only since 20261217120100',
     test: PGLITE,
   },
   {
@@ -1016,22 +1030,22 @@ export const SQL_FUNCTION_READERS: readonly SqlFunctionReader[] = [
   {
     name: 'recompute_blp_for_guild',
     dispositions: ['ok'],
-    definedIn: '20260721000001',
+    definedIn: '20261217120000',
     note: 'DISC-07 ordering case',
     test: PGLITE,
   },
   {
     name: 'recompute_blp_for_item',
     dispositions: ['ok'],
-    definedIn: '20260721000001',
+    definedIn: '20261217120000',
     note: 'DISC-07 adjacency, ordering and empty cases',
     test: PGLITE,
   },
   {
     name: 'reset_guild_season',
     dispositions: ['agnostic'],
-    definedIn: '20260721000002',
-    note: 'resets a guild\'s history by guild',
+    definedIn: '20261217120000',
+    note: 'resets a guild\'s history by guild, carried credit included',
   },
   {
     name: 'save_submission_items',
@@ -1039,6 +1053,13 @@ export const SQL_FUNCTION_READERS: readonly SqlFunctionReader[] = [
     definedIn: '20261028120000',
     note: 'redefined Oct 28 to check award slot locks after the delete-then-insert; the D-22 hold was dropped in 20261111120000, so need rows now save from browser sessions, proven by the raider RPC case in need-lists-pglite.test.ts',
     test: NEED_LISTS_PGLITE,
+  },
+  {
+    name: 'switch_raid_tiers_to_items',
+    dispositions: ['branch'],
+    definedIn: '20261217120100',
+    note: 'clears ranked needs and moves their bad luck credit to items of the same slot',
+    test: SWITCH_PGLITE,
   },
 ]
 

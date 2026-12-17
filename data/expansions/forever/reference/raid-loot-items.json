@@ -1,7 +1,15 @@
 {
  "source": "https://nether.wowhead.com/forever/tooltip/item/{id}",
- "fetchedAt": "2026-12-15T22:10:17.865Z",
+ "fetchedAt": "2026-12-16T22:06:00.529Z",
  "items": [
+  {
+   "id": 12717,
+   "name": "Plans: Lionheart Helm",
+   "itemLevel": 61,
+   "slot": "Head",
+   "type": "Plate",
+   "classes": []
+  },
   {
    "id": 16665,
    "name": "Tome of Tranquilizing Shot",
@@ -53,6 +61,26 @@
    "classes": []
   },
   {
+   "id": 17414,
+   "name": "Codex: Prayer of Fortitude II",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Priest"
+   ]
+  },
+  {
+   "id": 17683,
+   "name": "Book: Gift of the Wild II",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Druid"
+   ]
+  },
+  {
    "id": 17966,
    "name": "Onyxia Hide Backpack",
    "itemLevel": 55,
@@ -71,7 +99,7 @@
   {
    "id": 18203,
    "name": "Eskhandar's Right Claw",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Main Hand",
    "type": "Fist Weapon",
    "classes": []
@@ -119,12 +147,22 @@
    "classes": []
   },
   {
-   "id": 21106,
+   "id": 21108,
    "name": "Draconic for Dummies",
    "itemLevel": 1,
    "slot": null,
    "type": null,
    "classes": []
+  },
+  {
+   "id": 22393,
+   "name": "Codex: Prayer of Shadow Protection",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Priest"
+   ]
   },
   {
    "id": 22890,
@@ -235,7 +273,7 @@
   {
    "id": 278202,
    "name": "Dreampiercer",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Two-Hand",
    "type": "Polearm",
    "classes": []
@@ -347,7 +385,7 @@
   {
    "id": 278216,
    "name": "Bulwark of Lost Seasons",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Off Hand",
    "type": "Shield",
    "classes": []
@@ -363,7 +401,7 @@
   {
    "id": 278218,
    "name": "Rumination",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "One-Hand",
    "type": "Sword",
    "classes": []
@@ -379,7 +417,7 @@
   {
    "id": 278220,
    "name": "Stormwraith's Talon",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "One-Hand",
    "type": "Fist Weapon",
    "classes": []
@@ -411,7 +449,7 @@
   {
    "id": 278226,
    "name": "Wand of Forgotten Wails",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Ranged",
    "type": "Wand",
    "classes": []
@@ -427,7 +465,7 @@
   {
    "id": 278228,
    "name": "Halberd of Regret",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Two-Hand",
    "type": "Polearm",
    "classes": []
@@ -435,7 +473,7 @@
   {
    "id": 278229,
    "name": "Soulrip Staff",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Two-Hand",
    "type": "Staff",
    "classes": []
@@ -531,7 +569,7 @@
   {
    "id": 278255,
    "name": "Echoesworn Brigandine",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Chest",
    "type": "Leather",
    "classes": []
@@ -547,7 +585,7 @@
   {
    "id": 278257,
    "name": "Spiritbound Wristguards",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Wrist",
    "type": "Mail",
    "classes": []
@@ -555,7 +593,7 @@
   {
    "id": 278258,
    "name": "Greathelm of the Colossus",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Head",
    "type": "Plate",
    "classes": []
@@ -563,7 +601,7 @@
   {
    "id": 278259,
    "name": "Phantom Commander Cloak",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Back",
    "type": null,
    "classes": []
@@ -579,7 +617,7 @@
   {
    "id": 278263,
    "name": "Spritewing Mantle",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Shoulder",
    "type": "Cloth",
    "classes": []
@@ -603,7 +641,7 @@
   {
    "id": 278267,
    "name": "Legguards of the Last Stand",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Legs",
    "type": "Plate",
    "classes": []
@@ -619,7 +657,7 @@
   {
    "id": 278269,
    "name": "Basaltus' Seal",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Finger",
    "type": null,
    "classes": []
@@ -643,7 +681,7 @@
   {
    "id": 278272,
    "name": "Belt of Restorative Gales",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Waist",
    "type": "Cloth",
    "classes": []
@@ -659,7 +697,7 @@
   {
    "id": 278274,
    "name": "Summitrider Footpads",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Feet",
    "type": "Leather",
    "classes": []
@@ -675,7 +713,7 @@
   {
    "id": 278277,
    "name": "Huntmaster's Gauntlets",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Hands",
    "type": "Plate",
    "classes": []
@@ -683,7 +721,7 @@
   {
    "id": 278278,
    "name": "Libram of the Wild Sky",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Relic",
    "type": "Libram",
    "classes": []
@@ -691,7 +729,7 @@
   {
    "id": 278280,
    "name": "Tempestwing Circlet",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Head",
    "type": "Cloth",
    "classes": []
@@ -699,7 +737,7 @@
   {
    "id": 278294,
    "name": "Dusksong Dungarees",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Legs",
    "type": "Leather",
    "classes": []
@@ -707,7 +745,7 @@
   {
    "id": 278295,
    "name": "Girdle of Soothing Winds",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Waist",
    "type": "Mail",
    "classes": []
@@ -715,7 +753,7 @@
   {
    "id": 278296,
    "name": "Aerieguard Breastplate",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Chest",
    "type": "Plate",
    "classes": []
@@ -731,7 +769,7 @@
   {
    "id": 278298,
    "name": "Skywarden Pendant",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Neck",
    "type": null,
    "classes": []
@@ -787,7 +825,7 @@
   {
    "id": 278305,
    "name": "Wand of Pale Light",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Ranged",
    "type": "Wand",
    "classes": []
@@ -843,7 +881,7 @@
   {
    "id": 278312,
    "name": "Frozen Shoulderpads",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Shoulder",
    "type": "Cloth",
    "classes": []
@@ -851,7 +889,7 @@
   {
    "id": 278313,
    "name": "Cowl of Winter's Grace",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Head",
    "type": "Leather",
    "classes": []
@@ -899,7 +937,7 @@
   {
    "id": 278319,
    "name": "Leggings of the White Summit",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Legs",
    "type": "Leather",
    "classes": []
@@ -931,7 +969,7 @@
   {
    "id": 278323,
    "name": "Great Bear's Mark",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Neck",
    "type": null,
    "classes": []
@@ -939,7 +977,7 @@
   {
    "id": 278389,
    "name": "Wildweave Pants",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Legs",
    "type": "Cloth",
    "classes": []
@@ -995,7 +1033,7 @@
   {
    "id": 278409,
    "name": "Ashleaf Treads",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Feet",
    "type": "Leather",
    "classes": []
@@ -1011,7 +1049,7 @@
   {
    "id": 278411,
    "name": "Legplates of Predatory Instinct",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Legs",
    "type": "Plate",
    "classes": []
@@ -1019,7 +1057,7 @@
   {
    "id": 278412,
    "name": "Cloak of the Unerring",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Back",
    "type": null,
    "classes": []
@@ -1123,7 +1161,7 @@
   {
    "id": 278427,
    "name": "Worldspine Maul",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Two-Hand",
    "type": "Mace",
    "classes": []
@@ -1131,7 +1169,7 @@
   {
    "id": 278428,
    "name": "Cincture of Possession",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Waist",
    "type": "Cloth",
    "classes": []
@@ -1147,7 +1185,7 @@
   {
    "id": 278430,
    "name": "Rothide Handguards",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Hands",
    "type": "Leather",
    "classes": []
@@ -1155,7 +1193,7 @@
   {
    "id": 278431,
    "name": "Pauldrons of the Hollow God",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Shoulder",
    "type": "Mail",
    "classes": []
@@ -1163,7 +1201,7 @@
   {
    "id": 278432,
    "name": "Helm of the Empty Vessel",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Head",
    "type": "Plate",
    "classes": []
@@ -1171,7 +1209,7 @@
   {
    "id": 278433,
    "name": "Loop of Lingering Echoes",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Finger",
    "type": null,
    "classes": []
@@ -1179,7 +1217,7 @@
   {
    "id": 278434,
    "name": "Specterskin Bracers",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Wrist",
    "type": "Cloth",
    "classes": []
@@ -1195,7 +1233,7 @@
   {
    "id": 278436,
    "name": "Leggings of Borrowed Flesh",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Legs",
    "type": "Mail",
    "classes": []
@@ -1203,7 +1241,7 @@
   {
    "id": 278438,
    "name": "Soulwake Gauntlets",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Hands",
    "type": "Mail",
    "classes": []
@@ -1211,7 +1249,7 @@
   {
    "id": 278439,
    "name": "Monolith Sabatons",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Feet",
    "type": "Plate",
    "classes": []
@@ -1219,7 +1257,7 @@
   {
    "id": 278440,
    "name": "Totem of The Undergrove",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Relic",
    "type": "Totem",
    "classes": []
@@ -1227,7 +1265,7 @@
   {
    "id": 278441,
    "name": "Dreamless Sky Epaulets",
-   "itemLevel": 65,
+   "itemLevel": 72,
    "slot": "Shoulder",
    "type": "Cloth",
    "classes": []
@@ -1235,7 +1273,7 @@
   {
    "id": 278442,
    "name": "Sunken Spaulders",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Shoulder",
    "type": "Leather",
    "classes": []
@@ -1251,7 +1289,7 @@
   {
    "id": 278445,
    "name": "Vambraces of Bound Spirit",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Wrist",
    "type": "Plate",
    "classes": []
@@ -1283,7 +1321,7 @@
   {
    "id": 278450,
    "name": "Phantomspeaker Mask",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Head",
    "type": "Mail",
    "classes": []
@@ -1355,7 +1393,7 @@
   {
    "id": 278463,
    "name": "Shriekstep Slippers",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Feet",
    "type": "Cloth",
    "classes": []
@@ -1379,7 +1417,7 @@
   {
    "id": 278474,
    "name": "Legplates of Mourning",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Legs",
    "type": "Plate",
    "classes": []
@@ -1387,7 +1425,7 @@
   {
    "id": 278475,
    "name": "Gorget of Remorse",
-   "itemLevel": 65,
+   "itemLevel": 72,
    "slot": "Neck",
    "type": null,
    "classes": []
@@ -1403,7 +1441,7 @@
   {
    "id": 278480,
    "name": "Foreststalker Treads",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Feet",
    "type": "Leather",
    "classes": []
@@ -1595,7 +1633,7 @@
   {
    "id": 278520,
    "name": "Moonscribe Trousers",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Legs",
    "type": "Cloth",
    "classes": []
@@ -1635,7 +1673,7 @@
   {
    "id": 278539,
    "name": "Astral Veil",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Back",
    "type": null,
    "classes": []
@@ -1667,7 +1705,7 @@
   {
    "id": 278545,
    "name": "Dawnbloom Bracers",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Wrist",
    "type": "Plate",
    "classes": []
@@ -1683,7 +1721,7 @@
   {
    "id": 278547,
    "name": "Nighthunt Signet",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Finger",
    "type": null,
    "classes": []
@@ -1691,7 +1729,7 @@
   {
    "id": 278548,
    "name": "Sash of the Broodmother",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Waist",
    "type": "Cloth",
    "classes": []
@@ -1699,7 +1737,7 @@
   {
    "id": 278549,
    "name": "Bracers of Royal Authority",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Wrist",
    "type": "Plate",
    "classes": []
@@ -1707,7 +1745,7 @@
   {
    "id": 278550,
    "name": "Regent's Veil",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Back",
    "type": null,
    "classes": []
@@ -1715,7 +1753,7 @@
   {
    "id": 278551,
    "name": "Matron's Call",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Main Hand",
    "type": "Mace",
    "classes": []
@@ -1723,7 +1761,7 @@
   {
    "id": 278552,
    "name": "Grips of Influence",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Hands",
    "type": "Leather",
    "classes": []
@@ -1819,7 +1857,7 @@
   {
    "id": 278660,
    "name": "Twin Fang Mantle",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Shoulder",
    "type": "Leather",
    "classes": []
@@ -1827,7 +1865,7 @@
   {
    "id": 278661,
    "name": "Hexcalibur",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Two-Hand",
    "type": "Sword",
    "classes": []
@@ -1851,7 +1889,7 @@
   {
    "id": 278664,
    "name": "Gallowsbough",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Two-Hand",
    "type": "Staff",
    "classes": []
@@ -1859,7 +1897,7 @@
   {
    "id": 278666,
    "name": "Crystalstring Hornbow",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Ranged",
    "type": "Bow",
    "classes": []
@@ -1867,7 +1905,7 @@
   {
    "id": 278667,
    "name": "Sorrow's Reflection",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Ranged",
    "type": "Wand",
    "classes": []
@@ -1883,9 +1921,17 @@
   {
    "id": 278669,
    "name": "Blackmaw Chopper",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Two-Hand",
    "type": "Axe",
+   "classes": []
+  },
+  {
+   "id": 278913,
+   "name": "Umbrinoth's Heart",
+   "itemLevel": 72,
+   "slot": "Neck",
+   "type": null,
    "classes": []
   },
   {
@@ -1894,6 +1940,14 @@
    "itemLevel": 65,
    "slot": "Head",
    "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278916,
+   "name": "Waistguard of Hidden Splendor",
+   "itemLevel": 70,
+   "slot": "Waist",
+   "type": "Plate",
    "classes": []
   },
   {
@@ -1931,7 +1985,7 @@
   {
    "id": 278927,
    "name": "Purified Loop",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Finger",
    "type": null,
    "classes": []
@@ -1939,7 +1993,7 @@
   {
    "id": 278928,
    "name": "Manaflow Bracers",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Wrist",
    "type": "Cloth",
    "classes": []
@@ -1947,7 +2001,7 @@
   {
    "id": 278929,
    "name": "Moonmist Mask",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Head",
    "type": "Leather",
    "classes": []
@@ -1955,7 +2009,7 @@
   {
    "id": 278930,
    "name": "Stillwater Striders",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Feet",
    "type": "Leather",
    "classes": []
@@ -1963,7 +2017,7 @@
   {
    "id": 278931,
    "name": "Breastplate of the Drowned Moon",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Chest",
    "type": "Mail",
    "classes": []
@@ -1971,7 +2025,7 @@
   {
    "id": 278932,
    "name": "Undertow Legplates",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Legs",
    "type": "Plate",
    "classes": []
@@ -1979,7 +2033,7 @@
   {
    "id": 278933,
    "name": "Riptide Pendant",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Neck",
    "type": null,
    "classes": []
@@ -1987,7 +2041,7 @@
   {
    "id": 278934,
    "name": "Dreadspun Legwraps",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Legs",
    "type": "Cloth",
    "classes": []
@@ -1995,7 +2049,7 @@
   {
    "id": 278935,
    "name": "Scarletfang Vest",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Chest",
    "type": "Leather",
    "classes": []
@@ -2003,15 +2057,23 @@
   {
    "id": 278936,
    "name": "Mask of the Dreadmother",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Head",
    "type": "Leather",
    "classes": []
   },
   {
+   "id": 278937,
+   "name": "Flickerstep Treads",
+   "itemLevel": 70,
+   "slot": "Feet",
+   "type": "Mail",
+   "classes": []
+  },
+  {
    "id": 278938,
    "name": "Venomclasp Gauntlets",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Hands",
    "type": "Plate",
    "classes": []
@@ -2019,7 +2081,7 @@
   {
    "id": 278939,
    "name": "The Hanging Thread",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Trinket",
    "type": null,
    "classes": []
@@ -2027,9 +2089,17 @@
   {
    "id": 278942,
    "name": "Gravesilk Mantle",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Shoulder",
    "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278946,
+   "name": "Deepburn Mantle",
+   "itemLevel": 72,
+   "slot": "Shoulder",
+   "type": "Cloth",
    "classes": []
   },
   {
@@ -2089,6 +2159,54 @@
    "classes": []
   },
   {
+   "id": 278964,
+   "name": "Darlissa's Embrace",
+   "itemLevel": 70,
+   "slot": "Chest",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278969,
+   "name": "Idol of Primal Attraction",
+   "itemLevel": 70,
+   "slot": "Relic",
+   "type": "Idol",
+   "classes": []
+  },
+  {
+   "id": 278975,
+   "name": "Inverted Stopwatch",
+   "itemLevel": 70,
+   "slot": "Trinket",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 278977,
+   "name": "Nightwarden Bindings",
+   "itemLevel": 72,
+   "slot": "Wrist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278988,
+   "name": "Legionmaster's Handgrips",
+   "itemLevel": 72,
+   "slot": "Hands",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278992,
+   "name": "Barrow Bastion",
+   "itemLevel": 65,
+   "slot": "Off Hand",
+   "type": "Shield",
+   "classes": []
+  },
+  {
    "id": 279024,
    "name": "Corrupted Chestguard of the Warden",
    "itemLevel": 72,
@@ -2103,7 +2221,7 @@
   {
    "id": 279025,
    "name": "Corrupted Chestguard of the Sentinel",
-   "itemLevel": 65,
+   "itemLevel": 72,
    "slot": null,
    "type": null,
    "classes": [
@@ -2241,9 +2359,68 @@
    "classes": []
   },
   {
+   "id": 279298,
+   "name": "Formula: Totem of Urgency",
+   "itemLevel": 1,
+   "slot": "Relic",
+   "type": "Totem",
+   "classes": []
+  },
+  {
+   "id": 279301,
+   "name": "Pattern: Elderwild Waistcord",
+   "itemLevel": 1,
+   "slot": "Waist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 279308,
+   "name": "Plans: Ironwood Blade",
+   "itemLevel": 1,
+   "slot": "One-Hand",
+   "type": "Sword",
+   "classes": []
+  },
+  {
+   "id": 279310,
+   "name": "Plans: Greenhammer",
+   "itemLevel": 1,
+   "slot": "One-Hand",
+   "type": "Mace",
+   "classes": []
+  },
+  {
+   "id": 279311,
+   "name": "Plans: Evergreen Shield",
+   "itemLevel": 1,
+   "slot": "Off Hand",
+   "type": "Shield",
+   "classes": []
+  },
+  {
+   "id": 279319,
+   "name": "Pattern: Cloak of Earth and Sky",
+   "itemLevel": 1,
+   "slot": "Back",
+   "type": null,
+   "classes": [
+    "Shaman",
+    "Druid"
+   ]
+  },
+  {
+   "id": 279322,
+   "name": "Schematic: Hyper Deluxe Sniper Rifle Mk XVII",
+   "itemLevel": 1,
+   "slot": "Ranged",
+   "type": "Gun",
+   "classes": []
+  },
+  {
    "id": 279482,
    "name": "Mantle of Malignant Ascension",
-   "itemLevel": 65,
+   "itemLevel": 72,
    "slot": "Shoulder",
    "type": "Leather",
    "classes": []
@@ -2283,7 +2460,7 @@
   {
    "id": 279488,
    "name": "Nightsaber Leggings",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "Legs",
    "type": "Leather",
    "classes": []
@@ -2291,7 +2468,7 @@
   {
    "id": 279489,
    "name": "Starcaller Cord",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Waist",
    "type": "Mail",
    "classes": []
@@ -2307,7 +2484,7 @@
   {
    "id": 279491,
    "name": "Stagspeaker Sash",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Waist",
    "type": "Cloth",
    "classes": []
@@ -2315,7 +2492,7 @@
   {
    "id": 279492,
    "name": "Boots of Gentle Rain",
-   "itemLevel": 65,
+   "itemLevel": 68,
    "slot": "Feet",
    "type": "Mail",
    "classes": []
@@ -2358,6 +2535,22 @@
    "itemLevel": 75,
    "slot": "Waist",
    "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 279511,
+   "name": "Rootsilk Cuffs",
+   "itemLevel": 65,
+   "slot": "Wrist",
+   "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 279512,
+   "name": "Ring of Feral Hunger",
+   "itemLevel": 65,
+   "slot": "Finger",
+   "type": null,
    "classes": []
   },
   {
@@ -2411,7 +2604,7 @@
   {
    "id": 280205,
    "name": "Cloak of Wild Majesty",
-   "itemLevel": 65,
+   "itemLevel": 72,
    "slot": "Back",
    "type": null,
    "classes": []
@@ -2427,7 +2620,7 @@
   {
    "id": 280207,
    "name": "Amalgamation Splitter",
-   "itemLevel": 65,
+   "itemLevel": 70,
    "slot": "One-Hand",
    "type": "Axe",
    "classes": []
@@ -2435,7 +2628,7 @@
   {
    "id": 280209,
    "name": "Gloves of Stolen Divinity",
-   "itemLevel": 65,
+   "itemLevel": 72,
    "slot": "Hands",
    "type": "Leather",
    "classes": []
@@ -2443,7 +2636,7 @@
   {
    "id": 280210,
    "name": "Ritualforged Breastplate",
-   "itemLevel": 65,
+   "itemLevel": 72,
    "slot": "Chest",
    "type": "Mail",
    "classes": []
@@ -2451,7 +2644,7 @@
   {
    "id": 280211,
    "name": "Bracers of Borrowed Power",
-   "itemLevel": 65,
+   "itemLevel": 72,
    "slot": "Wrist",
    "type": "Plate",
    "classes": []
@@ -2459,7 +2652,7 @@
   {
    "id": 280213,
    "name": "Darkened Apotheosis Signet",
-   "itemLevel": 65,
+   "itemLevel": 72,
    "slot": "Finger",
    "type": null,
    "classes": []

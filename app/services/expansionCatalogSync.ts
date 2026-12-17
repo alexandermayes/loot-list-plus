@@ -1,8 +1,8 @@
 /**
- * Forever catalog sync: seeds a Forever guild's raid tiers and their need rows
- * from the manifest and the need taxonomy.
+ * Forever catalog sync: seeds a Forever guild's raid tiers, their need rows and
+ * their known drops from the manifest, the need taxonomy and the drop list.
  *
- * Inserts tiers and need rows. This file never updates, deletes, renames or
+ * Inserts tiers, need rows and items. This file never updates, deletes, renames or
  * upserts a row; the one guarded update (list_mode 'known' to 'discovery' on a
  * Forever tier that holds no need rows, D-05) lives in need-row-seeder.ts. A
  * tier that already matches a manifest raid gets no other write, so officer-set
@@ -12,7 +12,8 @@
  *
  * New tiers are inserted as 'discovery' (D-01) and get their need rows right
  * after. The database refuses a need row in any other tier, so the call order
- * is always tier insert, flip, then seed (D-17).
+ * is always tier insert, flip, then seed (D-17). Items go into every manifest
+ * tier, Known or Discovery, so a guild can record a real drop either way.
  *
  * Matching is by normalizeCatalogName on the raid name or a previousNames
  * alias, so a curly apostrophe or a case change never creates a second tier.
@@ -34,6 +35,7 @@ import { getRaidPhase } from '@/data/expansion-phases'
 import { FOREVER_MANIFEST } from '@/data/expansions/forever/manifest'
 import { findManifestRaid } from '@/data/expansions/forever/lookup'
 import type { ManifestRaid } from '@/domain/expansion/manifest-schema'
+import { readItemIdsByTier, planItemRows, seedItemRows } from '@/app/services/forever-item-seeder'
 import {
   flipTiersToDiscovery,
   planDiscoveryFlip,
@@ -61,6 +63,8 @@ export interface CatalogSyncResult {
   tiersFlipped: number
   /** Need rows written; the count that would be written in a dry run. */
   needRowsInserted: number
+  /** Known drops written; the count that would be written in a dry run. */
+  itemRowsInserted: number
   dryRun: boolean
 }
 
@@ -128,7 +132,7 @@ export function planCatalogSync({
 /**
  * Inserts the manifest raid tiers a Forever expansion is missing, in one bulk
  * insert (one PostgREST statement, all or nothing per guild), then seeds their
- * need rows. With dryRun the result lists what would be written and nothing is
+ * need rows and known drops. With dryRun the result lists what would be written and nothing is
  * written.
  */
 export async function syncExpansionCatalog(
@@ -162,8 +166,9 @@ export async function syncExpansionCatalog(
   // officer-made tier is never flipped or seeded.
   const matchedIds = matched.map(match => match.tierId)
   const keysByTier = await readNeedKeysByTier(supabase, matchedIds)
+  const itemIdsByTier = await readItemIdsByTier(supabase, matchedIds)
 
-  let insertedTierIds: string[] = []
+  let insertedTiers: Array<{ id: string; name: string }> = []
   if (!dryRun && inserted.length > 0) {
     const { data: insertedRows, error: insertError } = await supabase
       .from('raid_tiers')
@@ -174,10 +179,10 @@ export async function syncExpansionCatalog(
         `Failed to insert raid_tiers for expansion ${expansionId}: ${insertError.message}`
       )
     }
-    insertedTierIds = ((insertedRows ?? []) as Array<{ id: string }>).map(row => row.id)
-    if (insertedTierIds.length !== inserted.length) {
+    insertedTiers = (insertedRows ?? []) as Array<{ id: string; name: string }>
+    if (insertedTiers.length !== inserted.length) {
       throw new Error(
-        `Inserted ${insertedTierIds.length} of ${inserted.length} raid_tiers for expansion ${expansionId}`
+        `Inserted ${insertedTiers.length} of ${inserted.length} raid_tiers for expansion ${expansionId}`
       )
     }
   }
@@ -197,9 +202,11 @@ export async function syncExpansionCatalog(
   // Tiers that end up in Discovery: the ones just inserted, the ones just
   // flipped, and matched tiers that already were. A dry run has no ids for tiers
   // it has not inserted, so placeholders stand in to count the rows.
-  const newTierIds = dryRun ? inserted.map((_, index) => `planned-tier-${index}`) : insertedTierIds
+  const newTiers = dryRun
+    ? inserted.map(({ name }, index) => ({ id: `planned-tier-${index}`, name }))
+    : insertedTiers
   const discoveryIds = [
-    ...newTierIds,
+    ...newTiers.map(tier => tier.id),
     ...flipIds,
     ...matchedIds.filter(id => modeById.get(id) === 'discovery'),
   ]
@@ -208,12 +215,23 @@ export async function syncExpansionCatalog(
     existingKeysByTier: keysByTier,
   })
 
+  const itemTiers = [...matched.map(({ tierId, name }) => ({ id: tierId, name })), ...newTiers].flatMap(
+    ({ id, name }) => {
+      const match = findManifestRaid(name, FOREVER_MANIFEST.raids)
+      return match ? [{ id, raid: FOREVER_MANIFEST.raids[match.index] }] : []
+    }
+  )
+  const itemRowsInserted = dryRun
+    ? planItemRows(itemTiers, itemIdsByTier).length
+    : await seedItemRows(supabase, itemTiers, itemIdsByTier)
+
   return {
     expansionId,
     matched,
     inserted,
     tiersFlipped: flipIds.length,
     needRowsInserted: dryRun ? seeded.planned.length : seeded.inserted,
+    itemRowsInserted,
     dryRun,
   }
 }

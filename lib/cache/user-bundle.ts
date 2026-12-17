@@ -20,9 +20,9 @@ function userTag(userId: string): string {
 export function revalidateUserBundle(userId: string): void {
   if (!userId) return
   try {
-    // Next.js 16 requires a profile arg. 'default' purges immediately for
-    // the named tag, matching the legacy single-arg behavior.
-    revalidateTag(userTag(userId), 'default')
+    // expire: 0 drops the entry now. A named profile such as 'default' only
+    // marks it stale, so the next page load is still served the old bundle.
+    revalidateTag(userTag(userId), { expire: 0 })
   } catch {
     // revalidateTag throws if called outside a request context (e.g. in
     // some test setups). Cache will fall back to its 60s TTL.

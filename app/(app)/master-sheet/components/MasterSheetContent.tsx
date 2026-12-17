@@ -52,9 +52,24 @@ import { resolveRaidDays } from '@/domain/raid-team/settings'
 import { TeamSelector } from '@/app/components/TeamSelector'
 import { TrialMark } from '@/app/components/TrialMark'
 
-// WR-02: most need ids one BLP GET may carry. Matches VISIBILITY_ID_CHUNK in
-// the visibility route; a Forever phase can rank up to 435 needs.
-const BLP_NEED_ID_CHUNK = 100
+// WR-02: most ids one BLP GET may carry, so its URL stays short. Matches
+// IN_FILTER_CHUNK_SIZE in the visibility route; a Forever phase can rank up to
+// 435 needs, and its raids hold over 300 drops.
+const BLP_ID_CHUNK = 100
+
+/** BLP per row id, in as many requests as the ids need. A failed request adds nothing. */
+async function fetchBlp(guildId: string, ids: readonly string[]): Promise<Record<string, number>> {
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += BLP_ID_CHUNK) chunks.push(ids.slice(i, i + BLP_ID_CHUNK))
+  const results = await Promise.all(
+    chunks.map(chunk =>
+      fetch(`/api/blp?guild_id=${guildId}&item_ids=${chunk.join(',')}`)
+        .then(res => res.ok ? res.json() : { data: {} })
+        .catch(() => ({ data: {} })),
+    ),
+  )
+  return Object.assign({}, ...results.map(result => result.data || {}))
+}
 
 interface LootItem {
   id: string
@@ -125,6 +140,7 @@ interface RaidTierRow {
   is_active: boolean
   is_guild_active: boolean
   master_sheet_visible: boolean
+  list_mode: string
   expansion: RaidTierExpansion | RaidTierExpansion[]
 }
 
@@ -135,6 +151,7 @@ interface RaidTier {
   is_active: boolean
   is_guild_active: boolean
   master_sheet_visible: boolean
+  list_mode: string
   expansion: RaidTierExpansion
 }
 
@@ -598,6 +615,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               is_active,
               is_guild_active,
               master_sheet_visible,
+              list_mode,
               expansion:expansions!inner (
                 id,
                 name
@@ -762,20 +780,28 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         ])
         if (itemsError) throw itemsError
         if (stale) return
-        const itemsData: LootItem[] = (itemsDataRaw || []) as LootItem[]
+        // A Discovery tier holds its known drops too, for recording loot, but its
+        // raiders rank needs, so a drop there shows only when a list ranks it
+        // (one made before the raid switched), as needs do.
+        const discoveryTierIds = new Set(phaseTiers.filter(t => t.list_mode === 'discovery').map(t => t.id))
+        const allItems = (itemsDataRaw || []) as LootItem[]
+        const isDiscoveryDrop = (item: LootItem) => discoveryTierIds.has(item.raid_tier_id ?? '')
+        const itemsData = allItems.filter(item => !isDiscoveryDrop(item))
+        const discoveryDrops = allItems.filter(isDiscoveryDrop)
 
         // D-02: nothing to show only when the phase has neither items nor needs.
-        if (itemsData.length === 0 && needRows.length === 0) {
+        if (allItems.length === 0 && needRows.length === 0) {
           setAllItemRankings([])
           setContentLoading(false)
           return
         }
 
         const itemIds = itemsData.map((i: { id: string }) => i.id)
-        // Need ids go in the POST body for the visibility read. The BLP GET for
-        // ranked needs below carries them in the URL, so it sends at most
-        // BLP_NEED_ID_CHUNK ids per request (WR-02).
+        // Need and Discovery drop ids go in the POST body for the visibility
+        // read. The BLP GETs carry ids in the URL, so fetchBlp sends at most
+        // BLP_ID_CHUNK per request (WR-02).
         const needIds = needRows.map(n => n.id)
+        const discoveryDropIds = discoveryDrops.map(item => item.id)
 
         // PERFORMANCE: Parallelize independent queries that only need itemIds.
         // Query 1 (visibility) routes through a service-role API so RLS on
@@ -796,7 +822,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             const res = await fetch('/api/master-sheet/visibility', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ guild_id: guildId, item_ids: [...itemIds, ...needIds] }),
+              body: JSON.stringify({ guild_id: guildId, item_ids: [...itemIds, ...discoveryDropIds, ...needIds] }),
             })
             if (!res.ok) {
               const body = await res.json().catch(() => ({}))
@@ -837,13 +863,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           ).then(data => ({ data })),
 
           // BLP data (if enabled). Item ids only (Pitfall 7): BLP for the
-          // ranked need rows is requested separately below, once we know which
-          // needs anyone ranked.
-          guildSettings.blp_enabled && itemIds.length > 0
-            ? fetch(`/api/blp?guild_id=${guildId}&item_ids=${itemIds.join(',')}`)
-                .then(res => res.ok ? res.json() : { data: {} })
-                .catch(() => ({ data: {} }))
-            : Promise.resolve({ data: {} }),
+          // ranked need rows and Discovery drops is requested separately below,
+          // once we know which of them anyone ranked.
+          guildSettings.blp_enabled ? fetchBlp(guildId, itemIds) : {},
 
           // Item priorities for all tiers in parallel
           Promise.all(
@@ -858,7 +880,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         if (stale) return
         const allRankingsData = visibility.rankings
         const { data: lootHistoryData } = lootHistoryResult
-        const blpDataMap: Record<string, number> = { ...(blpResult.data || {}) }
+        const blpDataMap: Record<string, number> = { ...blpResult }
 
         // D-02 (held until Phase 4): a need row shows only when the visibility
         // route returned a ranking for it, so a tier with 145 seeded, unranked
@@ -871,27 +893,17 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         }
         const shownNeeds = keepRankedNeedRows(needRows, rankedNeedIds)
         const shownNeedIds = shownNeeds.map(n => n.id)
-        if (guildSettings.blp_enabled && shownNeedIds.length > 0) {
-          // Pitfall 7: only the ranked need ids reach this GET, in their own
-          // requests. WR-02: a Forever phase can have hundreds of ranked needs,
-          // so the ids go in chunks of BLP_NEED_ID_CHUNK to keep each URL short.
-          const needIdChunks: string[][] = []
-          for (let i = 0; i < shownNeedIds.length; i += BLP_NEED_ID_CHUNK) {
-            needIdChunks.push(shownNeedIds.slice(i, i + BLP_NEED_ID_CHUNK))
-          }
-          const needBlpResults = await Promise.all(
-            needIdChunks.map(chunk =>
-              fetch(`/api/blp?guild_id=${guildId}&item_ids=${chunk.join(',')}`)
-                .then(res => res.ok ? res.json() : { data: {} })
-                .catch(() => ({ data: {} })),
-            ),
-          )
+        const rankedIds = new Set(allRankingsData.map(r => r.loot_item_id))
+        const shownDrops = discoveryDrops.filter(item => rankedIds.has(item.id))
+        if (guildSettings.blp_enabled) {
+          // Pitfall 7: only the ranked need ids reach these GETs.
+          const rankedBlp = await fetchBlp(guildId, [...shownDrops.map(item => item.id), ...shownNeedIds])
           if (stale) return
-          for (const needBlp of needBlpResults) Object.assign(blpDataMap, needBlp.data || {})
+          Object.assign(blpDataMap, rankedBlp)
         }
         // Items first, then the ranked needs (they group under 'Needs' after
         // every boss because getBossOrder falls to 999, D-13).
-        const shownRows: LootItem[] = [...itemsData, ...(shownNeeds as LootItem[])]
+        const shownRows: LootItem[] = [...itemsData, ...shownDrops, ...(shownNeeds as LootItem[])]
 
         // Merge priorities from all tiers
         const prioritiesMap: Record<string, ItemPriority> = {}
@@ -1215,7 +1227,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       const tierId = ir.item.raid_tier_id || 'unknown'
       if (!grouped[tierId]) {
         const tier = phaseTiers.find(t => t.id === tierId)
-        grouped[tierId] = { tier: tier || { id: tierId, name: 'Unknown', phase: 0, is_active: false, is_guild_active: false, master_sheet_visible: false, expansion: { id: '', name: '' } }, items: [] }
+        grouped[tierId] = { tier: tier || { id: tierId, name: 'Unknown', phase: 0, is_active: false, is_guild_active: false, master_sheet_visible: false, list_mode: 'known', expansion: { id: '', name: '' } }, items: [] }
       }
       grouped[tierId].items.push(ir)
     })

@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ExpansionDetailPage, { CompactRaidToggle } from '../_client'
-import { DISCOVERY_FOREVER_ONLY_REASON, KNOWN_SWITCH_BLOCKED_REASON } from '@/domain/loot/list-mode'
+import { DISCOVERY_FOREVER_ONLY_REASON, noItemsToRankReason } from '@/domain/loot/list-mode'
+
+const NO_ITEMS_REASON = noItemsToRankReason('Raid Two')
 
 // Fixtures use generic raid names; no names from production appear here.
 const GUILD_ID = 'guild-1'
@@ -118,6 +120,12 @@ function modeGroup(raid: string) {
   return screen.getByRole('group', { name: `List mode for ${raid}` })
 }
 
+async function switchRaidTwoToKnown(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+  const dialog = await screen.findByRole('dialog')
+  await user.click(within(dialog).getByRole('button', { name: 'Clear needs and switch' }))
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('fetch', fetchMock)
@@ -174,7 +182,7 @@ describe('[D-15] list mode control on the expansion page', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('Switch Raid One to Discovery?')
     expect(dialog).toHaveTextContent(
-      'Raiders will pick five gear needs instead of ranking items. You can switch back until a need is ranked or won.'
+      'Raiders will pick five gear needs instead of ranking items. If you switch back later, those needs are cleared.'
     )
     expect(fetchMock).not.toHaveBeenCalled()
 
@@ -212,34 +220,62 @@ describe('[D-15] list mode control on the expansion page', () => {
     expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('sends Discovery to Known without a confirm', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(200, { success: true }))
+  it('confirms before Discovery to Known, names the raids that switch, and updates all of them', async () => {
+    fixture.tiers = [
+      tier({ id: TIER_ONE, name: 'Raid One', list_mode: 'discovery' }),
+      tier({ id: TIER_TWO, name: 'Raid Two', list_mode: 'discovery' }),
+      tier({ id: 'tier-3', name: 'Raid Later', phase: 2, list_mode: 'discovery' }),
+    ]
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, { success: true, switched_tier_ids: [TIER_ONE, TIER_TWO], lists_reset: 12 })
+    )
     const user = userEvent.setup()
     await renderPage()
 
     await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Switch to ranked items?')
+    expect(dialog).toHaveTextContent('Raid One and Raid Two')
+    expect(dialog).not.toHaveTextContent('Raid Later')
+    expect(dialog).toHaveTextContent("This clears every raider's needs for these raids")
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Clear needs and switch' }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
       guild_id: GUILD_ID,
       tier_id: TIER_TWO,
       updates: { list_mode: 'known' },
     })
-    await waitFor(() =>
-      expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'true')
-    )
+    for (const raid of ['Raid One', 'Raid Two']) {
+      await waitFor(() =>
+        expect(within(modeGroup(raid)).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'true')
+      )
+    }
+    expect(showNotification).toHaveBeenCalledWith('success', expect.stringContaining('12 lists are back to an empty draft'))
   })
 
-  it('snaps back and shows the 409 reason verbatim in an alert panel', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(409, { error: KNOWN_SWITCH_BLOCKED_REASON }))
+  it('leaves the needs alone when the switch to Known is declined', async () => {
     const user = userEvent.setup()
     await renderPage()
 
     await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Not now' }))
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Discovery' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('snaps back and shows the 409 reason verbatim in an alert panel', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(409, { error: NO_ITEMS_REASON }))
+    const user = userEvent.setup()
+    await renderPage()
+
+    await switchRaidTwoToKnown(user)
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(KNOWN_SWITCH_BLOCKED_REASON)
+    expect(alert).toHaveTextContent(NO_ITEMS_REASON)
     expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Discovery' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'false')
     expect(mutateMock).not.toHaveBeenCalled()
@@ -263,7 +299,7 @@ describe('[D-15] list mode control on the expansion page', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    await switchRaidTwoToKnown(user)
 
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't change the list mode. Try again.")
   })
@@ -273,26 +309,26 @@ describe('[D-15] list mode control on the expansion page', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    await switchRaidTwoToKnown(user)
 
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't change the list mode. Try again.")
   })
 
   it('clears the reason on a tap and on the next successful change', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(409, { error: KNOWN_SWITCH_BLOCKED_REASON }))
+    fetchMock.mockResolvedValueOnce(jsonResponse(409, { error: NO_ITEMS_REASON }))
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    await switchRaidTwoToKnown(user)
     await user.click(await screen.findByRole('alert'))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
-    fetchMock.mockResolvedValueOnce(jsonResponse(409, { error: KNOWN_SWITCH_BLOCKED_REASON }))
-    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    fetchMock.mockResolvedValueOnce(jsonResponse(409, { error: NO_ITEMS_REASON }))
+    await switchRaidTwoToKnown(user)
     expect(await screen.findByRole('alert')).toBeInTheDocument()
 
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { success: true }))
-    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    await switchRaidTwoToKnown(user)
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
   })
 
@@ -302,7 +338,7 @@ describe('[D-15] list mode control on the expansion page', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    await switchRaidTwoToKnown(user)
 
     await waitFor(() => expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' })).toBeDisabled())
     expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Discovery' })).toBeDisabled()

@@ -337,6 +337,35 @@ export function getBossOrder(bossName: string): number {
     'Paragons of the Klaxxi': 462,
     'Garrosh Hellscream': 463,
 
+    // ==================== WOW FOREVER ====================
+    // Onyxia keeps her Classic number above.
+
+    // Barrow Deeps
+    'Chillhowl': 500,
+    'Well of Sorrow': 501,
+    'Amethrax': 502,
+    'Khalith the Dreadspinner': 503,
+    'Elder Tangleclaw': 504,
+    'Torment of the Sayaad': 505,
+    'Del\'lynar Songwood': 506,
+    'Sonya Darkhallow': 507,
+    'Umbrinoth': 508,
+
+    // Hyjal Summit
+    'Bandalar, Summit Guardian': 510,
+    'Old Gloomlurker': 511,
+    'Time-Lost Battalion': 512,
+    'Sylvestris and Stormwraith': 513,
+    'Priestess of the Eclipse': 514,
+    'The Restoration of Ala\'ro': 515,
+    'Tracker Stillwind': 516,
+    'Ancient of Decay': 517,
+    'Gharalis the Abyssal': 518,
+    'Kathris the Haunted': 519,
+    'Council of Thorns': 520,
+    'Nythus the Dreambound': 521,
+    'The Wild King': 522,
+
     // Non-encounter buckets, sorted after every real boss in any raid.
     // Previously all four fell through to the 999 default and tied with each
     // other, leaving their relative order unspecified. Boss-drop pools come

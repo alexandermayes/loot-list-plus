@@ -32,6 +32,9 @@ export interface BisPlacementInput {
   bracketLimits?: BracketLimits
 }
 
+/** Why a matched item got no rank. */
+export type BisSkipReason = 'owned' | 'loot_council' | 'prio' | 'no_room'
+
 export interface BisPlacementResult {
   rankings: Record<string, string>
   importedCount: number
@@ -41,6 +44,8 @@ export interface BisPlacementResult {
    * outside the loot table and locked ranks are not counted.
    */
   skippedForPrioCount: number
+  /** Every item of these raids that got no rank, in the order it was tried. */
+  skipped: Array<{ itemId: string; reason: BisSkipReason }>
 }
 
 export function placeBisItems(input: BisPlacementInput): BisPlacementResult {
@@ -63,6 +68,7 @@ export function placeBisItems(input: BisPlacementInput): BisPlacementResult {
   const newRankings: Record<string, string> = {}
   let importedCount = 0
   let skippedForPrioCount = 0
+  const skipped: BisPlacementResult['skipped'] = []
 
   // Locked ranks survive the import: seed them first so their points and
   // positions are taken before any BiS item is placed, and so the save
@@ -90,16 +96,23 @@ export function placeBisItems(input: BisPlacementInput): BisPlacementResult {
     if (!item) continue
 
     // Skip items the user already owns (imported from WowSims)
-    if (equippedWowheadIds.has(item.wowhead_id)) continue
+    if (equippedWowheadIds.has(item.wowhead_id)) {
+      skipped.push({ itemId: item.id, reason: 'owned' })
+      continue
+    }
 
     // Loot Council items are never rankable by raiders; they are not a prio skip.
-    if (item.is_loot_council) continue
+    if (item.is_loot_council) {
+      skipped.push({ itemId: item.id, reason: 'loot_council' })
+      continue
+    }
 
     // Items the officers prio'd to other classes stay unranked: the editor
     // refuses them in Brackets 1-4 and No Bracket, so the import must too (#484).
     // Counted so the raider can be told why the list came back shorter.
     if (!canRankInZone(item, 'noBracket')) {
       skippedForPrioCount++
+      skipped.push({ itemId: item.id, reason: 'prio' })
       continue
     }
 
@@ -121,10 +134,11 @@ export function placeBisItems(input: BisPlacementInput): BisPlacementResult {
         noBracketPlacements.set(`${rank}-${slot}`, item.id)
         newRankings[`${rank}-${slot}`] = item.id
         importedCount++
+      } else {
+        skipped.push({ itemId: item.id, reason: 'no_room' })
       }
-      // If no slot found anywhere, skip this item
     }
   }
 
-  return { rankings: newRankings, importedCount, skippedForPrioCount }
+  return { rankings: newRankings, importedCount, skippedForPrioCount, skipped }
 }

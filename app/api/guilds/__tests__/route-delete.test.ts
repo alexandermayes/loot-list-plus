@@ -7,6 +7,8 @@ import { createClient, getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { getStripe } from '@/lib/billing/stripe'
 import { GUILD_DELETE_BILLING_ERRORS } from '@/lib/billing/cancel-guild-subscription'
+import { invalidateCache } from '@/utils/cache'
+import { revalidateUserBundle } from '@/lib/cache/user-bundle'
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: vi.fn(),
@@ -245,5 +247,16 @@ describe('DELETE /api/guilds', () => {
     expect(body).toEqual({ error: DELETE_FAILED })
     expect(log).not.toContain('stripe:list')
     expect(log).not.toContain('rpc:delete_guild')
+  })
+
+  it('D13: drops the cached guild data of the caller after a delete, and keeps it when the delete fails', async () => {
+    setupMocks({ deleteError: { message: 'db boom' } })
+    await DELETE(request({ guild_id: GUILD_ID }))
+    expect(revalidateUserBundle).not.toHaveBeenCalled()
+
+    setupMocks()
+    await DELETE(request({ guild_id: GUILD_ID }))
+    expect(invalidateCache).toHaveBeenCalledWith(`cache:guilds:${USER_ID}`)
+    expect(revalidateUserBundle).toHaveBeenCalledWith(USER_ID)
   })
 })

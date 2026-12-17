@@ -33,7 +33,7 @@ import {
   DEFAULT_MAX_TOKENS,
   DEFAULT_MAX_CATEGORY,
 } from '@/domain/loot/bracket-validation'
-import { placeBisItems } from '@/domain/loot/bis-import-placement'
+import { placeBisItems, type BisPlacementResult } from '@/domain/loot/bis-import-placement'
 import { resolvePhaseGroups, type PhaseGroup } from '@/domain/expansion/phase-groups'
 
 // Define raid tier progression order (Classic + TBC + WotLK)
@@ -218,6 +218,10 @@ interface LootListActionsContextType {
   reopenForEdit: (submissionId: string) => Promise<string | null>
   refreshData: () => void
   importBisItems: () => Promise<BisImportResult>
+  /** Where these loot items would land, best first. Changes nothing. */
+  previewBisList: (orderedItemIds: readonly string[]) => BisPlacementResult
+  /** Replaces the list with a preview's rankings. */
+  applyBisList: (rankings: Record<string, string>) => void
   refreshGear: () => void
   /** Removes the one copy at `position` (GH #293: a list can hold two copies of an item). */
   removeApprovedItem: (lootItemId: string, itemName: string, position: { rank: number; slot: number }) => Promise<boolean>
@@ -823,6 +827,23 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
       setIsImportingBis(false)
     }
   }, [activeCharacter, selectedPhase, targetExpansionId, activeGuild?.id, itemsData?.items, equippedWowheadIds, enforceSlotRestrictions, bracketLimits, gearData?.items])
+
+  // A pasted BiS list takes the same path as Import BIS: the raider's own order
+  // in, bracket rules and locked ranks respected.
+  const previewBisList = useCallback((orderedItemIds: readonly string[]) => placeBisItems({
+    orderedBisItemIds: orderedItemIds,
+    lootItems: itemsData?.items || [],
+    lockedPositions: lockedPositionsRef.current,
+    currentRankings: rankingsRef.current,
+    equippedWowheadIds,
+    enforceSlotRestrictions,
+    bracketLimits,
+  }), [itemsData?.items, equippedWowheadIds, enforceSlotRestrictions, bracketLimits])
+
+  const applyBisList = useCallback((newRankings: Record<string, string>) => {
+    localChangesRef.current = true
+    setRankings(newRankings)
+  }, [])
 
   // Check for changes
   const hasChanges = useMemo(() => {
@@ -1450,6 +1471,8 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     reopenForEdit,
     refreshData,
     importBisItems,
+    previewBisList,
+    applyBisList,
     refreshGear,
     removeApprovedItem,
     restoreRemovedItem
@@ -1462,6 +1485,8 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     reopenForEdit,
     refreshData,
     importBisItems,
+    previewBisList,
+    applyBisList,
     refreshGear,
     removeApprovedItem,
     restoreRemovedItem

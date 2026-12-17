@@ -39,7 +39,7 @@
     "seed:test:multi:clean": "tsx scripts/seed-test-data-multiuser.ts --clean",
     "sync:feedback": "tsx scripts/sync-feedback-inbox.ts",
     "sync:forever": "tsx scripts/sync-forever-catalog.ts",
-    "loot:forever": "tsx scripts/expansions/snapshot-raid-loot.ts",
+    "loot:forever": "tsx scripts/expansions/track-raid-loot.ts",
     "seed:help": "tsx scripts/seed-help-articles.ts",
     "gift:code": "tsx scripts/create-gift-code.ts"
   },
@@ -66,7 +66,7 @@
     "dotenv": "^17.2.3",
     "framer-motion": "^12.29.2",
     "html2canvas": "^1.4.1",
-    "next": "^16.4.1",
+    "next": "^16.4.6",
     "next-themes": "^0.4.6",
     "posthog-js": "^1.345.2",
     "posthog-node": "^5.24.14",
@@ -74,7 +74,7 @@
     "react-dom": "19.2.3",
     "stripe": "^22.5.0",
     "swr": "^2.3.8",
-    "zod": "4.6.6"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",
@@ -94,7 +94,7 @@
     "jsdom": "^29.1.1",
     "postcss": "^8.5.18",
     "postgres": "^3.4.8",
-    "puppeteer": "24.43.1",
+    "puppeteer": "26.2.0",
     "tailwind-merge": "^3.4.0",
     "tailwindcss": "^3.4.19",
     "tailwindcss-animate": "^1.0.7",

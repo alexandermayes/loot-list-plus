@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -10,6 +10,14 @@ import {
   runForeverSync,
   syncExitCode,
 } from '../forever-sync'
+
+// Items have their own tests, sync included (forever-item-seeder.test.ts). The
+// fake below knows tiers and needs only, so the item step does nothing here.
+vi.mock('@/app/services/forever-item-seeder', () => ({
+  readItemIdsByTier: vi.fn(async () => new Map()),
+  planItemRows: vi.fn(() => []),
+  seedItemRows: vi.fn(async () => 0),
+}))
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnySupabase = any
@@ -487,7 +495,7 @@ describe('runForeverSync Discovery backfill', () => {
 
     const text = formatForeverSyncReport(report)
     const expansionLine = text.split('\n').find(line => line.startsWith('e2 '))
-    expect(expansionLine?.endsWith(', switch 3 to Discovery, need rows would insert 435')).toBe(true)
+    expect(expansionLine?.endsWith(', switch 3 to Discovery, need rows would insert 435, items would insert 0')).toBe(true)
     const totals = text.split('\n').at(-1) as string
     expect(totals).toContain('tiers switched to Discovery 3')
     expect(totals).toContain('need rows would insert 435')
@@ -507,7 +515,7 @@ describe('runForeverSync Discovery backfill', () => {
     const appliedLine = formatForeverSyncReport(applied)
       .split('\n')
       .find(line => line.startsWith('e2 '))
-    expect(appliedLine?.endsWith(', switched 3 to Discovery, need rows inserted 435')).toBe(true)
+    expect(appliedLine?.endsWith(', switched 3 to Discovery, need rows inserted 435, items inserted 0')).toBe(true)
 
     const dry = await runForeverSync(fake.client, { apply: false })
 
@@ -535,10 +543,10 @@ describe('runForeverSync Discovery backfill', () => {
     const applied = formatForeverSyncReport(await runForeverSync(fake.client, { apply: true }))
 
     expect(dry.split('\n')[0]).toBe(
-      'DRY RUN: nothing was written (pass --apply to insert missing tiers and need rows and switch Forever tiers to Discovery)'
+      'DRY RUN: nothing was written (pass --apply to insert missing tiers, need rows and items and switch Forever tiers to Discovery)'
     )
     expect(applied.split('\n')[0]).toBe(
-      'APPLIED: missing tiers and need rows were inserted and Forever tiers switched to Discovery (no row was deleted or renamed)'
+      'APPLIED: missing tiers, need rows and items were inserted and Forever tiers switched to Discovery (no row was deleted or renamed)'
     )
   })
 

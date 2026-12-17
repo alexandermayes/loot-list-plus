@@ -264,9 +264,19 @@ export const BOSS_NAME_READERS: readonly BossNameReader[] = [
     note: 'legacy catalog boss names, golden-pinned',
   },
   {
+    file: 'app/services/forever-item-seeder.ts',
+    dispositions: ['writer'],
+    note: 'item rows only; boss names from item-rows.ts',
+  },
+  {
     file: 'data/boss-quotes.ts',
     dispositions: ['lookup'],
     note: 'defines getBossQuote',
+  },
+  {
+    file: 'data/expansions/forever/item-rows.ts',
+    dispositions: ['writer'],
+    note: 'manifest boss names and Trash for the Forever item seeder',
   },
   {
     file: 'data/raid-catalog-names.ts',
