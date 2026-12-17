@@ -357,7 +357,7 @@ describe('LootListContext pasted BiS list', () => {
   it('applies the ranks as an unsaved change that the next save sends', async () => {
     const getApi = await mountProvider()
 
-    act(() => getApi().applyBisList({ '50-1': 'ring', '50-2': 'blade' }))
+    act(() => { getApi().applyBisList({ '50-1': 'ring', '50-2': 'blade' }) })
     expect(getApi().rankings).toEqual({ '50-1': 'ring', '50-2': 'blade' })
     expect(getApi().hasChanges).toBe(true)
     expect(hoisted.rpc).not.toHaveBeenCalled()
@@ -372,6 +372,25 @@ describe('LootListContext pasted BiS list', () => {
         { loot_item_id: 'blade', rank: 50, slot: 2 },
       ],
     })
+  })
+
+  it('leaves a list that did not load alone', async () => {
+    hoisted.submissionFailed.current = true
+    let api!: Api
+    render(
+      <LootListProvider>
+        <Capture onValue={(value) => { api = value }} />
+      </LootListProvider>,
+    )
+    await waitFor(() => expect(api.isLoading).toBe(false))
+    expect(api.loadFailed).toBe(true)
+
+    let applied: boolean | undefined
+    act(() => { applied = api.applyBisList({ '50-1': 'ring' }) })
+
+    expect(applied).toBe(false)
+    expect(api.rankings).toEqual({})
+    expect(api.hasChanges).toBe(false)
   })
 
   it('hands back the sentence the database gives an old tab that still ranks needs', async () => {

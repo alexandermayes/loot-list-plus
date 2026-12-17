@@ -220,8 +220,8 @@ interface LootListActionsContextType {
   importBisItems: () => Promise<BisImportResult>
   /** Where these loot items would land, best first. Changes nothing. */
   previewBisList: (orderedItemIds: readonly string[]) => BisPlacementResult
-  /** Replaces the list with a preview's rankings. */
-  applyBisList: (rankings: Record<string, string>) => void
+  /** Replaces the list with a preview's rankings. False, and nothing changes, when the open list has not loaded. */
+  applyBisList: (rankings: Record<string, string>) => boolean
   refreshGear: () => void
   /** Removes the one copy at `position` (GH #293: a list can hold two copies of an item). */
   removeApprovedItem: (lootItemId: string, itemName: string, position: { rank: number; slot: number }) => Promise<boolean>
@@ -841,8 +841,11 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
   }), [itemsData?.items, equippedWowheadIds, enforceSlotRestrictions, bracketLimits])
 
   const applyBisList = useCallback((newRankings: Record<string, string>) => {
+    // As for every other edit: the open list must be the one that loaded.
+    if (!canEditRef.current()) return false
     localChangesRef.current = true
     setRankings(newRankings)
+    return true
   }, [])
 
   // Check for changes

@@ -2316,7 +2316,10 @@ export default function LootListContent({
             rankedCount={rankedCount}
             onPreview={previewBisList}
             onApply={(newRankings, importedCount) => {
-              applyBisList(newRankings)
+              if (!applyBisList(newRankings)) {
+                showNotification('error', LIST_LOAD_ERROR)
+                return
+              }
               showNotification(
                 'success',
                 `${importedCount === 1 ? '1 item' : `${importedCount} items`} added. Check the order, then submit your list.`,

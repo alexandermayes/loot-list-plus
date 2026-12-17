@@ -17,6 +17,7 @@ const hoisted = vi.hoisted(() => ({
 
 vi.mock('@/app/contexts/LootListContext', () => ({
   useLootList: () => hoisted.lootList.current,
+  LIST_LOAD_ERROR: 'list did not load',
 }))
 vi.mock('@/app/contexts/GuildContext', () => ({
   useGuildContext: () => ({
@@ -102,7 +103,7 @@ function setLootList(needTierSlots: Record<string, number> | null) {
     saveSubmission: vi.fn(),
     importBisItems: vi.fn(),
     previewBisList: vi.fn(),
-    applyBisList: vi.fn(),
+    applyBisList: vi.fn(() => true),
     refreshGear: vi.fn(),
     removeApprovedItem: vi.fn(),
     restoreRemovedItem: vi.fn(),
@@ -189,6 +190,21 @@ describe('LootListContent picker switch (D-12)', () => {
 
     expect(hoisted.lootList.current.applyBisList).toHaveBeenCalledWith({ '50-1': 'item-1' })
     expect(hoisted.showNotification).toHaveBeenCalledWith('success', expect.stringMatching(/^1 item added/))
+  })
+
+  it('says the list did not load, not that items were added, when the paste is refused', async () => {
+    hoisted.game.current = 'forever'
+    const user = userEvent.setup()
+    setLootList(null)
+    hoisted.lootList.current.applyBisList = vi.fn(() => false)
+    hoisted.showNotification.mockClear() // this file keeps calls from the test before
+    render(<LootListContent />)
+
+    await user.click(screen.getByRole('button', { name: 'Paste it' }))
+    await user.click(await screen.findByRole('button', { name: 'apply paste' }))
+
+    expect(hoisted.showNotification).toHaveBeenCalledWith('error', 'list did not load')
+    expect(hoisted.showNotification).not.toHaveBeenCalledWith('success', expect.anything())
   })
 
   it('keeps Import BIS for every other game', async () => {
