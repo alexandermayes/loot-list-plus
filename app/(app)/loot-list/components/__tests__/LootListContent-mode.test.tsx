@@ -176,6 +176,31 @@ describe('LootListContent picker switch (D-12)', () => {
     expect(screen.queryByRole('button', { name: 'Raid loot' })).toBeNull()
   })
 
+  it.each([
+    ['nothing before the first edit', null, false, 'draft', null],
+    ['a waiting edit', null, true, 'draft', 'Not saved yet'],
+    ['a newer edit than the last save', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, true, 'draft', 'Not saved yet'],
+    ['a save on its way', { state: 'saving' }, true, 'draft', 'Saving...'],
+    ['a saved draft', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, false, 'draft', /^Draft saved .*41/],
+    ['a saved edit to a sent-back list', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, false, 'rejected', /^Saved .*41/],
+  ])('says where the latest edit is: %s (LL-02)', (_label, draftSave, hasChanges, originalStatus, text) => {
+    setLootList(null)
+    Object.assign(hoisted.lootList.current, { draftSave, hasChanges, originalStatus })
+    render(<LootListContent />)
+    if (text) expect(screen.getByText(text)).toBeInTheDocument()
+    else expect(screen.queryByText(/saved|saving/i)).toBeNull()
+  })
+
+  it('offers a retry when the last edit could not be saved (LL-02)', async () => {
+    setLootList(null)
+    const retryDraftSave = vi.fn()
+    Object.assign(hoisted.lootList.current, { draftSave: { state: 'failed' }, hasChanges: true, originalStatus: 'draft', retryDraftSave })
+    render(<LootListContent />)
+    expect(screen.getByText('Not saved')).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
+    expect(retryDraftSave).toHaveBeenCalledTimes(1)
+  })
+
   it('offers a Forever raider the paste box in place of Import BIS, and fills the list from it', async () => {
     hoisted.game.current = 'forever'
     const user = userEvent.setup()

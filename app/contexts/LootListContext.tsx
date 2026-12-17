@@ -106,6 +106,15 @@ function rankingsEqual(a: Record<string, string>, b: Record<string, string>): bo
   return keysA.length === Object.keys(b).length && keysA.every(key => a[key] === b[key])
 }
 
+/**
+ * Where the raider's latest edit is. Null when nothing has been edited since
+ * the list opened, and after a submit, which has its own status.
+ */
+export type DraftSave =
+  | { state: 'saving' }
+  | { state: 'saved'; at: Date }
+  | { state: 'failed' }
+
 interface BisImportResult {
   success: boolean
   importedCount: number
@@ -195,6 +204,7 @@ interface LootListDataContextType {
 
   // Computed
   hasChanges: boolean
+  draftSave: DraftSave | null
   initialRankings: Record<string, string>
   originalStatus: string | null
   removedItems: Array<{ loot_item_id: string; rank: number; slot: number }>
@@ -216,6 +226,8 @@ interface LootListActionsContextType {
    * need the outcome on its own.
    */
   reopenForEdit: (submissionId: string) => Promise<string | null>
+  /** Saves the waiting edits now, after an automatic save failed. */
+  retryDraftSave: () => void
   refreshData: () => void
   importBisItems: () => Promise<BisImportResult>
   /** Where these loot items would land, best first. Changes nothing. */
@@ -269,6 +281,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     maxCategory: DEFAULT_MAX_CATEGORY,
   })
   const [isSaving, setIsSaving] = useState(false)
+  const [draftSave, setDraftSave] = useState<DraftSave | null>(null)
   const [isImportingBis, setIsImportingBis] = useState(false)
   // Key of the list now in `rankings`. Until it matches the open list, the
   // previous phase is still on screen and must not be edited or saved.
@@ -628,6 +641,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
       localChangesRef.current = false
       lastSavedRankingsRef.current = null
       lastSavedRef.current = null
+      setDraftSave(null)
     }
   }, [openList])
 
@@ -907,7 +921,9 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
       setOriginalStatus(saved.submission?.status ?? null)
       // Store what we saved so the sync effect doesn't overwrite local state
       lastSavedRankingsRef.current = { ...toSave }
-      lastSavedRef.current = new Date()
+      const savedAt = new Date()
+      lastSavedRef.current = savedAt
+      setDraftSave(saved.submission?.status === 'pending' ? null : { state: 'saved', at: savedAt })
       // An edit made while this was saving is still waiting for its own save.
       localChangesRef.current = !rankingsEqual(rankingsRef.current, toSave)
     }
@@ -1010,8 +1026,10 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     const key = listKey(target)
     let toSave = rankingsRef.current
     savingRef.current = toSave
+    setDraftSave({ state: 'saving' })
 
     return queueSave(async () => {
+      let failed = false
       for (let attempt = 0; ; attempt++) {
         // On screen: take the edits made while this waited. Left: keep the
         // list as it was when the raider left it.
@@ -1026,11 +1044,15 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         if (rankingsEqual(knownNow.rankings || {}, toSave)) break
         try {
           const refusal = await writeDraft(target, toSave, knownNow)
-          if (refusal) showNotification('error', refusal)
+          if (refusal) {
+            failed = true
+            showNotification('error', refusal)
+          }
           break
         } catch (error) {
           console.error('Auto-save failed:', error)
           if (attempt >= AUTOSAVE_RETRY_MS.length) {
+            failed = true
             showNotification('error', error instanceof Error ? error.message : 'Auto-save failed')
             break
           }
@@ -1038,8 +1060,20 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         }
       }
       if (savingRef.current === toSave) savingRef.current = null
+      // recordSaved has already said "saved". Still "saving" here means the save
+      // failed, or that the edit was undone before there was anything to write.
+      if (isOnScreen(key)) {
+        const lastSaved = lastSavedRef.current
+        setDraftSave(current => {
+          if (failed) return { state: 'failed' }
+          if (current?.state !== 'saving') return current
+          return lastSaved ? { state: 'saved', at: lastSaved } : null
+        })
+      }
     })
   }, [scope, queueSave, writeDraft, showNotification, isOnScreen])
+
+  const retryDraftSave = useCallback(() => { void autoSaveRef.current() }, [])
 
   // Keep autoSave ref up to date
   useEffect(() => {
@@ -1430,6 +1464,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     hasNoRaidTiers,
     loadFailed,
     hasChanges,
+    draftSave,
     initialRankings,
     originalStatus,
     removedItems: submissionData?.removedItems || [],
@@ -1457,6 +1492,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     hasNoRaidTiers,
     loadFailed,
     hasChanges,
+    draftSave,
     initialRankings,
     originalStatus,
     submissionData?.removedItems,
@@ -1472,6 +1508,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     clearAllRankings,
     saveSubmission,
     reopenForEdit,
+    retryDraftSave,
     refreshData,
     importBisItems,
     previewBisList,
@@ -1486,6 +1523,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     clearAllRankings,
     saveSubmission,
     reopenForEdit,
+    retryDraftSave,
     refreshData,
     importBisItems,
     previewBisList,

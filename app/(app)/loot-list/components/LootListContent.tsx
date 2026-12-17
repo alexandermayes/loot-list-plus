@@ -36,7 +36,7 @@ import { CheckFilledIcon, ClockFilledIcon, AlertFilledIcon, CancelFilledIcon } f
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { InformationCircleIcon } from '@hugeicons/core-free-icons'
-import { LIST_LOAD_ERROR, useLootList, type LootItem } from '@/app/contexts/LootListContext'
+import { LIST_LOAD_ERROR, useLootList, type DraftSave, type LootItem } from '@/app/contexts/LootListContext'
 import { ErrorState } from '@/components/ui/error-state'
 import { getPhaseGroupShortLabel } from '@/domain/expansion/phase-groups'
 import { copyLimitState } from '@/domain/loot/item-copies'
@@ -843,6 +843,38 @@ function BracketSection({
   )
 }
 
+/**
+ * Says where the raider's latest edit is: on this device, on its way, or
+ * saved. "Saved" is never "submitted"; the status line beside it covers that.
+ */
+function DraftSaveStatus({ save, unsaved, isDraft, onRetry }: {
+  save: DraftSave | null
+  unsaved: boolean
+  isDraft: boolean
+  onRetry: () => void
+}) {
+  const saved = save?.state === 'saved' && !unsaved
+  return (
+    <span className="flex items-center gap-1.5 text-foreground-secondary">
+      {/* Only a finished save is announced. A failed one already has its own error toast. */}
+      <span role="status">
+        {saved && `${isDraft ? 'Draft saved' : 'Saved'} ${save.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
+      </span>
+      {save?.state === 'saving' && 'Saving...'}
+      {save?.state === 'failed' && (
+        <>
+          <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-warning text-11 font-bold leading-none text-warning-foreground">!</span>
+          <span className="font-medium text-foreground">Not saved</span>
+          <button type="button" onClick={onRetry} className="min-h-6 font-medium text-foreground underline underline-offset-2">
+            Try again
+          </button>
+        </>
+      )}
+      {unsaved && save?.state !== 'saving' && save?.state !== 'failed' && 'Not saved yet'}
+    </span>
+  )
+}
+
 export default function LootListContent({
   serverHeading,
 }: { serverHeading?: React.ReactNode } = {}) {
@@ -876,6 +908,7 @@ export default function LootListContent({
     isImportingBis,
     hasNoRaidTiers,
     hasChanges,
+    draftSave,
     originalStatus,
     removedItems,
     lockedPositions,
@@ -887,6 +920,7 @@ export default function LootListContent({
     moveRanking,
     clearAllRankings,
     saveSubmission,
+    retryDraftSave,
     importBisItems,
     previewBisList,
     applyBisList,
@@ -1127,6 +1161,10 @@ export default function LootListContent({
     if (lootItems.length === 0) return []
     return [...copyLimits.overLimit]
   }, [copyLimits, lootItems])
+  const duplicateNames = useMemo(() => {
+    const ids = new Set(duplicateItems)
+    return [...new Set(lootItems.filter(item => ids.has(item.id)).map(item => item.name))].join(', ')
+  }, [duplicateItems, lootItems])
 
   // The pools cascade: Brackets 1-4 within No Bracket within Off-spec. Loot
   // Council items are listed in every pool (as non-selectable) but never
@@ -1860,7 +1898,16 @@ export default function LootListContent({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                  <span className="text-sm opacity-75">{rankedCount} items ranked</span>
+                  {/* Its own line on a phone, so the buttons stay put while the save state changes. */}
+                  <div className="flex min-h-6 w-full items-center gap-2 text-sm sm:w-auto sm:flex-col sm:items-end sm:gap-0">
+                    <span className="text-foreground-secondary">{rankedCount} items ranked</span>
+                    <DraftSaveStatus
+                      save={draftSave ?? null}
+                      unsaved={hasChanges}
+                      isDraft={originalStatus === 'draft'}
+                      onRetry={retryDraftSave}
+                    />
+                  </div>
                   {/* More Menu Dropdown */}
                   <div className="relative" ref={moreMenuRef}>
                     <Button
@@ -2040,7 +2087,7 @@ export default function LootListContent({
           <div className="overflow-hidden" inert={duplicateItems.length === 0}>
             <div className="pb-4">
               <div className="bg-destructive/10 border border-destructive/30 rounded-xl p-4 text-sm text-foreground">
-                <strong>Warning:</strong> Some items are on your list too many times. Most items can appear once, even if more than one boss drops them. Rings, trinkets and one-handed weapons that aren&apos;t Unique can appear twice. A token can appear once for each gear slot it turns into (twice for Qiraji Bindings), plus the same again in Off-spec.
+                <strong>On your list too many times: {duplicateNames || 'some items'}.</strong> Remove the extra copies to submit. Most items can appear once, even if more than one boss drops them. Rings, trinkets and one-handed weapons that aren&apos;t Unique can appear twice. A token can appear once for each gear slot it turns into (twice for Qiraji Bindings), plus the same again in Off-spec.
               </div>
             </div>
           </div>

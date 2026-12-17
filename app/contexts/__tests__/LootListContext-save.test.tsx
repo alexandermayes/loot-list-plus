@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, waitFor } from '@testing-library/react'
 
 import { LootListProvider, useLootList, type SaveSubmissionOptions } from '@/app/contexts/LootListContext'
@@ -333,6 +333,59 @@ describe('LootListContext save result (D-27, D-07, D-10)', () => {
     )
     await waitFor(() => expect(api.isLoading).toBe(false))
     expect(api.loadFailed).toBe(true)
+  })
+})
+
+describe('LootListContext draft save state (LL-02)', () => {
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('says nothing until the first edit, then saving, then saved with a time', async () => {
+    const getApi = await mountProvider()
+    expect(getApi().draftSave).toBeNull()
+
+    vi.useFakeTimers()
+    let finish!: (value: { error: null }) => void
+    hoisted.rpc.mockReturnValueOnce(new Promise(resolve => { finish = resolve }) as never)
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    expect(getApi()).toMatchObject({ draftSave: null, hasChanges: true })
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(getApi().draftSave).toEqual({ state: 'saving' })
+
+    await act(async () => { finish({ error: null }); await vi.advanceTimersByTimeAsync(0) })
+    expect(getApi().draftSave).toEqual({ state: 'saved', at: expect.any(Date) })
+    expect(getApi().hasChanges).toBe(false)
+  })
+
+  it('says it failed when the database refuses the save, and a retry can still save it', async () => {
+    const getApi = await mountProvider()
+    vi.useFakeTimers()
+    hoisted.rpc.mockResolvedValueOnce({ error: { code: '23514', message: 'locked' } } as never)
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(getApi()).toMatchObject({ draftSave: { state: 'failed' }, hasChanges: true })
+
+    await act(async () => { getApi().retryDraftSave(); await vi.advanceTimersByTimeAsync(0) })
+    expect(getApi()).toMatchObject({ draftSave: { state: 'saved' }, hasChanges: false })
+  })
+
+  it('never calls a failed connection saved: it stays on saving through the retries, then says it failed', async () => {
+    const getApi = await mountProvider()
+    vi.useFakeTimers()
+    for (let i = 0; i < 3; i++) hoisted.rpc.mockResolvedValueOnce({ error: { code: '', message: 'offline' } } as never)
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000 + 1500) })
+    expect(getApi().draftSave).toEqual({ state: 'saving' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+    expect(getApi().draftSave).toEqual({ state: 'failed' })
+  })
+
+  it('clears after a submit, which has its own status', async () => {
+    const getApi = await mountProvider()
+    act(() => { getApi().handleItemSelect(49, 1, 'ring') })
+    await act(async () => { await getApi().saveSubmission(true) })
+    expect(getApi()).toMatchObject({ draftSave: null, originalStatus: 'pending' })
   })
 })
 
