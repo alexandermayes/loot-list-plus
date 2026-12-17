@@ -1112,7 +1112,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                 attendanceScore >= (guildSettings?.max_attendance_bonus || 8) * 0.5 ? 'text-warning' :
                 'text-destructive'
               }`}>
-                {attendanceScore.toFixed(guildSettings?.decimal_places || 2)} <span className="text-14 sm:text-18 text-muted-foreground">/ {(guildSettings?.max_attendance_bonus || 8).toFixed(guildSettings?.decimal_places || 2)}</span>
+                {attendanceScore.toFixed(guildSettings?.decimal_places || 2)} <span className="block sm:inline mt-1 sm:mt-0 text-14 sm:text-18 text-muted-foreground">/ {(guildSettings?.max_attendance_bonus || 8).toFixed(guildSettings?.decimal_places || 2)}</span>
               </p>
             </Card>
 

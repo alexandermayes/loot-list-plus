@@ -58,22 +58,15 @@ import { isActiveCompetitor, buildItemCompetition } from '@/domain/loot/item-com
 import { itemIdentityKey, wowheadIdForDisplay } from '@/domain/loot/item-identity'
 import { bestScoringRow, buildTierContext, toNeedLines } from '@/lib/loot/need-lines'
 import { classTextColor } from '@/lib/class-text-color'
+import { getRaidState, RAID_STATES, type RaidState } from '@/app/(app)/attendance/components/your-raids'
+import { daysUntilRaid, raidNightLine, todayInTimezone } from './raid-night'
 
 // Get next N raid dates from configured raid days
 function getNextRaidDates(raidDays: number[], timezone: string, count = 2): Date[] {
   const dates: Date[] = []
 
   // Determine "today" in the guild's timezone so we pick the correct day-of-week
-  let todayInTz: Date
-  try {
-    const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' })
-    const [y, m, d] = fmt.format(new Date()).split('-').map(Number)
-    todayInTz = new Date(y, m - 1, d)
-  } catch {
-    // Invalid timezone — fall back to browser local time
-    todayInTz = new Date()
-    todayInTz.setHours(0, 0, 0, 0)
-  }
+  const todayInTz = todayInTimezone(timezone)
 
   for (let i = 0; i < 14 && dates.length < count; i++) {
     const candidate = new Date(todayInTz)
@@ -450,6 +443,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
   } | null>(null)
 
   const [nextRaidDates, setNextRaidDates] = useState<Date[]>([])
+  // The timezone those dates were worked out in, so "today" can be read in the same one.
+  const [raidTimezone, setRaidTimezone] = useState('')
 
   const [competitionData, setCompetitionData] = useState<Record<string, {
     totalWanting: number
@@ -1151,15 +1146,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                 if (!rec.attended) return true
                 return false
               })
-              .map(e => {
-                const rec = recordByEvent.get(e.id)
-                let status = 'absent'
-                if (rec?.no_call_no_show) status = 'no_show'
-                else if (rec?.is_excused) status = 'excused'
-                else if (rec?.was_benched) status = 'benched'
-                else if (rec?.was_late) status = 'late'
-                return { date: e.raid_date, status }
-              })
+              // The same state Attendance shows for this record, so the two pages use one word for it.
+              .map(e => ({ date: e.raid_date, status: getRaidState(recordByEvent.get(e.id)) }))
               .sort((a, b) => b.date.localeCompare(a.date))
               .slice(0, 8)
           }
@@ -1278,6 +1266,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       // Next raid dates
       if (savedRaidDays.length > 0) {
         setNextRaidDates(getNextRaidDates(savedRaidDays, savedTimezone, 2))
+        setRaidTimezone(savedTimezone)
       } else {
         setNextRaidDates([])
       }
@@ -1908,11 +1897,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
 
     // Priority 1: Raid night imminent
     if (nextRaidDates.length > 0) {
-      const next = nextRaidDates[0]
-      const now = new Date()
-      const diffHours = (next.getTime() - now.getTime()) / (1000 * 60 * 60)
-      if (diffHours > 0 && diffHours <= 24) return 'Raid night is today. Flasks ready?'
-      if (diffHours > 24 && diffHours <= 48) return 'Raid night is tomorrow.'
+      // Calendar days, not hours: counting hours to midnight said "today" the day before a raid.
+      const line = raidNightLine(daysUntilRaid(nextRaidDates[0], todayInTimezone(raidTimezone)))
+      if (line) return line
     }
 
     // Priority 2: Deadline approaching
@@ -1940,7 +1927,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
     }
 
     return `Viewing loot for ${charName}`
-  }, [activeCharacter?.name, nextRaidDates, lootListDeadline, pendingReviewCount, lootPriority, receivedItems.length])
+  }, [activeCharacter?.name, nextRaidDates, raidTimezone, lootListDeadline, pendingReviewCount, lootPriority, receivedItems.length])
 
   // Show welcome screen if no active guild (after loading completes)
   // Dev preview: ?welcome=true forces the welcome screen for testing
@@ -2082,7 +2069,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       {resubmitCount > 0 && (
         <Alert variant="warning" className="flex items-center gap-3">
           <HugeiconsIcon icon={AlertCircleIcon} size={18} className="shrink-0" />
-          <AlertDescription className="flex-1">
+          <AlertDescription className="flex-1 text-foreground">
             You have {resubmitCount} loot {resubmitCount === 1 ? 'list' : 'lists'} that{' '}
             {resubmitCount === 1 ? "isn't submitted" : "aren't submitted"}. Officers can&apos;t see{' '}
             {resubmitCount === 1 ? 'it' : 'them'} until you resubmit.
@@ -2278,14 +2265,14 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                       <p className="text-11 font-semibold text-muted-foreground mb-2">Missed raids</p>
                       <div className="space-y-1">
                         {attendanceData.missedRaids.map((r, i) => {
-                          const statusLabels: Record<string, { label: string; color: string }> = {
-                            absent: { label: 'Absent', color: 'text-destructive' },
-                            no_show: { label: 'No show', color: 'text-destructive' },
-                            late: { label: 'Late', color: 'text-warning' },
-                            benched: { label: 'Benched', color: 'text-muted-foreground' },
-                            excused: { label: 'Excused', color: 'text-muted-foreground' },
+                          // Words come from Attendance's list. No warning yellow as text: it is 1.98:1 on a light card.
+                          const quiet: Partial<Record<RaidState, string>> = {
+                            late: 'text-foreground-secondary',
+                            benched: 'text-muted-foreground',
+                            excused: 'text-muted-foreground',
                           }
-                          const info = statusLabels[r.status] || statusLabels.absent
+                          const state = (r.status in RAID_STATES ? r.status : 'empty') as RaidState
+                          const info = { label: RAID_STATES[state].label, color: quiet[state] ?? 'text-destructive' }
                           const [y, m, d] = r.date.split('-').map(Number)
                           const date = new Date(y, m - 1, d)
                           const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })

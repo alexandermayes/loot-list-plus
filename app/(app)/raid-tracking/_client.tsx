@@ -2520,7 +2520,7 @@ export default function RaidTrackingPage() {
           creation (GH-267). */}
       {hasTeams && !activeTeamId && activeTab === 'tracking' && (
         <Alert variant="warning">
-          <AlertDescription>
+          <AlertDescription className="text-foreground">
             No team selected. Raid events are only created for a selected team, so this view shows
             existing events but will not add new raid days. Select a team above to track this week.
           </AlertDescription>
