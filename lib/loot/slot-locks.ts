@@ -17,6 +17,7 @@ import { pickLockTarget, shouldLockForReason, type ListSlotLock } from '@/domain
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type QueryClient = SupabaseClient<any, any, any>
 
+// The database also writes 'list_mode_changed' (switch_raid_tiers_to_items).
 export type SlotLockReleaseReason = 'removed_by_officer' | 'award_reassigned'
 
 export interface ActiveSlotLock extends ListSlotLock {
