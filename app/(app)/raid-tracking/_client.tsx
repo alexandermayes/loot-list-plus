@@ -8,7 +8,7 @@ import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import nextDynamic from 'next/dynamic'
 import { Card } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/error-state'
-import { diffAttendance, diffLoot, lootToText, type SavedAttendance } from './components/import-diff'
+import { diffAttendance, diffLoot, lootToText, numberNewAwards, type SavedAttendance } from './components/import-diff'
 import { sendAttendanceBulk, importSaveFailureMessage, type AttendanceSaveFailure } from './components/attendance-save'
 
 const LootHistoryTab = nextDynamic(() => import('./components/LootHistoryTab'), {
@@ -697,6 +697,8 @@ export default function RaidTrackingPage() {
           awarded_date,
           character_name,
           character_id,
+          loot_item_id,
+          award_copy,
           loot_items (
             name,
             wowhead_id,
@@ -732,7 +734,7 @@ export default function RaidTrackingPage() {
           }
         }
 
-        const lootEntries: RaidLootEntry[] = lootRecords.map((r: { id: string; character_id: string | null; character_name: string | null; awarded_date: string; loot_items?: { name?: string | null; wowhead_id?: number | null; kind?: string | null } | null }) => {
+        const lootEntries: RaidLootEntry[] = lootRecords.map((r: { id: string; character_id: string | null; character_name: string | null; awarded_date: string; loot_item_id: string | null; award_copy: number | null; loot_items?: { name?: string | null; wowhead_id?: number | null; kind?: string | null } | null }) => {
           const charInfo = r.character_id ? characterMap[r.character_id] : null
           return {
             id: r.id,
@@ -743,7 +745,9 @@ export default function RaidTrackingPage() {
             item_name: r.loot_items?.name || 'Unknown Item',
             // D-13: null for a need award so ItemLink renders a NeedLabel, never item=0
             item_wowhead_id: wowheadIdForDisplay(r.loot_items),
-            awarded_date: r.awarded_date
+            awarded_date: r.awarded_date,
+            loot_item_id: r.loot_item_id,
+            award_copy: r.award_copy
           }
         })
         setRaidLoot(prev => ({ ...prev, [raidId]: lootEntries }))
@@ -1513,6 +1517,166 @@ export default function RaidTrackingPage() {
     // silently discarding its response.
     const saveFailures: AttendanceSaveFailure[] = []
 
+    // Import Loot. When editing, only the lines that changed are saved or removed.
+    const itemsToUse = lootItems.length === 0 && lootData.trim() ? await loadLootItems() : lootItems
+    const lootDiff = showImportModal.isEdit
+      ? diffLoot(raidLoot[showImportModal.raidId] ?? [], lootData, {
+          resolveCharacterId: name => resolveNameForImport(name, resolvedMap)?.character_id ?? null,
+          items: itemsToUse,
+        })
+      : { addLines: lootData.split('\n').map(line => line.trim()).filter(Boolean), removeIds: [], kept: [] }
+    const removeIds = lootData.trim() ? lootDiff.removeIds : []
+    const saveLoot = lootDiff.addLines.length > 0
+    let lootRemoved = 0
+    // False when the old awards are still there, so the new lines must wait too:
+    // saving a correction beside the line it replaces would record both.
+    const removeOldLoot = async () => {
+      if (removeIds.length === 0) return true
+      const removed = await fetch('/api/loot-history/bulk', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guild_id: activeGuild.id, ids: removeIds })
+      }).then(res => res.ok, () => false)
+      if (removed) lootRemoved = removeIds.length
+      else showNotification('error', 'Couldn\'t update loot, so nothing about loot was changed. Try again.')
+      return removed
+    }
+    // Resolves false when nothing about loot was changed and the import should stop.
+    const importLoot = async (): Promise<boolean> => {
+      if (!saveLoot) return removeOldLoot()
+
+      if (itemsToUse.length === 0) {
+        showNotification('error', 'Couldn\'t import loot. Items database not available.')
+        return false
+      }
+
+      const lines = lootDiff.addLines
+
+      // Parse all lines first, collecting valid items for bulk insert
+      const bulkItems: { loot_item_id: string; raid_tier_id: string; raid_event_id: string; awarded_date: string; character_id?: string; character_name?: string; notes?: string; award_copy?: number }[] = []
+      const itemNameMap: Map<number, string> = new Map() // index -> charName for error mapping
+
+      for (const line of lines) {
+        const parts = line.split(';')
+        if (parts.length !== 3) {
+          results.loot.failed++
+          results.loot.errors.push(`Invalid format: ${line}`)
+          continue
+        }
+
+        const [, itemIdStr, characterName] = parts
+        const itemIdMatch = itemIdStr.match(/\[(\d+)\]/)
+        if (!itemIdMatch) {
+          results.loot.failed++
+          results.loot.errors.push(`Invalid item ID: ${itemIdStr}`)
+          continue
+        }
+
+        const itemId = parseInt(itemIdMatch[1])
+        const matchedItem = findByWowheadId(itemsToUse, itemId)
+        const matchedCharacter = resolveNameForImport(characterName.trim(), resolvedMap)
+
+        if (!matchedItem) {
+          results.loot.failed++
+          // Guild-scoped fallback (GH #277 D-03, SCOPE-01): search the
+          // guild's OWN raid tiers across all its expansions (not just the
+          // current one) so this "exists elsewhere" message is accurate
+          // without ever leaking another guild's row, and matches the
+          // Horde id's faction alias too. A query failure here must NOT be
+          // swallowed into "not in database" — that would hide a real
+          // error behind an ordinary-looking result, so it is surfaced
+          // through the same import-errors list instead.
+          try {
+            const directLookup = await findGuildLootItemsByWowheadIds(
+              supabase,
+              activeGuild.id,
+              wowheadIdCandidates(itemId)
+            )
+
+            if (directLookup.length > 0) {
+              results.loot.errors.push(`Item #${itemId} (${directLookup[0].name}) exists but not in current expansion`)
+            } else {
+              results.loot.errors.push(`Item #${itemId} not in database - may need to add to loot tables`)
+            }
+          } catch (lookupError) {
+            console.error('Failed to look up item for guild scope:', lookupError)
+            results.loot.errors.push(`Item #${itemId}: couldn't verify against your guild's data - try again`)
+          }
+          continue
+        }
+
+        const charName = characterName.trim()
+        const itemData: typeof bulkItems[number] = {
+          loot_item_id: matchedItem.id,
+          raid_tier_id: matchedItem.raid_tier_id,
+          raid_event_id: showImportModal.raidId,
+          awarded_date: showImportModal.date,
+          character_name: charName,
+          notes: 'Imported from Gargul',
+        }
+        if (matchedCharacter) {
+          itemData.character_id = matchedCharacter.character_id
+        }
+        itemNameMap.set(bulkItems.length, charName)
+        bulkItems.push(itemData)
+      }
+
+      // A line that can't be read may be the correction of an award that is about
+      // to be removed, so the saved awards stay until every line can be read.
+      if (removeIds.length > 0 && results.loot.failed > 0) {
+        showNotification('error', 'Some loot lines couldn\'t be read, so nothing about loot was changed. Fix them and import again.')
+        return false
+      }
+      if (!await removeOldLoot()) return false
+
+      if (showImportModal.isEdit) {
+        numberNewAwards(lootDiff.kept, bulkItems).forEach((copy, index) => { bulkItems[index].award_copy = copy })
+      }
+
+      // Bulk insert via API (bypasses RLS, verifies officer server-side)
+      if (bulkItems.length > 0) {
+        try {
+          const res = await fetch('/api/loot-history/bulk', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ guild_id: activeGuild.id, items: bulkItems })
+          })
+
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}))
+            results.loot.errors.push(errBody.error || 'Loot import failed. Check permissions.')
+            results.loot.failed += bulkItems.length
+          } else {
+            const { results: bulkResults } = await res.json()
+            for (const r of bulkResults) {
+              if (r.success) {
+                results.loot.success++
+              } else {
+                results.loot.failed++
+                const charName = itemNameMap.get(r.index) || 'Unknown'
+                if (r.error === 'duplicate') {
+                  results.loot.errors.push(`${charName} already has that item`)
+                } else {
+                  results.loot.errors.push(`${charName}: ${r.error}`)
+                }
+              }
+            }
+          }
+        } catch {
+          results.loot.errors.push('Network error during loot import')
+          results.loot.failed += bulkItems.length
+        }
+      }
+      return true
+    }
+
+    // An edit settles its loot before anything else, so a line that can't be
+    // read stops it with the editor still open and nothing changed.
+    if (showImportModal.isEdit && !await importLoot()) {
+      setImporting(false)
+      return
+    }
+
     // Import Attendance — only if attendance data was actually provided AND
     // the user changed it from the pre-fill. In edit mode the text field is
     // pre-populated with only "attended" names, which excludes no-show /
@@ -1571,6 +1735,7 @@ export default function RaidTrackingPage() {
       })
 
       // When editing, remove attendees no longer listed and leave the others as they are
+      const shownNames = parseMRTNames(initialAttendanceData)
       let unchangedCharacterIds = new Set<string>()
       let savedReadFailed = false
       if (showImportModal.isEdit) {
@@ -1583,7 +1748,13 @@ export default function RaidTrackingPage() {
           savedReadFailed = true
           saveFailures.push({ status: null, error: null })
         } else {
-          const diff = diffAttendance((currentRecords ?? []) as SavedAttendance[], linkedCharacterIds, names)
+          const diff = diffAttendance(
+            (currentRecords ?? []) as SavedAttendance[],
+            linkedCharacterIds,
+            names,
+            shownNames,
+            id => members.find(m => m.character_id === id)?.character_name,
+          )
           unchangedCharacterIds = diff.unchangedCharacterIds
           if (diff.removeIds.length > 0) {
             const failure = await sendAttendanceBulk('DELETE', { guild_id: activeGuild.id, ids: diff.removeIds })
@@ -1619,8 +1790,11 @@ export default function RaidTrackingPage() {
       if (existingUnlinkedError) {
         saveFailures.push({ status: null, error: null })
       } else {
+        // An edit may only take out names its text showed.
+        const removable = showImportModal.isEdit ? new Set(shownNames.map(name => name.toLowerCase())) : null
         const staleIds = (existingUnlinked as UnlinkedRecord[] || [])
-          .filter(r => r.attended && r.character_name && !newUnlinkedNames.has(r.character_name.toLowerCase()))
+          .filter(r => r.attended && r.character_name && !newUnlinkedNames.has(r.character_name.toLowerCase())
+            && (!removable || removable.has(r.character_name.toLowerCase())))
           .map(r => r.id)
 
         if (staleIds.length > 0) {
@@ -1719,166 +1893,14 @@ export default function RaidTrackingPage() {
       }
     }
 
-    // Import Loot. When editing, only the lines that changed are saved or removed.
-    const lootDiff = showImportModal.isEdit
-      ? diffLoot(raidLoot[showImportModal.raidId] ?? [], showImportModal.date, lootData)
-      : { addLines: lootData.split('\n').map(line => line.trim()).filter(Boolean), removeIds: [] }
-    const removeIds = lootData.trim() ? lootDiff.removeIds : []
-    let lootRemoved = 0
-    let lootUnchanged = false
-    // False when the old awards are still there, so the new lines must wait too:
-    // saving a correction beside the line it replaces would record both.
-    const removeOldLoot = async () => {
-      if (removeIds.length === 0) return true
-      const removed = await fetch('/api/loot-history/bulk', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guild_id: activeGuild.id, ids: removeIds })
-      }).then(res => res.ok, () => false)
-      if (removed) lootRemoved = removeIds.length
-      else {
-        lootUnchanged = true
-        showNotification('error', 'Couldn\'t update loot, so nothing about loot was changed. Try again.')
+    if (!showImportModal.isEdit && !await importLoot()) {
+      const saveFailureMessage = importSaveFailureMessage(saveFailures)
+      if (saveFailureMessage) {
+        showNotification('error', saveFailureMessage)
       }
-      return removed
-    }
-    const saveLoot = lootDiff.addLines.length > 0
-    if (!saveLoot) {
-      await removeOldLoot()
-    } else {
-      let itemsToUse = lootItems
-      if (itemsToUse.length === 0) {
-        itemsToUse = await loadLootItems()
-      }
-
-      if (itemsToUse.length === 0) {
-        results.loot.errors.push('Could not load loot items database. Please try again.')
-        const saveFailureMessage = importSaveFailureMessage(saveFailures)
-        if (saveFailureMessage) {
-          showNotification('error', saveFailureMessage)
-        }
-        showNotification('error', 'Couldn\'t import loot. Items database not available.')
-        setImporting(false)
-        setShowImportModal(null)
-        return
-      }
-
-      const lines = lootDiff.addLines
-
-      // Parse all lines first, collecting valid items for bulk insert
-      const bulkItems: { loot_item_id: string; raid_tier_id: string; raid_event_id: string; awarded_date: string; character_id?: string; character_name?: string; notes?: string }[] = []
-      const itemNameMap: Map<number, string> = new Map() // index -> charName for error mapping
-
-      for (const line of lines) {
-        const parts = line.split(';')
-        if (parts.length !== 3) {
-          results.loot.failed++
-          results.loot.errors.push(`Invalid format: ${line}`)
-          continue
-        }
-
-        const [, itemIdStr, characterName] = parts
-        const itemIdMatch = itemIdStr.match(/\[(\d+)\]/)
-        if (!itemIdMatch) {
-          results.loot.failed++
-          results.loot.errors.push(`Invalid item ID: ${itemIdStr}`)
-          continue
-        }
-
-        const itemId = parseInt(itemIdMatch[1])
-        const matchedItem = findByWowheadId(itemsToUse, itemId)
-        const matchedCharacter = resolveNameForImport(characterName.trim(), resolvedMap)
-
-        if (!matchedItem) {
-          results.loot.failed++
-          // Guild-scoped fallback (GH #277 D-03, SCOPE-01): search the
-          // guild's OWN raid tiers across all its expansions (not just the
-          // current one) so this "exists elsewhere" message is accurate
-          // without ever leaking another guild's row, and matches the
-          // Horde id's faction alias too. A query failure here must NOT be
-          // swallowed into "not in database" — that would hide a real
-          // error behind an ordinary-looking result, so it is surfaced
-          // through the same import-errors list instead.
-          try {
-            const directLookup = await findGuildLootItemsByWowheadIds(
-              supabase,
-              activeGuild.id,
-              wowheadIdCandidates(itemId)
-            )
-
-            if (directLookup.length > 0) {
-              results.loot.errors.push(`Item #${itemId} (${directLookup[0].name}) exists but not in current expansion`)
-            } else {
-              results.loot.errors.push(`Item #${itemId} not in database - may need to add to loot tables`)
-            }
-          } catch (lookupError) {
-            console.error('Failed to look up item for guild scope:', lookupError)
-            results.loot.errors.push(`Item #${itemId}: couldn't verify against your guild's data - try again`)
-          }
-          continue
-        }
-
-        const charName = characterName.trim()
-        const itemData: typeof bulkItems[number] = {
-          loot_item_id: matchedItem.id,
-          raid_tier_id: matchedItem.raid_tier_id,
-          raid_event_id: showImportModal.raidId,
-          awarded_date: showImportModal.date,
-          character_name: charName,
-          notes: 'Imported from Gargul',
-        }
-        if (matchedCharacter) {
-          itemData.character_id = matchedCharacter.character_id
-        }
-        itemNameMap.set(bulkItems.length, charName)
-        bulkItems.push(itemData)
-      }
-
-      // A line that can't be read may be the correction of an award that is about
-      // to be removed, so the saved awards stay until every line can be read.
-      let canSave = true
-      if (removeIds.length > 0 && results.loot.failed > 0) {
-        canSave = false
-        lootUnchanged = true
-        showNotification('error', 'Some loot lines couldn\'t be read, so nothing about loot was changed. Fix them and import again.')
-      } else {
-        canSave = await removeOldLoot()
-      }
-
-      // Bulk insert via API (bypasses RLS, verifies officer server-side)
-      if (canSave && bulkItems.length > 0) {
-        try {
-          const res = await fetch('/api/loot-history/bulk', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ guild_id: activeGuild.id, items: bulkItems })
-          })
-
-          if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}))
-            results.loot.errors.push(errBody.error || 'Loot import failed. Check permissions.')
-            results.loot.failed += bulkItems.length
-          } else {
-            const { results: bulkResults } = await res.json()
-            for (const r of bulkResults) {
-              if (r.success) {
-                results.loot.success++
-              } else {
-                results.loot.failed++
-                const charName = itemNameMap.get(r.index) || 'Unknown'
-                if (r.error === 'duplicate') {
-                  results.loot.errors.push(`${charName} already has that item`)
-                } else {
-                  results.loot.errors.push(`${charName}: ${r.error}`)
-                }
-              }
-            }
-          }
-        } catch {
-          results.loot.errors.push('Network error during loot import')
-          results.loot.failed += bulkItems.length
-        }
-      }
+      setImporting(false)
+      setShowImportModal(null)
+      return
     }
 
     // Save any aliases that were marked "remember"
@@ -1953,7 +1975,7 @@ export default function RaidTrackingPage() {
       parts.push(`Attendance: ${results.attendance.success} matched${results.attendance.failed > 0 ? `, ${results.attendance.failed} unmatched` : ''}`)
     }
 
-    if (!lootUnchanged && (saveLoot || lootRemoved > 0)) {
+    if (saveLoot || lootRemoved > 0) {
       parts.push(`Loot: ${results.loot.success} recorded${lootRemoved > 0 ? `, ${lootRemoved} removed` : ''}${results.loot.failed > 0 ? `, ${results.loot.failed} failed` : ''}`)
     }
 
@@ -1962,7 +1984,7 @@ export default function RaidTrackingPage() {
     }
 
     const saveFailureMessage = importSaveFailureMessage(saveFailures)
-    const hasErrors = results.attendance.failed > 0 || results.loot.failed > 0 || results.signups.failed > 0 || lootUnchanged || saveFailureMessage !== null
+    const hasErrors = results.attendance.failed > 0 || results.loot.failed > 0 || results.signups.failed > 0 || saveFailureMessage !== null
     showNotification(hasErrors ? 'warning' : 'success', `Import complete. ${parts.join(' | ')}`)
     if (saveFailureMessage) {
       showNotification('error', saveFailureMessage)
