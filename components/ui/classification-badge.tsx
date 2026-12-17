@@ -27,17 +27,17 @@ const classificationConfig: Record<Classification, {
   Reserved: {
     label: 'Reserved',
     letter: 'R',
-    className: 'bg-destructive/15 text-destructive border-destructive/30 font-semibold'
+    className: 'bg-destructive/15 text-destructive-text border-destructive/30 font-semibold'
   },
   Limited: {
     label: 'Limited',
     letter: 'L',
-    className: 'bg-warning/15 text-warning border-warning/30 font-semibold'
+    className: 'bg-warning/15 text-warning-text border-warning/30 font-semibold'
   },
   Unlimited: {
     label: 'Unlimited',
     letter: 'U',
-    className: 'bg-success/15 text-success border-success/30 font-medium'
+    className: 'bg-success/15 text-success-text border-success/30 font-medium'
   },
 }
 

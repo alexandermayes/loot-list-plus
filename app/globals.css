@@ -181,6 +181,12 @@ img[alt=""] {
     --success-foreground: 142 71% 10%;
     --warning: 45 93% 47%;
     --warning-foreground: 220 20% 4%;
+    /* Text-only status colours, the --accent-text pattern: each clears 4.5:1
+       on its own 15% fill over every page surface, which the fill colours
+       above do not. Classification badges use them. */
+    --destructive-text: 0 72% 39%;       /* #ab1c1c */
+    --success-text: 142 71% 25%;         /* #126d34 */
+    --warning-text: 45 93% 25%;          /* #7b5d04 */
     /* Standby sits at hue 38, deliberately between --accent (hue 30) and
        --warning (hue 45), so the benched/needs-revision state reads as its
        own amber rather than as either neighbour (D-07, COLOR-06). */
@@ -278,6 +284,11 @@ img[alt=""] {
     --success-foreground: 142 71% 10%;
     --warning: 45 93% 47%;
     --warning-foreground: 220 20% 4%;
+    /* Text-only status colours. Success and warning already clear 4.5:1 here,
+       so they equal the fills; only red needs a lighter step. */
+    --destructive-text: 0 84% 71%;       /* #f37777 */
+    --success-text: 142 71% 45%;         /* #21c45d */
+    --warning-text: 45 93% 47%;          /* #e7b008 */
     /* Standby sits at hue 38, deliberately between --accent (hue 30) and
        --warning (hue 45), so the benched/needs-revision state reads as its
        own amber rather than as either neighbour (D-07, COLOR-06). */

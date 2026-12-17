@@ -127,6 +127,30 @@ describe('accent text (COLOR-01)', () => {
   })
 })
 
+// Classification badges put status text on a 15% tint of the same status
+// colour, so the floor is measured against that tint over every surface a
+// badge can sit on, not against the bare surface.
+describe('status text on its own tint', () => {
+  const FILL_ALPHA = 0.15
+  const SURFACES = ['--background', '--background-elevated', '--background-subtle', '--muted']
+
+  for (const [theme, tokens] of Object.entries(loadThemeTokens())) {
+    for (const status of ['destructive', 'success', 'warning']) {
+      it(`${theme} --${status}-text clears 4.5:1 on a 15% ${status} fill`, () => {
+        const fill = hslToRgb(tokens[`--${status}`])
+        for (const surface of SURFACES) {
+          const under = hslToRgb(tokens[surface])
+          const [r, g, b] = fill.map((c, i) => c * FILL_ALPHA + under[i] * (1 - FILL_ALPHA))
+          expect(
+            contrastRatio(hslToRgb(tokens[`--${status}-text`]), [r, g, b]),
+            `${theme} ${status}-text over ${surface}`
+          ).toBeGreaterThanOrEqual(4.5)
+        }
+      })
+    }
+  }
+})
+
 // Tailwind's own Config type declares theme.extend.textColor/colors as
 // ResolvableTo<RecursiveKeyValuePair<...>>, which may be a function rather
 // than a plain object, so TypeScript refuses to index `.accent` on it
