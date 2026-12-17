@@ -504,6 +504,11 @@ export async function DELETE(request: NextRequest) {
       )
     }
 
+    // Same as after creating a guild: without this the next page still loads
+    // with the deleted guild as the active one (GH #528).
+    await invalidateCache(cacheKeys.userGuilds(user.id))
+    revalidateUserBundle(user.id)
+
     return NextResponse.json({
       success: true,
       message: 'Guild deleted successfully'
