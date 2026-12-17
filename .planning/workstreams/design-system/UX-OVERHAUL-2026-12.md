@@ -1,6 +1,6 @@
 # LootList+ UX overhaul, December 2026
 
-Living audit and progress file. Branch `ux/overhaul-2026-12`, base `0bb80676`. Local only: nothing pushed, published or deployed.
+Living audit and progress file. Branch `ux/overhaul-2026-12`, base `0bb80676`. Pushed to draft PR 549 on 2026-12-17. Not merged.
 
 Claims are marked **O** (observed in the running local app), **C** (read from code) or **U** (unverified). Local data is synthetic. Screenshots, scan output and scripts stay outside the repo.
 
@@ -14,17 +14,15 @@ The critiques raised 149 findings: 27 are fixed, 8 partly fixed, 1 rejected as a
 
 ## Waiting on the owner
 
-1. **Wording sign-off.** Every new or changed sentence is in "Copy waiting for sign-off". All of it is live on the branch.
-2. **MS-08.** The score dialog says "Winner" for a score lead.
-3. **MS-09.** The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two award reasons mean the same thing. Also part of this: when the top scorers are not eligible, no Award button is filled and "Close contest" still compares them.
-4. **Two changes outside this work's limits**, found by the branch review. Keep or revert each: RV-1 (analytics events lost when `/master-loot` became a redirect) and RV-2 (sign-in redirect changes).
-5. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
-6. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
-7. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
-8. **The three walkthrough prompts** at the end of this file. Nobody has run them.
-9. **`/impeccable init`.** There is no PRODUCT.md, so the critiques used no project personas. The command asks the owner questions.
-10. **Push and PR.** `main` is merged in up to `3de6053b` [`573f22c9`], and the merged code is checked (see Verification). `main` has since gained PR 547 (two commits, one Expansions layout fix), which is not merged here. The branch is pushed and a draft PR against `main` is open. Merging is the owner's call.
-11. **Run `npm ci` in this folder before using it.** The merge moved Next.js to 16.4.6, Puppeteer to 26.2.0 and Zod to 4.6.7, but the packages installed in this worktree are still the old ones, because two local servers were running from them.
+1. **MS-08.** The score dialog says "Winner" for a score lead.
+2. **MS-09.** The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two award reasons mean the same thing. Also part of this: when the top scorers are not eligible, no Award button is filled and "Close contest" still compares them.
+3. **Two changes outside this work's limits**, found by the branch review. Keep or revert each: RV-1 (analytics events lost when `/master-loot` became a redirect) and RV-2 (sign-in redirect changes).
+4. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
+5. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
+6. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
+7. **The three walkthrough prompts** at the end of this file. Nobody has run them.
+8. **`/impeccable init`.** There is no PRODUCT.md, so the critiques used no project personas. The command asks the owner questions.
+9. **Push and PR.** `main` is merged in up to `3de6053b` [`573f22c9`], and the merged code is checked (see Verification). `main` has since gained PR 547 (two commits, one Expansions layout fix), which is not merged here. The branch is pushed as draft PR 549, where every CI check that ran on `ffd1af42` passed. Merging is the owner's call.
 
 ## Tool log
 
@@ -182,11 +180,11 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 - Use: OpenSea style `61804dea-d56d-48b8-9e18-e4d14da6bb36` and Fonts in Use `f2f1df76-1c2e-4e7c-a1a9-24669510d48a`. Principles only: colour belongs to the items, hierarchy by position.
 - Reject: OpenSea's halo effects, Fonts in Use's light palette, and Reown's invite hidden behind a menu badge with a short toast.
 
-## Copy waiting for sign-off
+## Copy, signed off
 
-All of these are live on the branch so the states could be built. Change any of them freely.
+The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 and MS-09 are separate and still open. Add new wording under a new heading, so it is clear what has not been approved.
 
-| Where | Before | Proposed |
+| Where | Before | Approved |
 |---|---|---|
 | Overview, Attendance card | No raids logged yet | No raids count toward attendance yet |
 | Attendance, reasons | (none) | Counts / Counts after the weekly reset / Too old to count / Left out of your credit / Doesn't count |
@@ -200,7 +198,7 @@ All of these are live on the branch so the states could be built. Change any of 
 | Review filter empty | No submissions yet | No lists match / Lists are hidden by the status, phase, team or search you picked. / Show all lists |
 | Review bulk delete, the confirm buttons | (no count) | Delete N lists / Keep lists |
 | Invite check failed | (nothing shown) | Couldn't check this invite. Check your connection and reload the page. |
-| Sidebar guild failed | Create a guild | Couldn't load |
+| Sidebar guild failed | Create a guild | Couldn't load guild |
 | Overview, rejected list | (hidden) | Revise |
 | Raid days failed | (looked empty) | Couldn't load raid days. Check your connection and try again. |
 | Raid attendance failed | (looked empty) | Couldn't load attendance for this raid. Check your connection and try again. |
@@ -210,12 +208,12 @@ All of these are live on the branch so the states could be built. Change any of 
 | Loot lines unreadable | (dropped) | Some loot lines couldn't be read, so nothing about loot was changed. Fix them and import again. |
 | Raid menu | (icon only) | Mark as excused, Actions for NAME |
 | Clear item priority | (no question) | This removes every priority set for ITEM. You can't undo it. / Clear priority |
-| Audit log, donations failed | (looked empty) | Couldn't load the audit log. Check your connection and try again. / Couldn't load donations. |
+| Audit log, donations failed | (looked empty) | Couldn't load the audit log. Check your connection and try again. / Couldn't load donations. Check your connection and try again. |
 | Loot settings failed | (silent) | Couldn't save loot settings. Your last change isn't saved yet. Check your connection and try again. |
 | Team move failed | (silent) | Couldn't update NAME's team. Try again. |
 | Premium, no guild | Sign in to upgrade your guild | Create a guild |
 | Trial mark in rankings, the candidate dialog and the score dialog | (T), in yellow text | T, as a filled badge. Legend: "T = Trial member". Score dialog: "Trial members are shown with T in rankings." Read aloud as "T (trial member)" |
-| Controls that had no name, read aloud only | (unnamed) | Invite link / Copy invite link / Remove invite link / Sort members / Team for NAME / Role for NAME / Move ROLE up / Move ROLE down / Edit ROLE / Delete ROLE / Expansion / Phase / Kind / Classification / Classification for ITEM / Raid / Slot / Sort by / Order / Previous page / Next page / Rows per page / Jump to boss / Reason / View / Team / Filter by boss / Raid on DATE / Loot list review updates / Resubmit reminders |
+| Controls that had no name, read aloud only | (unnamed) | Invite link / Copy invite link / Remove invite link / Sort members / Team for NAME / Role for NAME / Move ROLE up / Move ROLE down / Edit ROLE / Delete ROLE / Expansion / Phase / Kind / Classification / Classification for ITEM / Raid / Slot / Sort by / Order / Previous page / Next page / Rows per page / Jump to boss / Reason / View / Team / Filter by boss / Raid on DATE / Loot list review updates / Resubmit reminders / Attendance by raid / Search the audit log / Filter by activity / Filter by action |
 | Loot List rank table, read aloud only | (unnamed) | BRACKET ranks |
 | Review dialog on every size, read aloud only | (unnamed) | Loot List review for NAME CLASS |
 | Raid mode, raiders who share the top score | (no mark) | tied, as a filled mark on each |
@@ -233,13 +231,13 @@ All of these are live on the branch so the states could be built. Change any of 
 
 ## Verification
 
-Run on 2026-12-16. **Final code** means `c745f248`: `main` merged in, plus the last four commits, checked in a clean copy with a fresh `npm ci`. Page widths, keyboard and numerals ran one commit earlier (`1a5ec1c0`); `c745f248` only changes when the save line shows. **Before the merge** means `a1a53c61` plus `5bf1ae71`. Browser checks used a local dev server and a local stand-in database.
+Run on 2026-12-16. **Final code** means `c745f248`: `main` merged in, plus the last four commits, checked in a clean copy with a fresh `npm ci`. Page widths, keyboard and numerals ran one commit earlier (`1a5ec1c0`); `c745f248` only changes when the save line shows. After that, only two error messages changed, the two wording edits from the sign-off. **Before the merge** means `a1a53c61` plus `5bf1ae71`. Browser checks used a local dev server and a local stand-in database.
 
 | Check | Result |
 |---|---|
 | Typecheck | Final code: passes, `tsc --noEmit` exit 0 (O) |
 | Lint | Final code: 0 errors, 373 warnings (372 before the merge) (O) |
-| Full tests | Final code, full `npm test`: 359 files, 6,867 tests pass, 6 fail in 3 files (`purple-gradient-guard` 2, `react-server-client-directive` 3, `drop-unused-guild-update-functions-migration` 1). The same six failed before the merge and on the base commit: they compare file paths and fail on Windows separators. With the separators normalised in a scratch copy, nothing real is left behind them (O). Before the merge one real mismatch was, the yellow guard's pinned count, fixed in `5bf1ae71` |
+| Full tests | Final code, full `npm test`: 359 files, 6,867 tests pass, 6 fail in 3 files (`purple-gradient-guard` 2, `react-server-client-directive` 3, `drop-unused-guild-update-functions-migration` 1). The same six failed before the merge and on the base commit: they compare file paths and fail on Windows separators. With the separators normalised in a scratch copy, nothing real is left behind them (O). Before the merge one real mismatch was, the yellow guard's pinned count, fixed in `5bf1ae71`. On Linux, in CI on `ffd1af42`, the whole suite passes (O) |
 | Page widths | Final code: 192 checks at 320, 390, 768, 1023, 1024, and 1440x900 at 200% zoom, 32 page and role pairs. None wider than the screen, no page errors (O) |
 | Browser scripts | Merged code: all eight pass from a clean snapshot: Master Sheet 14 of 14, Loot Lists 12 of 12, navigation and invites 8 of 8, guild loading 8 of 8, Raid Tracking 11 of 11, Attendance 12 of 12, shared dialog and toast 9 of 9, public pages 15 of 15. That is 89 checks, none failed, plus 15 of 15 on the new Forever Discovery and paste features from `main`. After LL-02 and LS-02: Master Sheet, Loot Lists, public pages, Attendance and guild loading rerun, 61 of 61, plus 52 checks for LS-02, 10 for narrow widths and the open picker, and 4 for MS-19, none failed. On `c745f248`: Loot Lists 12 of 12, shared dialog and toast 9 of 9, LL-02 40 of 40 (O). Two setup faults on the way, neither in the app: the dev Content Security Policy only allows a database on port 54321, so a copy on another port cannot sign in until that line is changed; and Raid Tracking's script had a fixed raid id. |
 | Keyboard | Final code: 24 page states at 1440 and 390, 818 Tab stops. 0 without visible focus, 0 unnamed, 0 hidden. 240 small-target notes remain (KB-03). The same totals as before the merge. That pass opens the candidate dialog of an item nobody ranked, so the Award buttons were checked on their own: 15 of 15 reachable, named and visible at 390 and 1440 in both themes, Enter opens the prompt and Escape closes only the prompt (O). Pass 3 counted 184 because several 390 pages had only partly loaded on the slow server. Loot List at 390 gained 6 stops, the new bracket buttons (O). Item-link focus, unnamed selects and hidden focus stops: all three confirmed fixed (O) |

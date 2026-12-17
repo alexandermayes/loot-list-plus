@@ -363,7 +363,7 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
             </Card>
           ) : !activeGuild && loadFailed ? (
             // Unknown, not "no guild": the page itself explains and offers a retry.
-            <Card className="w-full px-[14px] py-2 text-13 text-muted-foreground">Couldn&apos;t load</Card>
+            <Card className="w-full px-[14px] py-2 text-13 text-muted-foreground">Couldn&apos;t load guild</Card>
           ) : !activeGuild ? (
             <Button
               variant="ghost"

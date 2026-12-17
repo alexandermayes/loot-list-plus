@@ -379,7 +379,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
 
       {/* Table */}
       {loadFailed ? (
-        <ErrorState message="Couldn’t load donations." onRetry={() => { fetchSettings(); fetchDonations(0, false) }} variant="card" />
+        <ErrorState message="Couldn’t load donations. Check your connection and try again." onRetry={() => { fetchSettings(); fetchDonations(0, false) }} variant="card" />
       ) : donations.length === 0 ? (
         <EmptyState
           icon={GiftIcon}
