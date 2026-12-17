@@ -15,7 +15,7 @@ The critiques raised 149 findings: 27 are fixed, 8 partly fixed, 1 rejected as a
 ## Waiting on the owner
 
 1. **MS-09.** The tie rule and its words: a tie award defaults to "No reason (score winner)", the dialog ranks tied raiders 1 and 2, and two award reasons mean the same thing. Also part of this: when the top scorers are not eligible, no Award button is filled and "Close contest" still compares them. And a raider who is tied for first but listed second still gets the dialog "Why am I behind on this item?" with "-0.00 points behind" (C).
-2. **Two changes outside this work's limits**, found by the branch review. Keep or revert each: RV-1 (analytics events lost when `/master-loot` became a redirect) and RV-2 (sign-in redirect changes).
+2. **RV-2**, a change outside this work's limits, found by the branch review: the sign-in redirect changes. Keep or revert.
 3. **OV-03.** Whether Overview gets a card for what is waiting on an officer, and its words.
 4. **DS-07 and DS-09.** Whether the shared `Alert` and `StatusBadge` stop using status colour as text, as DESIGN.md says; and whether white text stays on the orange accent fill (2.5:1 in the dark theme).
 5. **LL-05.** Which of the two submit buttons on a sent-back list stays, and what the unranked pool does on a phone.
@@ -74,7 +74,7 @@ These four are 859 of 1,237 (69%). Small numbers: they say where to look, not wh
 | Audit Log | fix | Failed read is an error; phone header fits |
 | Sheet Import | fix | Applies only what was ticked |
 | Reserve runs, join link, management | fix | Failed removals reported. Not walked end to end |
-| Master Loot (`/master-loot`) | retire | Nothing links to it (C) |
+| Master Loot (`/master-loot`) | retired | RV-1: the address sends people to Loot Submissions; the old page code is gone |
 | Guild select, create, join, Discord join | fix | Invites survive sign-in, failed reads are not "no guild" |
 | Login, root redirect | fix | A signed-in visitor keeps a safe destination |
 | Profile, Characters | keep | Class colours and nested links only |
@@ -134,6 +134,7 @@ Ranked by harm. Commit in brackets.
 36. **MS-20** Score tiles: numbers and labels ran past their boxes in the score dialog from 640px up, and on Overview at 1024 and 320. Older than this branch. The shared `ScoreSplit` tiles now follow the width of their own box, and under 312px the total moves below the other two. Measured at nine widths from 320 to 1440 on both screens, with real numbers and with 107.50, -12.50 and three decimals: 81 of 135 overflowed before, 0 after (O).
 37. **MS-21** Score dialog: the title "Why didn't I get this item?" and the tip "You were neck and neck" read as if the item was already awarded. The title is now "Why am I behind on this item?" (O); the tip is in the present tense (unit test).
 38. **MS-22** Score dialog: the tip compared only the score parts the raider has, so it never named a priority, raid role or guild rank that only the leader has, and could credit attendance instead. It now compares every row in the table (unit tests).
+39. **RV-1** `/master-loot` was an older copy of Loot Submissions that nothing in the app linked to [`01402c58`]. The owner chose on 2026-12-17 to keep the redirect, so the unreachable page, its loading screen, its analytics helper and the `master_loot_page_viewed` and `master_loot_awarded` event names are removed. Loot Submissions sends its own events for page views, reviews, approvals and rejections, so no review goes uncounted (C). PostHog charts built on the two old events stop getting data.
 
 ### Overview and Attendance disagreed
 
@@ -159,7 +160,6 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 | DS-09 | White text on the orange accent fill measures 2.51:1 in the dark theme (the Export button and every accent control) | DESIGN.md sets `--accent-foreground` to white. Protected in this work, so the owner decides |
 | DS-08 | `InfoTooltip` opens on hover only, so every explanation on Overview, Attendance and Loot Lists is out of reach on touch and keyboard (OA F8, LL F19) | Shared piece, wants its own tested change |
 | KB-03 | 240 small targets on the final keyboard pass, 185 on the earlier one, which ran while some phone pages were part loaded (item links 18 to 20px tall, 22px remove buttons, 16px checkboxes). Raid mode rows nest the Wowhead link inside the row button (axe: 238) | The tooltip needs the link; target size is a density decision |
-| RV-1 | `/master-loot` is now a redirect, so `master_loot_page_viewed` and `master_loot_awarded` no longer fire [`01402c58`] | Outside this work's limits (analytics). Owner: keep or revert |
 | RV-2 | Sign-in redirects changed: `app/auth/callback/route.js`, `lib/post-auth-redirect.ts`, `app/page.tsx` [`bd309429`]. Every path still goes through `isSafeNextPath` | Outside this work's limits (auth). Owner: keep or revert |
 | RV-3 | Low: `computeAttendance` also returns `countedEventIds`, visible in the admin diagnose JSON; the Gargul export now errors on a failed read instead of exporting zero attendance; the landing "Log in" link fires `landing_cta_clicked`; `user-bundle` throws on read errors (callers catch) | For the owner to read. None changes a calculation |
 | PB-02 | Example scores on the landing page cannot be traced to a source | Owner |
@@ -268,7 +268,7 @@ Run on 2026-12-16. **Final code** means `c745f248`: `main` merged in, plus the l
 
 ## Rollback
 
-Each commit stands on its own user task and can be reverted alone with `git revert <hash>`, newest first. A few to know about: `dd7ff323` and `f9f4bfe0` both touch Attendance, so revert `dd7ff323` first; `e1876ca8` fixes `5437bef2`, so revert it first too; `769ffee6` and `a25aab1b` both touch the candidate dialog, so revert `769ffee6` first; `5bf1ae71` only re-pins a guard for `a1a53c61`, so revert the two together. Later commits sit on top of earlier ones: revert `c745f248`, then `56236fae`, before `a1a53c61` or `3a276269`, `d5a04f2a` before `769ffee6`, and `1a5ec1c0` before `7a15d8bf` or `f31ac806`. The merge `573f22c9` needs `git revert -m 1`. This branch's own commits add no migrations, no stored data changes and no new dependencies.
+Each commit stands on its own user task and can be reverted alone with `git revert <hash>`, newest first. A few to know about: `dd7ff323` and `f9f4bfe0` both touch Attendance, so revert `dd7ff323` first; `e1876ca8` fixes `5437bef2`, so revert it first too; `769ffee6` and `a25aab1b` both touch the candidate dialog, so revert `769ffee6` first; `5bf1ae71` only re-pins a guard for `a1a53c61`, so revert the two together. Later commits sit on top of earlier ones: revert `c745f248`, then `56236fae`, before `a1a53c61` or `3a276269`, `d5a04f2a` before `769ffee6`, and `1a5ec1c0` before `7a15d8bf` or `f31ac806`. To bring back the old `/master-loot` page, revert the commit that removes it, then `01402c58`. The merge `573f22c9` needs `git revert -m 1`. This branch's own commits add no migrations, no stored data changes and no new dependencies.
 
 ## Walkthrough for one officer and one raider
 
