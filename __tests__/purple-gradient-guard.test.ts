@@ -124,12 +124,14 @@ function report(matches: SourceMatch[]): string {
 // identical, no drift): purple 1 line in 1 file, yellow 19 lines in 7 files.
 // Lowered 2026-12-16: the Master Sheet legend's yellow "(T)" became the
 // TrialMark fill, so yellow is now 18 lines in 6 files.
+// Lowered again the same day: the Loot List's sent-back block and deadline
+// warning moved to the warning tokens, so yellow is now 13 lines in 6 files.
 const PURPLE_CEILING: Record<string, number> = {
   'app/reserve/join/[token]/page.tsx': 1,
 }
 
 const YELLOW_CEILING: Record<string, number> = {
-  'app/(app)/loot-list/components/LootListContent.tsx': 11,
+  'app/(app)/loot-list/components/LootListContent.tsx': 6,
   'app/(app)/loot-submissions/components/LootSubmissionsContent.tsx': 2,
   'app/(app)/overview/components/DashboardContent.tsx': 1,
   'app/compare/page.tsx': 1,
