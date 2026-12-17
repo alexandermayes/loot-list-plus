@@ -32,15 +32,13 @@ export function isListMode(value: unknown): value is ListMode {
 
 export const DISCOVERY_FOREVER_ONLY_REASON = 'Discovery mode is only available for WoW Forever raids.'
 
-// DRAFT copy, waiting for the owner's sign-off.
 export const DISCOVERY_ITEMS_RANKED_REASON =
   'This raid stays in Known mode because raiders have already ranked items in it.'
 
-// DRAFT copy. Raiders read this on their loot list, under "Officer Notes".
+// Raiders read this on their loot list, under "Officer Notes".
 export const ITEM_LIST_NOTE =
   'Your guild now ranks raid items instead of gear needs, so your old picks were cleared. Add the items you want in order, or paste your BiS list, then submit it.'
 
-// DRAFT copy.
 export function noItemsToRankReason(raidName: string): string {
   return `${raidName} has no items to rank yet, so it stays in Discovery mode.`
 }

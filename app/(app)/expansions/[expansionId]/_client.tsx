@@ -538,7 +538,6 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
       setRaidTiers((prev) => prev.map((t) => (changedIds.has(t.id) ? { ...t, list_mode: nextMode } : t)))
       if (nextMode === 'known') {
         const cleared = typeof result?.lists_reset === 'number' ? result.lists_reset : 0
-        // DRAFT copy, waiting for the owner's sign-off.
         showNotification(
           'success',
           cleared > 0
@@ -559,7 +558,7 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
     const tier = raidTiers.find((t) => t.id === tierId)
     if (!tier || tier.list_mode === nextMode || updating === tierId) return
 
-    // Both directions ask first. DRAFT copy, waiting for the owner's sign-off.
+    // Both directions ask first.
     if (nextMode === 'discovery') {
       confirm({
         title: `Switch ${tier.name} to Discovery?`,

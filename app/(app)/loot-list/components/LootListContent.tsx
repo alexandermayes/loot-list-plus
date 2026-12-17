@@ -2026,7 +2026,6 @@ export default function LootListContent({
               <p className="text-sm text-foreground-secondary">
                 <span className="text-foreground font-medium">Click any empty slot</span> to pick an item, rank from 50 (highest) to 1, then hit Submit for officer review.
               </p>
-              {/* DRAFT copy, waiting for the owner's sign-off. */}
               {guildGame === 'forever' && (
                 <p className="mt-1 text-sm text-foreground-secondary">
                   Already have a BiS list?{' '}

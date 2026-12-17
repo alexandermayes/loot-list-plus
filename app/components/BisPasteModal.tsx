@@ -30,7 +30,6 @@ interface BisPasteModalProps {
   onApply: (rankings: Record<string, string>, importedCount: number) => void
 }
 
-// DRAFT copy in this whole file, waiting for the owner's sign-off.
 const SKIP_REASON_TEXT: Record<BisSkipReason, string> = {
   owned: 'You already have it',
   loot_council: 'Officers hand this one out',
