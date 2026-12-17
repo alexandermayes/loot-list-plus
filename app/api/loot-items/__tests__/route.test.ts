@@ -197,6 +197,15 @@ describe('GET /api/loot-items need list scope (D-12, D-02 amended)', () => {
     expect((await res.json()).need_tier_slots).toEqual(SLOTS)
   })
 
+  it('is never answered from the browser cache, so a list mode switch shows on the next load', async () => {
+    vi.mocked(resolveNeedListScope).mockResolvedValue({ includeNeeds: false, tierSlots: null })
+
+    const res = await GET(getRequest(PHASES_PARAMS))
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-cache')
+  })
+
   it('leaves the legacy tier_id path items only: includeNeeds false, need_tier_slots null', async () => {
     const res = await GET(getRequest({ tier_id: TIER_ID, character_id: CHARACTER_ID }))
 
