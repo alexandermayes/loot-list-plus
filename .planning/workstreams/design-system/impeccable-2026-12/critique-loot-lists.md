@@ -46,11 +46,11 @@ Discovery shows what this team can do; the ranked editor is still the spreadshee
 - **[F2, F3 · P1] Light-theme text could not be read.** "Sent back for changes" was pale yellow on a yellow wash (about 1.2:1) and every bracket rule line was near-invisible. Fixed with design tokens [`a1a53c61`]. Command: `/impeccable colorize`.
 - **[F7, F8 · P1] Keyboard and screen-reader faults.** Collapsed brackets could not be opened by keyboard on a phone, and closed warnings were still read aloud. Fixed [`a1a53c61`].
 - **[F4, F5 · P1] Discovery picks are local until sent, and nothing says so.** Open. The marker is copy (sign-off) and the leave guard wants its own tested change.
-- **[F9 · P1] The ranked editor autosaves and never says so.** Open: LL-02, about 40 lines across the context and the status card.
+- **[F9 · P1] The ranked editor autosaves and never says so.** Fixed after this critique: LL-02.
 
 ## Persona red flags
 
-- **Raider on a phone fixing a sent-back list:** two submit buttons (F11, open), the officer note buried (F12, open), the picker does not say which rank it fills (F15, open), nothing confirms the save (F9, open). The pinned header and unreadable text are fixed.
+- **Raider on a phone fixing a sent-back list:** two submit buttons (F11, open), the officer note buried (F12, open), the picker does not say which rank it fills (F15, open), nothing confirms the save (F9, fixed since). The pinned header and unreadable text are fixed.
 - **First-time raider:** a wall of empty pills with one line of help (F37), rules behind "Info" (F48), items dimmed with no reason (F16), Submit disabled with no reason (F17). All open.
 - **Keyboard and screen-reader user:** the picker claims to be a list box and is not (F38, open); keyboard drag reads out internal ids (F24, open). Collapsed brackets and false warnings are fixed.
 
@@ -73,7 +73,7 @@ Discovery shows what this team can do; the ranked editor is still the spreadshee
 | F6 | P1 | Open, owner: hide the pool on phones or build it as a sheet. Not removed without a decision |
 | F7 | P1 | Fixed [`a1a53c61`]: the chevron is a real button with its state (O) |
 | F8 | P1 | Fixed [`a1a53c61`]: closed warnings are inert (O) |
-| F9 | P1 | Open: LL-02 |
+| F9 | P1 | Fixed after this critique: LL-02 |
 | F10 | P2 | Open. The count mismatch seen locally comes from the test data; the code path is real |
 | F11 | P2 | Open: remove one of the two submit buttons. Left because it changes which control a raider has learned |
 | F12, F13, F14 | P2 | Open (F13, F14 are copy) |
