@@ -61,16 +61,16 @@ describe('resolvePostAuthRedirect', () => {
     expect(resolvePostAuthRedirect({ next, hasMemberships: false })).toBe(next)
   })
 
-  it('falls back to /guild-select for any other next, with no memberships', () => {
-    expect(resolvePostAuthRedirect({ next: '/reserve/join', hasMemberships: false })).toBe('/guild-select')
-    expect(resolvePostAuthRedirect({ next: '/reserve/join/../../overview', hasMemberships: false })).toBe('/guild-select')
-    expect(resolvePostAuthRedirect({ next: '/overview', hasMemberships: false })).toBe('/guild-select')
-    expect(resolvePostAuthRedirect({ next: '/overview?openGuildModal=settings', hasMemberships: false })).toBe('/guild-select')
-    expect(resolvePostAuthRedirect({ next: '/loot-list?openGuildModal=discord', hasMemberships: false })).toBe('/guild-select')
-    expect(resolvePostAuthRedirect({ next: '/guild-select/discord-join/x', hasMemberships: false })).toBe('/guild-select')
-    expect(resolvePostAuthRedirect({ next: '//evil.com/overview?openGuildModal=create', hasMemberships: false })).toBe('/guild-select')
-    expect(resolvePostAuthRedirect({ next: null, hasMemberships: false })).toBe('/guild-select')
-    expect(resolvePostAuthRedirect({ next: '@evil.com', hasMemberships: false })).toBe('/guild-select')
+  it('falls back to /overview for any other next, with no memberships', () => {
+    expect(resolvePostAuthRedirect({ next: '/reserve/join', hasMemberships: false })).toBe('/overview')
+    expect(resolvePostAuthRedirect({ next: '/reserve/join/../../overview', hasMemberships: false })).toBe('/overview')
+    expect(resolvePostAuthRedirect({ next: '/overview', hasMemberships: false })).toBe('/overview')
+    expect(resolvePostAuthRedirect({ next: '/overview?openGuildModal=settings', hasMemberships: false })).toBe('/overview')
+    expect(resolvePostAuthRedirect({ next: '/loot-list?openGuildModal=discord', hasMemberships: false })).toBe('/overview')
+    expect(resolvePostAuthRedirect({ next: '/guild-select/discord-join/x', hasMemberships: false })).toBe('/overview')
+    expect(resolvePostAuthRedirect({ next: '//evil.com/overview?openGuildModal=create', hasMemberships: false })).toBe('/overview')
+    expect(resolvePostAuthRedirect({ next: null, hasMemberships: false })).toBe('/overview')
+    expect(resolvePostAuthRedirect({ next: '@evil.com', hasMemberships: false })).toBe('/overview')
   })
 })
 
