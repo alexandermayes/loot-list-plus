@@ -13,9 +13,10 @@ export interface UpdateEntry {
 }
 
 export const updates: UpdateEntry[] = [
-  // DRAFT copy, held for owner sign-off, the date included. Merging publishes it:
-  // the Discord updates cron posts the newest entry within the hour, once per
-  // date. Set the date to the day this merges and leave it alone afterwards.
+  // DRAFT copy, held for owner sign-off. DO NOT MERGE before launch day: the owner
+  // chose launch day as the date (2026-12-18), and the date below is a placeholder
+  // until that day is set. Merging publishes it: the Discord updates cron posts the
+  // newest entry within the hour, once per date, so leave the date alone afterwards.
   {
     date: 'December 18, 2026',
     items: [
