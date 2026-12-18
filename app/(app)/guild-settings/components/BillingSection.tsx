@@ -50,6 +50,21 @@ export function BillingSection() {
       .then(({ data }: { data: SubscriptionRow | null }) => setSubscription(data ?? null))
   }, [activeGuild?.id, canManage, supabase])
 
+  // Stripe sends a cancelled checkout back here with ?billing=cancelled.
+  // Say so once, then drop the param so a reload doesn't repeat it.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('billing') !== 'cancelled') return
+    showNotification('info', "Checkout cancelled. You weren't charged.")
+    params.delete('billing')
+    const remaining = params.toString()
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`
+    )
+  }, [showNotification])
+
   const openPortal = useCallback(async () => {
     if (!activeGuild || busy) return
     setBusy(true)
