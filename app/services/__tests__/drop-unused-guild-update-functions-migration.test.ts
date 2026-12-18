@@ -223,7 +223,7 @@ describe('drop unused guild update functions migration', () => {
           text.includes('update_guild_info')
         )
       })
-      .map(file => path.relative(REPO_ROOT, file))
+      .map(file => path.relative(REPO_ROOT, file).split(path.sep).join('/'))
       .sort()
     expect(hits).toEqual([
       'app/services/__tests__/drop-unused-guild-update-functions-migration.test.ts',

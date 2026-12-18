@@ -104,20 +104,23 @@ const YELLOW_CLASS_PATTERN = buildHuePattern(YELLOW_HUES)
 // parameter.
 const SCAN_ROOTS = ['app']
 
-const scannedFiles = () => sourceFiles(SCAN_ROOTS).filter((f) => !f.includes('/landing/'))
+/** Repo-relative path with forward slashes on every OS. */
+const repoPath = (file: string) => path.relative(process.cwd(), file).split(path.sep).join('/')
+
+const scannedFiles = () => sourceFiles(SCAN_ROOTS).filter((f) => !repoPath(f).includes('/landing/'))
 
 /** Repo-relative path -> count of matching lines in that file. */
 function countsByFile(matches: SourceMatch[]): Record<string, number> {
   const counts: Record<string, number> = {}
   for (const m of matches) {
-    const rel = path.relative(process.cwd(), m.file)
+    const rel = repoPath(m.file)
     counts[rel] = (counts[rel] || 0) + 1
   }
   return counts
 }
 
 function report(matches: SourceMatch[]): string {
-  return matches.map((m) => `${path.relative(process.cwd(), m.file)}:${m.line}: ${m.text}`).join('\n')
+  return matches.map((m) => `${repoPath(m.file)}:${m.line}: ${m.text}`).join('\n')
 }
 
 // Measured live at 12-06 Task 3 (re-measured from the plan's own table;
