@@ -19,6 +19,7 @@ import { isDateScheduled } from '@/domain/raid-team/schedule-history'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { TeamSelector } from '@/app/components/TeamSelector'
+import { assertRead } from '@/utils/supabase/assert-read'
 import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
@@ -99,11 +100,6 @@ interface WeekGroup {
   isUpcoming: boolean
   isOutsideWindow: boolean
   raids: RaidEvent[]
-}
-
-/** A failed read must not pass for "nothing there". No row (PGRST116) is a real answer. */
-function assertRead(result: { error?: { code?: string } | null }) {
-  if (result.error && result.error.code !== 'PGRST116') throw result.error
 }
 
 const cellStyle: Record<RaidState, string> = {
