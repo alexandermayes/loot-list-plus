@@ -221,6 +221,7 @@ export default function RaidTrackingPage() {
     reassignModal,
     postingDiscord,
     linkingWcl,
+    teams,
   })
   useEffect(() => {
     latestRef.current = {
@@ -234,6 +235,7 @@ export default function RaidTrackingPage() {
       reassignModal,
       postingDiscord,
       linkingWcl,
+      teams,
     }
   })
 
@@ -1223,11 +1225,25 @@ export default function RaidTrackingPage() {
       // header count, and open the card so the officer sees it land.
       await loadRaidAttendance(raidId)
       setExpandedRaids(prev => (prev.has(raidId) ? prev : new Set(prev).add(raidId)))
+
+      // The server files a drop under the winner's own team, so in the All
+      // teams view it can land on a raid day other than this card's. Say
+      // where, or the drop looks lost.
+      const savedId = result.kind === 'awarded' ? result.raidEventId : undefined
+      if (savedId && savedId !== raidId) {
+        const { data: savedEvent } = await supabase
+          .from('raid_events')
+          .select('raid_team_id')
+          .eq('id', savedId)
+          .maybeSingle()
+        const team = latestRef.current.teams.find(t => t.id === savedEvent?.raid_team_id)
+        return { kind: 'recorded', savedTo: team?.name ?? 'another team' }
+      }
       return { kind: 'recorded' }
     } catch {
       return { kind: 'failed', message: 'Couldn\'t record loot. Check your connection and try again.' }
     }
-  }, [loadRaidAttendance])
+  }, [loadRaidAttendance, supabase])
 
   const deleteLootEntry = useCallback((lootId: string, raidId: string) => {
     confirm({

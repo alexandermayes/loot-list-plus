@@ -58,7 +58,7 @@ export function RecordLootModal({
   // Set when the raider already has this item from this night: the copy
   // number a second press of the button will record.
   const [extraCopy, setExtraCopy] = useState<number | null>(null)
-  const [recorded, setRecorded] = useState<{ item: string; raider: string }[]>([])
+  const [recorded, setRecorded] = useState<{ item: string; raider: string; savedTo?: string }[]>([])
 
   const bosses = useMemo(() => bossNames(lootItems), [lootItems])
   const matchingItems = useMemo(
@@ -79,6 +79,21 @@ export function RecordLootModal({
     setExtraCopy(null)
   }
 
+  // A pick the search has taken off the list is dropped, so Record loot can
+  // only ever save an item the officer can see is selected.
+  const changeQuery = (next: string) => {
+    setQuery(next)
+    const stillListed = filterLootItems(lootItems, boss, next)
+      .slice(0, RECORD_LOOT_ITEM_LIMIT)
+      .some((item) => item.id === itemId)
+    if (itemId && !stillListed) {
+      setItemId('')
+      clearNotice()
+    }
+  }
+
+  // Every field is disabled while a save runs, so its answer (a duplicate
+  // warning above all) is always about what is still picked.
   const save = async () => {
     if (!selectedItem || !selectedMember || saving) return
     setSaving(true)
@@ -94,7 +109,7 @@ export function RecordLootModal({
 
       if (outcome.kind === 'recorded') {
         setRecorded((prev) => [
-          { item: selectedItem.name, raider: selectedMember.character_name },
+          { item: selectedItem.name, raider: selectedMember.character_name, savedTo: outcome.savedTo },
           ...prev,
         ])
         // Keep the boss: the next drop is usually from the same one.
@@ -158,6 +173,7 @@ export function RecordLootModal({
                 id="record-loot-boss"
                 variant="rounded"
                 value={boss}
+                disabled={saving}
                 onChange={(e) => {
                   setBoss(e.target.value)
                   setItemId('')
@@ -182,7 +198,8 @@ export function RecordLootModal({
                 variant="rounded"
                 size="sm"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                disabled={saving}
+                onChange={(e) => changeQuery(e.target.value)}
                 placeholder={boss ? `Search ${boss}'s loot...` : 'Search items...'}
               />
               <div
@@ -198,6 +215,7 @@ export function RecordLootModal({
                       type="button"
                       role="option"
                       aria-selected={isSelected}
+                      disabled={saving}
                       onClick={() => {
                         setItemId(item.id)
                         clearNotice()
@@ -243,6 +261,7 @@ export function RecordLootModal({
                 id="record-loot-raider"
                 variant="rounded"
                 value={characterId}
+                disabled={saving}
                 onChange={(e) => {
                   setCharacterId(e.target.value)
                   clearNotice()
@@ -295,6 +314,11 @@ export function RecordLootModal({
                   {recorded.slice(0, 5).map((entry, index) => (
                     <li key={`${entry.item}-${entry.raider}-${index}`} className="text-sm text-foreground">
                       {entry.item} <span className="text-muted-foreground">to</span> {entry.raider}
+                      {entry.savedTo && (
+                        <span className="block text-xs text-muted-foreground">
+                          Saved to {entry.savedTo}&apos;s raid day, not this one
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

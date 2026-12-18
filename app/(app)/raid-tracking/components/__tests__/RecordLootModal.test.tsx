@@ -134,6 +134,57 @@ describe('RecordLootModal', () => {
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
   })
 
+  it("says whose raid day a drop was saved to when it is not this one", async () => {
+    const user = userEvent.setup()
+    renderModal({ onRecord: vi.fn().mockResolvedValue({ kind: 'recorded', savedTo: 'Team Two' }) })
+
+    await user.click(screen.getByRole('option', { name: /Band of Sulfuras/ }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Who got it' }), 'char-bob')
+    await user.click(screen.getByRole('button', { name: 'Record loot' }))
+
+    expect(await screen.findByText("Saved to Team Two's raid day, not this one")).toBeInTheDocument()
+  })
+
+  it('a search that hides the picked item drops the pick', async () => {
+    const user = userEvent.setup()
+    const { onRecord } = renderModal()
+
+    await user.click(screen.getByRole('option', { name: /Band of Sulfuras/ }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Who got it' }), 'char-bob')
+    const search = screen.getByRole('textbox', { name: 'Item' })
+    await user.type(search, 'band')
+    expect(screen.getByRole('option', { name: /Band of Sulfuras/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Record loot' })).toBeEnabled()
+
+    await user.clear(search)
+    await user.type(search, 'blade')
+    expect(screen.getByRole('button', { name: 'Record loot' })).toBeDisabled()
+    expect(onRecord).not.toHaveBeenCalled()
+  })
+
+  it('locks the picks while a save runs, so its answer is about them', async () => {
+    const user = userEvent.setup()
+    let answer: (outcome: RecordLootOutcome) => void = () => {}
+    renderModal({ onRecord: () => new Promise<RecordLootOutcome>((resolve) => { answer = resolve }) })
+
+    await user.click(screen.getByRole('option', { name: /Band of Sulfuras/ }))
+    const raider = screen.getByRole('combobox', { name: 'Who got it' })
+    await user.selectOptions(raider, 'char-bob')
+    await user.click(screen.getByRole('button', { name: 'Record loot' }))
+
+    const fields = () => [
+      screen.getByRole('combobox', { name: 'Boss' }),
+      screen.getByRole('textbox', { name: 'Item' }),
+      raider,
+      ...within(screen.getByRole('listbox', { name: 'Items' })).getAllByRole('option'),
+    ]
+    for (const field of fields()) expect(field).toBeDisabled()
+
+    answer({ kind: 'duplicate', nextAwardCopy: 2 })
+    expect(await screen.findByText(/Bob already has Band of Sulfuras/)).toBeInTheDocument()
+    for (const field of fields()) expect(field).toBeEnabled()
+  })
+
   it('a duplicate asks first, then records the next copy', async () => {
     const user = userEvent.setup()
     const onRecord = vi

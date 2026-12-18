@@ -3,7 +3,9 @@ import type { AttendanceStatus, LootItem, Member } from './types'
 
 /** What recording one drop came back with. */
 export type RecordLootOutcome =
-  | { kind: 'recorded' }
+  /** savedTo names the team whose raid day holds the drop, when that is not
+   * the day it was recorded on. */
+  | { kind: 'recorded'; savedTo?: string }
   /** The raider already has this item from this raid night. nextAwardCopy is
    * the copy to record instead, null at the 10 copy limit, undefined if unknown. */
   | { kind: 'duplicate'; nextAwardCopy: number | null | undefined }

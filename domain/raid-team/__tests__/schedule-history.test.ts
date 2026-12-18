@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { appendScheduleEntry, isDateScheduled, filterDatesByScheduleHistory } from '../schedule-history'
+import { appendScheduleEntry, isDateScheduled, filterDatesByScheduleHistory, scheduleChangeDate } from '../schedule-history'
 import type { ScheduleHistoryEntry } from '../types'
 
 // ─── appendScheduleEntry ──────────────────────────────────
@@ -50,6 +50,62 @@ describe('appendScheduleEntry', () => {
     const result = appendScheduleEntry(existing, [1, 3, 5], '2026-03-15')
     expect(existing).toHaveLength(1)
     expect(result).toHaveLength(2)
+  })
+
+  it('drops an earlier edit stamped with a later date, so it cannot take over again', () => {
+    const existing: ScheduleHistoryEntry[] = [
+      { days: [1, 3], effective_from: '2026-03-01' },
+      { days: [1, 3, 5], effective_from: '2026-03-16' },
+    ]
+    const result = appendScheduleEntry(existing, [1, 5], '2026-03-15')
+    expect(result).toEqual([
+      { days: [1, 3], effective_from: '2026-03-01' },
+      { days: [1, 5], effective_from: '2026-03-15' },
+    ])
+  })
+})
+
+// ─── scheduleChangeDate ───────────────────────────────────
+// 2026-12-17 is a Thursday (4).
+
+describe('scheduleChangeDate', () => {
+  const THURSDAY = '2026-12-17'
+  const history: ScheduleHistoryEntry[] = [{ days: [2, 4], effective_from: '2026-12-01' }]
+
+  it('keeps a raid just played when its day is removed', () => {
+    const from = scheduleChangeDate(history, [2], THURSDAY)
+    expect(from).toBe('2026-12-18')
+
+    const updated = appendScheduleEntry(history, [2], from)
+    expect(isDateScheduled(THURSDAY, 4, [2], updated)).toBe(true)
+    expect(isDateScheduled('2026-12-24', 4, [2], updated)).toBe(false)
+  })
+
+  it('starts tonight when a day is added or another day is removed', () => {
+    expect(scheduleChangeDate([{ days: [2], effective_from: '2026-12-01' }], [2, 4], THURSDAY)).toBe(THURSDAY)
+    expect(scheduleChangeDate(history, [4], THURSDAY)).toBe(THURSDAY)
+  })
+
+  it('starts tonight for a team with no schedule before tonight', () => {
+    expect(scheduleChangeDate(null, [2], THURSDAY)).toBe(THURSDAY)
+    expect(scheduleChangeDate([{ days: [4], effective_from: THURSDAY }], [2], THURSDAY)).toBe(THURSDAY)
+  })
+
+  it('lets a day added tonight by mistake come off again at once', () => {
+    const mistaken = appendScheduleEntry([{ days: [2], effective_from: '2026-12-01' }], [2, 4], THURSDAY)
+    const from = scheduleChangeDate(mistaken, [2], THURSDAY)
+    expect(isDateScheduled(THURSDAY, 4, [2], appendScheduleEntry(mistaken, [2], from))).toBe(false)
+  })
+
+  it('puts tonight back when its day is removed and added again', () => {
+    const removed = appendScheduleEntry(history, [2], scheduleChangeDate(history, [2], THURSDAY))
+    const restored = appendScheduleEntry(removed, [2, 4], scheduleChangeDate(removed, [2, 4], THURSDAY))
+    expect(isDateScheduled(THURSDAY, 4, [2, 4], restored)).toBe(true)
+    expect(isDateScheduled('2026-12-24', 4, [2, 4], restored)).toBe(true)
+  })
+
+  it('crosses a month end', () => {
+    expect(scheduleChangeDate(history, [2], '2026-12-31')).toBe('2027-01-01')
   })
 })
 

@@ -88,6 +88,14 @@ describe('readAwardResult', () => {
     expect(readAwardResult({ results: [{ index: 0, success: true }] })).toEqual({ kind: 'awarded' })
   })
 
+  it('passes on the raid night an award was saved to', () => {
+    expect(readAwardResult({ results: [{ index: 0, success: true, raid_event_id: 'night-b' }] })).toEqual({
+      kind: 'awarded',
+      raidEventId: 'night-b',
+    })
+    expect(readAwardResult({ results: [{ index: 0, success: true, raid_event_id: null }] })).toEqual({ kind: 'awarded' })
+  })
+
   it('reads a duplicate with its next copy', () => {
     expect(readAwardResult({ results: [{ index: 0, success: false, error: 'duplicate', next_award_copy: 2 }] })).toEqual({
       kind: 'duplicate',

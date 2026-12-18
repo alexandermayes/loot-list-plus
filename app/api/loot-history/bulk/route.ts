@@ -183,6 +183,10 @@ function blpItemsToRecompute(rows: ReadonlyArray<{ loot_item_id: string | null; 
  * on a linked item is answered with error 'duplicate' and next_award_copy,
  * the raider's next free copy (null when 10 copies exist; omitted if that
  * lookup failed), so the award modal can offer to record another copy.
+ *
+ * Each successful result carries the raid_event_id the award was saved to.
+ * Team routing can move an award off the night that was sent, and the caller
+ * needs to know where it went to show it.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -295,7 +299,7 @@ export async function POST(request: NextRequest) {
     // become distinct copies instead of a duplicate.
     const awardCopies = assignAwardCopies(items as Array<{ loot_item_id: string; character_id: string | null; raid_event_id: string | null; award_copy?: unknown }>)
 
-    const results: { index: number; success: boolean; error?: string; id?: string; next_award_copy?: number | null }[] = []
+    const results: { index: number; success: boolean; error?: string; id?: string; raid_event_id?: string | null; next_award_copy?: number | null }[] = []
     // Parallel array of sanitized award metadata, used by the audit-log pass below.
     const awardMeta: { reason: AwardReason | null; note: string | null; notes: string | null; decisionContext: Record<string, unknown> | null }[] = []
 
@@ -372,7 +376,8 @@ export async function POST(request: NextRequest) {
         }
         results.push(failure)
       } else {
-        results.push({ index: i, success: true, id: data?.id })
+        // The event it was saved to, which team routing may have changed.
+        results.push({ index: i, success: true, id: data?.id, raid_event_id: item.raid_event_id })
       }
     }
 
