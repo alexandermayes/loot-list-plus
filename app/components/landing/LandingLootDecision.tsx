@@ -309,9 +309,16 @@ export default function LandingLootDecision() {
               again (a click mid-replay starts over). Hidden for anyone who
               reduces motion, since for them there is nothing to replay. */}
           <div className="flex items-center justify-between gap-4 px-6 py-3 bg-[#080808]/40">
-            <p className="font-poppins text-12 text-[#bababa]/60 min-h-[18px]">
-              {STATUS[step]}
-            </p>
+            {/* Every caption sits in the same grid cell and only the current
+                one shows, so the card keeps the height of the longest and the
+                page below doesn't jump while the replay runs. */}
+            <div className="grid font-poppins text-12 text-[#bababa]/60">
+              {Object.entries(STATUS).map(([key, text]) => (
+                <p key={key} className={`col-start-1 row-start-1 ${Number(key) === step ? '' : 'invisible'}`}>
+                  {text}
+                </p>
+              ))}
+            </div>
             <button
               type="button"
               onClick={handleReplay}
