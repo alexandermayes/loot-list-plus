@@ -45,6 +45,7 @@ type ClientEvent =
   | 'landing_cta_clicked'
   | 'landing_nav_clicked'
   | 'landing_section_viewed'
+  | 'landing_demo_replayed'
   // Welcome screen
   | 'welcome_discord_clicked'
   | 'welcome_code_entered'

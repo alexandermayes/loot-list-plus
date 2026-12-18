@@ -21,8 +21,10 @@ export default function FloatingParticles() {
   const sectionsRef = useRef<{ top: number; bottom: number }[]>([])
 
   useEffect(() => {
-    // Skip particles on mobile for performance
+    // Skip particles on mobile for performance, and for anyone who asks
+    // their system for less motion
     if (window.innerWidth < 768) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     const canvas = canvasRef.current
     if (!canvas) return

@@ -30,6 +30,32 @@ function Cell({ value }: { value: CellValue }) {
   return <span className="text-yellow-400 text-11 font-medium">{value}</span>
 }
 
+// The LootList+ column fills in row by row once the table has faded in, so
+// the eye runs down the one column with a tick on every line.
+const COLUMN_START = 0.75
+const COLUMN_STAGGER = 0.08
+
+function LootListCell({ value, row, lit }: { value: CellValue; row: number; lit: boolean }) {
+  const delay = COLUMN_START + row * COLUMN_STAGGER
+  return (
+    <motion.td
+      className="py-3 px-3 text-center"
+      initial={false}
+      animate={{ backgroundColor: lit ? 'rgba(255, 128, 0, 0.07)' : 'rgba(255, 128, 0, 0)' }}
+      transition={{ duration: 0.4, ease: 'easeOut', delay }}
+    >
+      <motion.span
+        className="inline-block"
+        initial={{ opacity: 0, scale: 0.4 }}
+        animate={lit ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.4 }}
+        transition={{ type: 'spring', stiffness: 520, damping: 20, delay }}
+      >
+        <Cell value={value} />
+      </motion.span>
+    </motion.td>
+  )
+}
+
 function FeatureTip({ name, tip }: { name: string; tip: string }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const spanRef = useRef<HTMLSpanElement>(null)
@@ -116,7 +142,7 @@ export default function LandingCompare() {
                       <td className="py-3 px-4 text-left text-white">
                         <FeatureTip name={f.name} tip={f.tip} />
                       </td>
-                      <td className="py-3 px-3 text-center"><Cell value={f.lootlist} /></td>
+                      <LootListCell value={f.lootlist} row={i} lit={isInView} />
                       <td className="py-3 px-3 text-center"><Cell value={f.tmb} /></td>
                       <td className="py-3 px-3 text-center"><Cell value={f.dkp} /></td>
                       <td className="py-3 px-3 text-center"><Cell value={f.epgp} /></td>

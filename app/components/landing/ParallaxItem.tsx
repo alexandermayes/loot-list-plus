@@ -1,8 +1,8 @@
 'use client'
 
-import { useRef, useState, useCallback } from 'react'
+import { useRef, useState, useCallback, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, useScroll, useTransform, useAnimation, AnimatePresence } from 'framer-motion'
+import { motion, useScroll, useTransform, useAnimation, useMotionValue, useReducedMotion, AnimatePresence } from 'framer-motion'
 import { useMouseParallax } from './useMouseParallax'
 import { ClickEffect, ClickEffectType } from './ClickEffects'
 import { QUALITY_COLORS } from '@/lib/design-system/quality-colors'
@@ -63,6 +63,18 @@ export default function ParallaxItem({
 
   const mouse = useMouseParallax(ref, depth)
 
+  // Scroll and pointer drift are linked values, not animations, so the
+  // landing page's MotionConfig can't stop them; hold the item still here.
+  // The switch is a motion value set after hydration, because the server
+  // can't know the visitor's setting and the first render has to match it.
+  const reduceMotion = useReducedMotion()
+  const holdStill = useMotionValue(0)
+  useEffect(() => {
+    holdStill.set(reduceMotion ? 1 : 0)
+  }, [reduceMotion, holdStill])
+  const parallaxY = useTransform([y, holdStill], ([value, still]: number[]) => (still ? 0 : value))
+  const pointerX = useTransform([mouse.x, holdStill], ([value, still]: number[]) => (still ? 0 : value))
+
   const floatDistance = float?.distance ?? 12
   const floatDuration = float?.duration ?? 6
   const floatDelay = float?.delay ?? 0
@@ -111,7 +123,7 @@ export default function ParallaxItem({
     <motion.div
       ref={ref}
       className={className}
-      style={{ ...style, y, position: 'absolute' as const }}
+      style={{ ...style, y: parallaxY, position: 'absolute' as const }}
       initial={{ opacity: 0, x: initialX }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.8, delay, ease: 'easeOut' }}
@@ -127,7 +139,7 @@ export default function ParallaxItem({
           delay: floatDelay,
           repeatType: 'mirror',
         }}
-        style={{ x: mouse.x }}
+        style={{ x: pointerX }}
       >
         {/* Hover + click layer */}
         <motion.div
