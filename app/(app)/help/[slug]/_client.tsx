@@ -60,9 +60,23 @@ function renderMarkdown(content: string) {
           </strong>
         )
       }
-      // Handle inline code (`code`)
-      const codeParts = part.split(/(`[^`]+`)/g)
+      // Handle links ([text](https://...)) and inline code (`code`)
+      const codeParts = part.split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|`[^`]+`)/g)
       return codeParts.map((codePart, j) => {
+        const link = codePart.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/)
+        if (link) {
+          return (
+            <a
+              key={`${i}-${j}`}
+              href={link[2]}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline underline-offset-2 hover:no-underline"
+            >
+              {link[1]}
+            </a>
+          )
+        }
         if (codePart.startsWith('`') && codePart.endsWith('`')) {
           return (
             <code key={`${i}-${j}`} className="bg-muted px-1.5 py-0.5 rounded text-sm font-mono">
@@ -77,6 +91,27 @@ function renderMarkdown(content: string) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
+
+    // Fenced code block: everything up to the closing fence, as written
+    if (line.trim().startsWith('```')) {
+      flushList()
+      const codeLines: string[] = []
+      let end = i + 1
+      while (end < lines.length && !lines[end].trim().startsWith('```')) {
+        codeLines.push(lines[end])
+        end++
+      }
+      elements.push(
+        <pre
+          key={i}
+          className="bg-muted rounded-lg px-4 py-3 mb-4 overflow-x-auto text-sm font-mono text-foreground"
+        >
+          <code>{codeLines.join('\n')}</code>
+        </pre>
+      )
+      i = end
+      continue
+    }
 
     // Skip empty lines but flush list first
     if (!line.trim()) {

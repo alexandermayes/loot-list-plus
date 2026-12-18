@@ -6,7 +6,8 @@ import type { RaidEvent } from '../types'
 
 // RaidCardHeader is the row of state + actions on each per-raid card.
 // What matters (things a careless refactor could silently break):
-// - Expand chevron click → onToggleExpanded(raid.id)
+// - Expand chevron click, or a click on the date → onToggleExpanded(raid.id)
+// - Record loot shows only with canRecordLoot, never on a skipped raid
 // - The action set differs by state:
 //     skipped raid → only "Unskip" button, no Import / Discord / overflow
 //     non-skipped → Import button + (optional) Discord button + overflow menu
@@ -42,11 +43,14 @@ const baseProps = {
   lootCount: 0,
   canPostDiscord: false,
   canLinkWcl: false,
+  canRecordLoot: false,
   isPostingDiscord: false,
   isLinkingWcl: false,
   isOpeningImport: false,
+  isOpeningRecordLoot: false,
   onToggleExpanded: () => {},
   onImport: () => {},
+  onRecordLoot: () => {},
   onPostToDiscord: () => {},
   onLinkWcl: () => {},
   onSkipDay: () => {},
@@ -60,13 +64,58 @@ describe('RaidCardHeader', () => {
     const onToggleExpanded = vi.fn()
     render(<RaidCardHeader {...baseProps} onToggleExpanded={onToggleExpanded} />)
 
-    // The chevron Button has no text — find by its inline svg position. It's
-    // the only icon-only Button without a visible label, so we can use the
-    // accessible role + filtering.
-    const buttons = screen.getAllByRole('button')
-    // First button is the expand chevron (no text content, no aria-label).
-    await user.click(buttons[0])
+    await user.click(screen.getByRole('button', { name: 'Show raiders' }))
     expect(onToggleExpanded).toHaveBeenCalledExactlyOnceWith('raid-1')
+  })
+
+  it('the chevron says what it will do and whether the day is open', () => {
+    const { rerender } = render(<RaidCardHeader {...baseProps} isExpanded={false} />)
+    expect(screen.getByRole('button', { name: 'Show raiders' })).toHaveAttribute('aria-expanded', 'false')
+    rerender(<RaidCardHeader {...baseProps} isExpanded={true} />)
+    expect(screen.getByRole('button', { name: 'Hide raiders' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('clicking the date opens the day too', async () => {
+    const user = userEvent.setup()
+    const onToggleExpanded = vi.fn()
+    render(<RaidCardHeader {...baseProps} onToggleExpanded={onToggleExpanded} />)
+
+    await user.click(screen.getByRole('button', { name: /May 24, 2026/ }))
+    expect(onToggleExpanded).toHaveBeenCalledExactlyOnceWith('raid-1')
+  })
+
+  // ─── Record loot ──────────────────────────────────────
+
+  it('shows Record loot only to an officer who can award loot', () => {
+    const { rerender } = render(<RaidCardHeader {...baseProps} canRecordLoot={false} />)
+    expect(screen.queryByRole('button', { name: /Record loot/ })).not.toBeInTheDocument()
+    rerender(<RaidCardHeader {...baseProps} canRecordLoot={true} />)
+    expect(screen.getByRole('button', { name: /Record loot/ })).toBeInTheDocument()
+  })
+
+  it('Record loot calls onRecordLoot with the raid', async () => {
+    const user = userEvent.setup()
+    const onRecordLoot = vi.fn()
+    render(<RaidCardHeader {...baseProps} canRecordLoot={true} onRecordLoot={onRecordLoot} />)
+
+    await user.click(screen.getByRole('button', { name: /Record loot/ }))
+    expect(onRecordLoot).toHaveBeenCalledExactlyOnceWith(baseRaid)
+  })
+
+  it('hides Record loot on a skipped raid', () => {
+    render(
+      <RaidCardHeader
+        {...baseProps}
+        canRecordLoot={true}
+        raid={{ ...baseRaid, is_skipped: true, skip_reason: 'Holiday' }}
+      />
+    )
+    expect(screen.queryByRole('button', { name: /Record loot/ })).not.toBeInTheDocument()
+  })
+
+  it('isOpeningRecordLoot disables Record loot while the loot tables load', () => {
+    render(<RaidCardHeader {...baseProps} canRecordLoot={true} isOpeningRecordLoot={true} />)
+    expect(screen.getByRole('button', { name: /Record loot/ })).toBeDisabled()
   })
 
   // ─── Action set by skipped state ──────────────────────

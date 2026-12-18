@@ -628,6 +628,19 @@ describe('POST /api/loot-history/bulk award copies (FU-1 of #331, #293)', () => 
     expect(insertedCopies(calls)).toEqual([1])
   })
 
+  it('a success says which raid night the award was saved to after team routing', async () => {
+    const { client } = makeClient(singleItemFixture())
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+    vi.mocked(routeRecordsToTeamEvents).mockImplementation(async (_s, _g, records) => {
+      for (const record of records) record.raid_event_id = 'team-b-night'
+      return records
+    })
+
+    const res = await POST(request({ guild_id: GUILD_ID, items: [linked()] }))
+    const body = await res.json()
+    expect(body.results[0]).toMatchObject({ success: true, raid_event_id: 'team-b-night' })
+  })
+
   it('B2 two items with one item, raider and night insert copies 1 and 2, both successful', async () => {
     const { client, calls } = makeClient(singleItemFixture())
     vi.mocked(createServiceRoleClient).mockReturnValue(client as never)

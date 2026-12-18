@@ -6,6 +6,7 @@ import {
   ArrowUp01Icon,
   DiscordIcon,
   MoreVerticalIcon,
+  PlusSignIcon,
   Upload01Icon,
 } from '@hugeicons/core-free-icons'
 import { Badge } from '@/components/ui/badge'
@@ -30,11 +31,14 @@ interface RaidCardHeaderProps {
   lootCount: number
   canPostDiscord: boolean
   canLinkWcl: boolean
+  canRecordLoot: boolean
   isPostingDiscord: boolean
   isLinkingWcl: boolean
   isOpeningImport: boolean
+  isOpeningRecordLoot: boolean
   onToggleExpanded: (raidId: string) => void
   onImport: (raid: RaidEvent, hasImportedData: boolean) => void | Promise<void>
+  onRecordLoot: (raid: RaidEvent) => void | Promise<void>
   onPostToDiscord: (raidId: string) => void
   onLinkWcl: (raidId: string) => void
   onSkipDay: (raidId: string, isSkipped: boolean) => void
@@ -51,11 +55,14 @@ export function RaidCardHeader({
   lootCount,
   canPostDiscord,
   canLinkWcl,
+  canRecordLoot,
   isPostingDiscord,
   isLinkingWcl,
   isOpeningImport,
+  isOpeningRecordLoot,
   onToggleExpanded,
   onImport,
+  onRecordLoot,
   onPostToDiscord,
   onLinkWcl,
   onSkipDay,
@@ -67,8 +74,8 @@ export function RaidCardHeader({
           variant="ghost"
           size="icon"
           onClick={() => onToggleExpanded(raid.id)}
+          aria-label={isExpanded ? 'Hide raiders' : 'Show raiders'}
           aria-expanded={isExpanded}
-          aria-label={`Raid on ${parseDate(raid.raid_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`}
           className="text-foreground hover:text-accent transition-colors h-auto w-auto p-0"
         >
           {isExpanded ? (
@@ -84,12 +91,20 @@ export function RaidCardHeader({
                 raid.is_skipped ? 'line-through opacity-50' : 'text-foreground'
               }`}
             >
-              {parseDate(raid.raid_date).toLocaleDateString('en-US', {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-              })}
+              {/* The date opens the day too: the chevron alone was a small
+                  target and easy to miss on a raid night. */}
+              <button
+                type="button"
+                onClick={() => onToggleExpanded(raid.id)}
+                className="text-left rounded hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                {parseDate(raid.raid_date).toLocaleDateString('en-US', {
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+              </button>
             </h3>
             {raid.is_skipped && (
               <Badge variant="destructive-subtle">Skipped: {raid.skip_reason}</Badge>
@@ -129,7 +144,19 @@ export function RaidCardHeader({
           )}
         </div>
       </div>
-      <div className="flex gap-2 flex-shrink-0">
+      <div className="flex flex-wrap gap-2 sm:flex-shrink-0">
+        {!raid.is_skipped && canRecordLoot && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onRecordLoot(raid)}
+            loading={isOpeningRecordLoot}
+          >
+            {!isOpeningRecordLoot && <HugeiconsIcon icon={PlusSignIcon} size={16} />}
+            <span className="hidden sm:inline">Record loot</span>
+            <span className="sm:hidden">Loot</span>
+          </Button>
+        )}
         {!raid.is_skipped && (
           <Button
             variant="outline"

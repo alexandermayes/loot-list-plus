@@ -1,4 +1,6 @@
+import { createHash } from 'crypto'
 import type { createServiceRoleClient } from '@/utils/supabase/service-role'
+import { isTeamRaidDay, loadTeamSchedule } from './team-schedule'
 
 type Service = ReturnType<typeof createServiceRoleClient>
 
@@ -44,25 +46,93 @@ export async function getGuildTeamRouting(
 }
 
 /**
+ * The event a record was marked on, when routing moves it to another team's
+ * event for the same night. Only a bonus source changes anything.
+ */
+export interface RoutingSourceEvent {
+  is_bonus: boolean
+  notes: string | null
+  /** The team the event belongs to, or null for a bonus day for every team. */
+  raid_team_id: string | null
+}
+
+/**
+ * The id of the bonus day routing creates for a team. Bonus events are exempt
+ * from the unique index on (guild, date, team), so two requests at once (an
+ * officer marking raiders quickly) would each insert one and split the marks.
+ * With a fixed id the second insert hits the primary key instead.
+ */
+function routedBonusEventId(guildId: string, raidDate: string, teamId: string): string {
+  const hex = createHash('sha256').update(`routed-bonus:${guildId}:${raidDate}:${teamId}`).digest('hex')
+  // A version 8 (custom) UUID, variant 10xx.
+  const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+/** The team's event that date, its bonus event first when preferBonus is set. */
+async function findTeamEvent(
+  service: Service,
+  guildId: string,
+  raidDate: string,
+  teamId: string | null,
+  preferBonus: boolean,
+): Promise<string | null> {
+  const lookUp = async (bonusOnly: boolean): Promise<string | null> => {
+    let query = service
+      .from('raid_events')
+      .select('id')
+      .eq('guild_id', guildId)
+      .eq('raid_date', raidDate)
+    if (bonusOnly) query = query.eq('is_bonus', true)
+    query = teamId ? query.eq('raid_team_id', teamId) : query.is('raid_team_id', null)
+    const { data } = await query.limit(1).maybeSingle()
+    return data?.id ?? null
+  }
+
+  return (preferBonus ? await lookUp(true) : null) ?? lookUp(false)
+}
+
+/**
  * Find the raid_event for (guild, date, team), creating it if absent. A newly
  * created team event copies raid_tier_id from any sibling event already on that
  * date so the whole night stays on the same tier. Pass teamId=null for guilds
  * that don't use raid teams (the single null-team event for the night).
+ *
+ * Pass `source` when the record comes from an officer-created bonus raid day.
+ * A team may hold a bonus event and a scheduled event on the same date, so a
+ * bonus source looks for the team's bonus event first. When the team has no
+ * event that date, what happens depends on the source:
+ *
+ * - The team was due to raid that day: a plain event, as for any other night.
+ * - A bonus day for every team (no team): a bonus event for the team, with the
+ *   source's notes. A plain event on a day the team does not raid is hidden by
+ *   Raid Tracking's team view and dropped by attendance scoring, so marks made
+ *   on a bonus day used to vanish there. A bonus day with no team already
+ *   counts for every team, so this adds no extra raid to anyone's score.
+ * - Another team's bonus day: null, so the record stays where it was marked.
+ *   Giving the raider's team a scored day for one fill-in or one drop would
+ *   count everyone else on that team as absent.
  */
 export async function findOrCreateTeamEvent(
   service: Service,
   guildId: string,
   raidDate: string,
   teamId: string | null,
+  source?: RoutingSourceEvent,
 ): Promise<string | null> {
-  let findQuery = service
-    .from('raid_events')
-    .select('id')
-    .eq('guild_id', guildId)
-    .eq('raid_date', raidDate)
-  findQuery = teamId ? findQuery.eq('raid_team_id', teamId) : findQuery.is('raid_team_id', null)
-  const { data: existing } = await findQuery.limit(1).maybeSingle()
-  if (existing) return existing.id
+  const fromBonus = source?.is_bonus === true
+
+  const existing = await findTeamEvent(service, guildId, raidDate, teamId, fromBonus)
+  if (existing) return existing
+
+  let createBonus = false
+  if (fromBonus && teamId) {
+    const schedule = await loadTeamSchedule(service, guildId, teamId)
+    if (!schedule || !isTeamRaidDay(schedule, raidDate)) {
+      if (source.raid_team_id !== null) return null
+      createBonus = true
+    }
+  }
 
   const { data: sibling } = await service
     .from('raid_events')
@@ -79,9 +149,18 @@ export async function findOrCreateTeamEvent(
       raid_date: raidDate,
       raid_team_id: teamId,
       raid_tier_id: sibling?.raid_tier_id ?? null,
+      ...(createBonus && teamId
+        ? { id: routedBonusEventId(guildId, raidDate, teamId), is_bonus: true, notes: source?.notes ?? null }
+        : {}),
     })
     .select('id')
     .single()
+
+  // 23505: another request created the team's event first, so use that one.
+  if (error?.code === '23505') {
+    const winner = await findTeamEvent(service, guildId, raidDate, teamId, fromBonus)
+    if (winner) return winner
+  }
 
   if (error || !created) {
     console.error('findOrCreateTeamEvent failed:', { guildId, raidDate, teamId }, error)
@@ -284,8 +363,15 @@ export async function importAttendanceByTeam(
  * - Records without a character_id, or whose character has no known team, are
  *   left untouched (we never route a raider onto a null-team event, which is the
  *   exact cross-team leak we're fixing).
+ * - A record already on an event of the character's own team stays there. A
+ *   team can hold a scheduled event and a bonus event on one date, and the
+ *   officer chose which one to mark.
  * - The date is taken from the record's *current* raid_event_id, so loot and
  *   attendance both anchor to the real raid night regardless of awarded_date.
+ * - A record marked on a bonus day for every team moves to the team's bonus day
+ *   for that date, so it stays visible and scored. One marked on another team's
+ *   bonus day moves only when the raider's own team raids that date, and stays
+ *   put otherwise (see findOrCreateTeamEvent).
  */
 export async function routeRecordsToTeamEvents<
   T extends { raid_event_id?: string | null; character_id?: string | null },
@@ -293,28 +379,46 @@ export async function routeRecordsToTeamEvents<
   const { charTeam, hasTeams } = await getGuildTeamRouting(service, guildId)
   if (!hasTeams) return records
 
-  // Resolve raid_date for every distinct incoming event.
+  // Resolve date, team and bonus flag for every distinct incoming event.
   const eventIds = [...new Set(records.map(r => r.raid_event_id).filter((id): id is string => !!id))]
   if (eventIds.length === 0) return records
   const { data: events } = await service
     .from('raid_events')
-    .select('id, raid_date')
+    .select('id, raid_date, raid_team_id, is_bonus, notes')
     .in('id', eventIds)
-  const dateByEvent = new Map((events ?? []).map(e => [e.id, e.raid_date as string]))
+  const sourceByEvent = new Map(
+    (events ?? []).map(e => [
+      e.id as string,
+      {
+        raid_date: e.raid_date as string,
+        raid_team_id: (e.raid_team_id as string | null) ?? null,
+        is_bonus: e.is_bonus === true,
+        notes: (e.notes as string | null) ?? null,
+      },
+    ]),
+  )
 
-  const targetCache = new Map<string, string | null>() // `${date}|${team}` -> eventId
+  const targetCache = new Map<string, string | null>() // `${date}|${team}|${source kind}` -> eventId
 
   for (const r of records) {
     if (!r.character_id || !r.raid_event_id) continue
     const team = charTeam.get(r.character_id)
     if (!team) continue // unknown or unassigned member — leave where the caller put it
-    const date = dateByEvent.get(r.raid_event_id)
-    if (!date) continue
+    const source = sourceByEvent.get(r.raid_event_id)
+    if (!source?.raid_date) continue
+    if (source.raid_team_id === team) continue // already on this team's event
 
-    const key = `${date}|${team}`
+    const sourceKind = !source.is_bonus ? 'scheduled' : source.raid_team_id === null ? 'bonus' : 'team-bonus'
+    const key = `${source.raid_date}|${team}|${sourceKind}`
     let target = targetCache.get(key)
     if (target === undefined) {
-      target = await findOrCreateTeamEvent(service, guildId, date, team)
+      target = await findOrCreateTeamEvent(
+        service,
+        guildId,
+        source.raid_date,
+        team,
+        source.is_bonus ? source : undefined,
+      )
       targetCache.set(key, target)
     }
     if (target) r.raid_event_id = target

@@ -6,7 +6,7 @@ import { requirePro } from '@/utils/feature-gate'
 import { logAudit } from '@/utils/audit/log'
 import { resolveRaidDays, validateRollingWeeksOverride } from '@/domain/raid-team/settings'
 import type { RaidDaysOverride } from '@/domain/raid-team/types'
-import { toDateString } from '@/utils/date'
+import { guildRaidNightToday } from '@/lib/addon/raid-night'
 
 /**
  * GET /api/raid-teams?guild_id=X
@@ -142,8 +142,10 @@ export async function POST(request: NextRequest) {
         sort_order: nextOrder,
         raid_days_override: raid_days_override || null,
         rolling_weeks_override: rollingWeeksCheck.value,
+        // Stamped with the guild's own raid night, not the server's UTC date,
+        // so a team created on a raid evening still covers that night.
         schedule_history: initialDays.length > 0
-          ? [{ days: initialDays, effective_from: toDateString(new Date()) }]
+          ? [{ days: initialDays, effective_from: await guildRaidNightToday(serviceSupabase, guild_id) }]
           : null,
       })
       .select()

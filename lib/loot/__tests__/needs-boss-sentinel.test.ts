@@ -151,6 +151,18 @@ export const BOSS_NAME_READERS: readonly BossNameReader[] = [
     note: 'plain text',
   },
   {
+    file: 'app/(app)/raid-tracking/components/RecordLootModal.tsx',
+    dispositions: ['items-only'],
+    via: 'app/(app)/raid-tracking/_client.tsx',
+    note: 'lists the page loot table, which the page loads with kind = item',
+  },
+  {
+    file: 'app/(app)/raid-tracking/components/record-loot.ts',
+    dispositions: ['items-only'],
+    via: 'app/(app)/raid-tracking/_client.tsx',
+    note: 'filters the page loot table, which the page loads with kind = item',
+  },
+  {
     file: 'app/(app)/raid-tracking/components/types.ts',
     dispositions: ['type'],
     note: 'field declaration',

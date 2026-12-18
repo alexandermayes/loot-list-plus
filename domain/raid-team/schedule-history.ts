@@ -15,13 +15,20 @@ function parseLocalDate(dateString: string): Date {
   return new Date(y, m - 1, d)
 }
 
+/** The calendar day after a YYYY-MM-DD date. */
+function nextDay(dateString: string): string {
+  const [y, m, d] = dateString.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
+}
+
 /**
  * Append a new schedule entry. Returns a new array (does not mutate).
  *
  * - If existing is null, creates a single-entry array.
- * - If the latest entry has the same effective_from, replaces it
- *   (handles officers making multiple edits on the same day).
- * - Otherwise appends and maintains ASC sort.
+ * - Entries dated on or after the new one are dropped: the latest edit wins.
+ *   That covers several edits on one day, and an earlier edit stamped with a
+ *   later date (older ones used the server's UTC date), which would otherwise
+ *   take over again on its own date.
  */
 export function appendScheduleEntry(
   existing: ScheduleHistoryEntry[] | null,
@@ -37,20 +44,32 @@ export function appendScheduleEntry(
     return [entry]
   }
 
-  const copy = [...existing]
-  const last = copy[copy.length - 1]
+  return [...existing]
+    .sort((a, b) => a.effective_from.localeCompare(b.effective_from))
+    .filter(e => e.effective_from < effectiveDate)
+    .concat(entry)
+}
 
-  if (last.effective_from === effectiveDate) {
-    // Replace same-day entry
-    copy[copy.length - 1] = entry
-  } else {
-    copy.push(entry)
-  }
-
-  // Ensure ASC sort (should already be, but defensive)
-  copy.sort((a, b) => a.effective_from.localeCompare(b.effective_from))
-
-  return copy
+/**
+ * The date a schedule change made on raid night `tonight` takes effect from.
+ *
+ * Normally tonight, so a day added on a raid evening covers that evening. The
+ * one exception is a change that removes tonight's own raid day: it starts the
+ * day after, so the raid being played (or just finished) keeps its marks on
+ * the team's schedule.
+ *
+ * Only a schedule from before tonight counts as already set. A day added
+ * earlier tonight by mistake can still be taken off again at once.
+ */
+export function scheduleChangeDate(
+  existing: ScheduleHistoryEntry[] | null,
+  newDays: number[],
+  tonight: string
+): string {
+  const dayOfWeek = parseLocalDate(tonight).getDay()
+  const settled = (existing ?? []).filter(e => e.effective_from < tonight)
+  const wasRaidNight = settled.length > 0 && isDateScheduled(tonight, dayOfWeek, [], settled)
+  return wasRaidNight && !newDays.includes(dayOfWeek) ? nextDay(tonight) : tonight
 }
 
 /**

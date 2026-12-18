@@ -6,8 +6,8 @@ import { requirePro } from '@/utils/feature-gate'
 import { logAudit } from '@/utils/audit/log'
 import { resolveRaidDays, validateRollingWeeksOverride } from '@/domain/raid-team/settings'
 import type { RaidDaysOverride } from '@/domain/raid-team/types'
-import { appendScheduleEntry } from '@/domain/raid-team/schedule-history'
-import { toDateString } from '@/utils/date'
+import { appendScheduleEntry, scheduleChangeDate } from '@/domain/raid-team/schedule-history'
+import { guildRaidNightToday } from '@/lib/addon/raid-night'
 
 /**
  * PATCH /api/raid-teams/[id]
@@ -83,10 +83,15 @@ export async function PATCH(
 
       if (guildSettings) {
         const resolvedDays = resolveRaidDays(guildSettings, raid_days_override)
+        // Stamped with the guild's own raid night, not the server's UTC date:
+        // an evening edit in the Americas would otherwise take effect
+        // "tomorrow" and hide tonight's raid from the team's schedule. Taking
+        // tonight's own raid day off starts after tonight (scheduleChangeDate).
+        const tonight = await guildRaidNightToday(serviceSupabase, team.guild_id)
         updates.schedule_history = appendScheduleEntry(
           team.schedule_history,
           resolvedDays,
-          toDateString(new Date())
+          scheduleChangeDate(team.schedule_history, resolvedDays, tonight)
         )
       }
     }

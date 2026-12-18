@@ -12,6 +12,7 @@ import {
   DEFAULT_RAID_TIME_ZONE,
   RAID_NIGHT_ROLLOVER_HOURS,
   findRaidNightForAward,
+  guildRaidNightToday,
   guildRaidTimeZone,
   isUtcTimestamp,
   raidNightDate,
@@ -142,6 +143,49 @@ describe('guildRaidTimeZone', () => {
     await expect(guildRaidTimeZone(client, 'g-1')).rejects.toThrow(
       'Failed to read the guild raid time zone: boom',
     )
+  })
+})
+
+describe('guildRaidNightToday', () => {
+  // The server runs in UTC. 04:01 UTC on Friday is 20:01 Thursday in Los
+  // Angeles and 23:01 Thursday in New York, a raid evening in both.
+  const fridayEarlyUtc = new Date('2026-12-18T04:01:00Z')
+
+  it('is still Thursday for a guild in the Americas on a Thursday evening', async () => {
+    const la = guildFake({ data: { expansions: { timezone: 'America/Los_Angeles' } }, error: null })
+    await expect(guildRaidNightToday(la.client, 'g-1', fridayEarlyUtc)).resolves.toBe('2026-12-17')
+    const ny = guildFake({ data: { expansions: { timezone: 'America/New_York' } }, error: null })
+    await expect(guildRaidNightToday(ny.client, 'g-1', fridayEarlyUtc)).resolves.toBe('2026-12-17')
+  })
+
+  it('counts the small hours as the night before', async () => {
+    // 07:30 UTC Friday is 02:30 Friday in New York: still Thursday's raid night.
+    const ny = guildFake({ data: { expansions: { timezone: 'America/New_York' } }, error: null })
+    await expect(
+      guildRaidNightToday(ny.client, 'g-1', new Date('2026-12-18T07:30:00Z')),
+    ).resolves.toBe('2026-12-17')
+  })
+
+  it('is the local date in a zone ahead of UTC', async () => {
+    // 22:00 UTC Thursday is 07:00 Friday in Tokyo, past the 06:00 rollover,
+    // so the raid night there is already Friday.
+    const tokyo = guildFake({ data: { expansions: { timezone: 'Asia/Tokyo' } }, error: null })
+    await expect(
+      guildRaidNightToday(tokyo.client, 'g-1', new Date('2026-12-17T22:00:00Z')),
+    ).resolves.toBe('2026-12-18')
+  })
+
+  it('uses the default zone when no zone is stored', async () => {
+    const { client } = guildFake({ data: { expansions: null }, error: null })
+    await expect(guildRaidNightToday(client, 'g-1', fridayEarlyUtc)).resolves.toBe('2026-12-17')
+  })
+
+  it('falls back to the default zone when the lookup fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { client } = guildFake({ data: null, error: { message: 'boom' } })
+    await expect(guildRaidNightToday(client, 'g-1', fridayEarlyUtc)).resolves.toBe('2026-12-17')
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
   })
 })
 
