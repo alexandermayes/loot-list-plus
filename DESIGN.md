@@ -325,6 +325,11 @@ container, an accessible name supplied by `ModalTitle` via `aria-labelledby`, a 
 wraps Tab at the first and last focusable element, focus returned to the triggering element on
 close, and Escape closing only the topmost of any stacked Modals.
 
+**Explanations are never hover-only.** `InfoTooltip` is a real button that opens on hover,
+keyboard focus and tap, and closes on Escape, blur or a tap elsewhere; Escape closes the tooltip
+and not the Modal around it. It sits beside a `Label`, never inside one, because a label clicks
+the button it wraps.
+
 **Status text never uses the fill colour on a light surface.** `text-success`, `text-warning` and
 `text-standby` read `--success-text`, `--warning-text` and `--standby-text`, while `bg-`,
 `border-` and `ring-` keep the fill. Text on a solid status fill uses that fill's `-foreground`.

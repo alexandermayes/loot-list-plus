@@ -117,6 +117,8 @@ When `spec.name === class.name` (Mage, Hunter, Warlock, Rogue), show only the cl
 
 `InfoTooltip` uses `createPortal` to `document.body` with `position: fixed` and `z-[9999]`. Never revert to CSS-only absolute positioning or it will clip inside overflow containers.
 
+Its trigger is a real `<button>` that opens on hover, keyboard focus and tap. Place it beside a `Label`, never inside one, and keep Escape on `preventDefault` so a dialog around it stays open.
+
 ---
 
 ## Output Format

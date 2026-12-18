@@ -1759,12 +1759,12 @@ export default function DesignSystemPage() {
           <Section id="tooltips">
             <SectionHeader
               title="Tooltips"
-              description="Hover hints for labels, metrics, and form fields"
+              description="Short explanations for labels, metrics, and form fields"
             />
 
             <div className="space-y-8">
               <div>
-                <SubsectionHeader title="InfoTooltip" description="Small info icon that reveals a short explanation on hover. Subtle opacity fade only, no slide or scale." />
+                <SubsectionHeader title="InfoTooltip" description="Small info icon that reveals a short explanation on hover, keyboard focus or tap. Escape or a tap elsewhere closes it. Subtle opacity fade only, no slide or scale." />
                 <PreviewCard>
                   <div className="flex flex-col gap-5">
                     <p className="text-foreground-secondary inline-flex items-center gap-1">
@@ -1813,6 +1813,7 @@ export default function DesignSystemPage() {
                     <ul className="list-disc list-inside text-foreground-secondary space-y-1">
                       <li>One short sentence per tooltip. If it needs two, it probably belongs in the page.</li>
                       <li>Wrap label + tooltip in <code className="text-accent text-xs">inline-flex items-center gap-1</code> so the icon stays on the same line.</li>
+                      <li>Put it beside a <code className="text-accent text-xs">Label</code>, never inside one. The icon is a button, and a label clicks the button it wraps.</li>
                       <li>Don&apos;t use for primary content. Tooltips are for explanation, not navigation or actions.</li>
                     </ul>
                   </div>
