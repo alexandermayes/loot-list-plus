@@ -13,6 +13,69 @@ export interface UpdateEntry {
 }
 
 export const updates: UpdateEntry[] = [
+  // DRAFT copy, held for owner sign-off, the date included. Merging publishes it:
+  // the Discord updates cron posts the newest entry within the hour, once per
+  // date. Set the date to the day this merges and leave it alone afterwards.
+  {
+    date: 'December 18, 2026',
+    items: [
+      {
+        category: 'feature',
+        title: 'Ranked items for WoW Forever',
+        description: 'Raiders can now rank the real drops from Barrow Deeps, Hyjal Summit and Onyxia\'s Lair instead of picking five gear needs. Officers turn it on under Raid Tiers in Guild Settings by setting List mode to Ranked items. Switching clears the needs raiders already picked for those raids, so tell them first.',
+      },
+      {
+        category: 'feature',
+        title: 'Paste your BiS list',
+        description: 'On a WoW Forever ranked list, Paste BiS list reads Wowhead links, item names or a WowSims export and ranks the items for you. You see every rank, and anything left off and why, before your list changes.',
+      },
+      {
+        category: 'feature',
+        title: 'Raid loot on Loot Lists',
+        description: 'WoW Forever guilds that use gear needs get a Raid loot view next to Your 5. It shows what each boss drops, based on what players have reported so far, with item levels, Wowhead links and a slot filter.',
+      },
+      {
+        category: 'feature',
+        title: 'Record loot on a raid day',
+        description: 'Officers who manage loot can click Record loot on any raid day in Raid Tracking, then pick the boss, the item and who got it. The window stays open for the next drop, and today\'s raid opens by itself.',
+      },
+      {
+        category: 'improvement',
+        title: 'Clearer ties on the Master Sheet',
+        description: 'Raiders with the same Loot Score now share a place, and eligible raiders tied for the lead are marked as tied. Ties still go to a roll. When you ask Why?, the score ahead of yours now says Leading instead of Winner.',
+      },
+      {
+        category: 'improvement',
+        title: 'See what saved and what counted',
+        description: 'Ranked loot lists now say whether your changes are saved, with Try again if a save fails. On Attendance, open Which raids counted? to see each of your raids and whether it counts.',
+      },
+      {
+        category: 'improvement',
+        title: 'More gear needs for hybrid specs',
+        description: 'Enhancement Shamans, Retribution and Protection Paladins, Warriors and Guardian Druids can now pick WoW Forever gear needs from more than one role, such as spell damage for Enhancement.',
+      },
+      {
+        category: 'improvement',
+        title: 'Easier to read on phones and in light theme',
+        description: 'Raid mode on the Master Sheet now fits a phone screen and follows kill order. Status text and badges are darker in light theme, so they are easier to read.',
+      },
+      {
+        category: 'improvement',
+        title: 'Fuller answers from /help in Discord',
+        description: '/help now reads whole help articles instead of only the start of each one, so it can give you every step. Help also has a new guide, Using Gargul with LootList+.',
+      },
+      {
+        category: 'improvement',
+        title: 'Suicide Kings on the Compare page',
+        description: 'The loot system comparison now covers Suicide Kings, next to That\'s My BiS, DKP, EPGP and loot council.',
+      },
+      {
+        category: 'fix',
+        title: 'Marks missing from bonus raid days',
+        description: 'In guilds with raid teams, attendance and loot marked on a bonus raid day could disappear from Raid Tracking and stop counting. New marks now stay on a raid day you can see.',
+      },
+    ],
+  },
   // Copy signed off 2026-11-11 (04-19). The entry shipped on 2026-11-11, one day
   // after the date below. The date stays: the Discord updates cron keys its
   // once-only post on it (updates:posted:<date-slug>), so changing it after the
