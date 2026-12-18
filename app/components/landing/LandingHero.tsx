@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useEffect, useState } from 'react'
-import { motion, useInView, useScroll, useTransform } from 'framer-motion'
+import { motion, useInView, useReducedMotion, useScroll, useTransform } from 'framer-motion'
 import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import { scaleUp, scrollToSection } from '@/lib/animations'
@@ -23,6 +23,7 @@ export default function LandingHero({ recentFeatures = 'See what\'s new' }: { re
   const dashboardRef = useRef(null)
   const { scrollY } = useScroll()
   const dashboardScale = useTransform(scrollY, [0, 250], [1, 1.15], { clamp: true })
+  const reduceMotion = useReducedMotion()
 
   useEffect(() => {
     fetch('/api/guild-count')
@@ -177,7 +178,7 @@ export default function LandingHero({ recentFeatures = 'See what\'s new' }: { re
             initial="hidden"
             animate={isPreviewInView ? 'visible' : 'hidden'}
             variants={scaleUp}
-            style={{ scale: dashboardScale }}
+            style={{ scale: reduceMotion ? 1 : dashboardScale }}
           >
             <div className="relative rounded-[16px] border border-[#383838] shadow-[0px_-4px_40px_0px_rgba(255,255,255,0.05)] overflow-hidden">
               <Image

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { useInView } from 'framer-motion'
+import { useInView, useReducedMotion } from 'framer-motion'
 
 interface CountUpProps {
   end: number
@@ -14,9 +14,11 @@ export default function CountUp({ end, duration = 2000, suffix = '', className }
   const ref = useRef(null)
   const isInView = useInView(ref, { once: true, margin: '-50px' })
   const [count, setCount] = useState(0)
+  const reduceMotion = useReducedMotion()
 
   useEffect(() => {
-    if (!isInView) return
+    // Reduced motion shows the final number straight away (see below)
+    if (!isInView || reduceMotion) return
 
     const startTime = Date.now()
     const tick = () => {
@@ -31,11 +33,11 @@ export default function CountUp({ end, duration = 2000, suffix = '', className }
       }
     }
     requestAnimationFrame(tick)
-  }, [isInView, end, duration])
+  }, [isInView, end, duration, reduceMotion])
 
   return (
     <span ref={ref} className={className}>
-      {count.toLocaleString()}{suffix}
+      {(reduceMotion ? end : count).toLocaleString()}{suffix}
     </span>
   )
 }

@@ -3,6 +3,7 @@ import LandingNav from '@/app/components/landing/LandingNav'
 import LandingHero from '@/app/components/landing/LandingHero'
 import LandingBelowFold from '@/app/components/landing/LandingBelowFold'
 import FloatingParticles from '@/app/components/landing/FloatingParticles'
+import LandingMotionConfig from '@/app/components/landing/LandingMotionConfig'
 import { updates } from '@/lib/updates-data'
 
 function getRecentFeatures(): string {
@@ -51,10 +52,12 @@ export default function LandingPage() {
   return (
     <>
       <main className="relative bg-[#080808] overflow-x-hidden">
-        <FloatingParticles />
-        <LandingNav />
-        <LandingHero recentFeatures={getRecentFeatures()} />
-        <LandingBelowFold />
+        <LandingMotionConfig>
+          <FloatingParticles />
+          <LandingNav />
+          <LandingHero recentFeatures={getRecentFeatures()} />
+          <LandingBelowFold />
+        </LandingMotionConfig>
       </main>
     </>
   )

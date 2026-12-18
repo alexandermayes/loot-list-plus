@@ -107,6 +107,38 @@ img[alt=""] {
   100% { background-position: 0% 50%; }
 }
 
+/* Landing motion for people who ask their system for less: the item glows
+   hold one steady glow, the hero text is just there, and the hover shimmer
+   stays its plain colour. Framer Motion pieces follow the same setting
+   through LandingMotionConfig. */
+@media (prefers-reduced-motion: reduce) {
+  .breathing-glow,
+  .breathing-glow:hover {
+    animation: none;
+    filter: drop-shadow(0px 0px 12px var(--glow-color));
+    transition: none;
+  }
+
+  .animate-hero-fade-in {
+    animation: none;
+  }
+
+  .text-shimmer-purple:hover,
+  .text-shimmer-gold:hover {
+    animation: none;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+
+  .text-shimmer-purple:hover {
+    color: #9940ec;
+  }
+
+  .text-shimmer-gold:hover {
+    color: #ff8000;
+  }
+}
+
 /**
  * LootList+ Design System - CSS Variables
  *
