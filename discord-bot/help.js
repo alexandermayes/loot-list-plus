@@ -20,7 +20,10 @@
 
 const HELP_MODEL = process.env.HELP_MODEL || 'claude-haiku-4-5-20251001';
 const ANSWER_MAX_CHARS = 3800; // keep under Discord's 4096 embed-description cap
-const ARTICLE_SNIPPET_CHARS = 800; // per-article budget in the Claude prompt
+// Per-article cap in the Claude prompt. Every article in lib/help-content.ts must
+// fit whole (help.test.mjs checks), or the bot answers from an article without
+// seeing its steps. The cap is only there for a runaway bot-drafted article.
+const ARTICLE_MAX_CHARS = 6000;
 const CANDIDATE_LIMIT = 8;
 const EMBED_COLOR_ORANGE = 0xff8000;
 const EMBED_COLOR_GREY = 0x9aa0a6;
@@ -112,7 +115,8 @@ function buildArticleContext(articles) {
   if (articles.length === 0) return '(no matching articles found)';
   return articles
     .map((a, i) => {
-      const body = (a.content || '').replace(/\s+/g, ' ').trim().slice(0, ARTICLE_SNIPPET_CHARS);
+      // Line breaks stay: the numbered steps and code blocks need them.
+      const body = (a.content || '').trim().slice(0, ARTICLE_MAX_CHARS);
       const slug = a.slug || '(no slug)';
       return `[${i + 1}] slug: ${slug}\nTitle: ${a.title}\n${body}`;
     })
@@ -379,6 +383,7 @@ module.exports = {
   answerQuestion,
   isHelpConfigured,
   parseStructured,
+  buildPrompt,
   searchArticles,
   reviewEmbed,
   REVIEW_APPROVE_EMOJI,
