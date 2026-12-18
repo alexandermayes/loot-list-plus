@@ -1234,7 +1234,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                             : week.isUpcoming
                               ? 'bg-muted/50 text-muted-foreground/50'
                               : week.isMostRecent
-                                ? 'bg-success/5 text-success/70'
+                                ? 'bg-success/5 text-success'
                                 : 'bg-accent/5 text-accent/50'
                         }`}
                       >

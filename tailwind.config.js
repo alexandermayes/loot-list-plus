@@ -197,9 +197,24 @@ module.exports = {
           foreground: "hsl(var(--accent-foreground))",
           subtle: "hsl(var(--accent-subtle))",
         },
-        // Text-only status colours for text on a tinted fill. Kept as their own
-        // utilities (text-warning-text) rather than remapped onto text-warning,
-        // which would recolour every existing use of it in light mode.
+        // Same split for the status colours: text-success, text-warning and
+        // text-standby read the contrast-safe --*-text tokens, while bg-,
+        // border- and ring- keep the fill colour. Dark mode is unchanged,
+        // because the text tokens equal the fills there.
+        success: {
+          DEFAULT: "hsl(var(--success-text))",
+          foreground: "hsl(var(--success-foreground))",
+        },
+        warning: {
+          DEFAULT: "hsl(var(--warning-text))",
+          foreground: "hsl(var(--warning-foreground))",
+        },
+        standby: {
+          DEFAULT: "hsl(var(--standby-text))",
+          foreground: "hsl(var(--standby-foreground))",
+        },
+        // Named utilities for the classification badge. text-destructive is not
+        // remapped, so red needs its own; the other two match the keys above.
         "destructive-text": "hsl(var(--destructive-text))",
         "success-text": "hsl(var(--success-text))",
         "warning-text": "hsl(var(--warning-text))",

@@ -183,12 +183,15 @@ img[alt=""] {
     --success-foreground: 142 71% 10%;
     --warning: 45 93% 47%;
     --warning-foreground: 220 20% 4%;
-    /* Text-only status colours, the --accent-text pattern: each clears 4.5:1
-       on its own 15% fill over every page surface, which the fill colours
-       above do not. Classification badges use them. */
+    /* Text-only status colours, the --accent-text pattern, for the fill
+       colours that are too faint to read as text here. text-success,
+       text-warning and text-standby resolve to these (tailwind.config.js), so
+       each clears 4.5:1 on its own fill up to 30%, the strongest the app puts
+       under text, over every page surface. Red clears it up to 15%. */
     --destructive-text: 0 72% 39%;       /* #ab1c1c */
-    --success-text: 142 71% 25%;         /* #126d34 */
-    --warning-text: 45 93% 25%;          /* #7b5d04 */
+    --success-text: 142 71% 23%;         /* #116430 */
+    --warning-text: 45 93% 23%;          /* #715604 */
+    --standby-text: 38 92% 24%;          /* #764c05 */
     /* Standby sits at hue 38, deliberately between --accent (hue 30) and
        --warning (hue 45), so the benched/needs-revision state reads as its
        own amber rather than as either neighbour (D-07, COLOR-06). */
@@ -288,11 +291,12 @@ img[alt=""] {
     --success-foreground: 142 71% 10%;
     --warning: 45 93% 47%;
     --warning-foreground: 220 20% 4%;
-    /* Text-only status colours. Success and warning already clear 4.5:1 here,
-       so they equal the fills; only red needs a lighter step. */
+    /* Text-only status colours. Success, warning and standby already clear
+       4.5:1 here, so they equal the fills; only red needs a lighter step. */
     --destructive-text: 0 84% 71%;       /* #f37777 */
     --success-text: 142 71% 45%;         /* #21c45d */
     --warning-text: 45 93% 47%;          /* #e7b008 */
+    --standby-text: 38 92% 50%;          /* #f59f0a */
     /* Standby sits at hue 38, deliberately between --accent (hue 30) and
        --warning (hue 45), so the benched/needs-revision state reads as its
        own amber rather than as either neighbour (D-07, COLOR-06). */
