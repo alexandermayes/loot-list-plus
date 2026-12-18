@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import GuildModalFromUrl from '../GuildModalFromUrl'
@@ -8,7 +8,17 @@ const state = vi.hoisted(() => ({ user: null as { id: string } | null }))
 
 vi.mock('@/app/contexts/GuildContext', () => ({ useGuildContext: () => ({ user: state.user }) }))
 vi.mock('@/app/contexts/NotificationContext', () => ({ useNotification: () => ({ showNotification: vi.fn() }) }))
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }))
+// Like Next's own hook, this re-renders when pushState or replaceState changes the URL.
+vi.mock('next/navigation', async () => {
+  const { useSyncExternalStore } = await import('react')
+  const subscribe = (onChange: () => void) => {
+    window.addEventListener('test:urlchange', onChange)
+    return () => window.removeEventListener('test:urlchange', onChange)
+  }
+  return {
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+  }
+})
 vi.mock('../ForeverAnnouncementModal', () => ({ default: () => <p>announcement</p> }))
 vi.mock('../CreateGuildModal', () => ({
   CreateGuildModal: ({ isOpen, onClose, initialGame }: { isOpen: boolean; onClose: () => void; initialGame: string }) =>
@@ -21,6 +31,17 @@ vi.mock('../JoinGuildModal', () => ({
 beforeEach(() => {
   state.user = { id: 'user-1' }
   window.history.replaceState(null, '', '/overview')
+  for (const method of ['pushState', 'replaceState'] as const) {
+    const original = window.history[method].bind(window.history)
+    vi.spyOn(window.history, method).mockImplementation((...args) => {
+      original(...args)
+      window.dispatchEvent(new Event('test:urlchange'))
+    })
+  }
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe('GuildModalFromUrl', () => {
@@ -55,6 +76,21 @@ describe('GuildModalFromUrl', () => {
     await userEvent.click(dialog)
     await waitFor(() => expect(screen.queryByRole('button')).not.toBeInTheDocument())
     expect(screen.queryByText('announcement')).not.toBeInTheDocument()
+  })
+
+  it('opens again when the same link is followed twice on one page', async () => {
+    render(<GuildModalFromUrl />)
+    const followLink = () =>
+      act(() => window.history.pushState(null, '', '/overview?openGuildModal=create&game=classic'))
+
+    followLink()
+    await userEvent.click(await screen.findByRole('button', { name: 'create classic' }))
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(window.location.search).toBe('')
+
+    followLink()
+    expect(await screen.findByRole('button', { name: 'create classic' })).toBeInTheDocument()
+    expect(window.location.search).toBe('')
   })
 
   it('waits for the signed-in user', async () => {
