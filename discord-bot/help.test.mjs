@@ -3,8 +3,9 @@ import { describe, it, expect } from 'vitest'
 // requires (they're lazy), so importing it here is dependency-free. This file
 // is .mjs (ESM) so Vitest imports it correctly, and is excluded from tsconfig.
 import help from './help.js'
+import { getAllArticles } from '../lib/help-content'
 
-const { parseStructured, reviewEmbed } = help
+const { parseStructured, buildPrompt, reviewEmbed } = help
 
 describe('parseStructured', () => {
   it('parses a "covered" reply and leaves the article draft empty', () => {
@@ -60,6 +61,25 @@ describe('parseStructured', () => {
   it('defaults coverage to "none" when the marker is missing', () => {
     const out = parseStructured('just some text with no markers')
     expect(out.coverage).toBe('none')
+  })
+})
+
+describe('buildPrompt', () => {
+  it.each(getAllArticles().map((article) => [article.slug, article]))(
+    'gives Claude the whole "%s" help article, line breaks included',
+    (_slug, article) => {
+      expect(buildPrompt('How?', [article], [])).toContain(article.content.trim())
+    },
+  )
+
+  it('caps an article far longer than any in the help center', () => {
+    const prompt = buildPrompt('How?', [{ slug: 'huge', title: 'Huge', content: 'x'.repeat(50_000) }], [])
+    expect(prompt).toContain('x'.repeat(6000))
+    expect(prompt).not.toContain('x'.repeat(6001))
+  })
+
+  it('says so when no article matched', () => {
+    expect(buildPrompt('How?', [], [])).toContain('(no matching articles found)')
   })
 })
 
