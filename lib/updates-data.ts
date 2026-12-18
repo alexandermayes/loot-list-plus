@@ -17,6 +17,9 @@ export const updates: UpdateEntry[] = [
   // launch day as the date, and the date below is a placeholder until that day is
   // set. Merging publishes it: the Discord updates cron posts the newest entry
   // within the hour, once per date, so leave the date alone afterwards.
+  // Once PR #566 merges, end "Easier to read on phones and in light theme" with
+  // this approved line, and delete this note: "The small info icons that explain
+  // scores and attendance now open on tap, too."
   {
     date: 'December 18, 2026',
     items: [
