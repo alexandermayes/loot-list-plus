@@ -347,13 +347,7 @@ describe('RaidMemberList', () => {
     const onSetAttendanceStatus = vi.fn()
     render(<RaidMemberList {...baseProps} onSetAttendanceStatus={onSetAttendanceStatus} />)
 
-    // First "More" button is for Alice (sorted by appearance).
-    const moreButtons = screen.getAllByRole('button', { name: '' })
-      .filter((b) => b.querySelector('svg'))
-    // Open Alice's menu — the trigger is the dropdown trigger button on her row.
-    // Radix uses role=button without explicit name; pick by being inside Alice's row.
-    const aliceRow = screen.getByText('Alice').closest('div.flex.flex-col')!
-    const aliceMore = aliceRow.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement
+    const aliceMore = screen.getByRole('button', { name: 'Actions for Alice' })
     await user.click(aliceMore)
 
     const item = await screen.findByRole('menuitem', { name: 'Mark as late' })
@@ -364,8 +358,6 @@ describe('RaidMemberList', () => {
       'user-alice',
       'late'
     )
-    // Silence unused warning
-    void moreButtons
   })
 
   it('menu shows "Mark as signed up" only when useSignups is true', async () => {
@@ -449,6 +441,25 @@ describe('RaidMemberList', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Remove from raid' }))
 
     expect(onRemoveFromAttendance).toHaveBeenCalledExactlyOnceWith('raid-1', 'char-alice')
+  })
+
+  it('can mark a raider as excused from the menu', async () => {
+    const user = userEvent.setup()
+    const onSetAttendanceStatus = vi.fn()
+    render(<RaidMemberList {...baseProps} onSetAttendanceStatus={onSetAttendanceStatus} />)
+    await user.click(screen.getByRole('button', { name: 'Actions for Bob' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Mark as excused' }))
+    expect(onSetAttendanceStatus).toHaveBeenCalledExactlyOnceWith('raid-1', 'char-bob', 'user-bob', 'excused')
+  })
+
+  it('shows a retry instead of an unmarked roster when attendance could not be read', async () => {
+    const user = userEvent.setup()
+    const onRetryAttendance = vi.fn()
+    render(<RaidMemberList {...baseProps} attendanceFailed onRetryAttendance={onRetryAttendance} />)
+    expect(screen.queryByRole('button', { name: 'Mark all attended' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Alice')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(onRetryAttendance).toHaveBeenCalledExactlyOnceWith('raid-1')
   })
 
   // ─── Unlinked attendees ───────────────────────────────

@@ -5,7 +5,13 @@ import { Input } from '@/components/ui/input'
 import ItemLink from '@/app/components/ItemLink'
 import type { ItemRankings, PlayerRanking, LootItem } from './BossSection'
 import { Card } from '@/components/ui/card'
-import { rankingEntryKey } from '@/domain/loot/ranking-entries'
+import { rankingEntryKey, sharedPlaces, tiedForLead } from '@/domain/loot/ranking-entries'
+import { classTextColor } from '@/lib/class-text-color'
+import { TrialMark } from '@/app/components/TrialMark'
+import { getBossOrder } from '@/utils/bossOrder'
+
+// Kill order, like the Rankings view. A need row has no boss and sorts last.
+const bossOrder = (ir: ItemRankings) => (ir.item.boss_name ? getBossOrder(ir.item.boss_name) : 999)
 
 interface RaidTier {
   id: string
@@ -31,9 +37,8 @@ export function RaidModeView({ sortedRaidTiers, onItemClick, decimalPlaces = 2 }
   const allItems = useMemo(() => {
     const items: ItemRankings[] = []
     for (const { items: tierItems } of sortedRaidTiers) {
-      for (const ir of tierItems) {
-        items.push(ir)
-      }
+      // The sort is stable, so items keep their order within a boss.
+      items.push(...[...tierItems].sort((a, b) => bossOrder(a) - bossOrder(b)))
     }
     return items
   }, [sortedRaidTiers])
@@ -104,59 +109,77 @@ interface RaidModeItemProps {
 
 function RaidModeItem({ ir, decimalPlaces, onClick }: RaidModeItemProps) {
   const top3 = ir.rankings.slice(0, 3)
+  const tied = tiedForLead(ir.rankings)
+  const places = sharedPlaces(ir.rankings)
+  const total = ir.rankings.length > 0 ? `${ir.rankings.length} total` : ''
 
   return (
     <Card
       role="button"
       tabIndex={0}
       onClick={() => onClick(ir)}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onClick(ir) }}
-      className="flex items-center gap-4 px-4 py-2.5 cursor-pointer hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault() // Space would scroll the page as well
+        onClick(ir)
+      }}
+      className="flex flex-col gap-1.5 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4 cursor-pointer hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {/* Item info */}
-      <div className="min-w-0 w-[260px] shrink-0">
+      {/* Item info. On a phone the row stacks: a fixed 260px column left no room for names. */}
+      <div className="min-w-0 sm:w-[260px] sm:shrink-0">
         <ItemLink
           name={ir.item.name}
           wowheadId={ir.item.wowhead_id}
           className="text-13 font-medium"
           clickable={false}
         />
-        <div className="flex items-center gap-2 mt-0.5">
+        <div className="flex flex-wrap items-center gap-x-2 mt-0.5">
           <span className="text-11 text-muted-foreground">{ir.item.boss_name}</span>
           <span className="text-11 text-muted-foreground">&middot;</span>
           <span className="text-11 text-muted-foreground">{ir.item.item_slot}</span>
+          {total && (
+            <span className="sm:hidden text-11 text-muted-foreground tabular-nums">&middot; {total}</span>
+          )}
         </div>
       </div>
 
       {/* Top 3 candidates */}
-      <div className="flex items-center gap-4 flex-1 min-w-0">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 flex-1 min-w-0">
         {ir.item.is_loot_council ? (
           <span className="text-12 font-medium px-2.5 py-0.5 rounded bg-accent/20 text-accent">Loot Council</span>
         ) : top3.length === 0 ? (
           <span className="text-12 text-muted-foreground">No candidates</span>
         ) : (
           top3.map((r, i) => (
-            <div key={rankingEntryKey(r)} className="flex items-baseline gap-1.5 min-w-0">
-              <span className="text-11 text-muted-foreground font-medium">#{i + 1}</span>
+            <div key={rankingEntryKey(r)} className="flex items-baseline gap-1.5 min-w-0 max-w-full">
+              <span className="text-11 text-muted-foreground font-medium">#{places[i]}</span>
               <span
                 className="text-13 font-medium truncate"
-                style={{ color: r.class_color }}
+                style={{ color: classTextColor(r.class_color) }}
               >
                 {r.player_name}
               </span>
               <span className="text-11 text-muted-foreground tabular-nums shrink-0">
                 {r.loot_score.toFixed(decimalPlaces)}
               </span>
-              {r.is_trial && <span className="text-11 text-warning">(T)</span>}
-              {!r.is_eligible && <span className="text-11 text-destructive">⊘</span>}
+              {tied.includes(r) && (
+                <span className="shrink-0 text-11 font-medium px-1 rounded bg-warning text-warning-foreground">tied</span>
+              )}
+              {r.is_trial && <TrialMark className="shrink-0" />}
+              {!r.is_eligible && (
+                <span className="relative shrink-0 text-11 text-destructive" title="Ineligible">
+                  <span aria-hidden="true">⊘</span>
+                  <span className="sr-only">ineligible</span>
+                </span>
+              )}
             </div>
           ))
         )}
       </div>
 
       {/* Total candidates count */}
-      <div className="text-11 text-muted-foreground shrink-0 tabular-nums w-[60px] text-right">
-        {ir.rankings.length > 0 && `${ir.rankings.length} total`}
+      <div className="hidden sm:block text-11 text-muted-foreground shrink-0 tabular-nums w-[60px] text-right">
+        {total}
       </div>
     </Card>
   )

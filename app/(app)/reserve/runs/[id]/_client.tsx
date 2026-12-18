@@ -12,6 +12,7 @@ import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { Heading, Text } from '@/components/ui/typography'
 import ItemLink from '@/app/components/ItemLink'
 import {
@@ -41,6 +42,7 @@ import { trackClientEvent } from '@/utils/analytics/client'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { getRaidIcon } from '@/utils/raidIcons'
 import { getExpansionGame } from '@/domain/expansion/game'
+import { classTextColor } from '@/lib/class-text-color'
 
 // Hardcoded WoW class colors for display
 const CLASS_COLORS: Record<string, string> = {
@@ -148,6 +150,7 @@ export default function ReserveRunPage() {
   const [editingDiscord, setEditingDiscord] = useState(false)
   const [discordDraft, setDiscordDraft] = useState('')
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([])
+  const [auditFailed, setAuditFailed] = useState(false)
   const [auditOpen, setAuditOpen] = useState(false)
   const [auditLoading, setAuditLoading] = useState(false)
 
@@ -360,6 +363,8 @@ export default function ReserveRunPage() {
       if (data.success) {
         showNotification('success', 'Award removed')
         loadRun()
+      } else {
+        showNotification('error', data.error || 'Failed to remove award')
       }
     } catch {
       showNotification('error', 'Failed to remove award')
@@ -529,11 +534,11 @@ export default function ReserveRunPage() {
     try {
       const res = await authedFetch(`/api/reserve-runs/${run.id}/audit`)
       const data = await res.json()
-      if (data.success) {
-        setAuditEntries(data.entries || [])
-      }
+      if (!data.success) throw new Error('audit read failed')
+      setAuditEntries(data.entries || [])
+      setAuditFailed(false)
     } catch {
-      // Silent
+      setAuditFailed(true)
     } finally {
       setAuditLoading(false)
     }
@@ -977,7 +982,7 @@ export default function ReserveRunPage() {
               {visibleSubmissions.map((sub) => (
                 <div key={sub.id} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 group">
                   <div className="flex items-center gap-2 min-w-[140px]">
-                    <span className="font-semibold text-14" style={{ color: getClassColor(sub.character_class) }}>
+                    <span className="font-semibold text-14" style={{ color: classTextColor(getClassColor(sub.character_class)) }}>
                       {sub.character_name}
                     </span>
                     {sub.character_spec && (
@@ -1036,7 +1041,7 @@ export default function ReserveRunPage() {
                       <span
                         key={sub.id}
                         className="text-12 font-medium"
-                        style={{ color: getClassColor(sub.character_class) }}
+                        style={{ color: classTextColor(getClassColor(sub.character_class)) }}
                       >
                         {sub.character_name}
                       </span>
@@ -1124,7 +1129,7 @@ export default function ReserveRunPage() {
                               }`}
                               title={canManage && !alreadyAwarded ? `Award to ${sub.character_name}` : undefined}
                             >
-                              <span style={{ color: alreadyAwarded ? undefined : getClassColor(sub.character_class) }}>
+                              <span style={{ color: alreadyAwarded ? undefined : classTextColor(getClassColor(sub.character_class)) }}>
                                 {sub.character_name}
                               </span>
                               {alreadyAwarded && <HugeiconsIcon icon={CheckmarkCircle01Icon} size={12} />}
@@ -1201,6 +1206,8 @@ export default function ReserveRunPage() {
                 <div className="p-5">
                   <Text color="muted" size="sm">Loading audit log...</Text>
                 </div>
+              ) : auditFailed ? (
+                <ErrorState message="Couldn't load the audit log. Check your connection and try again." onRetry={loadAudit} size="compact" />
               ) : auditEntries.length === 0 ? (
                 <div className="p-5">
                   <Text color="muted" size="sm">No audit entries yet.</Text>

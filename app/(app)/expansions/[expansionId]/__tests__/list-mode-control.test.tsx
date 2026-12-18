@@ -121,7 +121,7 @@ function modeGroup(raid: string) {
 }
 
 async function switchRaidTwoToKnown(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+  await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Ranked items' }))
   const dialog = await screen.findByRole('dialog')
   await user.click(within(dialog).getByRole('button', { name: 'Clear needs and switch' }))
 }
@@ -138,17 +138,17 @@ beforeEach(() => {
 })
 
 describe('[D-15] list mode control on the expansion page', () => {
-  it('shows a List mode control with Known and Discovery on every tier of a Forever expansion for managers', async () => {
+  it('shows a List mode control with Ranked items and Gear needs on every tier of a Forever expansion for managers', async () => {
     await renderPage()
 
     for (const raid of ['Raid One', 'Raid Two']) {
       const group = modeGroup(raid)
-      expect(within(group).getByRole('button', { name: 'Known' })).toBeInTheDocument()
-      expect(within(group).getByRole('button', { name: 'Discovery' })).toBeInTheDocument()
+      expect(within(group).getByRole('button', { name: 'Ranked items' })).toBeInTheDocument()
+      expect(within(group).getByRole('button', { name: 'Gear needs' })).toBeInTheDocument()
     }
     expect(screen.getAllByText('List mode')).toHaveLength(2)
-    expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Discovery' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Ranked items' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Gear needs' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('says a Forever guild without raids has none set up, not that the raids are closed', async () => {
@@ -166,7 +166,7 @@ describe('[D-15] list mode control on the expansion page', () => {
 
       expect(screen.queryByText('List mode')).not.toBeInTheDocument()
       expect(screen.queryByRole('group', { name: /List mode for/ })).not.toBeInTheDocument()
-      expect(screen.queryByText('Discovery')).not.toBeInTheDocument()
+      expect(screen.queryByText('Gear needs')).not.toBeInTheDocument()
     } finally {
       guildState.activeGuild = { id: GUILD_ID, game: 'forever' }
     }
@@ -177,16 +177,16 @@ describe('[D-15] list mode control on the expansion page', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(within(modeGroup('Raid One')).getByRole('button', { name: 'Discovery' }))
+    await user.click(within(modeGroup('Raid One')).getByRole('button', { name: 'Gear needs' }))
 
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Switch Raid One to Discovery?')
+    expect(dialog).toHaveTextContent('Switch Raid One to gear needs?')
     expect(dialog).toHaveTextContent(
       'Raiders will pick five gear needs instead of ranking items. If you switch back later, those needs are cleared.'
     )
     expect(fetchMock).not.toHaveBeenCalled()
 
-    await user.click(within(dialog).getByRole('button', { name: 'Switch to Discovery' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Switch to gear needs' }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     const [url, init] = fetchMock.mock.calls[0]
@@ -204,7 +204,7 @@ describe('[D-15] list mode control on the expansion page', () => {
     expect(matcher('/api/loot-items?guild_id=x')).toBe(true)
     expect(matcher('/api/other')).toBe(false)
     await waitFor(() =>
-      expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Discovery' })).toHaveAttribute('aria-pressed', 'true')
+      expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Gear needs' })).toHaveAttribute('aria-pressed', 'true')
     )
   })
 
@@ -212,12 +212,12 @@ describe('[D-15] list mode control on the expansion page', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(within(modeGroup('Raid One')).getByRole('button', { name: 'Discovery' }))
+    await user.click(within(modeGroup('Raid One')).getByRole('button', { name: 'Gear needs' }))
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Not now' }))
 
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Ranked items' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('confirms before Discovery to Known, names the raids that switch, and updates all of them', async () => {
@@ -232,7 +232,7 @@ describe('[D-15] list mode control on the expansion page', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Ranked items' }))
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('Switch to ranked items?')
     expect(dialog).toHaveTextContent('Raid One and Raid Two')
@@ -250,7 +250,7 @@ describe('[D-15] list mode control on the expansion page', () => {
     })
     for (const raid of ['Raid One', 'Raid Two']) {
       await waitFor(() =>
-        expect(within(modeGroup(raid)).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'true')
+        expect(within(modeGroup(raid)).getByRole('button', { name: 'Ranked items' })).toHaveAttribute('aria-pressed', 'true')
       )
     }
     expect(showNotification).toHaveBeenCalledWith('success', expect.stringContaining('12 lists are back to an empty draft'))
@@ -260,11 +260,11 @@ describe('[D-15] list mode control on the expansion page', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' }))
+    await user.click(within(modeGroup('Raid Two')).getByRole('button', { name: 'Ranked items' }))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Not now' }))
 
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Discovery' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Gear needs' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('snaps back and shows the 409 reason verbatim in an alert panel', async () => {
@@ -276,8 +276,8 @@ describe('[D-15] list mode control on the expansion page', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(NO_ITEMS_REASON)
-    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Discovery' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Gear needs' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Ranked items' })).toHaveAttribute('aria-pressed', 'false')
     expect(mutateMock).not.toHaveBeenCalled()
   })
 
@@ -286,12 +286,12 @@ describe('[D-15] list mode control on the expansion page', () => {
     const user = userEvent.setup()
     await renderPage()
 
-    await user.click(within(modeGroup('Raid One')).getByRole('button', { name: 'Discovery' }))
+    await user.click(within(modeGroup('Raid One')).getByRole('button', { name: 'Gear needs' }))
     const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: 'Switch to Discovery' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Switch to gear needs' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(DISCOVERY_FOREVER_ONLY_REASON)
-    expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Known' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(modeGroup('Raid One')).getByRole('button', { name: 'Ranked items' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it("falls back to the generic sentence when the response carries no reason", async () => {
@@ -340,11 +340,11 @@ describe('[D-15] list mode control on the expansion page', () => {
 
     await switchRaidTwoToKnown(user)
 
-    await waitFor(() => expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' })).toBeDisabled())
-    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Discovery' })).toBeDisabled()
+    await waitFor(() => expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Ranked items' })).toBeDisabled())
+    expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Gear needs' })).toBeDisabled()
 
     finish(jsonResponse(200, { success: true }))
-    await waitFor(() => expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Known' })).not.toBeDisabled())
+    await waitFor(() => expect(within(modeGroup('Raid Two')).getByRole('button', { name: 'Ranked items' })).not.toBeDisabled())
   })
 })
 
@@ -386,7 +386,7 @@ describe('[D-15] read-only badge for users without manage_settings', () => {
     onToggleRankings: vi.fn(),
   }
 
-  it('shows a Discovery badge and no control on a Discovery tier', () => {
+  it('shows a Gear needs badge and no control on a Discovery tier', () => {
     render(
       <CompactRaidToggle
         {...baseProps}
@@ -395,7 +395,7 @@ describe('[D-15] read-only badge for users without manage_settings', () => {
       />
     )
 
-    expect(screen.getByText('Discovery')).toBeInTheDocument()
+    expect(screen.getByText('Gear needs')).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: /List mode for/ })).not.toBeInTheDocument()
     expect(screen.queryByText('List mode')).not.toBeInTheDocument()
   })
@@ -409,14 +409,14 @@ describe('[D-15] read-only badge for users without manage_settings', () => {
       />
     )
 
-    expect(screen.queryByText('Discovery')).not.toBeInTheDocument()
+    expect(screen.queryByText('Gear needs')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: /List mode for/ })).not.toBeInTheDocument()
   })
 
   it('shows nothing new when no list mode surface is passed (other expansions)', () => {
     render(<CompactRaidToggle {...baseProps} tier={tier({ id: TIER_TWO, name: 'Raid Two', list_mode: 'discovery' })} />)
 
-    expect(screen.queryByText('Discovery')).not.toBeInTheDocument()
+    expect(screen.queryByText('Gear needs')).not.toBeInTheDocument()
     expect(screen.queryByText('List mode')).not.toBeInTheDocument()
   })
 })

@@ -110,7 +110,7 @@ export function KonamiEasterEgg() {
     {/* /camp message */}
     {campMessage && (
       <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[9999] pointer-events-none animate-fade-in">
-        <Card className="text-sm text-warning/80 italic px-4 py-2 shadow-lg">
+        <Card className="text-sm text-warning dark:text-warning/80 italic px-4 py-2 shadow-lg">
           You sit down and make camp.
         </Card>
       </div>

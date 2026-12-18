@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import LoginPage from '../LoginPage'
 
@@ -55,5 +55,24 @@ describe('LoginPage, approved signup copy (COPY-01)', () => {
     render(<LoginPage />)
     const link = screen.getByRole('link', { name: APPROVED.secondaryText })
     expect(link.getAttribute('href')).toMatch(/^https:\/\//)
+  })
+})
+
+describe('LoginPage, an invite that cannot be used', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const next = '/guild-select/join?code=ABC123'
+
+  it('says why the invite no longer works', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 400, json: async () => ({ error: 'This invite code has expired' }) })))
+    render(<LoginPage nextParam={next} isAuthenticated />)
+    expect(await screen.findByText(/This invite code has expired/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to overview' })).toHaveAttribute('href', '/overview')
+  })
+
+  it('does not blame the invite when the check itself failed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ error: 'Internal server error' }) })))
+    render(<LoginPage nextParam={next} />)
+    expect(await screen.findByText(/Couldn't check this invite/)).toBeInTheDocument()
+    expect(screen.queryByText(/Internal server error/)).not.toBeInTheDocument()
   })
 })

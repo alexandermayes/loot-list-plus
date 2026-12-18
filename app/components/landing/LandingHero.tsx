@@ -1,17 +1,20 @@
 'use client'
 
 import { useRef, useEffect, useState } from 'react'
-import { motion, useInView, useScroll, useTransform } from 'framer-motion'
+import { motion, useInView, useReducedMotion, useScroll, useTransform } from 'framer-motion'
 import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import { scaleUp, scrollToSection } from '@/lib/animations'
 import { trackClientEvent, trackMarketingCta } from '@/utils/analytics/client'
+import { buildSignInPath } from '@/lib/post-auth-redirect'
 import MagneticButton from './MagneticButton'
 import CountUp from './CountUp'
 
 const ParallaxItem = dynamic(() => import('./ParallaxItem'), { ssr: false })
 
 const APP_URL = 'https://www.lootlistplus.com'
+// The button says "Create your guild", so signing in should end there.
+const CREATE_GUILD_URL = `${APP_URL}${buildSignInPath('/guild-select/create')}`
 
 export default function LandingHero({ recentFeatures = 'See what\'s new' }: { recentFeatures?: string }) {
   const previewRef = useRef(null)
@@ -23,12 +26,14 @@ export default function LandingHero({ recentFeatures = 'See what\'s new' }: { re
   const dashboardRef = useRef(null)
   const { scrollY } = useScroll()
   const dashboardScale = useTransform(scrollY, [0, 250], [1, 1.15], { clamp: true })
+  const reduceMotion = useReducedMotion()
 
   useEffect(() => {
     fetch('/api/guild-count')
       .then(res => res.json())
       .then(data => {
-        if (data.guilds) setStats(data)
+        // A count that came back empty would read as "0+ raiders".
+        if (data.guilds && data.raiders && data.loot) setStats(data)
       })
       .catch(() => {})
   }, [])
@@ -153,7 +158,7 @@ export default function LandingHero({ recentFeatures = 'See what\'s new' }: { re
                 </MagneticButton>
                 <MagneticButton
                   as="a"
-                  href={APP_URL}
+                  href={CREATE_GUILD_URL}
                   onClick={() => {
                     trackClientEvent('landing_cta_clicked', { cta: 'hero_create_guild' })
                     trackMarketingCta({ cta_text: 'Create your guild free', cta_placement: 'hero', destination: APP_URL })
@@ -177,7 +182,7 @@ export default function LandingHero({ recentFeatures = 'See what\'s new' }: { re
             initial="hidden"
             animate={isPreviewInView ? 'visible' : 'hidden'}
             variants={scaleUp}
-            style={{ scale: dashboardScale }}
+            style={{ scale: reduceMotion ? 1 : dashboardScale }}
           >
             <div className="relative rounded-[16px] border border-[#383838] shadow-[0px_-4px_40px_0px_rgba(255,255,255,0.05)] overflow-hidden">
               <Image
@@ -206,9 +211,10 @@ export default function LandingHero({ recentFeatures = 'See what\'s new' }: { re
             </div>
           </motion.div>
 
-          {/* Social proof counter with count-up */}
+          {/* Social proof counter with count-up. Until the numbers arrive, or if
+              they never do, the line keeps its space but says nothing. */}
           <motion.p
-            className="text-center mt-16 md:mt-20 font-poppins font-medium text-16 md:text-20 text-white pb-20 md:pb-32"
+            className={`${stats ? '' : 'invisible '}text-center mt-16 md:mt-20 font-poppins font-medium text-16 md:text-20 text-white pb-20 md:pb-32`}
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}

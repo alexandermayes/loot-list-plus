@@ -107,6 +107,38 @@ img[alt=""] {
   100% { background-position: 0% 50%; }
 }
 
+/* Landing motion for people who ask their system for less: the item glows
+   hold one steady glow, the hero text is just there, and the hover shimmer
+   stays its plain colour. Framer Motion pieces follow the same setting
+   through LandingMotionConfig. */
+@media (prefers-reduced-motion: reduce) {
+  .breathing-glow,
+  .breathing-glow:hover {
+    animation: none;
+    filter: drop-shadow(0px 0px 12px var(--glow-color));
+    transition: none;
+  }
+
+  .animate-hero-fade-in {
+    animation: none;
+  }
+
+  .text-shimmer-purple:hover,
+  .text-shimmer-gold:hover {
+    animation: none;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+
+  .text-shimmer-purple:hover {
+    color: #9940ec;
+  }
+
+  .text-shimmer-gold:hover {
+    color: #ff8000;
+  }
+}
+
 /**
  * LootList+ Design System - CSS Variables
  *
@@ -138,6 +170,8 @@ img[alt=""] {
     --foreground: 220 20% 4%;           /* #09090c - Primary text */
     --foreground-secondary: 25 8% 32%;  /* #574f49 - Secondary text (darker) */
     --foreground-muted: 25 6% 42%;      /* #726a65 - Muted text (darker) */
+    --class-text-min-l: 0;
+    --class-text-max-l: 0.5;            /* Class colours as text, see lib/class-text-color.ts */
 
     /* Cards & Popovers */
     --card: 0 0% 100%;
@@ -181,6 +215,15 @@ img[alt=""] {
     --success-foreground: 142 71% 10%;
     --warning: 45 93% 47%;
     --warning-foreground: 220 20% 4%;
+    /* Text-only status colours, the --accent-text pattern, for the fill
+       colours that are too faint to read as text here. text-success,
+       text-warning and text-standby resolve to these (tailwind.config.js), so
+       each clears 4.5:1 on its own fill up to 30%, the strongest the app puts
+       under text, over every page surface. Red clears it up to 15%. */
+    --destructive-text: 0 72% 39%;       /* #ab1c1c */
+    --success-text: 142 71% 23%;         /* #116430 */
+    --warning-text: 45 93% 23%;          /* #715604 */
+    --standby-text: 38 92% 24%;          /* #764c05 */
     /* Standby sits at hue 38, deliberately between --accent (hue 30) and
        --warning (hue 45), so the benched/needs-revision state reads as its
        own amber rather than as either neighbour (D-07, COLOR-06). */
@@ -225,6 +268,8 @@ img[alt=""] {
     --foreground: 0 0% 100%;            /* #ffffff - Primary */
     --foreground-secondary: 0 0% 63%;   /* #a1a1a1 - Secondary */
     --foreground-muted: 0 0% 53%;       /* #878787 - Muted */
+    --class-text-min-l: 0.64;
+    --class-text-max-l: 1;
 
     /* Cards & Popovers */
     --card: 228 12% 13%;                /* #1d1f25 - matches --background-elevated exactly */
@@ -278,6 +323,12 @@ img[alt=""] {
     --success-foreground: 142 71% 10%;
     --warning: 45 93% 47%;
     --warning-foreground: 220 20% 4%;
+    /* Text-only status colours. Success, warning and standby already clear
+       4.5:1 here, so they equal the fills; only red needs a lighter step. */
+    --destructive-text: 0 84% 71%;       /* #f37777 */
+    --success-text: 142 71% 45%;         /* #21c45d */
+    --warning-text: 45 93% 47%;          /* #e7b008 */
+    --standby-text: 38 92% 50%;          /* #f59f0a */
     /* Standby sits at hue 38, deliberately between --accent (hue 30) and
        --warning (hue 45), so the benched/needs-revision state reads as its
        own amber rather than as either neighbour (D-07, COLOR-06). */
@@ -379,7 +430,9 @@ img[alt=""] {
   }
 
   a[data-wowhead]:focus-visible {
-    outline: none;
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
   a[data-wowhead] .iconsmall,

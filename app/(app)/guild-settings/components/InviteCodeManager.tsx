@@ -245,6 +245,7 @@ export default function InviteCodeManager() {
 
                       <div className="flex items-center gap-2">
                         <Input
+                          aria-label="Invite link"
                           value={code.share_url}
                           readOnly
                           variant="rounded"
@@ -254,6 +255,7 @@ export default function InviteCodeManager() {
                         <Button
                           variant="outline"
                           size="icon"
+                          aria-label="Copy invite link"
                           onClick={() => copyToClipboard(code.share_url)}
                         >
                           <HugeiconsIcon icon={Copy01Icon} size={16} />
@@ -264,6 +266,7 @@ export default function InviteCodeManager() {
                     <Button
                       variant="destructive-outline"
                       size="icon"
+                      aria-label="Remove invite link"
                       onClick={() => handleRemoveCode(code.id, code.code)}
                       className="ml-4"
                     >

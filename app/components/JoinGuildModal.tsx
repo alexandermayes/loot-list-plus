@@ -22,6 +22,17 @@ interface DiscordGuildEntry {
   discord_name?: string | null
 }
 
+/**
+ * Where to go after joining. A join can leave the user with no character, or
+ * with one the API made from their Discord name that has no class yet: send
+ * them to the overview with the character setup dialog open.
+ */
+export function overviewAfterJoin(data: { needs_character_creation?: boolean; needs_character_setup?: boolean }): string {
+  return data.needs_character_creation || data.needs_character_setup
+    ? '/overview?create_character=true'
+    : '/overview'
+}
+
 interface JoinGuildModalProps {
   open: boolean
   initialView?: 'main' | 'discord'
@@ -125,7 +136,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
         setJoining(false)
         return
       }
-      window.location.href = '/overview'
+      window.location.href = overviewAfterJoin(data)
     } catch (err) {
       console.error('Error joining guild:', err)
       onError("Couldn't join guild. Check your connection and try again.")
@@ -148,7 +159,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
         setJoining(false)
         return
       }
-      window.location.href = '/overview'
+      window.location.href = overviewAfterJoin(data)
     } catch (err) {
       console.error('Error joining guild:', err)
       setDiscordError("Couldn't join guild. Check your connection and try again.")

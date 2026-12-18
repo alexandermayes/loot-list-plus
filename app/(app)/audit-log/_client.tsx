@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { Skeleton } from '@/components/ui/skeletons'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
@@ -591,12 +592,18 @@ const ACTION_OPTIONS = [
 
 const PAGE_SIZE = 30
 
+// Proposed copy; owner sign-off is pending.
+const AUDIT_LOAD_ERROR = "Couldn't load the audit log. Check your connection and try again."
+
 export default function AuditLogPage() {
   const { activeGuild, hasPermission } = useGuildContext()
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Filters can change while a read is running; only the newest answer counts.
+  const requestRef = useRef(0)
   const [tableFilter, setTableFilter] = useState('')
   const [actionFilter, setActionFilter] = useState('')
   const [search, setSearch] = useState('')
@@ -610,6 +617,7 @@ export default function AuditLogPage() {
 
   const fetchLogs = useCallback(async () => {
     if (!activeGuild?.id) return
+    const request = ++requestRef.current
     setLoading(true)
 
     const params = new URLSearchParams({
@@ -625,15 +633,19 @@ export default function AuditLogPage() {
       const res = await fetch(`/api/audit-logs?${params}`)
       if (!res.ok) throw new Error('Failed to fetch')
       const data = await res.json()
+      if (request !== requestRef.current) return
+      setLoadFailed(false)
       setLogs(data.logs)
       setTotal(data.total)
       setSearchExhausted(data.search_exhausted !== false)
     } catch {
+      if (request !== requestRef.current) return
+      setLoadFailed(true)
       setLogs([])
       setTotal(0)
       setSearchExhausted(true)
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) setLoading(false)
     }
   }, [activeGuild?.id, offset, tableFilter, actionFilter, debouncedSearch])
 
@@ -688,17 +700,17 @@ export default function AuditLogPage() {
   const currentPage = Math.floor(offset / PAGE_SIZE) + 1
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       {/* Header + Filters */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex-shrink-0">
           <Heading level={2}>Audit log</Heading>
           <Text size="sm" color="muted" className="mt-1">
             Track every officer action across your guild.
           </Text>
         </div>
-        <div className="flex items-center gap-3">
-        <div className="relative flex-1">
+        <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-full sm:w-auto sm:flex-1">
           <HugeiconsIcon
             icon={Search01Icon}
             size={16}
@@ -706,6 +718,7 @@ export default function AuditLogPage() {
           />
           <Input
             placeholder="Search..."
+            aria-label="Search the audit log"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             variant="pill"
@@ -714,6 +727,7 @@ export default function AuditLogPage() {
           />
         </div>
         <Select
+          aria-label="Filter by activity"
           value={tableFilter}
           onChange={(e) => setTableFilter(e.target.value)}
           variant="pill"
@@ -725,6 +739,7 @@ export default function AuditLogPage() {
           ))}
         </Select>
         <Select
+          aria-label="Filter by action"
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
           variant="pill"
@@ -740,6 +755,8 @@ export default function AuditLogPage() {
 
       {loading ? (
         <LoadingSkeleton />
+      ) : loadFailed ? (
+        <ErrorState message={AUDIT_LOAD_ERROR} onRetry={fetchLogs} size="lg" />
       ) : logs.length === 0 ? (
         <EmptyState
           icon={Search01Icon}

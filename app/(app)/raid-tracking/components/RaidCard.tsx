@@ -24,6 +24,8 @@ interface RaidCardProps {
   lootCount: number
   members: Member[]
   attendanceMap: Record<string, AttendanceStatus> | undefined
+  attendanceFailed?: boolean
+  onRetryAttendance?: (raidId: string) => void
   loot: RaidLootEntry[] | undefined
   unlinkedAttendees: UnlinkedAttendee[] | undefined
   useSignups: boolean
@@ -70,6 +72,8 @@ function RaidCardInner(props: RaidCardProps) {
     lootCount,
     members,
     attendanceMap,
+    attendanceFailed,
+    onRetryAttendance,
     loot,
     unlinkedAttendees,
     useSignups,
@@ -126,6 +130,8 @@ function RaidCardInner(props: RaidCardProps) {
           raidId={raid.id}
           members={members}
           attendanceMap={attendanceMap}
+          attendanceFailed={attendanceFailed}
+          onRetryAttendance={onRetryAttendance}
           loot={loot}
           unlinkedAttendees={unlinkedAttendees}
           useSignups={useSignups}

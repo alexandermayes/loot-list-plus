@@ -24,6 +24,7 @@ import Image from 'next/image'
 import { GuildIcon } from '@/app/components/GuildIcon'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface WowClass {
   id: string
@@ -370,14 +371,14 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
             <Select
               value={classId}
               onChange={(e) => handleClassChange(e.target.value)}
-              style={selectedClass ? { color: selectedClass.color_hex } : undefined}
+              style={selectedClass ? { color: classTextColor(selectedClass.color_hex) } : undefined}
             >
               <option value="" className="text-foreground bg-background-elevated">Select a class</option>
               {classes.map((cls) => (
                 <option
                   key={cls.id}
                   value={cls.id}
-                  style={{ color: cls.color_hex }}
+                  style={{ color: classTextColor(cls.color_hex) }}
                   className="bg-background-elevated"
                 >
                   {cls.name}

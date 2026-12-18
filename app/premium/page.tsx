@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import LandingNav from '@/app/components/landing/LandingNav'
 import LandingFooter from '@/app/components/landing/LandingFooter'
 import FloatingParticles from '@/app/components/landing/FloatingParticles'
+import LandingMotionConfig from '@/app/components/landing/LandingMotionConfig'
 import PremiumHero from '@/app/components/landing/PremiumHero'
 import PremiumFeatures from '@/app/components/landing/PremiumFeatures'
 import PremiumPricing from '@/app/components/landing/PremiumPricing'
@@ -25,12 +26,14 @@ export const metadata: Metadata = {
 export default function PremiumPage() {
   return (
     <main className="relative bg-[#080808] overflow-x-hidden min-h-screen">
-      <FloatingParticles />
-      <LandingNav />
-      <PremiumHero />
-      <PremiumFeatures />
-      <PremiumPricing />
-      <LandingFooter />
+      <LandingMotionConfig>
+        <FloatingParticles />
+        <LandingNav />
+        <PremiumHero />
+        <PremiumFeatures />
+        <PremiumPricing />
+        <LandingFooter />
+      </LandingMotionConfig>
     </main>
   )
 }

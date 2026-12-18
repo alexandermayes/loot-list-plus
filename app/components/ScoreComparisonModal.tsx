@@ -23,8 +23,10 @@ import {
 } from '@hugeicons/core-free-icons'
 import { toScoreResult } from '@/domain/scoring/engine'
 import { explainScore } from '@/domain/scoring/explain'
+import { TIE_MARGIN } from '@/domain/loot/ranking-entries'
 import { ScoreSplit, formatScoreValue } from '@/app/components/ScoreSplit'
-import type { ScoreResult, ScoreComponents, ScoreLine, ScoringConfig } from '@/domain/types'
+import type { ScoreResult, ScoreComponents, ScoringConfig } from '@/domain/types'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface PlayerRanking {
   player_name: string
@@ -42,6 +44,8 @@ interface PlayerRanking {
   raider_bonus: number
   is_trial: boolean
   character_id: string
+  /** Left out means eligible, as before this field was passed. */
+  is_eligible?: boolean
 }
 
 interface ScoreComparisonModalProps {
@@ -188,20 +192,28 @@ function ComponentRow({
   )
 }
 
-/** Generate a contextual tip based on the biggest gap between two explanations */
-function getTip(userLines: ScoreLine[], winnerLines: ScoreLine[], userRanking: PlayerRanking, totalDiff: number): string {
-  // Build a gap map by key
-  const winnerMap = new Map(winnerLines.map(l => [l.key, l.value]))
-  const gaps = userLines.map(l => ({
-    key: l.key || '',
-    label: l.label,
-    diff: (winnerMap.get(l.key!) || 0) - l.value,
-  }))
+/**
+ * Generate a contextual tip based on the biggest gap between two scores.
+ * Takes the rows of both raiders: explainScore leaves out a part that is zero, so
+ * the raider's own lines alone miss a priority, role or rank only the leader has.
+ */
+function getTip(rows: Map<string, { userValue: number; winnerValue: number }>, userRanking: PlayerRanking, totalDiff: number, rollPossible: boolean): string {
+  // A raider who is not eligible has no roll to win, however close the scores.
+  if (!rollPossible && totalDiff < 1) {
+    return userRanking.is_eligible === false
+      ? "You aren't eligible for this item, so a close score doesn't go to a roll."
+      : "They aren't eligible for this item, so a close score doesn't go to a roll."
+  }
 
+  if (Math.abs(totalDiff) < TIE_MARGIN) {
+    return 'Your scores are equal. Ties go to a roll.'
+  }
+
+  const gaps = [...rows].map(([key, { userValue, winnerValue }]) => ({ key, diff: winnerValue - userValue }))
   const biggestGap = gaps.reduce((max, gap) => gap.diff > max.diff ? gap : max, gaps[0])
 
   if (totalDiff < 1) {
-    return "You were neck and neck. With scores this close, it often comes down to the roll."
+    return "You're neck and neck. With scores this close, it often comes down to the roll."
   }
 
   if (biggestGap.key === 'attendance' && biggestGap.diff > 1) {
@@ -213,7 +225,7 @@ function getTip(userLines: ScoreLine[], winnerLines: ScoreLine[], userRanking: P
   }
 
   if (biggestGap.key === 'priorityBonus' && biggestGap.diff > 0) {
-    return "This item has priority set for certain roles or specs. The winner matched a priority that gave them a boost."
+    return "This item has priority set for certain roles or specs. The leading raider matched a priority that gave them a boost."
   }
 
   if (biggestGap.key === 'rankModifier' && biggestGap.diff > 0) {
@@ -267,12 +279,17 @@ export default function ScoreComparisonModal({
   const interestRows = [...allKeys.entries()].filter(([key]) => key === 'itemRank')
 
   const scoreDiff = winnerRanking.loot_score - userRanking.loot_score
-  const tip = getTip(userExplanation.lines, winnerExplanation.lines, userRanking, scoreDiff)
+  // Only two eligible raiders can tie and roll (MS-23).
+  const rollPossible = userRanking.is_eligible !== false && winnerRanking.is_eligible !== false
+  const tip = getTip(allKeys, userRanking, scoreDiff, rollPossible)
+  // Equal scores have no leader, so nothing here may say "behind" or "leading".
+  const equal = Math.abs(scoreDiff) < TIE_MARGIN
+  const tied = equal && rollPossible
 
   return (
     <Modal open={open} onClose={onClose} size="default">
       <ModalHeader onClose={onClose}>
-        <ModalTitle>Why didn&apos;t I get this item?</ModalTitle>
+        <ModalTitle>{tied ? 'Why are we tied on this item?' : 'Why am I behind on this item?'}</ModalTitle>
         <ModalDescription>{itemName}</ModalDescription>
       </ModalHeader>
       <ModalBody className="space-y-4">
@@ -282,7 +299,7 @@ export default function ScoreComparisonModal({
             aria-label="Your score breakdown"
             className="flex-1 min-w-0 bg-background-subtle border border-border rounded-lg p-3"
           >
-            <p className="text-13 mb-2 truncate" style={{ color: userRanking.class_color }}>
+            <p className="text-13 mb-2 truncate" style={{ color: classTextColor(userRanking.class_color) }}>
               {userRanking.player_name}
             </p>
             <ScoreSplit
@@ -296,10 +313,10 @@ export default function ScoreComparisonModal({
           </section>
 
           <section
-            aria-label="Winner's score breakdown"
-            className="flex-1 min-w-0 bg-accent/10 border border-accent/30 rounded-lg p-3"
+            aria-label={equal ? 'Their score breakdown' : "Leading raider's score breakdown"}
+            className={`flex-1 min-w-0 border rounded-lg p-3 ${equal ? 'bg-background-subtle border-border' : 'bg-accent/10 border-accent/30'}`}
           >
-            <p className="text-13 mb-2 truncate" style={{ color: winnerRanking.class_color }}>
+            <p className="text-13 mb-2 truncate" style={{ color: classTextColor(winnerRanking.class_color) }}>
               {winnerRanking.player_name}
             </p>
             <ScoreSplit
@@ -308,16 +325,22 @@ export default function ScoreComparisonModal({
               interest={winnerExplanation.interest}
               total={winnerRanking.loot_score}
               decimalPlaces={decimalPlaces}
-              totalLabel="Winner's score"
+              totalLabel={equal ? 'Their score' : 'Leading score'}
             />
           </section>
         </div>
 
         {/* Difference Badge */}
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-destructive/10 border border-destructive/20 rounded-full text-destructive text-12 font-medium tabular-nums">
-            -{formatScoreValue(scoreDiff, decimalPlaces)} points behind
-          </span>
+          {tied ? (
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-warning text-warning-foreground text-12 font-medium">Tied</span>
+          ) : equal ? (
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-background-subtle border border-border text-foreground text-12 font-medium">Same score</span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-destructive/10 border border-destructive/20 rounded-full text-destructive text-12 font-medium tabular-nums">
+              -{formatScoreValue(scoreDiff, decimalPlaces)} points behind
+            </span>
+          )}
         </div>
 
         {/* Detailed Breakdown, grouped under Standing and Interest */}
@@ -325,7 +348,7 @@ export default function ScoreComparisonModal({
           <div role="row" className="flex items-center gap-3 mb-3 pb-2 border-b border-border">
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide flex-1">Component</span>
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">You</span>
-            <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">Winner</span>
+            <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">{equal ? 'Them' : 'Leading'}</span>
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-12 text-right">Diff</span>
           </div>
 

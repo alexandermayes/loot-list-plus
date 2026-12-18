@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { classTextColor } from '@/lib/class-text-color'
 
 interface Option {
   id: string
@@ -155,7 +156,7 @@ const MultiSelectDropdown = memo(function MultiSelectDropdown({
       <>
         {displayEntries.map((entry, index) => (
           <span key={`${entry.name}-${index}`}>
-            <span style={{ color: entry.color || '#ffffff' }}>
+            <span style={{ color: classTextColor(entry.color) }}>
               {entry.name}
             </span>
             {index < displayEntries.length - 1 && <span className="text-muted-foreground">, </span>}
@@ -184,7 +185,19 @@ const MultiSelectDropdown = memo(function MultiSelectDropdown({
   }, [isOpen])
 
   return (
-    <div ref={dropdownRef} className="relative">
+    <div
+      ref={dropdownRef}
+      className="relative"
+      onKeyDown={(e) => {
+        // Reaches here from the panel too: React events follow the portal's parent.
+        if (e.key !== 'Escape' || !isOpen) return
+        // Handled here, so a dialog around the dropdown stays open.
+        e.preventDefault()
+        setIsOpen(false)
+        setSearch('')
+        buttonRef.current?.focus()
+      }}
+    >
       <Button
         ref={buttonRef}
         type="button"
@@ -293,7 +306,7 @@ const MultiSelectDropdown = memo(function MultiSelectDropdown({
                           />
                           <span
                             className="ml-2.5 text-13"
-                            style={{ color: color || '#ffffff' }}
+                            style={{ color: classTextColor(color) }}
                           >
                             {option.label}
                           </span>
@@ -325,7 +338,7 @@ const MultiSelectDropdown = memo(function MultiSelectDropdown({
                     />
                     <span
                       className="ml-2.5 text-13"
-                      style={{ color: color || '#ffffff' }}
+                      style={{ color: classTextColor(color) }}
                     >
                       {option.label}
                     </span>

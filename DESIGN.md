@@ -121,6 +121,7 @@ Alpha cell is empty.
 | `--chart-5` | #f4a462 | #e23670 | | Chart series 5 |
 | `--destructive` | #c52020 | #ef4343 | | Destructive action fill |
 | `--destructive-foreground` | #ffffff | #ffffff | | Text on the destructive fill |
+| `--destructive-text` | #ab1c1c | #f37777 | | Text-only red, contrast-safe on a 15% destructive fill |
 | `--discord` | #5966f3 | #5966f3 | | Discord brand fill used as a token |
 | `--discord-foreground` | #ffffff | #ffffff | | Text on the Discord fill |
 | `--error` | #dc2828 | #ef4343 | | Error status fill |
@@ -143,10 +144,13 @@ Alpha cell is empty.
 | `--secondary-foreground` | #080a0c | #ffffff | | Text on the secondary fill |
 | `--standby` | #ce8509 | #f59f0a | | Benched, needs-revision status fill |
 | `--standby-foreground` | #0a0a0a | #0a0a0a | | Text on the standby fill |
+| `--standby-text` | #764c05 | #f59f0a | | Text-only standby amber, contrast-safe on a standby fill up to 30% in light |
 | `--success` | #21c45d | #21c45d | | Success status fill |
 | `--success-foreground` | #072c15 | #072c15 | | Text on the success fill |
+| `--success-text` | #116430 | #21c45d | | Text-only green, contrast-safe on a success fill up to 30% in light |
 | `--warning` | #e7b008 | #e7b008 | | Warning status fill |
 | `--warning-foreground` | #080a0c | #080a0c | | Text on the warning fill |
+| `--warning-text` | #715604 | #e7b008 | | Text-only amber, contrast-safe on a warning fill up to 30% in light |
 
 ### Contrast record
 
@@ -192,9 +196,9 @@ light surfaces. The `destructive`, `error` and `horde` rows are the OI-3 gap, a 
 dark tokens took when the card surface lifted, accepted rather than expanding scope to a token
 family the user did not approve. The `focus ring vs page` and `focus ring vs modal surface`
 light rows are the ring shortfall, an accepted, pre-existing characteristic of `--ring` shared
-by every focus-visible primitive. The `warning` and `success` light rows are status tokens used
-as fills paired with their own `-foreground` text, not as text sitting directly on a light
-surface, and read far below 4.5:1 exactly because that is not their use.
+by every focus-visible primitive. The `warning`, `success` and `standby` light rows are status
+fills, not text: `text-warning`, `text-success` and `text-standby` read the `--*-text` tokens,
+which `token-contrast.test.ts` measures on the status tints they sit on.
 
 ## Typography
 
@@ -321,10 +325,11 @@ container, an accessible name supplied by `ModalTitle` via `aria-labelledby`, a 
 wraps Tab at the first and last focusable element, focus returned to the triggering element on
 close, and Escape closing only the topmost of any stacked Modals.
 
-**Status renders as fills, never as light-surface text.** Badge and alert render `--warning`,
-`--success`, `--error`, `--info` and `--standby` as fills paired with their own `-foreground`
-text. The Contrast record's `warning` and `success` light rows show why: both read well under
-4.5:1 as text on a light surface, because that is not how they are used.
+**Status text never uses the fill colour on a light surface.** `text-success`, `text-warning` and
+`text-standby` read `--success-text`, `--warning-text` and `--standby-text`, while `bg-`,
+`border-` and `ring-` keep the fill. Text on a solid status fill uses that fill's `-foreground`.
+Do not dim status text with an opacity modifier in light mode (`text-warning/70`): it drops back
+under 4.5:1.
 
 **Skeleton counts are coupled, not independent.** `components/ui/skeletons.tsx`'s placeholder
 counts track the real layouts they stand in for; a skeleton's count drifts when the screen it

@@ -13,7 +13,8 @@
  * meaning, and a status colour as text would fail contrast on a light surface.
  *
  * Variants:
- * - tiles: three columns (Overview, comparison cards), sentences below
+ * - tiles: three columns, or two with the total underneath when its box is
+ *   narrow (Overview, comparison cards), sentences below
  * - compact: two columns for the master sheet popover, whose header owns the total
  * - rows: just the two sentences as two lines, for table cells that already show the numbers
  */
@@ -45,6 +46,7 @@ export function formatScoreValue(value: number, decimalPlaces: number): string {
 }
 
 const SENTENCE_CLASS = 'text-12 text-foreground-secondary tabular-nums'
+const TILE_NUMBER_CLASS = 'text-20 [@container_(min-width:312px)]:text-24 font-semibold text-foreground tabular-nums'
 
 function Sentences({ standing, interest, className }: { standing: string; interest: string; className: string }) {
   return (
@@ -89,22 +91,23 @@ export function ScoreSplit({
     )
   }
 
-  // 8px insets (p-2, pl-2) keep each column near 84px at 343px wide, enough for a
-  // five character number at 24px; 16px insets would leave it too narrow.
+  // The tiles follow their own box, not the screen: the comparison cards are 197px
+  // wide on a desktop and 314px on a phone. Three columns need 312px to hold a six
+  // character number such as 107.50 at 24px; under that the total goes below.
   return (
-    <div className={className}>
-      <div className="grid grid-cols-3 gap-2">
+    <div className={`[container-type:inline-size] ${className}`}>
+      <div className="grid grid-cols-2 [@container_(min-width:312px)]:grid-cols-3 gap-2">
         <div className="min-w-0 bg-background-subtle border border-border rounded-lg p-2">
           <div className="text-12 uppercase tracking-wide text-muted-foreground">Standing</div>
-          <div className="text-24 font-semibold text-foreground tabular-nums">{standingText}</div>
+          <div className={TILE_NUMBER_CLASS}>{standingText}</div>
         </div>
         <div className="min-w-0 bg-background-subtle border border-border rounded-lg p-2">
           <div className="text-12 uppercase tracking-wide text-muted-foreground">Interest</div>
-          <div className="text-24 font-semibold text-foreground tabular-nums">{interestText}</div>
+          <div className={TILE_NUMBER_CLASS}>{interestText}</div>
         </div>
-        <div className="min-w-0 border-l border-border pl-2">
-          <div className="text-12 uppercase tracking-wide text-muted-foreground">{totalLabel}</div>
-          <div className="text-24 font-semibold text-foreground tabular-nums">{formatScoreValue(total, decimalPlaces)}</div>
+        <div className="min-w-0 col-span-2 flex items-baseline justify-between gap-2 [@container_(min-width:312px)]:col-span-1 [@container_(min-width:312px)]:block [@container_(min-width:312px)]:border-l border-border [@container_(min-width:312px)]:pl-2">
+          <div className="min-w-0 text-12 uppercase tracking-wide text-muted-foreground">{totalLabel}</div>
+          <div className={TILE_NUMBER_CLASS}>{formatScoreValue(total, decimalPlaces)}</div>
         </div>
       </div>
       <Sentences standing={standing.sentence} interest={interest.sentence} className="mt-2 space-y-2" />

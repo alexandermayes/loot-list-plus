@@ -275,7 +275,8 @@ describe('Modal', () => {
 
     await user.click(screen.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(container).not.toHaveAttribute('inert'))
-    expect(trigger).toHaveFocus()
+    // Focus returns in its own effect cleanup, so wait for it too.
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 
   it('with two Modals open, only the lower one sits in an inert subtree', async () => {
@@ -423,7 +424,45 @@ describe('Modal', () => {
 
       await user.keyboard('{Escape}')
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-      expect(trigger).toHaveFocus()
+      // Focus returns in an effect cleanup, which can run just after the
+      // dialog leaves the DOM, so wait for it.
+      await waitFor(() => expect(trigger).toHaveFocus())
     })
+  })
+
+  it('leaves Escape alone when something inside the dialog already handled it', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(
+      <Modal open onClose={onClose}>
+        <ModalTitle>Dialog</ModalTitle>
+        <input aria-label="Picker" onKeyDown={(e) => { if (e.key === 'Escape') e.preventDefault() }} />
+      </Modal>
+    )
+    screen.getByRole('textbox', { name: 'Picker' }).focus()
+    await user.keyboard('{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps the page locked and focus on the opener when a stacked dialog closes', async () => {
+    const Stack = ({ upper }: { upper: boolean }) => (
+      <>
+        <Modal open onClose={() => {}}><ModalTitle>Lower</ModalTitle><button>First</button><button>Opener</button></Modal>
+        <Modal open={upper} onClose={() => {}}><ModalTitle>Upper</ModalTitle><button>Inside</button></Modal>
+      </>
+    )
+    const { rerender, unmount } = render(<Stack upper={false} />)
+    screen.getByText('Opener').focus()
+    rerender(<Stack upper />)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Inside')))
+    rerender(<Stack upper={false} />)
+    await waitFor(() => expect(screen.queryByText('Upper')).toBeNull())
+
+    // Focus returns in an effect cleanup, which can run just after the upper
+    // dialog leaves the DOM, so wait for it.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Opener')))
+    expect(document.body.style.position).toBe('fixed')
+    unmount()
+    expect(document.body.style.position).toBe('')
   })
 })

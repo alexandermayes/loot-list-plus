@@ -339,7 +339,7 @@ export default function EditCharacterPage() {
 
   if (!character) {
     return (
-      <div className="min-h-screen bg-background-subtle p-4 sm:p-6 lg:p-8">
+      <div className="p-4 sm:p-6 lg:p-8">
         <div className="max-w-2xl mx-auto">
           <Card className="p-12 text-center">
             <Heading level={2} className="mb-4">Character not found</Heading>
@@ -357,7 +357,7 @@ export default function EditCharacterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background-subtle p-4 sm:p-6 lg:p-8">
+    <div className="p-4 sm:p-6 lg:p-8">
       <div className="max-w-2xl mx-auto">
         {/* Header */}
         <div className="mb-8">

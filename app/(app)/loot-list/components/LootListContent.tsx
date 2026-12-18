@@ -36,7 +36,8 @@ import { CheckFilledIcon, ClockFilledIcon, AlertFilledIcon, CancelFilledIcon } f
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { InformationCircleIcon } from '@hugeicons/core-free-icons'
-import { useLootList, type LootItem } from '@/app/contexts/LootListContext'
+import { LIST_LOAD_ERROR, useLootList, type DraftSave, type LootItem } from '@/app/contexts/LootListContext'
+import { ErrorState } from '@/components/ui/error-state'
 import { getPhaseGroupShortLabel } from '@/domain/expansion/phase-groups'
 import { copyLimitState } from '@/domain/loot/item-copies'
 import { positionKey } from '@/domain/loot/list-row-updates'
@@ -71,6 +72,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import ItemLink from '@/app/components/ItemLink'
 import { getCharacterPrimaryStat } from '@/utils/specPrimaryStat'
 import { getClassArmorType } from '@/utils/wowClassRestrictions'
+import { classTextColor } from '@/lib/class-text-color'
 
 const PICKER_VIEWS: Array<{ value: 'needs' | 'loot'; label: string }> = [
   { value: 'needs', label: 'Your 5' },
@@ -100,10 +102,16 @@ const getRankBgColor = (rank: number) => {
 // Wrap a filled slot so the user can drag it to another slot.
 // Uses dnd-kit's distance activation so single-click still opens the item picker.
 function DraggableSlot({ id, children }: { id: string; children: React.ReactNode }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id })
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({ id })
+  // As the activator, only the wrapper itself starts a keyboard drag. Without
+  // it Space and Enter typed in the item search inside were taken as a drag.
+  const setRefs = useCallback((node: HTMLElement | null) => {
+    setNodeRef(node)
+    setActivatorNodeRef(node)
+  }, [setNodeRef, setActivatorNodeRef])
   return (
     <div
-      ref={setNodeRef}
+      ref={setRefs}
       {...attributes}
       {...listeners}
       className={`cursor-grab active:cursor-grabbing transition-opacity ${isDragging ? 'opacity-30' : ''}`}
@@ -286,7 +294,7 @@ const RankRow = memo(function RankRow({
 
   return (
     <tr className={`border-b border-border ${hasRowError ? 'bg-red-900/20' : ''}`}>
-      <td className={`px-3 py-2.5 font-semibold text-13 text-foreground bg-gradient-to-r ${getRankColor(rank)}`} rowSpan={1}>
+      <td className={`px-3 py-2.5 font-semibold text-13 text-white bg-gradient-to-r ${getRankColor(rank)}`} rowSpan={1}>
         {rank}
       </td>
       <td className="px-3 py-2.5">
@@ -294,11 +302,11 @@ const RankRow = memo(function RankRow({
           <Card className="px-3 py-2 opacity-50 overflow-hidden group hover:opacity-75 transition-opacity">
             <span className="flex items-center gap-2 min-w-0">
               <span className="truncate min-w-0"><ItemLink name={removedItem1.name} wowheadId={removedItem1.wowhead_id} clickable={false} className="line-through" /></span>
-              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0 group-hover:hidden">Removed</span>
+              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0">Removed</span>
               {onRestoreItem && (
                 <button
                   onClick={() => onRestoreItem(removedItem1.id, removedItem1.name, { rank, slot: 1 })}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hidden group-hover:inline-block hover:bg-accent/30"
+                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
                 >
                   Undo
                 </button>
@@ -375,11 +383,11 @@ const RankRow = memo(function RankRow({
           <Card className="px-3 py-2 opacity-50 overflow-hidden group hover:opacity-75 transition-opacity">
             <span className="flex items-center gap-2 min-w-0">
               <span className="truncate min-w-0"><ItemLink name={removedItem2.name} wowheadId={removedItem2.wowhead_id} clickable={false} className="line-through" /></span>
-              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0 group-hover:hidden">Removed</span>
+              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0">Removed</span>
               {onRestoreItem && (
                 <button
                   onClick={() => onRestoreItem(removedItem2.id, removedItem2.name, { rank, slot: 2 })}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hidden group-hover:inline-block hover:bg-accent/30"
+                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
                 >
                   Undo
                 </button>
@@ -520,11 +528,11 @@ const MobileRankCard = memo(function MobileRankCard({
         <Card className="px-3 py-2 opacity-50 group">
           <span className="flex items-center gap-2 min-w-0">
             <span className="truncate min-w-0"><ItemLink name={removedItem.name} wowheadId={removedItem.wowhead_id} clickable={false} className="line-through" /></span>
-            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0 group-hover:hidden">Removed</span>
+            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success shrink-0">Removed</span>
             {onRestore && (
               <button
                 onClick={() => onRestore(removedItem.id, removedItem.name, { rank, slot: slotNum })}
-                className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hidden group-hover:inline-block hover:bg-accent/30"
+                className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
               >
                 Undo
               </button>
@@ -594,7 +602,6 @@ interface BracketSectionProps {
   name: string
   headerBgClass: string
   borderColorClass: string
-  textColorClass: string
   tooltipContent: string
   subtitle?: string
   showAllocationPoints?: boolean
@@ -631,7 +638,6 @@ function BracketSection({
   name,
   headerBgClass,
   borderColorClass,
-  textColorClass,
   tooltipContent,
   subtitle,
   showAllocationPoints = false,
@@ -680,13 +686,13 @@ function BracketSection({
               {name} <InfoTooltip content={tooltipContent} />
             </h2>
             {showAllocationPoints && validation ? (
-              <p className={`text-12 font-medium mt-1 ${textColorClass}`}>
+              <p className="text-12 font-medium mt-1 text-foreground">
                 Allocation Points: {validation.allocationPoints}/{validation.maxPoints} <InfoTooltip content={`Reserved and Limited items cost 1 point each. Unlimited items cost 0. You can spend up to ${validation.maxPoints} points per bracket.`} iconSize={12} />
               </p>
             ) : showAllocationPoints ? (
-              <p className={`${textColorClass} text-12 mt-1`}>Max {maxAllocationPoints ?? 3} allocation points per bracket</p>
+              <p className="text-foreground-secondary text-12 mt-1">Max {maxAllocationPoints ?? 3} allocation points per bracket</p>
             ) : subtitle ? (
-              <p className={`${textColorClass} text-12`}>{subtitle}</p>
+              <p className="text-foreground-secondary text-12">{subtitle}</p>
             ) : null}
           </div>
           <div className="flex items-center gap-3">
@@ -723,26 +729,42 @@ function BracketSection({
                 )}
               </div>
             )}
-            {/* Collapse chevron (mobile only) */}
-            <div className="sm:hidden flex items-center gap-2">
+            {/* Collapse control (phones only). A real button, so a keyboard or a screen reader can open
+                the two brackets that start closed. The header's own click stays as a larger tap area. */}
+            <button
+              type="button"
+              className="sm:hidden -my-1 -mr-2 flex min-h-11 items-center gap-2 rounded-lg px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              aria-expanded={!isCollapsed}
+              aria-label={`${name}, ${rankedInSection} ranked`}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleCollapse()
+              }}
+            >
               {isCollapsed && (
                 <span className="text-12 text-muted-foreground">{rankedInSection} ranked</span>
               )}
               <svg
+                aria-hidden="true"
                 className={`w-4 h-4 text-muted-foreground transition-transform ${isCollapsed ? '' : 'rotate-90'}`}
                 fill="none" stroke="currentColor" viewBox="0 0 24 24"
               >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>
-            </div>
+            </button>
           </div>
         </div>
       </div>
 
       {/* Content - collapsible on mobile */}
       <div className={`sm:block ${isCollapsed ? 'hidden' : 'block'}`}>
-        {/* Desktop table */}
-        <div className="hidden sm:block overflow-x-auto max-h-[70vh] overflow-y-auto">
+        {/* Desktop table. It scrolls, so the browser makes it a tab stop: it needs a role and a name. */}
+        <div
+          role="region"
+          aria-label={`${name} ranks`}
+          tabIndex={0}
+          className="hidden sm:block overflow-x-auto max-h-[70vh] overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
           <table className="w-full table-fixed">
             <colgroup>
               <col style={{ width: '64px' }} />
@@ -821,6 +843,40 @@ function BracketSection({
   )
 }
 
+/**
+ * Says where the raider's latest edit is: on this device, on its way, or
+ * saved. "Saved" is never "submitted"; the status line beside it covers that.
+ */
+function DraftSaveStatus({ save, unsaved, isDraft, onRetry }: {
+  save: DraftSave | null
+  unsaved: boolean
+  isDraft: boolean
+  onRetry: () => void
+}) {
+  const saved = save?.state === 'saved' && !unsaved
+  // Undoing the edit that failed leaves nothing to save, and nothing to warn about.
+  const failed = save?.state === 'failed' && unsaved
+  return (
+    <span className="flex items-center gap-1.5 text-foreground-secondary">
+      {/* Only a finished save is announced. A failed one already has its own error toast. */}
+      <span role="status">
+        {saved && `${isDraft ? 'Draft saved' : 'Saved'} ${save.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
+      </span>
+      {save?.state === 'saving' && 'Saving...'}
+      {failed && (
+        <>
+          <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-warning text-11 font-bold leading-none text-warning-foreground">!</span>
+          <span className="font-medium text-foreground">Not saved</span>
+          <button type="button" onClick={onRetry} className="min-h-6 font-medium text-foreground underline underline-offset-2">
+            Try again
+          </button>
+        </>
+      )}
+      {unsaved && save?.state !== 'saving' && !failed && 'Not saved yet'}
+    </span>
+  )
+}
+
 export default function LootListContent({
   serverHeading,
 }: { serverHeading?: React.ReactNode } = {}) {
@@ -854,15 +910,19 @@ export default function LootListContent({
     isImportingBis,
     hasNoRaidTiers,
     hasChanges,
+    draftSave,
     originalStatus,
     removedItems,
     lockedPositions,
     needTierSlots,
+    loadFailed,
+    refreshData,
     setSelectedPhase,
     handleItemSelect,
     moveRanking,
     clearAllRankings,
     saveSubmission,
+    retryDraftSave,
     importBisItems,
     previewBisList,
     applyBisList,
@@ -1103,6 +1163,10 @@ export default function LootListContent({
     if (lootItems.length === 0) return []
     return [...copyLimits.overLimit]
   }, [copyLimits, lootItems])
+  const duplicateNames = useMemo(() => {
+    const ids = new Set(duplicateItems)
+    return [...new Set(lootItems.filter(item => ids.has(item.id)).map(item => item.name))].join(', ')
+  }, [duplicateItems, lootItems])
 
   // The pools cascade: Brackets 1-4 within No Bracket within Off-spec. Loot
   // Council items are listed in every pool (as non-selectable) but never
@@ -1615,7 +1679,7 @@ export default function LootListContent({
             <div>
               {activeCharacter ? (
                 <Heading level={1}>
-                  Loot Lists for <span style={{ color: activeCharacter.class?.color_hex }}>{activeCharacter.name}</span>
+                  Loot Lists for <span style={{ color: classTextColor(activeCharacter.class?.color_hex) }}>{activeCharacter.name}</span>
                 </Heading>
               ) : (
                 serverHeading ?? <Heading level={1}>Loot Lists</Heading>
@@ -1638,6 +1702,7 @@ export default function LootListContent({
               {guildGame !== 'forever' && guildExpansions.length > 1 && (
                 <Select
                   variant="rounded"
+                  aria-label="Expansion"
                   value={viewingExpansionId || guildExpansions.find(e => e.is_current)?.expansion_id || ''}
                   onChange={(e) => {
                     const expansion = guildExpansions.find(exp => exp.expansion_id === e.target.value)
@@ -1672,8 +1737,9 @@ export default function LootListContent({
           </div>
         ) : (
         <>
-        {/* Sticky Header: Phase Tabs + Status Banner pinned together */}
-        <div className="sticky top-14 sm:top-0 z-20 bg-background">
+        {/* Phase tabs and status banner, pinned together from the sm breakpoint up. Not pinned on a
+            phone: with an officer note and the resubmit block it left as little as 127px to edit in. */}
+        <div className="sm:sticky sm:top-0 z-20 bg-background">
         {isLoading ? (
           <div className="px-4 sm:px-6 lg:px-8 py-1.5">
             <TierTabsSkeleton />
@@ -1686,6 +1752,7 @@ export default function LootListContent({
                 variant="rounded"
                 size="sm"
                 value={selectedPhase ?? ''}
+                aria-label="Phase"
                 onChange={(e) => setSelectedPhase(parseInt(e.target.value))}
               >
                 {resolvedGroups.map((group) => {
@@ -1796,7 +1863,7 @@ export default function LootListContent({
           </div>
         )}
         {/* Status Banner - inside sticky header */}
-        {!pickerMode && !isLoading && !isContentLoading && selectedPhase !== null && (
+        {!pickerMode && !loadFailed && !isLoading && !isContentLoading && selectedPhase !== null && (
           <div className="px-4 sm:px-6 lg:px-8 pb-2">
             <div className={`rounded-xl p-4 sm:p-6 border ${submission ? getStatusColor(submission.status) : getStatusColor('draft')}`}>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1833,7 +1900,16 @@ export default function LootListContent({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                  <span className="text-sm opacity-75">{rankedCount} items ranked</span>
+                  {/* Its own line on a phone, so the buttons stay put while the save state changes. */}
+                  <div className="flex min-h-6 w-full items-center gap-2 text-sm sm:w-auto sm:flex-col sm:items-end sm:gap-0">
+                    <span className="text-foreground-secondary">{rankedCount} items ranked</span>
+                    <DraftSaveStatus
+                      save={draftSave ?? null}
+                      unsaved={hasChanges}
+                      isDraft={originalStatus === 'draft'}
+                      onRetry={retryDraftSave}
+                    />
+                  </div>
                   {/* More Menu Dropdown */}
                   <div className="relative" ref={moreMenuRef}>
                     <Button
@@ -1850,7 +1926,7 @@ export default function LootListContent({
                       </svg>
                     </Button>
                     {showMoreMenu && (
-                      <Card className="absolute right-0 top-full mt-2 w-48 shadow-lg z-50 overflow-hidden">
+                      <Card className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-48 shadow-lg z-50 overflow-hidden">
                         <Button
                           variant="ghost"
                           className="w-full justify-start !rounded-none"
@@ -1943,7 +2019,7 @@ export default function LootListContent({
                   </AlertDescription>
                 </Alert>
               ) : submission?.review_notes ? (
-                <div className="mt-3 p-4 bg-black/20 rounded-xl">
+                <div className="mt-3 p-4 bg-black/[0.06] dark:bg-black/20 rounded-xl">
                   <p className="text-sm"><strong>Officer Notes:</strong> {submission.review_notes}</p>
                 </div>
               ) : null}
@@ -1955,15 +2031,15 @@ export default function LootListContent({
             until the raider resubmits. */}
         {!pickerMode && !isLoading && !isContentLoading && needsResubmitNudge && (
           <div className="px-4 sm:px-6 lg:px-8 pb-2">
-            <div className="bg-yellow-900/20 border border-yellow-500/30 rounded-xl px-4 py-3">
+            <div className="bg-warning/10 border border-warning/30 rounded-xl px-4 py-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5 text-yellow-200/90">
-                  <span className="text-sm mt-0.5">⚠️</span>
+                <div className="flex items-start gap-2.5">
+                  <span aria-hidden="true" className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-warning text-12 font-bold leading-none text-warning-foreground">!</span>
                   <div>
-                    <p className="text-sm font-semibold">
+                    <p className="text-sm font-semibold text-foreground">
                       {isRejectedAwaitingResubmit ? 'Sent back for changes' : 'Not submitted'}
                     </p>
-                    <p className="text-sm text-yellow-200/70 text-pretty">
+                    <p className="text-sm text-foreground-secondary text-pretty">
                       {isRejectedAwaitingResubmit
                         ? 'Officers sent this list back. Make the changes they asked for, then resubmit so they can review it again.'
                         : "You've changed this list since you last submitted it. Officers can't see these changes until you resubmit."}
@@ -1989,11 +2065,12 @@ export default function LootListContent({
           className="grid transition-[grid-template-rows] duration-300 ease-in-out"
           style={{ gridTemplateRows: !isLoading && !isContentLoading && phaseDeadline && isPastDeadline() ? '1fr' : '0fr' }}
         >
-          <div className="overflow-hidden">
+          {/* Closed, it is only zero height: inert keeps it from being read out or tabbed into. */}
+          <div className="overflow-hidden" inert={!(!isLoading && !isContentLoading && phaseDeadline && isPastDeadline())}>
             <div className="px-4 sm:px-6 lg:px-8 pb-2">
-              <div className="bg-yellow-900/20 border border-yellow-500/30 rounded-xl px-4 py-3 text-yellow-200/80">
+              <div className="bg-warning/10 border border-warning/30 rounded-xl px-4 py-3 text-foreground">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-sm">⏰</span>
+                  <ClockFilledIcon size={16} className="shrink-0 text-foreground-secondary" />
                   <p className="text-sm">
                     Deadline for Phase {selectedPhase} passed {phaseDeadline ? new Date(phaseDeadline).toLocaleDateString() : ''}. Changes will require officer approval.
                   </p>
@@ -2009,10 +2086,10 @@ export default function LootListContent({
           className="grid transition-[grid-template-rows] duration-300 ease-in-out px-4 sm:px-6 lg:px-8"
           style={{ gridTemplateRows: duplicateItems.length > 0 ? '1fr' : '0fr' }}
         >
-          <div className="overflow-hidden">
+          <div className="overflow-hidden" inert={duplicateItems.length === 0}>
             <div className="pb-4">
-              <div className="bg-red-900/50 border border-red-500 rounded-xl p-4 text-red-300">
-                <strong>Warning:</strong> Some items are on your list too many times. Most items can appear once, even if more than one boss drops them. Rings, trinkets and one-handed weapons that aren&apos;t Unique can appear twice. A token can appear once for each gear slot it turns into (twice for Qiraji Bindings), plus the same again in Off-spec.
+              <div className="bg-destructive/10 border border-destructive/30 rounded-xl p-4 text-sm text-foreground">
+                <strong>On your list too many times: {duplicateNames || 'some items'}.</strong> Remove the extra copies to submit. Most items can appear once, even if more than one boss drops them. Rings, trinkets and one-handed weapons that aren&apos;t Unique can appear twice. A token can appear once for each gear slot it turns into (twice for Qiraji Bindings), plus the same again in Off-spec.
               </div>
             </div>
           </div>
@@ -2020,7 +2097,7 @@ export default function LootListContent({
         )}
 
         {/* First-time guidance - outside flex container so sidebar aligns with brackets */}
-        {!pickerMode && !isLoading && !isContentLoading && Object.keys(rankings).length === 0 && (
+        {!pickerMode && !loadFailed && !isLoading && !isContentLoading && Object.keys(rankings).length === 0 && (
           <div className="px-4 sm:px-6 lg:px-8 pb-4">
             <Card className="px-4 py-3">
               <p className="text-sm text-foreground-secondary">
@@ -2064,6 +2141,9 @@ export default function LootListContent({
           </>
         ) : (isLoading || isContentLoading) && !hasLoadedOnce.current ? (
           <LootListContentSkeleton />
+        ) : loadFailed ? (
+          // An empty editor here would look like an empty list and invite a save over the real one.
+          <ErrorState message={LIST_LOAD_ERROR} onRetry={refreshData} variant="card" size="lg" />
         ) : (
         <div className={`space-y-4 transition-opacity duration-200 ${contentReady ? 'opacity-100' : 'opacity-0'}`}>
 
@@ -2073,7 +2153,6 @@ export default function LootListContent({
             name: 'Bracket 1 (50-48)',
             headerBgClass: 'bg-red-500/10',
             borderColorClass: 'border-l-red-800/60',
-            textColorClass: 'text-red-200',
             tooltipContent: 'Highest priority tier. Reserved and Limited items here cost allocation points. Max 3 points per bracket.',
             showAllocationPoints: true,
             ranks: bracket1,
@@ -2084,7 +2163,6 @@ export default function LootListContent({
             name: 'Bracket 2 (47-45)',
             headerBgClass: 'bg-orange-500/10',
             borderColorClass: 'border-l-orange-800/60',
-            textColorClass: 'text-orange-200',
             tooltipContent: 'Second priority tier. Same allocation point rules as Bracket 1.',
             showAllocationPoints: true,
             ranks: bracket2,
@@ -2095,7 +2173,6 @@ export default function LootListContent({
             name: 'Bracket 3 (44-42)',
             headerBgClass: 'bg-yellow-500/10',
             borderColorClass: 'border-l-yellow-800/60',
-            textColorClass: 'text-yellow-200',
             tooltipContent: 'Third priority tier. Same allocation point rules as Brackets 1-2.',
             showAllocationPoints: true,
             ranks: bracket3,
@@ -2106,7 +2183,6 @@ export default function LootListContent({
             name: 'Bracket 4 (41-39)',
             headerBgClass: 'bg-amber-500/10',
             borderColorClass: 'border-l-amber-800/60',
-            textColorClass: 'text-amber-200',
             tooltipContent: 'Fourth priority tier. Same allocation point rules as Brackets 1-3.',
             showAllocationPoints: true,
             ranks: bracket4,
@@ -2117,7 +2193,6 @@ export default function LootListContent({
             name: 'No bracket (38-25) - Main-spec',
             headerBgClass: 'bg-green-500/10',
             borderColorClass: 'border-l-green-800/60',
-            textColorClass: 'text-green-200',
             tooltipContent: 'Standard priority list with no allocation point limits. Items here are still main-spec priority.',
             subtitle: 'Still considered main-spec priority',
             ranks: noBracket,
@@ -2128,7 +2203,6 @@ export default function LootListContent({
             name: 'Off-spec (24-1)',
             headerBgClass: 'bg-blue-500/10',
             borderColorClass: 'border-l-blue-800/60',
-            textColorClass: 'text-blue-200',
             tooltipContent: 'Items for your secondary spec or role. Lower priority than main-spec but helps with guild flexibility.',
             subtitle: 'Off-spec items to support guild flexibility',
             ranks: offSpec,
@@ -2141,7 +2215,6 @@ export default function LootListContent({
             name={bracket.name}
             headerBgClass={bracket.headerBgClass}
             borderColorClass={bracket.borderColorClass}
-            textColorClass={bracket.textColorClass}
             tooltipContent={bracket.tooltipContent}
             subtitle={'subtitle' in bracket ? bracket.subtitle : undefined}
             showAllocationPoints={'showAllocationPoints' in bracket ? bracket.showAllocationPoints : false}
@@ -2292,7 +2365,10 @@ export default function LootListContent({
             rankedCount={rankedCount}
             onPreview={previewBisList}
             onApply={(newRankings, importedCount) => {
-              applyBisList(newRankings)
+              if (!applyBisList(newRankings)) {
+                showNotification('error', LIST_LOAD_ERROR)
+                return
+              }
               showNotification(
                 'success',
                 `${importedCount === 1 ? '1 item' : `${importedCount} items`} added. Check the order, then submit your list.`,
@@ -2320,6 +2396,8 @@ export default function LootListContent({
 
         {/* Unranked Items Sidebar */}
         <div
+          // The closed panel only shrinks to nothing, so its controls have to leave the tab order too.
+          inert={!showUnrankedPanel}
           className={`shrink-0 self-stretch transition-all duration-300 ease-out ${
             showUnrankedPanel ? 'w-80 opacity-100' : 'w-0 opacity-0 overflow-hidden'
           }`}

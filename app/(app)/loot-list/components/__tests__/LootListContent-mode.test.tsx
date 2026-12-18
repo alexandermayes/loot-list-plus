@@ -17,6 +17,7 @@ const hoisted = vi.hoisted(() => ({
 
 vi.mock('@/app/contexts/LootListContext', () => ({
   useLootList: () => hoisted.lootList.current,
+  LIST_LOAD_ERROR: 'list did not load',
 }))
 vi.mock('@/app/contexts/GuildContext', () => ({
   useGuildContext: () => ({
@@ -102,7 +103,7 @@ function setLootList(needTierSlots: Record<string, number> | null) {
     saveSubmission: vi.fn(),
     importBisItems: vi.fn(),
     previewBisList: vi.fn(),
-    applyBisList: vi.fn(),
+    applyBisList: vi.fn(() => true),
     refreshGear: vi.fn(),
     removeApprovedItem: vi.fn(),
     restoreRemovedItem: vi.fn(),
@@ -175,6 +176,32 @@ describe('LootListContent picker switch (D-12)', () => {
     expect(screen.queryByRole('button', { name: 'Raid loot' })).toBeNull()
   })
 
+  it.each([
+    ['nothing before the first edit', null, false, 'draft', null],
+    ['a waiting edit', null, true, 'draft', 'Not saved yet'],
+    ['a newer edit than the last save', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, true, 'draft', 'Not saved yet'],
+    ['a save on its way', { state: 'saving' }, true, 'draft', 'Saving...'],
+    ['a saved draft', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, false, 'draft', /^Draft saved .*41/],
+    ['nothing once the edit that failed is undone', { state: 'failed' }, false, 'draft', null],
+    ['a saved edit to a sent-back list', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, false, 'rejected', /^Saved .*41/],
+  ])('says where the latest edit is: %s (LL-02)', (_label, draftSave, hasChanges, originalStatus, text) => {
+    setLootList(null)
+    Object.assign(hoisted.lootList.current, { draftSave, hasChanges, originalStatus })
+    render(<LootListContent />)
+    if (text) expect(screen.getByText(text)).toBeInTheDocument()
+    else expect(screen.queryByText(/saved|saving/i)).toBeNull()
+  })
+
+  it('offers a retry when the last edit could not be saved (LL-02)', async () => {
+    setLootList(null)
+    const retryDraftSave = vi.fn()
+    Object.assign(hoisted.lootList.current, { draftSave: { state: 'failed' }, hasChanges: true, originalStatus: 'draft', retryDraftSave })
+    render(<LootListContent />)
+    expect(screen.getByText('Not saved')).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
+    expect(retryDraftSave).toHaveBeenCalledTimes(1)
+  })
+
   it('offers a Forever raider the paste box in place of Import BIS, and fills the list from it', async () => {
     hoisted.game.current = 'forever'
     const user = userEvent.setup()
@@ -189,6 +216,21 @@ describe('LootListContent picker switch (D-12)', () => {
 
     expect(hoisted.lootList.current.applyBisList).toHaveBeenCalledWith({ '50-1': 'item-1' })
     expect(hoisted.showNotification).toHaveBeenCalledWith('success', expect.stringMatching(/^1 item added/))
+  })
+
+  it('says the list did not load, not that items were added, when the paste is refused', async () => {
+    hoisted.game.current = 'forever'
+    const user = userEvent.setup()
+    setLootList(null)
+    hoisted.lootList.current.applyBisList = vi.fn(() => false)
+    hoisted.showNotification.mockClear() // this file keeps calls from the test before
+    render(<LootListContent />)
+
+    await user.click(screen.getByRole('button', { name: 'Paste it' }))
+    await user.click(await screen.findByRole('button', { name: 'apply paste' }))
+
+    expect(hoisted.showNotification).toHaveBeenCalledWith('error', 'list did not load')
+    expect(hoisted.showNotification).not.toHaveBeenCalledWith('success', expect.anything())
   })
 
   it('keeps Import BIS for every other game', async () => {

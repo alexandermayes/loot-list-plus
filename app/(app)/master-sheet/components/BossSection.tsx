@@ -19,6 +19,9 @@ import type { ScoreResult, ScoreComponents, ScoringConfig } from '@/domain/types
 import { toScoreResult } from '@/domain/scoring/engine'
 import { explainScore, RAIDER_BONUS_GENERIC_DETAIL } from '@/domain/scoring/explain'
 import { toDateString } from '@/utils/date'
+import { classTextColor } from '@/lib/class-text-color'
+import { TrialMark } from '@/app/components/TrialMark'
+import { comparedWith, sharedPlaces, tiedForLead } from '@/domain/loot/ranking-entries'
 
 
 interface LootItem {
@@ -127,7 +130,7 @@ function ScoreBreakdownPopover({
       style={{ top: position.top, left: position.left, transform: 'translateX(-50%)' }}
     >
       <div className="flex items-center justify-between mb-2">
-        <span className="text-12 font-semibold" style={{ color: ranking.class_color }}>
+        <span className="text-12 font-semibold" style={{ color: classTextColor(ranking.class_color) }}>
           {ranking.player_name}
         </span>
         <span className="text-12 font-bold text-foreground tabular-nums">{explanation.total.toFixed(decimalPlaces)}</span>
@@ -157,7 +160,7 @@ function ScoreBreakdownPopover({
         ))}
       </div>
       {ranking.is_trial && (
-        <p className="text-11 text-warning mt-1.5 pt-1.5 border-t border-border">Trial member</p>
+        <p className="text-11 text-foreground-secondary mt-1.5 pt-1.5 border-t border-border flex items-center gap-1.5"><TrialMark /> Trial member</p>
       )}
       {!ranking.is_eligible && (
         <p className="text-11 text-destructive mt-1.5 pt-1.5 border-t border-border">Ineligible (min raids not met)</p>
@@ -227,13 +230,14 @@ export const BossSection = memo(function BossSection({
       <Button
         variant="ghost"
         onClick={() => onToggleCollapse(boss)}
+        aria-expanded={!isCollapsed}
         className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-muted transition-colors !rounded-none"
       >
         <div className="flex items-center gap-3">
           {bossImage && (
             <img
               src={bossImage}
-              alt={boss}
+              alt=""
               width={24}
               height={24}
               className="w-6 h-6 rounded border border-border/50 shadow-sm"
@@ -251,6 +255,7 @@ export const BossSection = memo(function BossSection({
             {items.length} item{items.length !== 1 ? 's' : ''}
           </span>
           <svg
+            aria-hidden="true"
             className={`w-4 h-4 text-muted-foreground transition-transform ${isCollapsed ? '' : 'rotate-90'}`}
             fill="none"
             stroke="currentColor"
@@ -266,8 +271,16 @@ export const BossSection = memo(function BossSection({
         <>
           {/* Mobile Cards */}
           <div className="sm:hidden border-t border-border divide-y divide-border">
-            {items.map((ir) => (
-              <div key={ir.item.id} className={`px-4 py-3 space-y-2 ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-destructive/10' : ''}`}>
+            {items.map((ir) => {
+              const tied = tiedForLead(ir.rankings)
+              const places = sharedPlaces(ir.rankings)
+              return (
+              <div
+                key={ir.item.id}
+                data-item-id={ir.item.id}
+                className={`px-4 py-3 space-y-2 ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-muted/40' : ''} ${isOfficer && onItemClick ? 'cursor-pointer active:bg-muted transition-colors' : ''}`}
+                onClick={isOfficer && onItemClick ? () => onItemClick(ir.item, ir.rankings) : undefined}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <ItemLink
@@ -276,6 +289,7 @@ export const BossSection = memo(function BossSection({
                       className={`font-medium text-13 ${isOfficer && onItemClick ? 'cursor-pointer' : ''}`}
                       onClick={isOfficer && onItemClick ? (e: React.MouseEvent) => {
                         e.preventDefault()
+                        e.stopPropagation()
                         onItemClick(ir.item, ir.rankings)
                       } : undefined}
                     />
@@ -288,30 +302,32 @@ export const BossSection = memo(function BossSection({
                   <div className="flex flex-wrap gap-x-3 gap-y-1">
                     {ir.rankings.map((ranking, index) => {
                       const isCurrentUser = activeCharacterId === ranking.character_id
-                      const canCompare = isCurrentUser && index > 0 && ir.rankings[0]
+                      // The best other raider ahead; an eligible raider only against eligible ones (MS-23)
+                      const compareWith = isCurrentUser ? comparedWith(ir.rankings, ranking) : undefined
+                      const canCompare = !!compareWith
                       return (
                         <div
                           key={index}
                           className={`flex items-baseline gap-1 ${canCompare ? 'cursor-pointer' : ''}`}
-                          onClick={canCompare && onCompare ? () => onCompare(ir.item.name, ranking, ir.rankings[0]) : undefined}
+                          onClick={canCompare && onCompare ? (e: React.MouseEvent) => {
+                            e.stopPropagation()
+                            onCompare(ir.item.name, ranking, compareWith!)
+                          } : undefined}
                         >
-                          <span className="text-11 text-foreground-muted">#{index + 1}</span>
+                          <span className="text-11 text-foreground-muted">#{places[index]}</span>
                           <span
                             className={`text-12 font-medium ${isCurrentUser ? 'underline decoration-dotted underline-offset-2' : ''}`}
-                            style={{ color: ranking.class_color }}
+                            style={{ color: classTextColor(ranking.class_color) }}
                           >
                             {ranking.player_name}
-                            {ranking.is_trial && <span className="text-warning text-11 ml-0.5">(T)</span>}
+                            {ranking.is_trial && <TrialMark className="ml-1" />}
                             {!ranking.is_eligible && <span className="text-destructive text-11 ml-0.5">⊘</span>}
                           </span>
                           <span className="text-11 text-foreground-muted inline-flex items-center gap-0.5 tabular-nums">
                             {ranking.loot_score.toFixed(decimalPlaces)}
                             {(() => {
                               const topScore = ir.rankings[0]?.loot_score ?? 0
-                              const isTiedAtTop = ir.rankings.length > 1
-                                && Math.abs(ranking.loot_score - topScore) < 0.01
-                                && Math.abs(ir.rankings[1].loot_score - topScore) < 0.01
-                              if (isTiedAtTop) return <span className="text-11 font-medium text-warning px-0.5 rounded bg-warning/15">tied</span>
+                              if (tied.includes(ranking)) return <span className="text-11 font-medium px-1 rounded bg-warning text-warning-foreground">tied</span>
                               if (index === 0 && ir.rankings[1]) {
                                 const gap = ranking.loot_score - ir.rankings[1].loot_score
                                 const threshold = Math.max(1, topScore * 0.1)
@@ -329,7 +345,8 @@ export const BossSection = memo(function BossSection({
                   <span className="text-11 text-muted-foreground">No one has ranked this item</span>
                 )}
               </div>
-            ))}
+              )
+            })}
           </div>
 
           {/* Desktop Table */}
@@ -396,6 +413,8 @@ const ItemRow = memo(function ItemRow({
   columnCount,
 }: ItemRowProps) {
   const columnIndices = Array.from({ length: columnCount }, (_, i) => i)
+  const tied = tiedForLead(ir.rankings)
+  const places = sharedPlaces(ir.rankings)
   // Officer score popover state — hover-based, per-cell
   const [hoveredPopover, setHoveredPopover] = useState<{ index: number; anchor: HTMLElement } | null>(null)
   const hideTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -416,7 +435,8 @@ const ItemRow = memo(function ItemRow({
   return (
     <tr
       id={`item-${ir.item.id}`}
-      className={`transition-colors hover:bg-muted ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-destructive/10' : ''} ${isOfficer && onItemClick ? 'cursor-pointer' : ''}`}
+      data-item-id={ir.item.id}
+      className={`transition-colors hover:bg-muted ${!ir.item.is_loot_council && ir.rankings.length === 0 ? 'bg-muted/40' : ''} ${isOfficer && onItemClick ? 'cursor-pointer' : ''}`}
       onClick={isOfficer && onItemClick ? () => onItemClick(ir.item, ir.rankings) : undefined}
     >
       <td className="px-5 py-2.5">
@@ -445,7 +465,9 @@ const ItemRow = memo(function ItemRow({
         columnIndices.map((index) => {
           const ranking = ir.rankings[index]
           const isCurrentUser = ranking && activeCharacterId === ranking.character_id
-          const canCompare = isCurrentUser && index > 0 && ir.rankings[0]
+          // The best other raider ahead; an eligible raider only against eligible ones (MS-23)
+          const compareWith = isCurrentUser ? comparedWith(ir.rankings, ranking) : undefined
+          const canCompare = !!compareWith
           return (
             <td key={index} className="px-3 py-2.5 text-center">
               {ranking ? (
@@ -457,40 +479,38 @@ const ItemRow = memo(function ItemRow({
                   } ${
                     !ranking.is_eligible ? 'opacity-50' : ''
                   }`}
-                  title={
-                    index > 0 && ir.rankings[index - 1] &&
-                    ranking.loot_score === ir.rankings[index - 1].loot_score
-                      ? 'Tied score: /roll to decide!'
-                      : undefined
-                  }
+                  title={tied.includes(ranking) ? 'Tied score: /roll to decide!' : undefined}
                   onClick={canCompare && onCompare ? (e: React.MouseEvent) => {
                     e.stopPropagation()
-                    onCompare(ir.item.name, ranking, ir.rankings[0])
+                    onCompare(ir.item.name, ranking, compareWith!)
                   } : undefined}
                   onMouseEnter={(e) => showPopover(index, e.currentTarget as HTMLElement)}
                   onMouseLeave={scheduleHide}
                 >
                   <span
                     className={`text-13 font-medium ${isCurrentUser ? 'underline decoration-dotted underline-offset-2' : ''}`}
-                    style={{ color: ranking.class_color }}
+                    style={{ color: classTextColor(ranking.class_color) }}
                   >
                     {ranking.player_name}
-                    {ranking.is_trial && (
-                      <span className="text-warning text-11 ml-0.5" title="Trial member">(T)</span>
-                    )}
+                    {ranking.is_trial && <TrialMark className="ml-1" />}
                     {!ranking.is_eligible && (
                       <span className="text-destructive text-11 ml-0.5" title={`Ineligible: ${ranking.raids_attended}/${minimumRaidDays} raids attended`}>⊘</span>
                     )}
                   </span>
                   <span className="text-11 text-foreground-muted inline-flex items-center gap-0.5 tabular-nums">
+                    {/* The columns are numbered for the whole table, so a raider who
+                        shares an earlier place says which one, as in the award dialog. */}
+                    {places[index] !== index + 1 && (
+                      <span className="relative mr-1">
+                        <span aria-hidden="true">#{places[index]}</span>
+                        <span className="sr-only">shares place {places[index]}, score </span>
+                      </span>
+                    )}
                     {ranking.loot_score.toFixed(decimalPlaces)}
-                    {/* Tied badge on all candidates sharing #1 score, close-gap on #1 only */}
+                    {/* Tied badge on every eligible raider sharing the lead, close-gap on #1 only */}
                     {(() => {
                       const topScore = ir.rankings[0]?.loot_score ?? 0
-                      const isTiedAtTop = ir.rankings.length > 1
-                        && Math.abs(ranking.loot_score - topScore) < 0.01
-                        && Math.abs(ir.rankings[1].loot_score - topScore) < 0.01
-                      if (isTiedAtTop) return <span className="ml-1 text-11 font-medium text-warning px-1 py-px rounded bg-warning/15">tied</span>
+                      if (tied.includes(ranking)) return <span className="ml-1 text-11 font-medium px-1 py-px rounded bg-warning text-warning-foreground">tied</span>
                       if (index === 0 && ir.rankings[1]) {
                         const gap = ranking.loot_score - ir.rankings[1].loot_score
                         const threshold = Math.max(1, topScore * 0.1)
@@ -519,7 +539,7 @@ const ItemRow = memo(function ItemRow({
                   )}
                 </div>
               ) : (
-                <span className="text-muted-foreground">·</span>
+                <span className="text-muted-foreground" aria-hidden="true">·</span>
               )}
             </td>
           )

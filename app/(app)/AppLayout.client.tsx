@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { useState, useEffect } from 'react'
+import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import Link from 'next/link'
 import Sidebar from '@/app/components/Sidebar'
@@ -16,7 +17,9 @@ import { useGuildContext } from '@/app/contexts/GuildContext'
 import { DeploymentCheck } from '@/app/components/DeploymentCheck'
 import { KonamiEasterEgg } from '@/app/components/KonamiEasterEgg'
 import { Card } from '@/components/ui/card'
-import ForeverAnnouncementModal from '@/app/components/ForeverAnnouncementModal'
+import { ErrorState } from '@/components/ui/error-state'
+
+const GuildModalFromUrl = dynamic(() => import('@/app/components/GuildModalFromUrl'), { ssr: false })
 
 function AppLayoutContent({
   children,
@@ -24,7 +27,7 @@ function AppLayoutContent({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
-  const { user, loading, activeGuild, activeCharacter } = useGuildContext()
+  const { user, loading, loadFailed, refreshGuilds, activeGuild, activeCharacter } = useGuildContext()
   const { sidebarWidth, isResizing, isMobile, isMobileMenuOpen, closeMobileMenu } = useSidebar()
 
   // Lock body scroll when mobile menu is open
@@ -249,7 +252,17 @@ function AppLayoutContent({
         {/* Max-width container for content */}
         <div className={`w-full ${isMobile ? 'pt-14' : ''}`}>
           <div className="max-w-7xl mx-auto" key={`${activeGuild?.id || 'no-guild'}-${activeCharacter?.id || 'no-char'}`}>
-            {children}
+            {loadFailed && !activeGuild ? (
+              // Every page reads a missing guild as "you have none" and offers to create one.
+              <div className="p-4 sm:p-6 lg:p-8">
+                <ErrorState
+                  message="Couldn't load your data. Check your connection and try again."
+                  onRetry={refreshGuilds}
+                  variant="card"
+                  size="lg"
+                />
+              </div>
+            ) : children}
           </div>
         </div>
       </main>
@@ -268,7 +281,7 @@ export default function AppLayout({
       <SidebarProvider>
         <DeploymentCheck />
         <KonamiEasterEgg />
-        <ForeverAnnouncementModal />
+        <GuildModalFromUrl />
         <AppLayoutContent>{children}</AppLayoutContent>
       </SidebarProvider>
     </AccentColorProvider>

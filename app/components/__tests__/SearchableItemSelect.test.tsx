@@ -50,3 +50,58 @@ describe('SearchableItemSelect lockedTitle', () => {
     expect(screen.queryByRole('img', { name: 'Locked rank' })).toBeNull()
   })
 })
+
+describe('SearchableItemSelect keyboard', () => {
+  it('selects an item with the keyboard and gives focus back to the field', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<SearchableItemSelect items={ITEMS} value="" onChange={onChange} mobile />)
+
+    screen.getByRole('combobox').focus()
+    await user.keyboard('{Enter}')
+    screen.getByRole('button', { name: /Other Item/ }).focus()
+    await user.keyboard('{Enter}')
+
+    expect(onChange).toHaveBeenCalledWith('i2')
+    expect(document.activeElement).toBe(screen.getByRole('combobox'))
+  })
+
+  it('selects on a press in the full-screen list, which sits outside the field', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<SearchableItemSelect items={ITEMS} value="" onChange={onChange} mobile />)
+
+    await user.click(screen.getByRole('combobox'))
+    await new Promise(resolve => setTimeout(resolve, 5))
+    await user.click(screen.getByRole('button', { name: /Other Item/ }))
+
+    expect(onChange).toHaveBeenCalledWith('i2')
+  })
+
+  it('clears with Enter on the clear button without opening the list', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<SearchableItemSelect items={ITEMS} value="i1" onChange={onChange} />)
+
+    screen.getByRole('button', { name: 'Clear selection' }).focus()
+    await user.keyboard('{Enter}')
+
+    expect(onChange).toHaveBeenCalledWith('')
+    expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('closes on Escape and marks the key as handled, so a dialog around it stays open', async () => {
+    const user = userEvent.setup()
+    let handled: boolean | undefined
+    const onKeyDown = (e: KeyboardEvent) => { handled = e.defaultPrevented }
+    document.addEventListener('keydown', onKeyDown)
+    render(<SearchableItemSelect items={ITEMS} value="" onChange={vi.fn()} mobile />)
+
+    await user.click(screen.getByRole('combobox'))
+    await user.keyboard('{Escape}')
+    document.removeEventListener('keydown', onKeyDown)
+
+    expect(handled).toBe(true)
+    expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('false')
+  })
+})

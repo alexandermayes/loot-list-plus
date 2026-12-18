@@ -65,8 +65,8 @@ const LIST_MODE_FALLBACK_REASON = "Couldn't change the list mode. Try again."
 const formatList = (names: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names)
 
 const LIST_MODE_OPTIONS: { value: ListMode; label: string }[] = [
-  { value: 'known', label: 'Known' },
-  { value: 'discovery', label: 'Discovery' },
+  { value: 'known', label: 'Ranked items' },
+  { value: 'discovery', label: 'Gear needs' },
 ]
 
 export function CompactRaidToggle({
@@ -81,7 +81,8 @@ export function CompactRaidToggle({
   const showListModeControl = listMode?.canManage === true
   const showDiscoveryBadge = listMode !== undefined && !listMode.canManage && tier.list_mode === 'discovery'
   // The row wraps (name, then the controls) only when it carries the extra
-  // control, so rows on other expansions keep their single-line layout.
+  // control, so rows on other expansions keep their single-line layout. It wraps
+  // by its own width, not by breakpoints: phase cards stay narrow on wide screens.
   const wraps = showListModeControl || showDiscoveryBadge
 
   return (
@@ -94,7 +95,7 @@ export function CompactRaidToggle({
     >
       <div className={wraps ? 'flex flex-wrap items-center gap-2' : 'flex items-center gap-3'}>
         {/* Icon + Name */}
-        <div className={`flex items-center gap-2 min-w-0 ${wraps ? 'w-full sm:w-auto sm:flex-1' : 'flex-1'}`}>
+        <div className={`flex items-center gap-2 min-w-0 ${wraps ? 'grow basis-32' : 'flex-1'}`}>
           <img
             src={getRaidIcon(tier.name, game)}
             alt={tier.name}
@@ -106,11 +107,11 @@ export function CompactRaidToggle({
         </div>
 
         {/* Toggles */}
-        <div className={wraps ? 'flex flex-wrap items-center gap-2 sm:flex-shrink-0' : 'flex items-center gap-3 flex-shrink-0'}>
+        <div className={wraps ? 'flex flex-wrap items-center gap-2' : 'flex items-center gap-3 flex-shrink-0'}>
           {showListModeControl && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-11 text-muted-foreground">List mode</span>
-              <div role="group" aria-label={`List mode for ${tier.name}`}>
+              <div role="group" aria-label={`List mode for ${tier.name}`} className="whitespace-nowrap">
                 <SegmentedControl
                   size="sm"
                   options={LIST_MODE_OPTIONS}
@@ -121,27 +122,29 @@ export function CompactRaidToggle({
               </div>
             </div>
           )}
-          {showDiscoveryBadge && <Badge variant="outline">Discovery</Badge>}
+          {showDiscoveryBadge && <Badge variant="outline">Gear needs</Badge>}
 
-          <label className="flex items-center gap-1.5 cursor-pointer" title="Include in loot lists">
-            <span className="text-11 text-muted-foreground">Loot</span>
-            <Switch
-              checked={tier.is_guild_active}
-              onCheckedChange={() => onToggleActive(tier.id, tier.is_guild_active)}
-              disabled={isUpdating}
-              className="data-[state=checked]:bg-accent scale-90"
-            />
-          </label>
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-1.5 cursor-pointer" title="Include in loot lists">
+              <span className="text-11 text-muted-foreground">Loot</span>
+              <Switch
+                checked={tier.is_guild_active}
+                onCheckedChange={() => onToggleActive(tier.id, tier.is_guild_active)}
+                disabled={isUpdating}
+                className="data-[state=checked]:bg-accent scale-90"
+              />
+            </label>
 
-          <label className="flex items-center gap-1.5 cursor-pointer" title="Show rankings to players">
-            <span className="text-11 text-muted-foreground">Ranks</span>
-            <Switch
-              checked={tier.master_sheet_visible && tier.is_guild_active}
-              onCheckedChange={() => onToggleRankings(tier.id, tier.master_sheet_visible)}
-              disabled={isUpdating || !tier.is_guild_active}
-              className="data-[state=checked]:bg-green-600 scale-90"
-            />
-          </label>
+            <label className="flex items-center gap-1.5 cursor-pointer" title="Show rankings to players">
+              <span className="text-11 text-muted-foreground">Ranks</span>
+              <Switch
+                checked={tier.master_sheet_visible && tier.is_guild_active}
+                onCheckedChange={() => onToggleRankings(tier.id, tier.master_sheet_visible)}
+                disabled={isUpdating || !tier.is_guild_active}
+                className="data-[state=checked]:bg-green-600 scale-90"
+              />
+            </label>
+          </div>
         </div>
       </div>
 
@@ -561,9 +564,9 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
     // Both directions ask first.
     if (nextMode === 'discovery') {
       confirm({
-        title: `Switch ${tier.name} to Discovery?`,
+        title: `Switch ${tier.name} to gear needs?`,
         description: 'Raiders will pick five gear needs instead of ranking items. If you switch back later, those needs are cleared.',
-        confirmLabel: 'Switch to Discovery',
+        confirmLabel: 'Switch to gear needs',
         cancelLabel: 'Not now',
         variant: 'default',
         onConfirm: () => applyListMode(tierId, nextMode),

@@ -7,6 +7,7 @@ import { trackClientEvent } from '@/utils/analytics/client'
 import Image from 'next/image'
 import ParallaxItem from './ParallaxItem'
 import MagneticButton from './MagneticButton'
+import LootBeam from './LootBeam'
 
 const APP_URL = 'https://www.lootlistplus.com'
 
@@ -20,6 +21,9 @@ export default function LandingCTA() {
 
   return (
     <section id="cta" className="relative pt-16 md:pt-24 pb-32 md:pb-40 bg-[#080808]">
+      {/* A legendary loot beam rising behind the closing pitch */}
+      <LootBeam className="absolute inset-0" />
+
       <div className="absolute inset-0 max-w-[1440px] mx-auto">
         {/* 7. Tusks of Mannoroth - bottom left */}
         <ParallaxItem

@@ -31,6 +31,7 @@ interface Call { table: string; op: Op; filters: Filter[]; payload?: unknown }
 interface Fixture {
   raid_tiers: Row[]
   loot_items: Row[]
+  guild_settings?: Row[]
   errorOn?: Partial<Record<string, string>>
 }
 
@@ -53,6 +54,7 @@ function makeClient(fixture: Fixture) {
   const tables: Record<string, Row[]> = {
     raid_tiers: fixture.raid_tiers,
     loot_items: fixture.loot_items,
+    guild_settings: fixture.guild_settings ?? [],
   }
 
   const client = {
@@ -66,6 +68,7 @@ function makeClient(fixture: Fixture) {
         update: (payload: unknown) => { call.op = 'update'; call.payload = payload; return builder },
         delete: () => { call.op = 'delete'; return builder },
         eq: (col: string, val: unknown) => { call.filters.push(['eq', col, val]); return builder },
+        single: async () => ({ data: applyFilters(tables[table] ?? [], call.filters)[0] ?? null, error: null }),
         in: (col: string, val: unknown) => { call.filters.push(['in', col, val]); return builder },
         then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
           const errorMsg = fixture.errorOn?.[table]
@@ -175,6 +178,29 @@ describe('POST /api/admin/sheet-import', () => {
     expect(updates[0].payload).toEqual({ classification: 'Reserved' })
     expect(updates.some((c) => c.filters.some(([, , val]) => val === NEED_ID))).toBe(false)
     expect(json.itemsUpdated).toBe(1)
+  })
+
+  describe('settings picked in the preview', () => {
+    const settingsCSV = ',,Max Attendence Bonus,4,0.9,\n,,Number of Raid Days a Week,3,Pick from 1-5,Region'
+    const run = async (settingsFields?: string[]) => {
+      const calls = setClient({ ...baseFixture(), guild_settings: [{ guild_id: GUILD_ID, max_attendance_bonus: 1, raid_days_per_week: 2 }] })
+      const res = await post({ itemsCSV: undefined, settingsCSV, settingsFields })
+      expect(res.status).toBe(200)
+      const update = calls.find((c) => c.table === 'guild_settings' && c.op === 'update')
+      const payload = { ...(update?.payload as Row | undefined) }
+      delete payload.updated_at
+      return update ? payload : null
+    }
+
+    it('applies only the ticked changes', async () => {
+      expect(await run(['raid_days_per_week'])).toEqual({ raid_days_per_week: 3 })
+    })
+    it('writes nothing when every change is unticked', async () => {
+      expect(await run([])).toBeNull()
+    })
+    it('applies everything when no choice is sent', async () => {
+      expect(await run()).toMatchObject({ raid_days_per_week: 3, max_attendance_bonus: 4 })
+    })
   })
 
   it('answers the existing 400 when the loot_items read errors, with no update', async () => {

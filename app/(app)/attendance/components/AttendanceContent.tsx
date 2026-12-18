@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { AttendanceStatsSkeleton, TableSkeleton } from '@/components/ui/skeletons'
 import { ErrorState } from '@/components/ui/error-state'
 import { Heading } from '@/components/ui/typography'
-import { computeAttendance, getRankModifier, resolveStatus, getAttendanceWindowEnd, getAttendanceWindowStart } from '@/domain/scoring'
+import { computeAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart } from '@/domain/scoring'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getWclReportUrl } from '@/lib/warcraftlogs'
@@ -19,9 +19,12 @@ import { isDateScheduled } from '@/domain/raid-team/schedule-history'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { TeamSelector } from '@/app/components/TeamSelector'
-import { paginatedSelect } from '@/utils/supabase/paginate'
+import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
+import { describeYourRaids, getRaidState, RAID_STATES, type RaidState, type YourRaid } from './your-raids'
+import { YourRaids } from './YourRaids'
+import { classTextColor } from '@/lib/class-text-color'
 
 // Guild settings row shape used by the attendance views. Mirrors the guild
 // settings shape used elsewhere (e.g. MasterSheetContent): the explicit fields
@@ -65,19 +68,6 @@ interface RaidEvent {
   raid_team_id?: string | null
 }
 
-interface AttendanceRecord {
-  raid_event_id: string
-  signed_up: boolean
-  attended: boolean
-  no_call_no_show: boolean
-  was_late?: boolean
-  was_benched?: boolean
-  raid_event: {
-    raid_date: string
-    notes: string | null
-  }
-}
-
 interface GuildRaider {
   id: string
   name: string
@@ -86,6 +76,7 @@ interface GuildRaider {
   classColor: string
   attendanceScore: number
   raidsInWindow: number
+  countedEventIds: string[]
   attendance: Map<string, AttendanceStatus>
   /** null = no team membership (raider only owes null-team events) */
   raidTeamId: string | null
@@ -110,6 +101,26 @@ interface WeekGroup {
   raids: RaidEvent[]
 }
 
+/** A failed read must not pass for "nothing there". No row (PGRST116) is a real answer. */
+function assertRead(result: { error?: { code?: string } | null }) {
+  if (result.error && result.error.code !== 'PGRST116') throw result.error
+}
+
+const cellStyle: Record<RaidState, string> = {
+  attended: 'bg-success/30 text-success',
+  late: 'bg-warning/30 text-warning',
+  benched: 'bg-accent/30 text-accent',
+  'signed-up': 'bg-accent/30 text-accent',
+  'no-show': 'bg-destructive/30 text-destructive',
+  excused: 'bg-muted text-muted-foreground',
+  empty: 'bg-muted text-foreground-muted',
+}
+
+// Cells that are not about this raider's own record get their own glyph, so a
+// future raid or another team's raid never reads as a missing record.
+const UPCOMING = { glyph: '·', label: 'Upcoming' }
+const OTHER_TEAM = { glyph: '○', label: "Other team's raid" }
+
 interface AttendanceContentProps {
   // Server-rendered heading from page.tsx — LCP target until the client
   // takes over with the same markup.
@@ -118,7 +129,10 @@ interface AttendanceContentProps {
 
 export default function AttendanceContent({ serverHeading }: AttendanceContentProps = {}) {
   // Personal attendance state
-  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([])
+  const [reloadKey, setReloadKey] = useState(0)
+  const [yourRaids, setYourRaids] = useState<YourRaid[]>([])
+  // False when the chosen team isn't the active character's team.
+  const [onSelectedTeam, setOnSelectedTeam] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const { user, isOfficer } = useGuildContext()
@@ -347,17 +361,25 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
   }, [guildRaiders, sortBy, sortDirection])
 
   useEffect(() => {
+    // Switching team mid-load must not let the older answer land last.
+    let stale = false
+    const isStale = () => stale
+
     const loadData = async () => {
       if (!user) return
       setLoading(true)
+      setError(null)
 
       try {
         // Get active character
-        const { data: activeCharData } = await supabase
+        const activeCharResult = await supabase
           .from('user_active_characters')
           .select('active_character_id, active_guild_id')
           .eq('user_id', user.id)
           .single()
+        assertRead(activeCharResult)
+        if (isStale()) return
+        const activeCharData = activeCharResult.data
 
         if (!activeCharData?.active_character_id || !activeCharData?.active_guild_id) {
           return
@@ -400,6 +422,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
             .single()
         ])
 
+        if (isStale()) return
+        assertRead(guildResult)
+        assertRead(membershipResult)
+
         // Check critical queries for errors
         if (characterResult.error) {
           console.error('Failed to load character data:', characterResult.error)
@@ -433,12 +459,15 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         let raidStartDate: string | null = null
         let expansionRaidDays: typeof expansionRaidSchedule = null
         if (guildData?.active_expansion_id) {
-          const { data: expansionData } = await supabase
+          const expansionResult = await supabase
             .from('expansions')
             .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, timezone')
             .eq('id', guildData.active_expansion_id)
             .single()
 
+          assertRead(expansionResult)
+          if (isStale()) return
+          const expansionData = expansionResult.data
           raidStartDate = expansionData?.raid_start_date || null
           setExpansionStartDate(raidStartDate)
 
@@ -563,7 +592,9 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         if (activeTeamId) {
           raidEventsQuery = raidEventsQuery.or(`raid_team_id.eq.${activeTeamId},raid_team_id.is.null`)
         }
-        const { data: raidEventsData } = await raidEventsQuery
+        const raidEventsResult = await raidEventsQuery
+        assertRead(raidEventsResult)
+        const raidEventsData = raidEventsResult.data
 
         // Filter to only show raid days that match the configured schedule
         // When a team is selected, use team-resolved days (may be a subset of guild days)
@@ -591,7 +622,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // Paginated — historical events × ~30 records each easily exceeds the
         // 1000-row PostgREST cap, which silently drops raids from the visible
         // grid because their existing-attendance flag goes missing.
-        const existingAttendance = await paginatedSelect<{ raid_event_id: string }>((start, end) =>
+        const existingAttendance = await selectAllPagesOrThrow<{ raid_event_id: string }>('tracked raids', (start, end) =>
           supabase
             .from('attendance_records')
             .select('raid_event_id')
@@ -632,6 +663,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           return isDateScheduled(event.raid_date, eventDay, raidDays as number[], activeTeam?.schedule_history ?? null)
         })
 
+        if (isStale()) return
         setGuildRaidEvents(filteredRaidEvents)
 
         // GH #119: flag tracked raids that fall outside the scored schedule.
@@ -655,46 +687,15 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
             : null
         )
 
-        // Get attendance records for personal view (use same tracked window)
-        const { data: recordsData } = await supabase
-          .from('attendance_records')
-          .select(`
-            raid_event_id,
-            signed_up,
-            attended,
-            no_call_no_show,
-            raid_event:raid_events!inner (
-              raid_date,
-              notes,
-              guild_id
-            )
-          `)
-          .eq('character_id', characterData.id)
-          .eq('raid_event.guild_id', activeCharData.active_guild_id)
-          .gte('raid_event.raid_date', toDateString(lowerBound))
-          .lte('raid_event.raid_date', toDateString(periodEnd))
-
-        if (recordsData) {
-          type SortableRecord = { raid_event?: { raid_date?: string } | { raid_date?: string }[] | null }
-          const getRaidDate = (rec: SortableRecord): string => {
-            const ev = Array.isArray(rec.raid_event) ? rec.raid_event[0] : rec.raid_event
-            return ev?.raid_date ?? ''
-          }
-          const sorted = [...recordsData].sort((a, b) =>
-            getRaidDate(b as SortableRecord).localeCompare(getRaidDate(a as SortableRecord))
-          )
-          setAttendanceRecords(sorted as unknown as AttendanceRecord[])
-        }
-
         // Load guild-wide attendance data (includes score for all characters)
         // Pass filteredRaidEvents (schedule-filtered) so computeAttendance matches the overview
-        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, raidDays as number[], raidStartDate, weeks)
+        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, raidDays as number[], raidStartDate, weeks, isStale)
       } catch (error) {
+        if (isStale()) return
         console.error('Failed to load attendance data:', error)
         setError("Couldn't load attendance data. Check your connection and try again.")
-        showNotification('error', "Couldn't load attendance data. Try refreshing the page.")
       } finally {
-        setLoading(false)
+        if (!isStale()) setLoading(false)
       }
     }
 
@@ -703,10 +704,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       setError("Couldn't load attendance data. Check your connection and try again.")
       setLoading(false)
     })
-  }, [user, activeTeamId])
+    return () => { stale = true }
+  }, [user, activeTeamId, reloadKey])
 
-  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId?: string, raidDays: number[] = [], raidStartDate: string | null = null, rollingWeeks?: number) => {
-    try {
+  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId?: string, raidDays: number[] = [], raidStartDate: string | null = null, rollingWeeks?: number, isStale: () => boolean = () => false) => {
       const raidEventIds = raidEvents.map(r => r.id)
       const raidDaysPerWeek = raidDays.length || settings?.raid_days_per_week || 2
       // The engine must score the same rolling window this page fetched with.
@@ -748,7 +749,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // M raid events easily breaks the 1000-row PostgREST cap (40×28 = 1,120
         // for a 4-week window). Truncation silently corrupts every score on
         // the page.
-        paginatedSelect<AttendanceRow>((start, end) =>
+        selectAllPagesOrThrow<AttendanceRow>('attendance records', (start, end) =>
           supabase
             .from('attendance_records')
             .select('raid_event_id, character_id, signed_up, attended, no_call_no_show, was_late, was_benched, is_excused, points_override')
@@ -771,7 +772,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // or event filter and on an active guild crosses 1000 rows within
         // weeks, silently breaking fill-in credit at scale.
         activeTeamId
-          ? paginatedSelect<FillInRow>((start, end) =>
+          ? selectAllPagesOrThrow<FillInRow>('fill-in attendance', (start, end) =>
               supabase
                 .from('attendance_records')
                 .select('raid_event_id, character_id, attended')
@@ -798,7 +799,18 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
       const allAttendance = attendanceRecords
 
-      if (!membersResponse?.members || membersResponse.members.length === 0 || raidEvents.length === 0) {
+      if (!membersResponse?.members) throw new Error('guild members read failed')
+      assertRead(teamMembersResult)
+      if (isStale()) return
+
+      // The personal numbers below are only set when they can be worked out, so
+      // start from none instead of the previously chosen team's.
+      setAttendanceScore(0)
+      setTrackedRaidCount(null)
+      setYourRaids([])
+      setOnSelectedTeam(!teamCharacterIds || !activeCharacterId || teamCharacterIds.has(activeCharacterId))
+
+      if (membersResponse.members.length === 0 || raidEvents.length === 0) {
         setGuildRaiders([])
         return
       }
@@ -864,13 +876,16 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         }
         // Fetch event dates for the fill-in events
         if (otherEventIds.size > 0) {
-          const { data: fillInEventData } = await supabase
-            .from('raid_events')
-            .select('id, raid_date')
-            .in('id', Array.from(otherEventIds))
-            .eq('is_skipped', false)
-          for (const e of (fillInEventData || [])) {
-            fillInEventMap.set(e.id, e)
+          const fillInResults = await Promise.all(chunkIds([...otherEventIds]).map(ids =>
+            supabase
+              .from('raid_events')
+              .select('id, raid_date')
+              .in('id', ids)
+              .eq('is_skipped', false)
+          ))
+          for (const result of fillInResults) {
+            assertRead(result)
+            for (const e of result.data || []) fillInEventMap.set(e.id, e)
           }
         }
       }
@@ -927,11 +942,13 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           classColor: char.class?.color_hex || '#ffffff',
           attendanceScore: result.score,
           raidsInWindow: result.raidsInWindow,
+          countedEventIds: result.countedEventIds ?? [],
           attendance: charAttendance,
           raidTeamId: raiderTeamId,
         }
       })
 
+      if (isStale()) return
       setGuildRaiders(raiders)
 
       // Set personal attendance score from guild computation.
@@ -941,7 +958,16 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         if (myRaider) {
           setAttendanceScore(myRaider.attendanceScore)
           setTrackedRaidCount(myRaider.raidsInWindow)
-        } else {
+          setYourRaids(describeYourRaids({
+            raids: raidEvents,
+            attendance: myRaider.attendance,
+            countedEventIds: myRaider.countedEventIds,
+            raidTeamId: myRaider.raidTeamId,
+            today: todayStr,
+            rollingWeeks: rollingWeeks ?? settings?.rolling_attendance_weeks ?? 4,
+            weekResetDay: settings?.week_reset_day,
+          }))
+        } else if (!teamCharacterIds) {
           // Active character not in guild member list (e.g. left guild) but may
           // have attendance records. Fall back to computing from raw data.
           const charAttendance = attendanceByCharacter[activeCharacterId]
@@ -977,44 +1003,6 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           }
         }
       }
-    } catch (error) {
-      console.error('Failed to load guild attendance data:', error)
-      showNotification('error', "Couldn't load guild attendance data. Try refreshing the page.")
-    }
-  }
-
-  const getAttendanceState = (status: AttendanceStatus | undefined): string => {
-    if (!status) return 'empty'
-    const resolved = resolveStatus(status)
-    // Map domain status names to display names used by getCellStyle/getCellLabel
-    if (resolved === 'signed_up') return 'signed-up'
-    if (resolved === 'no_show') return 'no-show'
-    if (resolved === 'absent') return 'empty'
-    return resolved // attended, late, benched, excused pass through
-  }
-
-  const getCellStyle = (state: string): string => {
-    switch (state) {
-      case 'attended': return 'bg-success/30 text-success'
-      case 'late': return 'bg-warning/30 text-warning'
-      case 'benched': return 'bg-accent/30 text-accent'
-      case 'signed-up': return 'bg-accent/30 text-accent'
-      case 'no-show': return 'bg-destructive/30 text-destructive'
-      case 'excused': return 'bg-muted text-muted-foreground'
-      default: return 'bg-muted text-foreground-muted'
-    }
-  }
-
-  const getCellLabel = (state: string): string => {
-    switch (state) {
-      case 'attended': return 'A'
-      case 'late': return 'L'
-      case 'benched': return 'B'
-      case 'signed-up': return 'S'
-      case 'no-show': return 'X'
-      case 'excused': return 'E'
-      default: return '-'
-    }
   }
 
   const formatShortDate = (dateString: string): string => {
@@ -1033,10 +1021,12 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     trackClientEvent('attendance_tab_changed', { tab_name: column })
   }
 
+  const todayStr = toDateString(new Date())
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
       {/* Header - Always visible */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
         {serverHeading ?? (
           <div>
             <Heading level={1}>Attendance</Heading>
@@ -1089,17 +1079,23 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       ) : error ? (
         <ErrorState
           message={error}
-          onRetry={() => window.location.reload()}
+          onRetry={() => setReloadKey(n => n + 1)}
           size="lg"
           variant="card"
         />
       ) : (
         <>
           {/* Personal Summary Cards */}
-          {activeCharacter && (
+          {activeCharacter && !onSelectedTeam && (
+            // Proposed copy; owner sign-off is pending.
+            <p className="text-14 text-muted-foreground">
+              {activeCharacter.name} isn&apos;t on {activeTeam?.name ?? 'this team'}, so there is no attendance to show for you here.
+            </p>
+          )}
+          {activeCharacter && onSelectedTeam && (
         <>
           <div className="flex items-center gap-2 mb-2">
-            <span className="text-14 font-medium" style={{ color: (activeCharacter.class as { color_hex?: string } | null)?.color_hex || '#fff' }}>
+            <span className="text-14 font-medium" style={{ color: classTextColor((activeCharacter.class as { color_hex?: string } | null)?.color_hex) }}>
               {activeCharacter.name}
             </span>
             <span className="text-foreground-muted text-13">• Your attendance</span>
@@ -1116,7 +1112,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                 attendanceScore >= (guildSettings?.max_attendance_bonus || 8) * 0.5 ? 'text-warning' :
                 'text-destructive'
               }`}>
-                {attendanceScore.toFixed(guildSettings?.decimal_places || 2)} <span className="text-14 sm:text-18 text-muted-foreground">/ {(guildSettings?.max_attendance_bonus || 8).toFixed(guildSettings?.decimal_places || 2)}</span>
+                {attendanceScore.toFixed(guildSettings?.decimal_places || 2)} <span className="block sm:inline mt-1 sm:mt-0 text-14 sm:text-18 text-muted-foreground">/ {(guildSettings?.max_attendance_bonus || 8).toFixed(guildSettings?.decimal_places || 2)}</span>
               </p>
             </Card>
 
@@ -1131,11 +1127,12 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
             <Card className="p-3 sm:p-6">
               <p className="text-muted-foreground text-xs sm:text-sm mb-1 inline-flex items-center gap-1">Tracked raids <InfoTooltip content="Total raids logged within the rolling attendance window. Your attendance rate is based on how many of these you attended." iconSize={12} /></p>
               <p className="text-28 sm:text-42 font-bold text-foreground leading-none">
-                {trackedRaidCount ?? guildRaidEvents.length}
+                {trackedRaidCount ?? 0}
               </p>
               <p className="text-muted-foreground text-xs sm:text-sm mt-2"><span className="hidden sm:inline">Last {guildSettings?.rolling_attendance_weeks || 4} reset weeks</span><span className="sm:hidden">{guildSettings?.rolling_attendance_weeks || 4}wk window</span></p>
             </Card>
           </div>
+          <YourRaids raids={yourRaids} teams={teams} />
         </>
       )}
 
@@ -1154,6 +1151,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               variant={sortBy === 'score' ? 'accent-subtle' : 'ghost'}
               size="sm"
               onClick={() => toggleSort('score')}
+              aria-pressed={sortBy === 'score'}
               className="text-12"
             >
               Credit
@@ -1163,6 +1161,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               variant={sortBy === 'name' ? 'accent-subtle' : 'ghost'}
               size="sm"
               onClick={() => toggleSort('name')}
+              aria-pressed={sortBy === 'name'}
               className="text-12"
             >
               Name
@@ -1171,30 +1170,34 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           </div>
         </div>
 
-        {guildRaiders.length === 0 ? (
+        {guildRaidEvents.length === 0 ? (
+          <div className="p-8 text-center">
+            <HugeiconsIcon icon={Calendar01Icon} size={48} className="text-foreground-muted mx-auto mb-3" />
+            <p className="text-foreground-muted">No raid events in the attendance window. Your score updates after first pull.</p>
+          </div>
+        ) : guildRaiders.length === 0 ? (
           <div className="p-8 text-center">
             <HugeiconsIcon icon={Calendar01Icon} size={48} className="text-foreground-muted mx-auto mb-3" />
             <p className="text-foreground-muted">No raiders with loot lists</p>
             <p className="text-foreground-muted text-sm mt-1">Guild members with loot submissions will appear here</p>
           </div>
-        ) : guildRaidEvents.length === 0 ? (
-          <div className="p-8 text-center">
-            <HugeiconsIcon icon={Calendar01Icon} size={48} className="text-foreground-muted mx-auto mb-3" />
-            <p className="text-foreground-muted">No raid events in the attendance window. Your score updates after first pull.</p>
-          </div>
         ) : (
-          <div className="-mx-4 sm:mx-0 overflow-x-auto max-h-[calc(100vh-356px)] sm:max-h-[calc(100vh-300px)] overflow-y-auto">
+          <div
+            role="region"
+            aria-label="Attendance by raid"
+            tabIndex={0}
+            className="overflow-x-auto max-h-[calc(100vh-356px)] sm:max-h-[calc(100vh-300px)] overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
             <table className="w-full min-w-max">
               {/* Header row with week groupings */}
-              <thead className="sticky top-14 sm:top-0 z-20">
+              <thead className="sticky top-0 z-20">
                 <tr className="bg-background-subtle">
-                  <th className="sticky left-0 z-20 bg-background-subtle px-2 sm:px-3 py-2 text-left text-11 font-medium text-foreground-muted min-w-[80px] sm:min-w-[120px]">
+                  <th className="sticky left-0 z-20 bg-background-subtle px-2 sm:px-3 py-2 text-left text-11 font-medium text-foreground-muted w-[96px] min-w-[96px] max-w-[96px] sm:w-[140px] sm:min-w-[140px] sm:max-w-[140px]">
                     Character
                   </th>
-                  <th className="sticky left-[80px] sm:left-[120px] z-20 bg-background-subtle px-2 py-2 text-left text-11 font-medium text-foreground-muted min-w-[56px] sm:min-w-[80px] hidden sm:table-cell">
+                  <th className="sticky sm:left-[140px] z-20 bg-background-subtle px-2 py-2 text-left text-11 font-medium text-foreground-muted w-[96px] min-w-[96px] max-w-[96px] hidden sm:table-cell">
                     Role
                   </th>
-                  <th className="sticky left-[80px] sm:left-[200px] z-20 bg-background-subtle px-2 py-2 text-center text-11 font-medium text-foreground-muted min-w-[48px] sm:min-w-[56px]">
+                  <th className="sticky left-[96px] sm:left-[236px] z-20 bg-background-subtle px-2 py-2 text-center text-11 font-medium text-foreground-muted min-w-[48px] sm:min-w-[56px]">
                     Credit
                   </th>
                   {/* Week grouping headers */}
@@ -1217,10 +1220,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                   ))}
                 </tr>
                 {/* Sub-header for individual dates */}
-                <tr className="bg-background-subtle/80">
-                  <th className="sticky left-0 z-20 bg-background-subtle/80 px-2 sm:px-3 py-1.5" />
-                  <th className="sticky left-[80px] sm:left-[120px] z-20 bg-background-subtle/80 px-2 py-1.5 hidden sm:table-cell" />
-                  <th className="sticky left-[80px] sm:left-[200px] z-20 bg-background-subtle/80 px-2 py-1.5" />
+                <tr className="bg-background-subtle">
+                  <th className="sticky left-0 z-20 bg-background-subtle px-2 sm:px-3 py-1.5" />
+                  <th className="sticky sm:left-[140px] z-20 bg-background-subtle px-2 py-1.5 hidden sm:table-cell" />
+                  <th className="sticky left-[96px] sm:left-[236px] z-20 bg-background-subtle px-2 py-1.5" />
                   {raidsByWeek.flatMap(week =>
                     week.raids.map(raid => (
                       <th
@@ -1231,14 +1234,14 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                             : week.isUpcoming
                               ? 'bg-muted/50 text-muted-foreground/50'
                               : week.isMostRecent
-                                ? 'bg-success/5 text-success/70'
+                                ? 'bg-success/5 text-success'
                                 : 'bg-accent/5 text-accent/50'
                         }`}
                       >
                         <span className="inline-flex items-center gap-0.5 justify-center">
                           {!activeTeamId && raid.raid_team_id && (() => {
                             const t = teams.find(tm => tm.id === raid.raid_team_id)
-                            return t ? <span className="inline-block w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: t.color_hex }} title={t.name} /> : null
+                            return t ? <span role="img" aria-label={t.name} className="inline-block w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: t.color_hex }} title={t.name} /> : null
                           })()}
                           {raid.wcl_report_code ? (
                             <a
@@ -1262,15 +1265,15 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               <tbody className="divide-y divide-border">
                 {sortedRaiders.map(raider => (
                   <tr key={raider.id} className="hover:bg-muted transition-colors">
-                    <td className="sticky left-0 z-10 bg-background-elevated px-2 sm:px-3 py-2.5">
-                      <span className="font-medium text-12 sm:text-13" style={{ color: raider.classColor }}>
+                    <th scope="row" className="sticky left-0 z-10 bg-background-elevated px-2 sm:px-3 py-2.5 text-left font-normal truncate max-w-[96px] sm:max-w-[140px]" title={raider.name}>
+                      <span className="font-medium text-12 sm:text-13" style={{ color: classTextColor(raider.classColor) }}>
                         {raider.name}
                       </span>
-                    </td>
-                    <td className="sticky left-[80px] sm:left-[120px] z-10 bg-background-elevated px-2 py-2.5 text-11 sm:text-12 text-muted-foreground hidden sm:table-cell">
+                    </th>
+                    <td className="sticky sm:left-[140px] z-10 bg-background-elevated px-2 py-2.5 text-11 sm:text-12 text-muted-foreground truncate max-w-[96px] hidden sm:table-cell" title={raider.role}>
                       {raider.role}
                     </td>
-                    <td className="sticky left-[80px] sm:left-[200px] z-10 bg-background-elevated px-2 py-2.5 text-center">
+                    <td className="sticky left-[96px] sm:left-[236px] z-10 bg-background-elevated px-2 py-2.5 text-center">
                       <span className={`font-semibold text-13 tabular-nums ${
                         raider.attendanceScore >= (guildSettings?.max_attendance_bonus || 8) * 0.75 ? 'text-success' :
                         raider.attendanceScore >= (guildSettings?.max_attendance_bonus || 8) * 0.5 ? 'text-warning' :
@@ -1281,26 +1284,28 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                     </td>
                     {raidsByWeek.flatMap(week =>
                       week.raids.map(raid => {
-                        if (week.isUpcoming) {
+                        if (raid.raid_date > todayStr) {
                           return (
                             <td
                               key={raid.id}
                               className="px-2 py-2.5 text-center border-l border-border bg-muted/30"
                             >
-                              <span className="inline-flex items-center justify-center w-6 h-6 rounded text-11 font-medium text-muted-foreground/40">
-                                -
+                              <span role="img" aria-label={UPCOMING.label} title={UPCOMING.label} className="inline-flex items-center justify-center w-6 h-6 rounded text-11 font-medium text-muted-foreground">
+                                {UPCOMING.glyph}
                               </span>
                             </td>
                           )
                         }
                         const status = raider.attendance.get(raid.id)
-                        const state = getAttendanceState(status)
+                        const state = getRaidState(status)
                         // Raider doesn't owe this event when it belongs to a
                         // different team. Null-team events count for everyone.
                         const owesEvent =
                           raid.raid_team_id == null ||
                           raid.raid_team_id === raider.raidTeamId
                         const notOwed = !owesEvent && state === 'empty'
+                        const cell = notOwed ? OTHER_TEAM : RAID_STATES[state]
+                        const cellLabel = week.isOutsideWindow ? `${cell.label}, outside the scoring window` : cell.label
                         return (
                           <td
                             key={raid.id}
@@ -1313,16 +1318,15 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                           >
                             <span
                               className={`inline-flex items-center justify-center w-6 h-6 rounded text-11 font-medium ${
-                                week.isOutsideWindow ? 'opacity-30 ' + getCellStyle(state)
-                                  : notOwed ? 'opacity-25 ' + getCellStyle(state)
-                                  : getCellStyle(state)
+                                week.isOutsideWindow ? 'opacity-50 ' + cellStyle[state]
+                                  : notOwed ? 'opacity-50 ' + cellStyle[state]
+                                  : cellStyle[state]
                               }`}
-                              title={week.isOutsideWindow ? 'Outside scoring window'
-                                : notOwed ? "Other team's raid"
-                                : state === 'empty' ? 'No record'
-                                : state.replace('-', ' ')}
+                              role="img"
+                              aria-label={cellLabel}
+                              title={cellLabel}
                             >
-                              {getCellLabel(state)}
+                              {cell.glyph}
                             </span>
                           </td>
                         )
@@ -1337,32 +1341,21 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       </Card>
 
           {/* Legend */}
-          <div className="flex flex-wrap items-center gap-4 text-12">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-12">
             <span className="text-foreground-muted">Legend:</span>
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-success/20 text-success text-11 font-medium">A</span>
-              <span className="text-muted-foreground">Attended</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-warning/20 text-warning text-11 font-medium">L</span>
-              <span className="text-muted-foreground">Late</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-accent/20 text-accent text-11 font-medium">B</span>
-              <span className="text-muted-foreground">Benched</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-accent/20 text-accent text-11 font-medium">S</span>
-              <span className="text-muted-foreground">Signed up only</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-destructive/20 text-destructive text-11 font-medium">X</span>
-              <span className="text-muted-foreground">No-show</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-muted text-foreground-muted text-11 font-medium">-</span>
-              <span className="text-muted-foreground">No record</span>
-            </div>
+            {(Object.entries(RAID_STATES) as [RaidState, { glyph: string; label: string }][]).map(([state, { glyph, label }]) => (
+              <div key={state} className="flex items-center gap-1.5">
+                <span aria-hidden className={`inline-flex items-center justify-center w-5 h-5 rounded text-11 font-medium ${cellStyle[state]}`}>{glyph}</span>
+                <span className="text-muted-foreground">{label}</span>
+              </div>
+            ))}
+            {[UPCOMING, ...(hasTeams ? [OTHER_TEAM] : [])].map(({ glyph, label }) => (
+              <div key={label} className="flex items-center gap-1.5">
+                <span aria-hidden className="inline-flex items-center justify-center w-5 h-5 rounded bg-muted/30 text-muted-foreground text-11 font-medium">{glyph}</span>
+                <span className="text-muted-foreground">{label}</span>
+              </div>
+            ))}
+            <span className="text-muted-foreground">Faded raids don&apos;t count toward credit.</span>
           </div>
 
           {/* Color coding explanation */}

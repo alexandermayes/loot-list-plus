@@ -94,6 +94,7 @@ function ItemRowInner({
           variant="pill"
           size="sm"
           value={item.classification}
+          aria-label={`Classification for ${item.name}`}
           onChange={(e) => onUpdateClassification(item.id, e.target.value)}
           className="bg-background-elevated font-medium"
           style={{

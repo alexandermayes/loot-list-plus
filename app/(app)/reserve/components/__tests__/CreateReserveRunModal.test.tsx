@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 import { render, screen, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CreateReserveRunModal } from '../CreateReserveRunModal'
-import { FOREVER_RAID_ICON } from '@/utils/raidIcons'
 
 // Hoisted mutable state so per-test values can be set before render while the
 // vi.mock factories below (which vitest hoists to the top of the module) can
@@ -191,30 +190,30 @@ describe('CreateReserveRunModal, Forever vs Classic wording (EW-C8, EW-C9)', () 
   })
 
   // D-04 as amended 2026-10-14: the tier icon resolves by the guild's game, so
-  // a Forever "Onyxia's Lair" tier never borrows the Classic Onyxia art.
-  it('Forever guild: an "Onyxia\'s Lair" tier icon is the neutral icon, never the Classic Onyxia art', async () => {
+  // a Forever "Hyjal Summit" tier never borrows the TBC Archimonde art.
+  it('Forever guild: a "Hyjal Summit" tier icon is the Forever art, never the TBC Archimonde art', async () => {
     guildState.activeGuild = { id: 'g1', game: 'forever', active_expansion_id: 'exp-f' }
-    tiersState.tiers = [{ id: 't1', name: "Onyxia's Lair", phase: 1 }]
+    tiersState.tiers = [{ id: 't1', name: 'Hyjal Summit', phase: 1 }]
 
     render(<CreateReserveRunModal open={true} onClose={vi.fn()} />)
 
-    const tierButton = (await screen.findByText("Onyxia's Lair")).closest('button')
+    const tierButton = (await screen.findByText('Hyjal Summit')).closest('button')
     const icon = tierButton?.querySelector('img')
     expect(icon).not.toBeNull()
-    expect(icon?.getAttribute('src')).not.toContain('achievement_boss_onyxia')
-    expect(icon?.getAttribute('src')).toContain(FOREVER_RAID_ICON)
+    expect(icon?.getAttribute('src')).not.toContain('achievement_boss_archimonde')
+    expect(icon?.getAttribute('src')).toContain('achievement_zone_mount-hyjal')
   })
 
-  it('Guild object with no game field: an "Onyxia\'s Lair" tier icon is the Classic Onyxia art', async () => {
+  it('Guild object with no game field: a "Hyjal Summit" tier icon is the TBC Archimonde art', async () => {
     guildState.activeGuild = { id: 'g1', active_expansion_id: 'exp-c' } as unknown as { id: string; active_expansion_id: string }
-    tiersState.tiers = [{ id: 't1', name: "Onyxia's Lair", phase: 1 }]
+    tiersState.tiers = [{ id: 't1', name: 'Hyjal Summit', phase: 1 }]
 
     const user = userEvent.setup()
     render(<CreateReserveRunModal open={true} onClose={vi.fn()} />)
     await user.click(screen.getByText('Classic'))
 
-    const tierButton = (await screen.findByText("Onyxia's Lair")).closest('button')
-    expect(tierButton?.querySelector('img')?.getAttribute('src')).toContain('achievement_boss_onyxia')
+    const tierButton = (await screen.findByText('Hyjal Summit')).closest('button')
+    expect(tierButton?.querySelector('img')?.getAttribute('src')).toContain('achievement_boss_archimonde')
   })
 
   it('teardown unmounts while fetch is still stubbed, so a pending tier effect never reaches the real fetch', async () => {

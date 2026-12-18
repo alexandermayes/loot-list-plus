@@ -75,7 +75,8 @@ export function HorizontalScroll({
         ref={scrollRef}
         onScroll={handleScroll}
         className={cn(
-          'overflow-x-auto scrollbar-hide -my-1 py-1',
+          // Scroll padding keeps a focused child out from under the arrow buttons.
+          'overflow-x-auto scrollbar-hide -my-1 py-1 scroll-px-10',
           className
         )}
         style={showFade ? {

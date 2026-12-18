@@ -10,15 +10,17 @@ import { cn } from "@/lib/utils"
  * Label Component - LootList+ Design System
  *
  * Sizes match the input sizes for visual consistency.
+ * leading-none follows each size because cn() lets a size reset an earlier
+ * line height.
  */
 const labelVariants = cva(
-  "font-medium text-foreground leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
+  "font-medium text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
   {
     variants: {
       size: {
-        sm: "text-12",
-        default: "text-13",
-        lg: "text-14",
+        sm: "text-12 leading-none",
+        default: "text-13 leading-none",
+        lg: "text-14 leading-none",
       },
     },
     defaultVariants: {

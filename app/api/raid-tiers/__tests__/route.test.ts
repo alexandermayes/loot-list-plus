@@ -319,7 +319,7 @@ describe('PATCH /api/raid-tiers list_mode: switching a Forever tier to Discovery
     const { res, json, calls, tiers } = await run(fixture, { tier_id: T1, updates: { list_mode: 'discovery' } })
 
     expect(res.status).toBe(500)
-    expect(json.error).toBe('Failed to set up Discovery needs for this raid')
+    expect(json.error).toBe('Failed to set up gear needs for this raid')
 
     const updates = tierUpdates(calls)
     expect(updates).toHaveLength(2)
@@ -339,7 +339,7 @@ describe('PATCH /api/raid-tiers list_mode: switching a Forever tier to Discovery
     const { res, json, calls } = await run(fixture, { tier_id: T1, updates: { list_mode: 'discovery' } })
 
     expect(res.status).toBe(500)
-    expect(json.error).toBe('Failed to set up Discovery needs for this raid')
+    expect(json.error).toBe('Failed to set up gear needs for this raid')
     expect(tierUpdates(calls)).toHaveLength(2)
     expect(logAudit).not.toHaveBeenCalled()
 
@@ -671,6 +671,18 @@ describe('GET /api/raid-tiers', () => {
     // picker needs sort_order from this list.
     expect(tierSelect?.selectCols).toContain('sort_order')
     expect(json.tiers.length).toBeGreaterThan(0)
+  })
+
+  it('is never answered from the browser cache, so a list mode switch shows on the next load', async () => {
+    const { client } = makeClient(baseFixture(), [])
+    setupMocks(client)
+    const req = new Request(`http://localhost/api/raid-tiers?expansion_id=${X_FOREVER}&guild_id=${GUILD_A}`) as unknown as Parameters<typeof GET>[0]
+    Object.defineProperty(req, 'nextUrl', { value: new URL(req.url) })
+
+    const res = await GET(req)
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-cache')
   })
 })
 

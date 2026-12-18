@@ -45,6 +45,7 @@ type ClientEvent =
   | 'landing_cta_clicked'
   | 'landing_nav_clicked'
   | 'landing_section_viewed'
+  | 'landing_demo_replayed'
   // Welcome screen
   | 'welcome_discord_clicked'
   | 'welcome_code_entered'
@@ -60,7 +61,6 @@ type ClientEvent =
   | 'overview_page_viewed'
   | 'loot_list_page_viewed'
   | 'attendance_page_viewed'
-  | 'master_loot_page_viewed'
   | 'characters_manage_page_viewed'
   | 'admin_pending_submissions_viewed'
   | 'admin_raid_tracking_viewed'
@@ -86,7 +86,6 @@ type ClientEvent =
   | 'pending_submission_approved'
   | 'pending_submission_rejected'
   | 'loot_item_imported'
-  | 'master_loot_awarded'
   // Member actions
   | 'attendance_tab_changed'
   | 'character_created'

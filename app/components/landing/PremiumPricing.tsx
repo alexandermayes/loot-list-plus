@@ -7,6 +7,7 @@ import { useGuildContext } from '@/app/contexts/GuildContext'
 import { usePremiumCheckout } from '@/app/hooks/usePremiumCheckout'
 import { isPro } from '@/domain/guild/feature-flags'
 import { trackClientEvent } from '@/utils/analytics/client'
+import { buildSignInPath } from '@/lib/post-auth-redirect'
 import MagneticButton from './MagneticButton'
 import PremiumItemTooltip from '@/app/components/PremiumItemTooltip'
 
@@ -19,7 +20,7 @@ import PremiumItemTooltip from '@/app/components/PremiumItemTooltip'
  * settings link, signed-out visitors get sign-in.
  */
 export default function PremiumPricing() {
-  const { activeGuild, loading, hasPermission } = useGuildContext()
+  const { user, activeGuild, loading, hasPermission } = useGuildContext()
   const { startCheckout, redirecting } = usePremiumCheckout('premium_page')
   const ref = useRef(null)
   const isInView = useInView(ref, { once: true, margin: '-100px' })
@@ -82,9 +83,15 @@ export default function PremiumPricing() {
               </MagneticButton>
             </div>
           )}
-          {!activeGuild && !loading && (
-            <MagneticButton as="a" href="/" className={primaryBtn}>
+          {!activeGuild && !loading && !user && (
+            <MagneticButton as="a" href={buildSignInPath('/premium')} className={primaryBtn}>
               Sign in to upgrade your guild
+            </MagneticButton>
+          )}
+          {!activeGuild && !loading && user && (
+            // Signed in without a guild: signing in again would lead nowhere.
+            <MagneticButton as="a" href="/guild-select/create" className={primaryBtn}>
+              Create a guild
             </MagneticButton>
           )}
           {guildIsPro && (
