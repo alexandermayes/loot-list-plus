@@ -64,6 +64,7 @@ type ClientEvent =
   | 'characters_manage_page_viewed'
   | 'admin_pending_submissions_viewed'
   | 'admin_raid_tracking_viewed'
+  | 'raid_tracking_loot_recorded'
   | 'settings_page_viewed'
   | 'guild_settings_page_viewed'
   | 'profile_page_viewed'

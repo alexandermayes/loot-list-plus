@@ -59,6 +59,8 @@ import type {
   UnlinkedAttendee,
 } from './components/types'
 import { getCellState, type CellState } from './components/cell-state'
+import { readAwardResult } from '@/domain/loot/award-copies'
+import type { RecordLootInput, RecordLootOutcome } from './components/record-loot'
 // Modals are lazy-loaded so their JS doesn't ship in the initial bundle.
 // Combined with conditional render below, each chunk fetches on first open.
 const SkipDayModal = nextDynamic(
@@ -79,6 +81,10 @@ const LootItemSelectionModal = nextDynamic(
 )
 const AttendeeResolutionModal = nextDynamic(
   () => import('./components/AttendeeResolutionModal').then((m) => m.AttendeeResolutionModal),
+  { ssr: false }
+)
+const RecordLootModal = nextDynamic(
+  () => import('./components/RecordLootModal').then((m) => m.RecordLootModal),
   { ssr: false }
 )
 const ImportModal = nextDynamic(
@@ -165,6 +171,10 @@ export default function RaidTrackingPage() {
   const [linkingWcl, setLinkingWcl] = useState<string | null>(null)
   // raidId currently being prepared for import (loadLootItems + optional loadRaidAttendance)
   const [openingImport, setOpeningImport] = useState<string | null>(null)
+  // Record loot modal: the raid day a drop is being recorded for, and the
+  // raidId whose loot tables are still loading before it opens.
+  const [recordLootTarget, setRecordLootTarget] = useState<{ raidId: string; date: string } | null>(null)
+  const [openingRecordLoot, setOpeningRecordLoot] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'tracking' | 'history'>('tracking')
 
   // Reassign loot modal state
@@ -582,8 +592,17 @@ export default function RaidTrackingPage() {
       raidsInMostRecentWeek.sort((a: RaidEvent, b: RaidEvent) => a.raid_date.localeCompare(b.raid_date))
       const firstRaidInWeek = raidsInMostRecentWeek[0]
 
-      setExpandedRaids(new Set([firstRaidInWeek.id]))
-      await loadRaidAttendance(firstRaidInWeek.id)
+      // On a raid day, open today's raid: it is the one the officer came to
+      // fill in. Opening the week's first raid instead left tonight's card
+      // collapsed under an already finished one.
+      const todayStr = toDateString(new Date())
+      const todaysRaid = deduplicatedEvents.find(
+        (r: RaidEvent) => r.raid_date === todayStr && !r.is_skipped
+      )
+      const raidToOpen = todaysRaid ?? firstRaidInWeek
+
+      setExpandedRaids(new Set([raidToOpen.id]))
+      await loadRaidAttendance(raidToOpen.id)
     }
   }
 
@@ -1092,6 +1111,71 @@ export default function RaidTrackingPage() {
     // loadLootItems is intentionally not in deps — it's defined later in the file
     // and is stable via useCallback below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadRaidAttendance])
+
+  const handleRecordLootClick = useCallback(async (raid: RaidEvent) => {
+    setOpeningRecordLoot(raid.id)
+    try {
+      await loadLootItems()
+      // The raider picker lists who was in the raid first, so it needs this
+      // raid's attendance even when the card is still collapsed.
+      if (!latestRef.current.attendance[raid.id]) {
+        await loadRaidAttendance(raid.id)
+      }
+      setRecordLootTarget({ raidId: raid.id, date: raid.raid_date })
+    } finally {
+      setOpeningRecordLoot(null)
+    }
+    // loadLootItems is intentionally not in deps, as in handleImportClick above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadRaidAttendance])
+
+  // Records one drop from the Record loot modal. The result goes back to the
+  // modal, which shows a duplicate or a failure next to the fields.
+  const recordLoot = useCallback(async ({ raidId, date, item, member, awardCopy }: RecordLootInput): Promise<RecordLootOutcome> => {
+    const guildId = latestRef.current.activeGuild?.id
+    if (!guildId) return { kind: 'failed', message: 'No active guild. Reload the page and try again.' }
+
+    try {
+      const res = await fetch('/api/loot-history/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guild_id: guildId,
+          items: [{
+            loot_item_id: item.id,
+            raid_event_id: raidId,
+            awarded_date: date,
+            character_id: member.character_id,
+            character_name: member.character_name,
+            notes: null,
+            ...(awardCopy !== undefined ? { award_copy: awardCopy } : {}),
+          }],
+        }),
+      })
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        return { kind: 'failed', message: errBody.error || 'Couldn\'t record loot. Try again.' }
+      }
+
+      // The route answers 200 with a per-item result, so a duplicate or a
+      // failed insert must be read from the body, not from res.ok.
+      const result = readAwardResult(await res.json().catch(() => ({})))
+      if (result.kind === 'failed') return result
+      // A duplicate of an explicit copy means that copy is already stored (a
+      // resend of the same press), so it counts as recorded below.
+      if (result.kind === 'duplicate' && awardCopy === undefined) return result
+
+      trackClientEvent('raid_tracking_loot_recorded', { guild_id: guildId })
+      // Reload the raid so the drop shows next to the raider and in the
+      // header count, and open the card so the officer sees it land.
+      await loadRaidAttendance(raidId)
+      setExpandedRaids(prev => (prev.has(raidId) ? prev : new Set(prev).add(raidId)))
+      return { kind: 'recorded' }
+    } catch {
+      return { kind: 'failed', message: 'Couldn\'t record loot. Check your connection and try again.' }
+    }
   }, [loadRaidAttendance])
 
   const deleteLootEntry = useCallback((lootId: string, raidId: string) => {
@@ -2406,6 +2490,10 @@ export default function RaidTrackingPage() {
 
   const today = toDateString(new Date())
 
+  // Recording a drop writes loot history, which the server gates on
+  // manage_loot, a separate permission from the attendance one this page needs.
+  const canRecordLoot = hasPermission('manage_loot')
+
   // Check if raid start date is in the future
   const raidStartDateInFuture = currentExpansion?.raid_start_date && currentExpansion.raid_start_date > today
 
@@ -2416,7 +2504,7 @@ export default function RaidTrackingPage() {
         <div>
           <Heading level={1}>Raid Tracking</Heading>
           <p className="text-muted-foreground mt-1 text-base">
-            {activeTab === 'tracking' ? 'Manage attendance and signups for each raid day' : 'View loot distribution history'}
+            {activeTab === 'tracking' ? 'Track attendance and record loot for each raid day' : 'View loot distribution history'}
             {currentExpansion && (
               <span className="text-accent ml-2">• {currentExpansion.expansion_name}</span>
             )}
@@ -2622,11 +2710,14 @@ export default function RaidTrackingPage() {
                     useSignups={!!guildSettings?.use_signups}
                     canPostDiscord={!!guildSettings?.raid_summary_channel_id}
                     canLinkWcl={!!guildSettings?.wcl_guild_url && !raid.wcl_report_code}
+                    canRecordLoot={canRecordLoot}
                     isPostingDiscord={postingDiscord === raid.id}
                     isLinkingWcl={linkingWcl === raid.id}
                     isOpeningImport={openingImport === raid.id}
+                    isOpeningRecordLoot={openingRecordLoot === raid.id}
                     onToggleExpanded={toggleRaidExpanded}
                     onImport={handleImportClick}
+                    onRecordLoot={handleRecordLootClick}
                     onPostToDiscord={handlePostToDiscord}
                     onLinkWcl={handleLinkWcl}
                     onSkipDay={toggleSkipDay}
@@ -2705,6 +2796,17 @@ export default function RaidTrackingPage() {
           }}
           onClearSavedData={clearRaidData}
           onImport={importAllRaidData}
+        />
+      )}
+
+      {recordLootTarget && (
+        <RecordLootModal
+          target={recordLootTarget}
+          lootItems={lootItems}
+          members={members}
+          attendanceMap={attendance[recordLootTarget.raidId]}
+          onClose={() => setRecordLootTarget(null)}
+          onRecord={recordLoot}
         />
       )}
 

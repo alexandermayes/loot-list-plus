@@ -889,12 +889,21 @@ You can also set a **points override** on individual records for special cases.
 
 ## Recording loot
 
-When items drop, record who received them:
+Each raid day has a **Record loot** button. Use it as items drop, or after the raid:
 
-- Select the character who received the item
-- Select the item from the loot table
-- Award date is tracked automatically
-- **Bad Luck Protection** updates automatically when loot is awarded (non-winners gain BLP, winner's BLP resets)
+1. Pick the **boss**
+2. Pick the **item** that dropped
+3. Pick **who got it** (raiders marked as attending are listed first)
+
+The window stays open so you can record the next drop from the same boss. The item then shows next to that raider on the raid day and in **Loot history**.
+
+Other ways to record loot:
+
+- **Import data** on a raid day pastes a whole night at once, for example a Gargul export
+- The **Master Sheet** lets you award an item straight from its ranked candidates
+- The **LootList+ addon** records awards in-game and the companion app sends them here
+
+**Bad Luck Protection** updates automatically when loot is awarded (non-winners gain BLP, winner's BLP resets).
 
 ## Loot history
 
@@ -1169,20 +1178,34 @@ If an item drops and nobody ranked it, it goes to free roll. /roll determines th
         content: `
 # How do I award loot on the website?
 
-Loot isn't awarded manually on the website. Instead, you **import loot data** into the Raid Tracking page after your raid.
+There are four ways to record who got what. Pick whichever fits how your guild runs loot.
 
-## Using Gargul (recommended)
+## Record loot on the raid day
+
+1. Go to **Raid Tracking** and find the raid day (today's raid opens by itself)
+2. Click **Record loot**
+3. Pick the boss, the item that dropped and who got it
+
+The window stays open for the next drop. This is the quickest way to log a night by hand.
+
+## Award from the Master Sheet
+
+Open the **Master Sheet**, click the item that dropped and award it to one of the ranked raiders. Use this when you want to see scores side by side before you decide.
+
+## Using the LootList+ addon
+
+The in-game addon records awards as you hand out loot, and the companion app sends them to the website. See **The addon and companion app**.
+
+## Importing from Gargul
 
 1. Use the [Gargul](https://www.curseforge.com/wow/addons/gargul) addon during your raid to handle loot distribution
 2. After the raid, export your loot history from Gargul
-3. Go to **Raid Tracking** in LootList+
+3. Go to **Raid Tracking** in LootList+ and click **Import data** on the raid day
 4. Paste the export into the loot import field
-
-Gargul tracks who received what automatically, so you don't have to remember anything after the raid.
 
 ## Manual import
 
-If Gargul isn't an option, you can paste loot data manually using this format:
+You can also paste loot data by hand using this format:
 
 \`\`\`
 DD/MM/YYYY;[itemId];CharacterName
@@ -1196,10 +1219,6 @@ For example:
 \`\`\`
 
 Find item IDs on [Wowhead](https://www.wowhead.com) (the number in the item's URL).
-
-## Why not manual awarding?
-
-Importing from your raid keeps records accurate and saves time. Instead of going back and forth between the game and the website, you handle all loot in one paste after the raid is done.
         `,
       },
       {
@@ -1355,8 +1374,16 @@ LootList+ has an in-game **addon** that surfaces loot suggestions during raids, 
 
 ## What each does
 
-- **Addon** (in-game) — shows master-loot suggestions based on your guild's live rankings, so officers can award quickly.
-- **Companion app** (desktop) — syncs data between the website and the addon's saved variables, and can auto-detect your WoW install.
+- **Addon** (in-game) — shows master-loot suggestions based on your guild's live rankings, so officers can award quickly. It records the awards and who attended.
+- **Companion app** (desktop) — syncs data between the website and the addon's saved variables, and can auto-detect your WoW install. It sends the addon's awards and attendance to **Raid Tracking**.
+
+## Getting the addon
+
+Ask us on Discord for the latest version, then copy the LootList+ addon folder into your WoW AddOns folder.
+
+## Without the addon
+
+You don't need it. On the website, **Record loot** on a raid day in **Raid Tracking** logs a drop in three picks, and **Import data** takes a Gargul export.
 
 ## Do I need the companion?
 

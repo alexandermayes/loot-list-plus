@@ -29,11 +29,14 @@ interface RaidCardProps {
   useSignups: boolean
   canPostDiscord: boolean
   canLinkWcl: boolean
+  canRecordLoot: boolean
   isPostingDiscord: boolean
   isLinkingWcl: boolean
   isOpeningImport: boolean
+  isOpeningRecordLoot: boolean
   onToggleExpanded: (raidId: string) => void
   onImport: (raid: RaidEvent, hasImportedData: boolean) => void | Promise<void>
+  onRecordLoot: (raid: RaidEvent) => void | Promise<void>
   onPostToDiscord: (raidId: string) => void
   onLinkWcl: (raidId: string) => void
   onSkipDay: (raidId: string, isSkipped: boolean) => void
@@ -72,11 +75,14 @@ function RaidCardInner(props: RaidCardProps) {
     useSignups,
     canPostDiscord,
     canLinkWcl,
+    canRecordLoot,
     isPostingDiscord,
     isLinkingWcl,
     isOpeningImport,
+    isOpeningRecordLoot,
     onToggleExpanded,
     onImport,
+    onRecordLoot,
     onPostToDiscord,
     onLinkWcl,
     onSkipDay,
@@ -102,11 +108,14 @@ function RaidCardInner(props: RaidCardProps) {
         lootCount={lootCount}
         canPostDiscord={canPostDiscord}
         canLinkWcl={canLinkWcl}
+        canRecordLoot={canRecordLoot}
         isPostingDiscord={isPostingDiscord}
         isLinkingWcl={isLinkingWcl}
         isOpeningImport={isOpeningImport}
+        isOpeningRecordLoot={isOpeningRecordLoot}
         onToggleExpanded={onToggleExpanded}
         onImport={onImport}
+        onRecordLoot={onRecordLoot}
         onPostToDiscord={onPostToDiscord}
         onLinkWcl={onLinkWcl}
         onSkipDay={onSkipDay}

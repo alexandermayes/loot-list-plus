@@ -145,3 +145,33 @@ export async function findRaidNightForAward(
   if (old.outcome === 'linked') return { ...old, date: legacy }
   return { ...zoned, date: zonedDate }
 }
+
+/**
+ * The raid night it is right now for a guild (D1, D2): the date an officer
+ * in the guild's raid time zone would call "today", with the small hours
+ * counted as the night before.
+ *
+ * Server code must use this, not the server's own date, when it stamps a
+ * date an officer will later compare with their local calendar. The server
+ * runs in UTC, so from late afternoon in the Americas its date is already
+ * tomorrow: a team schedule saved on a Thursday evening was stamped as
+ * starting on Friday, which hid that Thursday's raid from Raid Tracking.
+ *
+ * A failed zone lookup falls back to the default zone rather than throwing,
+ * so the caller's write still goes through.
+ */
+export async function guildRaidNightToday(
+  supabase: Service,
+  guildId: string,
+  now: Date = new Date(),
+): Promise<string> {
+  let zone: string | null = null
+  try {
+    zone = await guildRaidTimeZone(supabase, guildId)
+  } catch (error) {
+    console.error('Falling back to the default raid time zone:', error)
+  }
+  // now.toISOString() always carries a zone, so raidNightDate cannot return
+  // null here; the fallback only satisfies the type.
+  return raidNightDate(now.toISOString(), zone) ?? now.toISOString().slice(0, 10)
+}
