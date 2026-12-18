@@ -275,7 +275,8 @@ describe('Modal', () => {
 
     await user.click(screen.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(container).not.toHaveAttribute('inert'))
-    expect(trigger).toHaveFocus()
+    // Focus returns in its own effect cleanup, so wait for it too.
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 
   it('with two Modals open, only the lower one sits in an inert subtree', async () => {
@@ -457,7 +458,9 @@ describe('Modal', () => {
     rerender(<Stack upper={false} />)
     await waitFor(() => expect(screen.queryByText('Upper')).toBeNull())
 
-    expect(document.activeElement).toBe(screen.getByText('Opener'))
+    // Focus returns in an effect cleanup, which can run just after the upper
+    // dialog leaves the DOM, so wait for it.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Opener')))
     expect(document.body.style.position).toBe('fixed')
     unmount()
     expect(document.body.style.position).toBe('')
