@@ -991,6 +991,98 @@ Officers control which raid tiers are visible on the Master Sheet using the **Lo
         `,
       },
       {
+        slug: 'using-gargul',
+        title: 'Using Gargul with LootList+',
+        description: 'Send priorities to the Gargul addon before a raid and bring the loot back after',
+        content: `
+# Using Gargul with LootList+
+
+[Gargul](https://www.curseforge.com/wow/addons/gargul) is a free in-game loot addon. LootList+ works with it in two directions:
+
+- **Before the raid**, you copy your guild's priorities from LootList+ into Gargul, so the master looter sees who is next in line on every item's tooltip
+- **After the raid**, you copy the night's loot from Gargul into LootList+, so scores and Bad Luck Protection update
+
+Each direction is a copy and a paste, about a minute each.
+
+## What you need
+
+- **Gargul**, installed on the master looter's character. Get it from [CurseForge](https://www.curseforge.com/wow/addons/gargul) or [Wago](https://addons.wago.io/addons/gargul). Your raiders do not need it
+- An officer in LootList+ with the **Manage loot** permission
+- **Approved Loot Lists**. A list that is still a draft or waiting for review is not included
+
+## Before the raid: send priorities to Gargul
+
+1. In LootList+, open the **Master Sheet**
+2. Click **Export to Gargul**. The priorities for every raid in your current expansion are copied to your clipboard, and a message tells you how many items were copied
+3. In game, type \`/gl dft\`
+4. Paste into the box (Ctrl+V) and click **Import**
+
+For each item, the export lists the raiders who ranked it, highest Loot Score first. A raider who already received an item is left off it. If they ranked it twice, they stay on it once.
+
+The export is a snapshot. Scores move with attendance and with every item awarded, so **export again before each raid**.
+
+If \`/gl dft\` shows the priorities from last time and no box to paste into, Gargul still holds the old data. Clear it in that window, then import the new export.
+
+## During the raid: hand out loot
+
+- **Hover an item** to see its priority list in the tooltip, under the heading **LootList+ Score**. Gargul lists the raiders who are in your raid group
+- **Alt + click** an item to roll it out to the raid
+- **Alt + Shift + click** an item to award it to a player
+
+Both clicks work on items in the loot window, in your bags and in chat links. You can change them in \`/gl\` under **Shortcut Keys**.
+
+Award every item **through Gargul**. Gargul keeps a history of what it awarded, and that history is what you bring back to LootList+.
+
+## After the raid: bring the loot back
+
+In game:
+
+1. Type \`/gl export\`
+2. The first time only: click **Settings** in the export window and set the format to **DFT-Fight-Club**. The US and the EU date format both work
+3. Pick the raid's date in the list on the left. The newest date is picked for you
+4. Copy the text. Each line looks like this:
+
+\`\`\`
+12/17/2026;[16859];Zev
+\`\`\`
+
+In LootList+:
+
+5. Go to **Raid Tracking** and find the raid day
+6. Click **Import data**
+7. Paste into the **Loot** box
+8. Check the counts under the box, then click **Import all**
+
+The loot is saved on the raid day you opened, whatever date the lines carry. Export and import **one raid night at a time**.
+
+### What the counts mean
+
+- **Linked**: the item and the raider were both found. Nothing more to do
+- **Unlinked**: the item was found, but the name is not a character in your guild. It is usually a pug or an alt. The award is saved under that name, with no link to a raider
+- **Failed**: the line is not in the format above, or the item is not in your loot table
+
+If every line fails, the export is in another format. Set Gargul's export format to **DFT-Fight-Club** and copy it again.
+
+## Soft reserve runs
+
+A **Reserve run** has its own export. On the run's page, click **Copy for Gargul**, then in game type \`/gl sr\`, paste, and click **Import**.
+
+## Gargul or the LootList+ addon?
+
+You can use either. You do not need both.
+
+- **Gargul** is a general loot addon. It runs rolls and awards, and it works with LootList+ through the copy and paste steps above
+- **The LootList+ addon** shows suggestions from your guild's rankings, and the companion app sends awards and attendance to the website for you. See **The addon and companion app**
+
+## When something goes wrong
+
+- **"Invalid TMB or DFT data provided" in Gargul**: the paste was cut short or changed. Click **Export to Gargul** again and paste it straight into Gargul
+- **"No ranked items found to export" in LootList+**: no Loot List is approved yet. Approve your raiders' lists, then export again
+- **A raider is missing from a tooltip**: check that they are in the raid group, that their Loot List is approved, and that they have not already received the item. Then export again
+- **Scores in game look old**: the export is a snapshot. Export and import again
+        `,
+      },
+      {
         slug: 'attendance-window',
         title: 'The attendance window',
         description: 'How the rolling window and reset weeks affect your score',
@@ -1199,9 +1291,11 @@ The in-game addon records awards as you hand out loot, and the companion app sen
 ## Importing from Gargul
 
 1. Use the [Gargul](https://www.curseforge.com/wow/addons/gargul) addon during your raid to handle loot distribution
-2. After the raid, export your loot history from Gargul
+2. After the raid, type \`/gl export\` in game and copy the night's loot. The export format must be **DFT-Fight-Club**
 3. Go to **Raid Tracking** in LootList+ and click **Import data** on the raid day
-4. Paste the export into the loot import field
+4. Paste the export into the **Loot** box and click **Import all**
+
+**Using Gargul with LootList+** walks through every step.
 
 ## Manual import
 
@@ -1345,12 +1439,12 @@ LootList+ produces a Gargul-compatible export so your priorities show up in-game
 
 ## How to export
 
-1. Open your team's **Loot List** (or the Master Sheet, for officers)
-2. Click **Export → Gargul**
-3. Copy the export string
-4. In-game, open Gargul's import window and paste it
+1. Open the **Master Sheet** (you need the **Manage loot** permission)
+2. Click **Export to Gargul**. The priorities are copied to your clipboard
+3. In game, type \`/gl dft\`
+4. Paste into the box and click **Import**
 
-Re-export and re-import whenever lists change so the addon stays current.
+Export and import again before each raid so the addon stays current. For the whole loop, including bringing the night's loot back, see **Using Gargul with LootList+**.
 
 ## A new raider is missing from the export
 
