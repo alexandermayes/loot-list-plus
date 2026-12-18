@@ -1,6 +1,6 @@
 {
  "source": "https://nether.wowhead.com/forever/tooltip/item/{id}",
- "fetchedAt": "2026-12-16T22:06:00.529Z",
+ "fetchedAt": "2026-12-18T16:55:42.402Z",
  "items": [
   {
    "id": 12717,
@@ -436,6 +436,14 @@
    "itemLevel": 70,
    "slot": "One-Hand",
    "type": "Mace",
+   "classes": []
+  },
+  {
+   "id": 278223,
+   "name": "Fang of the Forlorn",
+   "itemLevel": 70,
+   "slot": "Main Hand",
+   "type": "Dagger",
    "classes": []
   },
   {
@@ -991,6 +999,22 @@
    "classes": []
   },
   {
+   "id": 278392,
+   "name": "Grovemender's Cinch",
+   "itemLevel": 70,
+   "slot": "Waist",
+   "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278393,
+   "name": "Primeval Beast Girdle",
+   "itemLevel": 70,
+   "slot": "Waist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
    "id": 278394,
    "name": "Drake Root Pauldrons",
    "itemLevel": 72,
@@ -1287,11 +1311,27 @@
    "classes": []
   },
   {
+   "id": 278444,
+   "name": "Boots of Emerald Lightning",
+   "itemLevel": 72,
+   "slot": "Feet",
+   "type": "Mail",
+   "classes": []
+  },
+  {
    "id": 278445,
    "name": "Vambraces of Bound Spirit",
    "itemLevel": 70,
    "slot": "Wrist",
    "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278446,
+   "name": "Cloak of the Verdant Conclave",
+   "itemLevel": 70,
+   "slot": "Back",
+   "type": null,
    "classes": []
   },
   {
@@ -1383,6 +1423,22 @@
    "classes": []
   },
   {
+   "id": 278459,
+   "name": "Direclaw Greaves",
+   "itemLevel": 70,
+   "slot": "Feet",
+   "type": "Plate",
+   "classes": []
+  },
+  {
+   "id": 278460,
+   "name": "Idol of the Wild Court",
+   "itemLevel": 70,
+   "slot": "Relic",
+   "type": "Idol",
+   "classes": []
+  },
+  {
    "id": 278461,
    "name": "Secare'alas, Edge of Shattering Skies",
    "itemLevel": 70,
@@ -1431,11 +1487,27 @@
    "classes": []
   },
   {
+   "id": 278476,
+   "name": "Bark of the Scale",
+   "itemLevel": 72,
+   "slot": "Trinket",
+   "type": null,
+   "classes": []
+  },
+  {
    "id": 278477,
    "name": "Sorlandris, Branch of a Thousand Shapes",
    "itemLevel": 70,
    "slot": "Two-Hand",
    "type": "Staff",
+   "classes": []
+  },
+  {
+   "id": 278478,
+   "name": "Temerabor, Greatsword of Reckoning",
+   "itemLevel": 70,
+   "slot": "Two-Hand",
+   "type": "Sword",
    "classes": []
   },
   {
@@ -1476,6 +1548,14 @@
    "itemLevel": 75,
    "slot": "Head",
    "type": "Leather",
+   "classes": []
+  },
+  {
+   "id": 278495,
+   "name": "King's Covenant",
+   "itemLevel": 72,
+   "slot": "Neck",
+   "type": null,
    "classes": []
   },
   {
@@ -1639,6 +1719,14 @@
    "classes": []
   },
   {
+   "id": 278522,
+   "name": "Footpads of the Sisterhood",
+   "itemLevel": 70,
+   "slot": "Feet",
+   "type": "Leather",
+   "classes": []
+  },
+  {
    "id": 278524,
    "name": "Moon Guard Warhelm",
    "itemLevel": 65,
@@ -1676,6 +1764,14 @@
    "itemLevel": 68,
    "slot": "Back",
    "type": null,
+   "classes": []
+  },
+  {
+   "id": 278540,
+   "name": "Starlight Throwing Knives",
+   "itemLevel": 70,
+   "slot": "Thrown",
+   "type": "Thrown",
    "classes": []
   },
   {
@@ -2087,6 +2183,14 @@
    "classes": []
   },
   {
+   "id": 278941,
+   "name": "Songwood Grasps",
+   "itemLevel": 70,
+   "slot": "Hands",
+   "type": "Leather",
+   "classes": []
+  },
+  {
    "id": 278942,
    "name": "Gravesilk Mantle",
    "itemLevel": 68,
@@ -2164,6 +2268,14 @@
    "itemLevel": 70,
    "slot": "Chest",
    "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278967,
+   "name": "Kilt of Eternal Devotion",
+   "itemLevel": 70,
+   "slot": "Legs",
+   "type": "Mail",
    "classes": []
   },
   {
@@ -2306,6 +2418,78 @@
    "id": 279033,
    "name": "Corrupted Helm of the Harbinger",
    "itemLevel": 68,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Warrior",
+    "Shaman",
+    "Warlock"
+   ]
+  },
+  {
+   "id": 279034,
+   "name": "Corrupted Gloves of the Warden",
+   "itemLevel": 70,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Hunter",
+    "Mage",
+    "Druid"
+   ]
+  },
+  {
+   "id": 279035,
+   "name": "Corrupted Gloves of the Sentinel",
+   "itemLevel": 70,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Paladin",
+    "Rogue",
+    "Priest"
+   ]
+  },
+  {
+   "id": 279036,
+   "name": "Corrupted Gloves of the Harbinger",
+   "itemLevel": 70,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Warrior",
+    "Shaman",
+    "Warlock"
+   ]
+  },
+  {
+   "id": 279037,
+   "name": "Corrupted Leggings of the Warden",
+   "itemLevel": 72,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Hunter",
+    "Mage",
+    "Druid"
+   ]
+  },
+  {
+   "id": 279038,
+   "name": "Corrupted Leggings of the Sentinel",
+   "itemLevel": 72,
+   "slot": null,
+   "type": null,
+   "classes": [
+    "Paladin",
+    "Rogue",
+    "Priest"
+   ]
+  },
+  {
+   "id": 279039,
+   "name": "Corrupted Leggings of the Harbinger",
+   "itemLevel": 72,
    "slot": null,
    "type": null,
    "classes": [
@@ -2538,6 +2722,14 @@
    "classes": []
   },
   {
+   "id": 279498,
+   "name": "Locket of Forbidden Love",
+   "itemLevel": 75,
+   "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
    "id": 279511,
    "name": "Rootsilk Cuffs",
    "itemLevel": 65,
@@ -2623,6 +2815,14 @@
    "itemLevel": 70,
    "slot": "One-Hand",
    "type": "Axe",
+   "classes": []
+  },
+  {
+   "id": 280208,
+   "name": "Bracers of the Unmade King",
+   "itemLevel": 72,
+   "slot": "Wrist",
+   "type": "Cloth",
    "classes": []
   },
   {
