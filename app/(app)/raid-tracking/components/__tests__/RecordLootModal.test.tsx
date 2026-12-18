@@ -74,7 +74,7 @@ describe('RecordLootModal', () => {
     await user.click(screen.getByRole('option', { name: /Perdition's Blade/ }))
     expect(save).toBeDisabled()
 
-    await user.selectOptions(screen.getByLabelText('Who got it'), 'char-bob')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Who got it' }), 'char-bob')
     expect(save).toBeEnabled()
   })
 
@@ -85,7 +85,7 @@ describe('RecordLootModal', () => {
     const items = screen.getByRole('listbox', { name: 'Items' })
     expect(within(items).getAllByRole('option')).toHaveLength(3)
 
-    await user.selectOptions(screen.getByLabelText('Boss'), 'Ragnaros')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Boss' }), 'Ragnaros')
     expect(within(items).getAllByRole('option').map((o) => o.textContent)).toEqual([
       "Perdition's Blade",
       'Band of Sulfuras',
@@ -96,7 +96,7 @@ describe('RecordLootModal', () => {
     const user = userEvent.setup()
     renderModal()
 
-    await user.type(screen.getByLabelText('Item'), 'mageblade')
+    await user.type(screen.getByRole('textbox', { name: 'Item' }), 'mageblade')
     const items = screen.getByRole('listbox', { name: 'Items' })
     expect(within(items).getAllByRole('option')).toHaveLength(1)
     expect(within(items).getByRole('option', { name: /Azuresong Mageblade/ })).toBeInTheDocument()
@@ -105,7 +105,7 @@ describe('RecordLootModal', () => {
   it('lists raiders who were in the raid first', () => {
     renderModal()
 
-    const groups = within(screen.getByLabelText('Who got it')).getAllByRole('group')
+    const groups = within(screen.getByRole('combobox', { name: 'Who got it' })).getAllByRole('group')
     expect(groups.map((g) => g.getAttribute('label'))).toEqual(['In this raid', 'Everyone else'])
     expect(within(groups[0]).getByRole('option', { name: 'Bob (Warrior)' })).toBeInTheDocument()
     expect(within(groups[1]).getByRole('option', { name: 'Alice (Paladin)' })).toBeInTheDocument()
@@ -115,9 +115,9 @@ describe('RecordLootModal', () => {
     const user = userEvent.setup()
     const { onRecord, onClose } = renderModal()
 
-    await user.selectOptions(screen.getByLabelText('Boss'), 'Ragnaros')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Boss' }), 'Ragnaros')
     await user.click(screen.getByRole('option', { name: /Band of Sulfuras/ }))
-    await user.selectOptions(screen.getByLabelText('Who got it'), 'char-bob')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Who got it' }), 'char-bob')
     await user.click(screen.getByRole('button', { name: 'Record loot' }))
 
     expect(onRecord).toHaveBeenCalledExactlyOnceWith({
@@ -128,8 +128,8 @@ describe('RecordLootModal', () => {
     })
     expect(onClose).not.toHaveBeenCalled()
     expect(await screen.findByText(/Recorded just now \(1\)/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Boss')).toHaveValue('Ragnaros')
-    expect(screen.getByLabelText('Who got it')).toHaveValue('')
+    expect(screen.getByRole('combobox', { name: 'Boss' })).toHaveValue('Ragnaros')
+    expect(screen.getByRole('combobox', { name: 'Who got it' })).toHaveValue('')
     expect(screen.getByRole('button', { name: 'Record loot' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
   })
@@ -143,7 +143,7 @@ describe('RecordLootModal', () => {
     renderModal({ onRecord })
 
     await user.click(screen.getByRole('option', { name: /Perdition's Blade/ }))
-    await user.selectOptions(screen.getByLabelText('Who got it'), 'char-bob')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Who got it' }), 'char-bob')
     await user.click(screen.getByRole('button', { name: 'Record loot' }))
 
     expect(await screen.findByText(/Bob already has Perdition's Blade from this raid/)).toBeInTheDocument()
@@ -169,11 +169,11 @@ describe('RecordLootModal', () => {
     renderModal({ onRecord })
 
     await user.click(screen.getByRole('option', { name: /Perdition's Blade/ }))
-    await user.selectOptions(screen.getByLabelText('Who got it'), 'char-bob')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Who got it' }), 'char-bob')
     await user.click(screen.getByRole('button', { name: 'Record loot' }))
     await screen.findByRole('button', { name: 'Record another copy' })
 
-    await user.selectOptions(screen.getByLabelText('Who got it'), 'char-alice')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Who got it' }), 'char-alice')
     await user.click(screen.getByRole('button', { name: 'Record loot' }))
 
     expect(onRecord).toHaveBeenLastCalledWith({
@@ -192,11 +192,11 @@ describe('RecordLootModal', () => {
     renderModal({ onRecord })
 
     await user.click(screen.getByRole('option', { name: /Perdition's Blade/ }))
-    await user.selectOptions(screen.getByLabelText('Who got it'), 'char-bob')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Who got it' }), 'char-bob')
     await user.click(screen.getByRole('button', { name: 'Record loot' }))
 
     expect(await screen.findByText('Insufficient permissions')).toBeInTheDocument()
-    expect(screen.getByLabelText('Who got it')).toHaveValue('char-bob')
+    expect(screen.getByRole('combobox', { name: 'Who got it' })).toHaveValue('char-bob')
     expect(screen.getByRole('option', { name: /Perdition's Blade/ })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByText(/Recorded just now/)).not.toBeInTheDocument()
   })
@@ -204,7 +204,7 @@ describe('RecordLootModal', () => {
   it('says so when the expansion has no loot tables', () => {
     renderModal({ lootItems: [] })
     expect(screen.getByText('No loot tables yet')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Boss')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Boss' })).not.toBeInTheDocument()
   })
 
   it('Cancel closes without recording', async () => {
