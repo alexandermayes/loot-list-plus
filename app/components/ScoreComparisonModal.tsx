@@ -44,6 +44,8 @@ interface PlayerRanking {
   raider_bonus: number
   is_trial: boolean
   character_id: string
+  /** Left out means eligible, as before this field was passed. */
+  is_eligible?: boolean
 }
 
 interface ScoreComparisonModalProps {
@@ -195,7 +197,14 @@ function ComponentRow({
  * Takes the rows of both raiders: explainScore leaves out a part that is zero, so
  * the raider's own lines alone miss a priority, role or rank only the leader has.
  */
-function getTip(rows: Map<string, { userValue: number; winnerValue: number }>, userRanking: PlayerRanking, totalDiff: number): string {
+function getTip(rows: Map<string, { userValue: number; winnerValue: number }>, userRanking: PlayerRanking, totalDiff: number, rollPossible: boolean): string {
+  // A raider who is not eligible has no roll to win, however close the scores.
+  if (!rollPossible && totalDiff < 1) {
+    return userRanking.is_eligible === false
+      ? "You aren't eligible for this item, so a close score doesn't go to a roll."
+      : "They aren't eligible for this item, so a close score doesn't go to a roll."
+  }
+
   if (Math.abs(totalDiff) < TIE_MARGIN) {
     return 'Your scores are equal. Ties go to a roll.'
   }
@@ -270,9 +279,12 @@ export default function ScoreComparisonModal({
   const interestRows = [...allKeys.entries()].filter(([key]) => key === 'itemRank')
 
   const scoreDiff = winnerRanking.loot_score - userRanking.loot_score
-  const tip = getTip(allKeys, userRanking, scoreDiff)
-  // A tie has no leader, so nothing here may say "behind" or "leading".
-  const tied = Math.abs(scoreDiff) < TIE_MARGIN
+  // Only two eligible raiders can tie and roll (MS-23).
+  const rollPossible = userRanking.is_eligible !== false && winnerRanking.is_eligible !== false
+  const tip = getTip(allKeys, userRanking, scoreDiff, rollPossible)
+  // Equal scores have no leader, so nothing here may say "behind" or "leading".
+  const equal = Math.abs(scoreDiff) < TIE_MARGIN
+  const tied = equal && rollPossible
 
   return (
     <Modal open={open} onClose={onClose} size="default">
@@ -301,8 +313,8 @@ export default function ScoreComparisonModal({
           </section>
 
           <section
-            aria-label={tied ? 'Their score breakdown' : "Leading raider's score breakdown"}
-            className={`flex-1 min-w-0 border rounded-lg p-3 ${tied ? 'bg-background-subtle border-border' : 'bg-accent/10 border-accent/30'}`}
+            aria-label={equal ? 'Their score breakdown' : "Leading raider's score breakdown"}
+            className={`flex-1 min-w-0 border rounded-lg p-3 ${equal ? 'bg-background-subtle border-border' : 'bg-accent/10 border-accent/30'}`}
           >
             <p className="text-13 mb-2 truncate" style={{ color: classTextColor(winnerRanking.class_color) }}>
               {winnerRanking.player_name}
@@ -313,7 +325,7 @@ export default function ScoreComparisonModal({
               interest={winnerExplanation.interest}
               total={winnerRanking.loot_score}
               decimalPlaces={decimalPlaces}
-              totalLabel={tied ? 'Their score' : 'Leading score'}
+              totalLabel={equal ? 'Their score' : 'Leading score'}
             />
           </section>
         </div>
@@ -322,6 +334,8 @@ export default function ScoreComparisonModal({
         <div className="text-center">
           {tied ? (
             <span className="inline-flex items-center px-3 py-1 rounded-full bg-warning text-warning-foreground text-12 font-medium">Tied</span>
+          ) : equal ? (
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-background-subtle border border-border text-foreground text-12 font-medium">Same score</span>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-destructive/10 border border-destructive/20 rounded-full text-destructive text-12 font-medium tabular-nums">
               -{formatScoreValue(scoreDiff, decimalPlaces)} points behind
@@ -334,7 +348,7 @@ export default function ScoreComparisonModal({
           <div role="row" className="flex items-center gap-3 mb-3 pb-2 border-b border-border">
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide flex-1">Component</span>
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">You</span>
-            <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">{tied ? 'Them' : 'Leading'}</span>
+            <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-16 text-right">{equal ? 'Them' : 'Leading'}</span>
             <span role="columnheader" className="text-muted-foreground text-12 uppercase tracking-wide w-12 text-right">Diff</span>
           </div>
 

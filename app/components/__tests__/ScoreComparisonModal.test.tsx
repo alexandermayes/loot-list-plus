@@ -168,6 +168,47 @@ describe('ScoreComparisonModal tie (MS-09)', () => {
   })
 })
 
+// MS-23: a raider who is not eligible has no roll to win, so the dialog never
+// says tied or mentions a roll when either of the two is not eligible.
+describe('ScoreComparisonModal eligibility (MS-23)', () => {
+  const equalPair = (you: Partial<Ranking>, them: Partial<Ranking>) => renderModal({
+    userRanking: ranking({ player_name: 'Youname', loot_score: 54, rank: 50, attendance_score: 4, ...you }),
+    winnerRanking: ranking({ player_name: 'Topname', loot_score: 54, rank: 49, attendance_score: 4, priority_bonus: 1, ...them }),
+  })
+
+  it('a raider who is not eligible, with the same score, is not tied and has no roll', () => {
+    equalPair({ is_eligible: false }, { is_eligible: true })
+    const text = screen.getByRole('dialog').textContent ?? ''
+    expect(screen.getByRole('heading', { name: 'Why am I behind on this item?' })).toBeInTheDocument()
+    expect(screen.getByText('Same score')).toBeInTheDocument()
+    expect(screen.getByText("You aren't eligible for this item, so a close score doesn't go to a roll.")).toBeInTheDocument()
+    expect(text).not.toMatch(/\btied\b|Ties go to a roll|comes down to the roll|-0\.00/i)
+  })
+
+  it('the same score as a raider who is not eligible is not a tie either', () => {
+    equalPair({ is_eligible: true }, { is_eligible: false })
+    expect(screen.queryByText('Tied')).toBeNull()
+    expect(screen.getByText("They aren't eligible for this item, so a close score doesn't go to a roll.")).toBeInTheDocument()
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/Ties go to a roll|comes down to the roll|-0\.00/i)
+  })
+
+  it('a close score with a raider who is not eligible does not promise a roll', () => {
+    renderModal({
+      userRanking: ranking({ player_name: 'Youname', loot_score: 53.5, rank: 50, attendance_score: 3.5, is_eligible: false }),
+      winnerRanking: ranking({ player_name: 'Topname', loot_score: 54, rank: 50, attendance_score: 4 }),
+    })
+    expect(screen.getByText('-0.50 points behind')).toBeInTheDocument()
+    expect(screen.getByText("You aren't eligible for this item, so a close score doesn't go to a roll.")).toBeInTheDocument()
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/neck and neck/)
+  })
+
+  it('two eligible raiders with the same score are still tied', () => {
+    equalPair({ is_eligible: true }, { is_eligible: true })
+    expect(screen.getByRole('heading', { name: 'Why are we tied on this item?' })).toBeInTheDocument()
+    expect(screen.getByText('Your scores are equal. Ties go to a roll.')).toBeInTheDocument()
+  })
+})
+
 describe('ScoreComparisonModal tip (MS-22)', () => {
   // explainScore leaves out a part that is zero, so none of these are in the
   // raider's own lines. Attendance is a smaller gap and must not take the credit.

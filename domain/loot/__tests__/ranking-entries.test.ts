@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rankingEntryKey, bestEntryPerCharacter, aggregateListStats, sharedPlaces, tiedForLead } from '../ranking-entries'
+import { rankingEntryKey, bestEntryPerCharacter, aggregateListStats, sharedPlaces, tiedForLead, comparedWith } from '../ranking-entries'
 
 describe('rankingEntryKey', () => {
   it('gives each entry of one raider its own key', () => {
@@ -88,5 +88,38 @@ describe('tiedForLead', () => {
     expect(tied[0]).toBe(list[0])
     expect(tied[1]).toBe(list[2])
     expect(tied).toHaveLength(2)
+  })
+})
+
+// MS-23: "Why?" must never compare a raider with themselves, and must never set
+// up a tie or a roll with a raider who is not eligible.
+describe('comparedWith', () => {
+  const r = (character_id: string, loot_score: number, is_eligible = true) => ({ character_id, loot_score, is_eligible })
+  const target = (list: ReturnType<typeof r>[], i: number) => comparedWith(list, list[i])?.character_id
+
+  it('compares with the best other raider ahead', () => {
+    expect(target([r('a', 56), r('b', 54), r('me', 50)], 2)).toBe('a')
+  })
+
+  it('does not compare an eligible raider with one who is not, even at the same score', () => {
+    // The first row is not eligible and has the same score: no tie, no roll.
+    expect(target([r('lead', 54, false), r('me', 54)], 1)).toBeUndefined()
+    // Behind a raider who is not eligible, the comparison skips to the best eligible one.
+    expect(target([r('lead', 56, false), r('b', 55), r('me', 54)], 2)).toBe('b')
+  })
+
+  it('still compares a raider who is not eligible with the leader', () => {
+    expect(target([r('lead', 54), r('me', 54, false)], 1)).toBe('lead')
+  })
+
+  it('never compares a raider with their own other entry', () => {
+    expect(target([r('me', 54), r('me', 54), r('b', 50)], 1)).toBeUndefined()
+    expect(target([r('me', 56), r('b', 54), r('me', 54)], 2)).toBe('b')
+  })
+
+  it('finds an eligible raider tied at the same score, wherever they sit in the list', () => {
+    expect(target([r('me', 54), r('b', 54)], 0)).toBe('b')
+    expect(target([r('me', 54), r('b', 53.995)], 0)).toBe('b')
+    expect(target([r('me', 54), r('b', 53.98)], 0)).toBeUndefined()
   })
 })
