@@ -108,18 +108,18 @@ describe('GET /auth/callback', () => {
     expect(res.headers.get('location')).toBe('http://localhost:3000/overview?openGuildModal=discord')
   })
 
-  it('sends a brand-new user with any other next to /guild-select', async () => {
+  it('sends a brand-new user with any other next to /overview', async () => {
     currentSupabaseStub = createSupabaseStub({ userCharacters: [] })
     const { GET } = await import('../route')
     const res = await GET(buildRequest('?code=abc&next=%2Foverview'))
-    expect(res.headers.get('location')).toBe('http://localhost:3000/guild-select')
+    expect(res.headers.get('location')).toBe('http://localhost:3000/overview')
   })
 
-  it('sends a brand-new user with no next to /guild-select', async () => {
+  it('sends a brand-new user with no next to /overview', async () => {
     currentSupabaseStub = createSupabaseStub({ userCharacters: [] })
     const { GET } = await import('../route')
     const res = await GET(buildRequest('?code=abc'))
-    expect(res.headers.get('location')).toBe('http://localhost:3000/guild-select')
+    expect(res.headers.get('location')).toBe('http://localhost:3000/overview')
   })
 
   it('sends a member to a safe next unchanged', async () => {

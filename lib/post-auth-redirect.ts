@@ -84,8 +84,8 @@ function worksWithoutGuild(path: string): boolean {
  * (`null`, the callback's initial pre-check value). Once memberships are
  * known to be false, `next` is honored only when it is safe AND works without
  * a guild (see worksWithoutGuild); any other next -- safe or not -- sends a
- * member-less user to '/guild-select' instead, since every other destination
- * assumes a guild already exists.
+ * member-less user to '/overview' instead, since every other destination
+ * assumes a guild already exists. The overview shows them the welcome screen.
  */
 export function resolvePostAuthRedirect(args: {
   next: string | null
@@ -100,7 +100,7 @@ export function resolvePostAuthRedirect(args: {
         return safeNext
       }
     }
-    return '/guild-select'
+    return '/overview'
   }
 
   return safeNext ?? '/overview'
