@@ -30,6 +30,7 @@ import {
   runForeverSync,
   syncExitCode,
 } from './lib/forever-sync'
+import { mainCheckoutRoot } from './lib/main-checkout'
 
 const USAGE = [
   'Usage:',
@@ -44,10 +45,9 @@ const USAGE = [
 // (.env.local is gitignored and not copied into .claude/worktrees/<name>/).
 function loadEnvLocal(): boolean {
   const cwd = process.cwd()
-  const mainRoot = cwd.includes('/.claude/worktrees/') ? cwd.split('/.claude/worktrees/')[0] : cwd
   const envPath = existsSync(resolve(cwd, '.env.local'))
     ? resolve(cwd, '.env.local')
-    : resolve(mainRoot, '.env.local')
+    : resolve(mainCheckoutRoot(cwd), '.env.local')
   if (!existsSync(envPath)) return false
   readFileSync(envPath, 'utf8')
     .split('\n')
