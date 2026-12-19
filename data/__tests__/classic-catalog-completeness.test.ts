@@ -149,7 +149,7 @@ function expectedTokenClasses(tokenId: number): string[] | null {
   const eligible = CLASSIC_CLASSES.filter(className =>
     rewards.some(reward => {
       const weaponType = packageWeaponType(reward)
-      return weaponType !== null && canUseWeaponType(className, weaponType)
+      return weaponType !== null && canUseWeaponType(className, weaponType, 'Classic')
     }),
   )
   return sorted(eligible)

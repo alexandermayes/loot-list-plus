@@ -8,6 +8,8 @@ import {
 import { classicRaids } from '@/data/classic-wow-raids'
 import { tbcRaids } from '@/data/tbc-raids'
 import { wrathRaids } from '@/data/wrath-raids'
+import { foreverItemRows } from '@/data/expansions/forever/item-rows'
+import { FOREVER_MANIFEST } from '@/data/expansions/forever/manifest'
 import { Items } from 'wow-classic-items'
 import { ARMOR_SLOTS } from '@/data/item-types'
 import { uniqueArmorSlotPieces } from '@/data/__tests__/fixtures/package-item-types'
@@ -1093,5 +1095,112 @@ describe('resolveTierIdsForPhases', () => {
     })
     const result = await resolveTierIdsForPhases(supabase, 'exp-1', [1, 2])
     expect(result).toEqual([])
+  })
+})
+
+// ─── GH-582: rogues and one-handed axes ─────────────────────────
+// Rogues could not use axes in Classic or TBC. Patch 3.2 gave them one-handed
+// axes, and WoW Forever did again, but one table served every expansion, so a
+// Forever rogue never saw Deathbringer.
+
+describe('GH-582: a rogue sees one-handed axes only where rogues can use them', () => {
+  const rogue = warrior({ class_id: 'class-rogue', spec_id: null, class_name: 'Rogue' })
+
+  // raid_tiers as the query joins it, with the expansion it belongs to
+  const inExpansion = (row: ReturnType<typeof item>, expansions: unknown) => ({
+    ...row,
+    raid_tiers: { name: 'Some Raid', expansions },
+  })
+
+  const visibleNames = async (character: LootItemCharacter, rows: Row[]) => {
+    const supabase = makeMockSupabase({ loot_items: rows, wow_classes: allClasses, class_specs: allSpecs })
+    const result = (await fetchFilteredLootItems(supabase, character, ['tier-1'])) as Array<{ name: string }>
+    return result.map((r) => r.name).sort()
+  }
+
+  const foreverWeapons = (weaponType: string) =>
+    FOREVER_MANIFEST.raids
+      .flatMap((raid) => foreverItemRows(raid))
+      .filter((row) => row.weaponType === weaponType)
+      .map((row) =>
+        inExpansion(
+          item(`forever-${row.wowheadId}`, {
+            name: row.name,
+            item_slot: row.slot,
+            wowhead_id: row.wowheadId,
+            weapon_type: row.weaponType,
+          }),
+          { name: 'Forever' },
+        ),
+      )
+
+  const deathbringer = item('deathbringer', { name: 'Deathbringer', item_slot: 'Weapon', wowhead_id: 17068 })
+
+  it('shows a Forever rogue every one-handed axe in the Forever raids', async () => {
+    expect(await visibleNames(rogue, foreverWeapons('One-Handed Axe'))).toEqual([
+      'Amalgamation Splitter',
+      'Deathbringer',
+      'Dreadmire Hatchet',
+    ])
+  })
+
+  it('still hides two-handed axes from a Forever rogue', async () => {
+    const twoHanders = foreverWeapons('Two-Handed Axe')
+    expect(twoHanders.length).toBeGreaterThan(0)
+    expect(await visibleNames(rogue, twoHanders)).toEqual([])
+  })
+
+  it('still hides one-handed axes from Forever classes that cannot use them', async () => {
+    const axes = foreverWeapons('One-Handed Axe')
+    for (const className of ['Druid', 'Priest', 'Mage', 'Warlock']) {
+      expect(await visibleNames(warrior({ class_name: className }), axes), className).toEqual([])
+    }
+  })
+
+  it.each([
+    ['Classic', false],
+    ['The Burning Crusade', false],
+    ['Wrath of the Lich King', true],
+    ['Cataclysm', true],
+    ['Mists of Pandaria', true],
+    ['Forever', true],
+  ])('%s: a rogue sees a one-handed axe: %s', async (expansion, visible) => {
+    expect(await visibleNames(rogue, [inExpansion(deathbringer, { name: expansion })])).toEqual(
+      visible ? ['Deathbringer'] : [],
+    )
+  })
+
+  it('reads the expansion when the join arrives as arrays', async () => {
+    const row = { ...deathbringer, raid_tiers: [{ name: "Onyxia's Lair", expansions: [{ name: 'Forever' }] }] }
+    expect(await visibleNames(rogue, [row])).toEqual(['Deathbringer'])
+  })
+
+  it('falls back to the Classic and TBC rules when the expansion is missing', async () => {
+    expect(await visibleNames(rogue, [deathbringer, { ...deathbringer, id: 'no-tier', raid_tiers: null }])).toEqual([])
+  })
+
+  it('asks the database for the expansion and leaves it out of the response', async () => {
+    const supabase = makeMockSupabase({
+      loot_items: [inExpansion(deathbringer, { name: 'Forever' })],
+      wow_classes: allClasses,
+      class_specs: allSpecs,
+    })
+    const selects: Record<string, string> = {}
+    const spied = {
+      from(table: string) {
+        const builder = supabase.from(table) as unknown as { select: (cols: string) => unknown }
+        return {
+          select(cols: string) {
+            selects[table] = cols
+            return builder.select(cols)
+          },
+        }
+      },
+    } as unknown as SupabaseClient
+
+    const [row] = (await fetchFilteredLootItems(spied, rogue, ['tier-1'])) as Array<Record<string, unknown>>
+    expect(selects.loot_items).toContain('raid_tiers(name, expansions(name))')
+    expect(row.raid_tiers).toEqual({ name: 'Some Raid' })
+    expect(row.raid_tier_name).toBe('Some Raid')
   })
 })
