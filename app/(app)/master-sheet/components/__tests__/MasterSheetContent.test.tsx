@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
   /** Null grants everything, as an officer has. */
   permissions: null as string[] | null,
   settings: {} as Record<string, unknown>,
+  /** The guild's loot history. */
+  awards: [] as unknown[],
   notify: vi.fn(),
   summary: vi.fn(),
 }))
@@ -83,6 +85,7 @@ vi.mock('@/utils/supabase/client', () => {
       if (table === 'loot_items') {
         return tierIds.map(id => ({ id: `item-${id}`, name: `Relic of ${id}`, boss_name: 'Boss', item_slot: 'Neck', wowhead_id: 1, raid_tier_id: id, kind: 'item' }))
       }
+      if (table === 'loot_history') return state.awards
       if (table === 'raid_events') return [{ id: 'raid-1', raid_date: '2026-01-01', is_bonus: false, raid_team_id: null }]
       return []
     }
@@ -114,6 +117,7 @@ beforeEach(() => {
   state.empty = []
   state.permissions = null
   state.settings = {}
+  state.awards = []
   state.notify.mockClear()
   state.summary.mockReset()
   state.summary.mockImplementation(async () => {
@@ -159,6 +163,14 @@ describe('MasterSheetContent', () => {
     })
     expect(screen.queryByText('Relic of tier-1')).not.toBeInTheDocument()
     expect(screen.getAllByText('Relic of tier-2').length).toBeGreaterThan(0)
+  })
+
+  it('says an item is gone once its only raider won it, not that no one ranked it', async () => {
+    state.awards = [{ character_id: 'char-1', loot_item: { id: 'item-tier-1', wowhead_id: 1, kind: 'item' } }]
+    render(<MasterSheetContent />)
+    expect(await screen.findByText('Everyone who ranked this item has already received it')).toBeInTheDocument()
+    expect(screen.queryByText('Aldra')).not.toBeInTheDocument()
+    expect(screen.queryByText('No one has ranked this item')).not.toBeInTheDocument()
   })
 
   it('opens the linked phase, then lets the officer choose another', async () => {

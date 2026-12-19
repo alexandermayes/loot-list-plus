@@ -106,6 +106,8 @@ interface LootItem {
 interface ItemRankings {
   item: LootItem
   rankings: PlayerRanking[]
+  /** Ranked entries left out of `rankings` because that raider already received the item. */
+  receivedCount?: number
 }
 
 interface MemberInfo {
@@ -1171,7 +1173,11 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
           // Sort by loot score (highest first) - store all for export, slice during render
           rankings.sort((a, b) => b.loot_score - a.loot_score)
-          itemRankingsMap[item.id] = { item, rankings }
+          itemRankingsMap[item.id] = {
+            item,
+            rankings,
+            receivedCount: itemRankingsData.filter((r: RankingData) => skippedRows.has(r)).length,
+          }
         }
 
         // Convert to array and sort by boss name
@@ -1408,6 +1414,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     if (!candidateModalData) return []
     return allItemRankings.find(ir => ir.item.id === candidateModalData.item.id)?.rankings ?? candidateModalData.rankings
   }, [allItemRankings, candidateModalData])
+  const candidateReceivedCount = useMemo(
+    () => allItemRankings.find(ir => ir.item.id === candidateModalData?.item.id)?.receivedCount ?? 0,
+    [allItemRankings, candidateModalData],
+  )
   const handleAwardComplete = useCallback(() => setAwardRefresh(n => n + 1), [])
 
   const handleItemClick = useCallback((item: BossLootItem, rankings: PlayerRanking[]) => {
@@ -2187,6 +2197,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             rankings={candidateRankings}
             priority={candidateModalData?.item ? (itemPriorities[candidateModalData.item.id] ?? null) : null}
             receivedCharacterIds={candidateReceivedIds}
+            receivedCount={candidateReceivedCount}
             guildSettings={guildSettings ?? {}}
             guildId={guildId}
             isOfficer={canManageLoot}

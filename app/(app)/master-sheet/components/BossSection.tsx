@@ -22,6 +22,7 @@ import { toDateString } from '@/utils/date'
 import { classTextColor } from '@/lib/class-text-color'
 import { TrialMark } from '@/app/components/TrialMark'
 import { comparedWith, sharedPlaces, tiedForLead } from '@/domain/loot/ranking-entries'
+import { noCandidatesText } from './no-candidates'
 
 
 interface LootItem {
@@ -63,6 +64,8 @@ interface PlayerRanking {
 interface ItemRankings {
   item: LootItem
   rankings: PlayerRanking[]
+  /** Ranked entries left out of `rankings` because that raider already received the item. */
+  receivedCount?: number
 }
 
 /** Reconstruct a ScoreResult from the flat PlayerRanking fields */
@@ -231,26 +234,26 @@ export const BossSection = memo(function BossSection({
         variant="ghost"
         onClick={() => onToggleCollapse(boss)}
         aria-expanded={!isCollapsed}
-        className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-muted transition-colors !rounded-none"
+        className="w-full h-auto min-h-11 px-5 py-1.5 flex items-center justify-between gap-3 whitespace-normal text-left hover:bg-muted transition-colors !rounded-none"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {bossImage && (
             <img
               src={bossImage}
               alt=""
               width={24}
               height={24}
-              className="w-6 h-6 rounded border border-border/50 shadow-sm"
+              className="w-6 h-6 shrink-0 rounded border border-border/50 shadow-sm"
             />
           )}
-          <div>
+          <div className="min-w-0">
             <h2 className="text-15 font-semibold text-foreground">{boss}</h2>
             {bossQuote && !isCollapsed && (
               <p className="text-11 italic text-muted-foreground/60 mt-0.5">&quot;{bossQuote}&quot;</p>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           <span className="text-12 text-foreground-muted font-medium">
             {items.length} item{items.length !== 1 ? 's' : ''}
           </span>
@@ -342,7 +345,7 @@ export const BossSection = memo(function BossSection({
                     })}
                   </div>
                 ) : (
-                  <span className="text-11 text-muted-foreground">No one has ranked this item</span>
+                  <span className="text-11 text-muted-foreground">{noCandidatesText(ir.receivedCount)}</span>
                 )}
               </div>
               )

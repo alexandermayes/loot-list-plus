@@ -241,3 +241,22 @@ describe('BossSection score popover standing and interest (D-21)', () => {
     expect(screen.getByText('Ineligible (min raids not met)')).toBeInTheDocument()
   })
 })
+
+describe('BossSection phone card with no raiders left to show', () => {
+  afterEach(cleanup)
+
+  it.each([
+    [1, 'Everyone who ranked this item has already received it'],
+    [0, 'No one has ranked this item'],
+  ])('with %s received entries says "%s"', (receivedCount, text) => {
+    render(
+      <BossSection
+        boss="Ragnaros"
+        items={[{ item: ITEM, rankings: [], receivedCount }]}
+        isCollapsed={false}
+        onToggleCollapse={() => {}}
+      />,
+    )
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+})
