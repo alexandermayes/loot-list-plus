@@ -2,31 +2,41 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import LootHistoryTab from '../LootHistoryTab'
 
-const context = vi.hoisted(() => ({ canManageLoot: true, showNotification: vi.fn() }))
+const context = vi.hoisted(() => ({
+  canManageLoot: true,
+  showNotification: vi.fn(),
+  expansions: {} as { guildExpansions: { expansion_id: string; expansion_name: string }[] },
+  /** What the read of the raids answers next. */
+  raids: (async () => ({ data: null, error: null })) as () => Promise<unknown>,
+}))
 
 vi.mock('@/app/contexts/GuildContext', () => {
   const activeGuild = { id: 'guild-1' }
   return { useGuildContext: () => ({ activeGuild, hasPermission: () => context.canManageLoot }) }
 })
-vi.mock('@/app/contexts/ExpansionContext', () => {
-  const value = { guildExpansions: [{ expansion_id: 'exp-1', expansion_name: 'Classic' }] }
-  return { useExpansionData: () => value }
-})
+vi.mock('@/app/contexts/ExpansionContext', () => ({ useExpansionData: () => context.expansions }))
 vi.mock('@/app/contexts/NotificationContext', () => ({ useNotification: () => ({ showNotification: context.showNotification }) }))
 vi.mock('@/app/components/ItemLink', () => ({ default: ({ name }: { name: string }) => <span>{name}</span> }))
 vi.mock('@/lib/wowhead', () => ({ refreshWowheadTooltips: vi.fn() }))
 vi.mock('@/utils/supabase/client', () => {
-  const tiers = [
-    { id: 'tier-1', name: 'Molten Core', expansion_id: 'exp-1', phase: 1 },
-    { id: 'tier-2', name: 'Blackwing Lair', expansion_id: 'exp-1', phase: 2 },
-  ]
-  const query = { select: () => query, in: () => query, order: async () => ({ data: tiers, error: null }) }
+  const query = { select: () => query, in: () => query, order: () => context.raids() }
   const client = { from: () => query }
   return { createClient: () => client }
 })
 
 const ERROR = "Couldn't load loot history. Try again."
 const EMPTY = 'No loot awards found'
+const LISTS_ERROR = "Couldn't load phases and raids. Try again."
+
+const expansion = (id: string, name: string) => ({ guildExpansions: [{ expansion_id: id, expansion_name: name }] })
+const raids = async () => ({
+  data: [
+    { id: 'tier-1', name: 'Molten Core', expansion_id: 'exp-1', phase: 1 },
+    { id: 'tier-2', name: 'Blackwing Lair', expansion_id: 'exp-1', phase: 2 },
+  ],
+  error: null,
+})
+const raidsFailed = async () => ({ data: null, error: { message: 'boom' } })
 
 const award = (id: string) => ({
   id, item_name: `Item ${id}`, character_id: 'char-a', character_name: 'Aldra', awarded_date: '2026-12-01',
@@ -61,6 +71,8 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   context.canManageLoot = true
   context.showNotification.mockClear()
+  context.expansions = expansion('exp-1', 'Classic')
+  context.raids = raids
   answer = () => loot(['1', '2'])
   vi.stubGlobal('fetch', vi.fn(async (url: string) => answer(new URLSearchParams(url.split('?')[1]))))
 })
@@ -230,5 +242,104 @@ describe('Load More', () => {
     expect(screen.getByRole('button', { name: 'Load More' })).toBeDisabled()
     await slow.arrive()
     expect(seen('3')).toBe(true)
+  })
+})
+
+describe('the Phase and Raid lists', () => {
+  const options = (name: string) => screen.getAllByRole('option').filter(option => option.closest('select')?.getAttribute('aria-label') === name).map(option => option.textContent)
+  const listsRetry = () => screen.getByText(LISTS_ERROR).parentElement!.querySelector('button')!
+
+  it('say so when they did not load, keep the history usable, and load on a retry', async () => {
+    context.raids = raidsFailed
+    render(<LootHistoryTab activeTeamId={null} />)
+    expect(await screen.findByText(LISTS_ERROR)).toBeInTheDocument()
+    expect(seen('1') && seen('2')).toBe(true)
+    expect(screen.getByText('Total Awards')).toBeInTheDocument()
+    expect(screen.queryByText(ERROR)).not.toBeInTheDocument()
+    answer = () => loot(['3'])
+    search('Borin')
+    await shows('3')
+
+    context.raids = raids
+    fireEvent.click(listsRetry())
+    await waitFor(() => expect(screen.queryByText(LISTS_ERROR)).not.toBeInTheDocument())
+    expect(options('Phase')).toEqual(['All phases', 'Phase 1', 'Phase 2'])
+    expect(options('Raid')).toEqual(['All raids', 'Molten Core · Classic', 'Blackwing Lair · Classic'])
+  })
+
+  it('still say so when the retry fails too, and can be tried again', async () => {
+    context.raids = raidsFailed
+    render(<LootHistoryTab activeTeamId={null} />)
+    await screen.findByText(LISTS_ERROR)
+    const slow = later({ data: null, error: { message: 'boom' } })
+    context.raids = () => slow.promise as Promise<unknown>
+    fireEvent.click(listsRetry())
+    expect(listsRetry()).toBeDisabled()
+    await slow.arrive()
+    expect(listsRetry()).toBeEnabled()
+  })
+
+  it('say nothing when there are no raids', async () => {
+    context.raids = async () => ({ data: [], error: null })
+    render(<LootHistoryTab activeTeamId={null} />)
+    await shows('1')
+    expect(options('Raid')).toEqual(['All raids'])
+    expect(screen.queryByText(LISTS_ERROR)).not.toBeInTheDocument()
+  })
+
+  it('load with the history when both failed', async () => {
+    answer = failed
+    context.raids = raidsFailed
+    render(<LootHistoryTab activeTeamId={null} />)
+    await screen.findByText(ERROR)
+    expect(screen.getByText(LISTS_ERROR)).toBeInTheDocument()
+
+    answer = () => loot(['1'])
+    context.raids = raids
+    fireEvent.click(screen.getByText(ERROR).parentElement!.querySelector('button')!)
+    await shows('1')
+    await waitFor(() => expect(screen.queryByText(LISTS_ERROR)).not.toBeInTheDocument())
+    expect(options('Phase')).toContain('Phase 2')
+  })
+
+  it('never offer another guild\'s raids, and keep the guild\'s own', async () => {
+    const { rerender } = render(<LootHistoryTab activeTeamId={null} />)
+    await screen.findByRole('option', { name: 'Phase 2' })
+
+    context.raids = raidsFailed
+    context.expansions = expansion('exp-1', 'Classic')
+    rerender(<LootHistoryTab activeTeamId={null} />)
+    await screen.findByText(LISTS_ERROR)
+    expect(options('Phase')).toContain('Phase 2')
+
+    context.expansions = expansion('exp-2', 'Other')
+    rerender(<LootHistoryTab activeTeamId={null} />)
+    await waitFor(() => expect(options('Phase')).toEqual(['All phases']))
+    expect(options('Raid')).toEqual(['All raids'])
+  })
+
+  it.each([
+    ['raids', raids],
+    ['failure', raidsFailed],
+  ])('ignore an older answer that arrives last: %s', async (_kind, older) => {
+    const slow = later(await older())
+    context.raids = () => slow.promise as Promise<unknown>
+    const { rerender } = render(<LootHistoryTab activeTeamId={null} />)
+    context.raids = async () => ({ data: [{ id: 'tier-9', name: 'Naxxramas', expansion_id: 'exp-2', phase: 6 }], error: null })
+    context.expansions = expansion('exp-2', 'Other')
+    rerender(<LootHistoryTab activeTeamId={null} />)
+    await screen.findByRole('option', { name: 'Phase 6' })
+
+    await slow.arrive()
+    expect(options('Phase')).toEqual(['All phases', 'Phase 6'])
+    expect(screen.queryByText(LISTS_ERROR)).not.toBeInTheDocument()
+  })
+
+  it('say so in a raider\'s loot too, which offers the same phases', async () => {
+    context.raids = raidsFailed
+    render(<LootHistoryTab activeTeamId={null} />)
+    await screen.findByText(LISTS_ERROR)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Aldra' })[0])
+    expect(await screen.findByRole('dialog')).toHaveTextContent(LISTS_ERROR)
   })
 })

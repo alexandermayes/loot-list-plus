@@ -1,16 +1,16 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody } from '@/components/ui/modal'
 import { Select } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeletons'
 import { Text } from '@/components/ui/typography'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { FileSearchIcon } from '@hugeicons/core-free-icons'
 import ItemLink from '@/app/components/ItemLink'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
-import { useNotification } from '@/app/contexts/NotificationContext'
 import type { LootHistoryEntry } from '@/app/api/loot-history/route'
 import { classTextColor } from '@/lib/class-text-color'
 
@@ -28,6 +28,8 @@ interface PlayerLootModalProps {
   availablePhases: number[]
   /** Content phase the parent list is filtered to, used as the modal's initial scope */
   initialPhase: number | 'all'
+  /** Shown under the phase dropdown when the parent could not load the phases */
+  phasesError?: ReactNode
 }
 
 interface RaidGroup {
@@ -44,12 +46,16 @@ export default function PlayerLootModal({
   classColor,
   availablePhases,
   initialPhase,
+  phasesError,
 }: PlayerLootModalProps) {
   const [entries, setEntries] = useState<LootHistoryEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // The phase can change while a read is running; only the newest answer counts.
+  const requestRef = useRef(0)
+  const contentRef = useRef<HTMLDivElement>(null)
   const [truncated, setTruncated] = useState(false)
   const [phaseFilter, setPhaseFilter] = useState<number | 'all'>(initialPhase)
-  const { showNotification } = useNotification()
 
   // Reset the phase scope to the parent's whenever the modal reopens for a player
   useEffect(() => {
@@ -60,7 +66,9 @@ export default function PlayerLootModal({
 
   const fetchPlayerLoot = useCallback(async () => {
     if (!open) return
+    const request = ++requestRef.current
     setLoading(true)
+    setLoadFailed(false)
     try {
       const params = new URLSearchParams({
         guild_id: guildId,
@@ -79,21 +87,19 @@ export default function PlayerLootModal({
 
       const response = await fetch(`/api/loot-history?${params}`)
       const result = await response.json()
-
-      if (!response.ok) {
-        showNotification('error', result.error || 'Couldn\'t load this player\'s loot. Try again.')
-        return
-      }
+      if (!response.ok) throw new Error(result.error || 'Failed to fetch')
+      if (request !== requestRef.current) return
 
       setEntries(result.data)
       setTruncated((result.pagination?.total ?? 0) > result.data.length)
     } catch (error) {
+      if (request !== requestRef.current) return
       console.error('Error fetching player loot:', error)
-      showNotification('error', 'Couldn\'t load this player\'s loot. Try again.')
+      setLoadFailed(true)
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) setLoading(false)
     }
-  }, [open, guildId, characterId, characterName, phaseFilter, showNotification])
+  }, [open, guildId, characterId, characterName, phaseFilter])
 
   useEffect(() => {
     fetchPlayerLoot()
@@ -104,6 +110,12 @@ export default function PlayerLootModal({
       refreshWowheadTooltips(true)
     }
   }, [entries])
+
+  const handleRetry = () => {
+    // "Try again" goes away while this loads, so focus moves to the dialog instead of the page behind it.
+    contentRef.current?.closest<HTMLElement>('[role="dialog"]')?.focus()
+    fetchPlayerLoot()
+  }
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString)
@@ -129,15 +141,18 @@ export default function PlayerLootModal({
           <span style={{ color: classTextColor(classColor) }}>{characterName}</span>
           {"'s loot"}
         </ModalTitle>
-        <ModalDescription>
-          {loading
-            ? 'Loading awards...'
-            : `${entries.length} item${entries.length === 1 ? '' : 's'} received${phaseFilter === 'all' ? ' across all phases' : ''}`}
-        </ModalDescription>
+        {/* After a failed load there is nothing to count, and 0 would be a claim. */}
+        {!loadFailed && (
+          <ModalDescription>
+            {loading
+              ? 'Loading awards...'
+              : `${entries.length} item${entries.length === 1 ? '' : 's'} received${phaseFilter === 'all' ? ' across all phases' : ''}`}
+          </ModalDescription>
+        )}
       </ModalHeader>
       <ModalBody>
         {/* Phase scope */}
-        <div className="mb-4">
+        <div ref={contentRef} className="mb-4">
           <Label className="mb-2">Phase</Label>
           <Select
             variant="rounded"
@@ -153,6 +168,7 @@ export default function PlayerLootModal({
               </option>
             ))}
           </Select>
+          {phasesError}
         </div>
 
         {loading ? (
@@ -160,6 +176,15 @@ export default function PlayerLootModal({
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-10 w-full rounded-lg" />
             ))}
+          </div>
+        ) : loadFailed ? (
+          <div role="alert">
+            <ErrorState
+              message="Couldn't load this player's loot. Try again."
+              onRetry={handleRetry}
+              size="compact"
+              variant="card"
+            />
           </div>
         ) : entries.length === 0 ? (
           <EmptyState
