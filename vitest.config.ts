@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import path from 'path'
 
 export default defineConfig({
@@ -10,6 +10,9 @@ export default defineConfig({
     // becomes a concern later, split via vitest workspaces.
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    // Claude Code keeps other branches checked out in .claude/worktrees.
+    // Without this, a run here also runs every copy's tests.
+    exclude: [...configDefaults.exclude, '.claude/**'],
     // CI runners share cores with the build and lint jobs, and today's
     // default (5 s) was hit by tests that take well under a second alone:
     // the brand token parity scan and the modal close transition. A larger

@@ -69,16 +69,22 @@ describe('quality/brand token parity (COLOR-05)', () => {
   })
 
   it('finds a real consumer under app/ or components/ for every declared constant, so no constant ships as a second dead token (precedent: lib/design-system/tokens.ts\'s unconsumed discord: { 500: \'#5865F2\' } entry, zero consumers anywhere in this codebase)', () => {
-    const files = sourceFiles(['app', 'components'])
+    // One pass over the files for every constant at once. A pass per constant
+    // read all of app/ and components/ ten times and timed out on a busy machine.
+    const tailwindKeys = Object.values(TAILWIND_KEY_MAP).map(escapeRegExp).join('|')
+    const candidates = matchesIn(
+      sourceFiles(['app', 'components']),
+      new RegExp(`${tailwindKeys}|(?:QUALITY_COLORS|BRAND_COLORS)\\.`)
+    ).map((match) => match.text)
     const missing: string[] = []
 
     for (const constantKey of Object.keys(ALL_CONSTANTS)) {
       const tailwindKey = TAILWIND_KEY_MAP[constantKey]
+      const importPattern = new RegExp(`(QUALITY_COLORS|BRAND_COLORS)\\.${constantKey}\\b`)
       const hasClassConsumer = tailwindKey
-        ? matchesIn(files, new RegExp(escapeRegExp(tailwindKey))).length > 0
+        ? candidates.some((text) => text.includes(tailwindKey))
         : false
-      const hasImportConsumer =
-        matchesIn(files, new RegExp(`(QUALITY_COLORS|BRAND_COLORS)\\.${constantKey}\\b`)).length > 0
+      const hasImportConsumer = candidates.some((text) => importPattern.test(text))
 
       if (!hasClassConsumer && !hasImportConsumer) {
         missing.push(constantKey)

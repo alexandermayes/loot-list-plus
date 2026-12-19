@@ -140,7 +140,7 @@ The debt is `MasterSheetContent.tsx`: 2,134 lines, 29 state values and 10 effect
 
 ## Patterns & Systemic Issues
 
-- **Hover as the only way in.** The score popover here, `InfoTooltip` on Overview, Attendance and Loot Lists. One shared fix would cover all of them (DS-08 in the audit file).
+- **Hover as the only way in.** The score popover here, `InfoTooltip` on Overview, Attendance and Loot Lists. One shared fix would cover all of them (DS-08 in the audit file). `InfoTooltip` is fixed since (DS-08); the score popover is still open (MS-18).
 - **Opacity used to make text quieter.** `text-muted-foreground/60` and `/70` drop under 4.5:1 wherever they appear. The token itself passes.
 - **Density paid for with target size.** Links, remove buttons and checkboxes are under 24px across the dense tables.
 

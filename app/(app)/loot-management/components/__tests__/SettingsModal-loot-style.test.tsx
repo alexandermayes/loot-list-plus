@@ -172,3 +172,16 @@ describe('SettingsModal Fine-tune disclosure', () => {
     expect(fineTune().button).toHaveAttribute('aria-expanded', 'false')
   })
 })
+
+describe('SettingsModal help icons', () => {
+  it('sit beside their labels, so a press on a label does not open the help', async () => {
+    const user = userEvent.setup()
+    renderModal({ ...SETTINGS, loot_style: null })
+
+    for (const help of screen.getAllByRole('button', { name: 'More info' })) {
+      expect(help.closest('label')).toBeNull()
+    }
+    await user.click(screen.getByText('Type of attendance bonus'))
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+})
