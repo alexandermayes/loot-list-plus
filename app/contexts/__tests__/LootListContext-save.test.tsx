@@ -21,7 +21,7 @@ const hoisted = vi.hoisted(() => {
     from: (table: string) => {
       if (table === 'character_guild_memberships') return chain({ data: { id: 'm-1', is_active: true }, error: null })
       if (table === 'loot_submissions') {
-        return chain({ data: { id: 'sub-1', status: 'draft', submitted_at: null }, error: null })
+        return chain({ data: { id: 'sub-1', status: 'draft', submitted_at: null, review_notes: hoisted.note.current }, error: null })
       }
       return chain({ data: null, error: null })
     },
@@ -37,6 +37,7 @@ const hoisted = vi.hoisted(() => {
     bootstrapBody: { current: {} as Record<string, unknown> },
     submissionFailed: { current: false },
     awards: { current: [] as unknown[] },
+    note: { current: null as string | null },
   }
 })
 
@@ -122,6 +123,7 @@ beforeEach(() => {
   hoisted.items.current = []
   hoisted.submissionFailed.current = false
   hoisted.awards.current = []
+  hoisted.note.current = null
   hoisted.bootstrapBody.current = {
     tiers: [],
     current_phase: 1,
@@ -295,6 +297,18 @@ describe('LootListContext save result (D-27, D-07, D-10)', () => {
       expect.objectContaining({ submission: expect.objectContaining({ status: 'draft' }), rankings: { '50-1': 'need-a' } }),
     ])
     expect(getApi().rankings).toEqual({ '50-1': 'need-a' })
+  })
+
+  it('drops the officer note once the list is submitted, and keeps it when the submit is refused', async () => {
+    hoisted.note.current = 'Add the items you want and submit it again.'
+    const savedNote = () => hoisted.swrMutate.mock.calls.map(([, saved]) => saved?.submission).filter(Boolean).at(-1)
+    const getApi = await mountProvider()
+    await act(async () => { await getApi().saveSubmission(true, { quiet: true }) })
+    expect(savedNote()).toEqual(expect.objectContaining({ status: 'pending', review_notes: null }))
+
+    refuseSubmit(422, { error: 'Nope', code: 'NEED_BUDGET_EXCEEDED' })
+    await act(async () => { await getApi().saveSubmission(true, { quiet: true }) })
+    expect(savedNote()).toEqual(expect.objectContaining({ status: 'draft', review_notes: hoisted.note.current }))
   })
 
   it('gives no code and the fallback message when the refusal body is not JSON', async () => {

@@ -362,7 +362,8 @@ export async function POST(request: NextRequest) {
 
     // Promote to pending. Clear any prior rejected-change marker — the raider
     // has acted on the feedback and resubmitted, so the callout should go away
-    // (GH #123 pass 2).
+    // (GH #123 pass 2). The officer's note goes with it: it told the raider
+    // what to do before submitting (a reviewer's note stays in the audit log).
     const { error: updateError } = await serviceSupabase
       .from('loot_submissions')
       .update({
@@ -370,6 +371,7 @@ export async function POST(request: NextRequest) {
         submitted_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         change_rejected_at: null,
+        review_notes: null,
         // Resubmitting ends the needs-resubmit episode; reset the reminder
         // throttle so a future rejection gets a fresh run of reminders.
         resubmit_reminded_at: null,

@@ -124,6 +124,12 @@ async function findReadableListIds(
   return readableIds
 }
 
+interface CountedRow {
+  submission_id: string
+  rank: number
+  loot_item: { kind: string | null; need_key: string | null } | null
+}
+
 // Shared logic for fetching item counts.
 //
 // Supabase enforces a server-side 1000-row cap that .limit(10000) does NOT
@@ -131,19 +137,23 @@ async function findReadableListIds(
 // hoping the limit would let through 10000 rows, but the server still capped
 // each response at 1000. Submissions later in each batch silently came back
 // with count=0. Paginate with .range() within each batch until exhausted.
+//
+// A gear need is one pick stored once per raid, so it is counted once per rank
+// and need, the way the review window groups it. Every item row counts.
 async function getItemCounts(serviceSupabase: QueryClient, submissionIds: string[]): Promise<Record<string, number>> {
   if (submissionIds.length === 0) return {}
 
   const BATCH_SIZE = 100
   const PAGE = 1000
   const countMap: Record<string, number> = {}
+  const countedNeeds = new Set<string>()
 
   for (let i = 0; i < submissionIds.length; i += BATCH_SIZE) {
     const batch = submissionIds.slice(i, i + BATCH_SIZE)
     for (let start = 0; ; start += PAGE) {
       const { data, error } = await serviceSupabase
         .from('loot_submission_items')
-        .select('submission_id')
+        .select('submission_id, rank, loot_item:loot_items(kind, need_key)')
         .in('submission_id', batch)
         .is('removed_at', null)
         // `.order('id')` is REQUIRED for stable pagination -- without it,
@@ -158,7 +168,13 @@ async function getItemCounts(serviceSupabase: QueryClient, submissionIds: string
         throw new Error(`Failed to look up loot_submission_items: ${error.message}`)
       }
       if (!data || data.length === 0) break
-      for (const item of data as { submission_id: string }[]) {
+      for (const item of data as unknown as CountedRow[]) {
+        const need = item.loot_item?.kind === 'need' ? item.loot_item.need_key : null
+        if (need) {
+          const pick = `${item.submission_id}|${item.rank}|${need}`
+          if (countedNeeds.has(pick)) continue
+          countedNeeds.add(pick)
+        }
         countMap[item.submission_id] = (countMap[item.submission_id] || 0) + 1
       }
       if (data.length < PAGE) break
@@ -189,8 +205,8 @@ async function buildCountsResponse(userId: string, ids: string[]): Promise<NextR
 /**
  * GET and POST /api/loot-submissions/item-counts
  *
- * Returns the number of live items (removed_at null) for each requested
- * loot list id, counting only lists in a guild where the caller holds an
+ * Returns the number of live items (removed_at null; a gear need counts once,
+ * not once per raid) for each requested loot list id, counting only lists in a guild where the caller holds an
  * active membership -- the same rule the database already applies when the
  * caller's own session reads a list's items. A list in another guild, a
  * guild where the caller's membership is inactive, an unknown id or a

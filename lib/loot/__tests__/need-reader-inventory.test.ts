@@ -313,7 +313,7 @@ export const NEED_READERS: readonly NeedReader[] = [
     file: 'app/api/loot-submissions/item-counts/route.ts',
     dispositions: ['ok'],
     plan: '03-17',
-    note: 'counts by id',
+    note: 'counts a need once per rank and need key, not once per raid',
     test: 'app/api/loot-submissions/item-counts/__tests__/route.test.ts',
   },
   {
