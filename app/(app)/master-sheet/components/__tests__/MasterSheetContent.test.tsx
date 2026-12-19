@@ -182,7 +182,7 @@ const expectFailed = async () => {
   expect(screen.queryByText('Aldra')).not.toBeInTheDocument()
 }
 const tryAgain = () => fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-const chooseView = (label: string) => fireEvent.change(screen.getByLabelText('View'), {
+const chooseView = (label: string) => fireEvent.change(screen.getByRole('combobox', { name: 'View' }), {
   target: { value: { Rankings: 'rankings', Summary: 'aggregate', 'Raid mode': 'raid' }[label] },
 })
 
