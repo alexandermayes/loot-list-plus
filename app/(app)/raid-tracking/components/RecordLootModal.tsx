@@ -29,6 +29,8 @@ import type { AttendanceStatus, LootItem, Member } from './types'
 
 interface RecordLootModalProps {
   target: { raidId: string; date: string }
+  /** Whose raid this is, when the page shows more than one team. */
+  teamLabel?: string
   lootItems: LootItem[]
   members: Member[]
   attendanceMap: Record<string, AttendanceStatus> | undefined
@@ -43,6 +45,7 @@ interface RecordLootModalProps {
  */
 export function RecordLootModal({
   target,
+  teamLabel,
   lootItems,
   members,
   attendanceMap,
@@ -152,7 +155,7 @@ export function RecordLootModal({
       <ModalHeader onClose={() => !saving && onClose()}>
         <ModalTitle>Record loot</ModalTitle>
         <ModalDescription>
-          {raidDay}. Pick the boss, the item that dropped and who got it.
+          {raidDay}{teamLabel && `, ${teamLabel}`}. Pick the boss, the item that dropped and who got it.
         </ModalDescription>
       </ModalHeader>
       <ModalBody className="space-y-4">

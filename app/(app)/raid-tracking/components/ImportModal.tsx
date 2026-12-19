@@ -22,6 +22,8 @@ interface ImportModalTarget {
 
 interface ImportModalProps {
   target: ImportModalTarget | null
+  /** Whose raid this is, when the page shows more than one team. */
+  teamLabel?: string
   attendanceData: string
   lootData: string
   signupsData: string
@@ -44,6 +46,7 @@ interface ImportModalProps {
 
 export function ImportModal({
   target,
+  teamLabel,
   attendanceData,
   lootData,
   signupsData,
@@ -82,6 +85,7 @@ export function ImportModal({
               day: 'numeric',
               year: 'numeric',
             })}
+            {teamLabel && `, ${teamLabel}`}
           </ModalDescription>
         )}
       </ModalHeader>

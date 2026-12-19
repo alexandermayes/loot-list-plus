@@ -16,6 +16,8 @@ import { parseDate } from '@/utils/date'
 interface SkipDayModalProps {
   open: boolean
   date: string | null
+  /** Whose raid this is, when the page shows more than one team. */
+  teamLabel?: string
   reason: string
   onReasonChange: (value: string) => void
   onCancel: () => void
@@ -25,6 +27,7 @@ interface SkipDayModalProps {
 export function SkipDayModal({
   open,
   date,
+  teamLabel,
   reason,
   onReasonChange,
   onCancel,
@@ -42,6 +45,7 @@ export function SkipDayModal({
               day: 'numeric',
               year: 'numeric',
             })}
+            {teamLabel && `, ${teamLabel}`}
           </ModalDescription>
         )}
       </ModalHeader>

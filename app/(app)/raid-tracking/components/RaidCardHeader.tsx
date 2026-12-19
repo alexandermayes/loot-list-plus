@@ -22,6 +22,8 @@ import type { RaidEvent } from './types'
 
 interface RaidCardHeaderProps {
   raid: RaidEvent
+  /** Whose raid this is, when the page shows more than one team. */
+  teamLabel?: string
   isExpanded: boolean
   isPast: boolean
   today: string
@@ -46,6 +48,7 @@ interface RaidCardHeaderProps {
 
 export function RaidCardHeader({
   raid,
+  teamLabel,
   isExpanded,
   isPast,
   today,
@@ -74,7 +77,8 @@ export function RaidCardHeader({
           variant="ghost"
           size="icon"
           onClick={() => onToggleExpanded(raid.id)}
-          aria-label={isExpanded ? 'Hide raiders' : 'Show raiders'}
+          // Two teams' raids can share a date, so the date alone does not say which.
+          aria-label={`${isExpanded ? 'Hide' : 'Show'} raiders${teamLabel ? ` for ${teamLabel}` : ''}`}
           aria-expanded={isExpanded}
           className="text-foreground hover:text-accent transition-colors h-auto w-auto p-0"
         >
@@ -85,7 +89,7 @@ export function RaidCardHeader({
           )}
         </Button>
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h3
               className={`text-18 font-bold ${
                 raid.is_skipped ? 'line-through opacity-50' : 'text-foreground'
@@ -106,6 +110,11 @@ export function RaidCardHeader({
                 })}
               </button>
             </h3>
+            {teamLabel && (
+              <Badge variant="outline" className="max-w-48" title={teamLabel}>
+                <span className="truncate">{teamLabel}</span>
+              </Badge>
+            )}
             {raid.is_skipped && (
               <Badge variant="destructive-subtle">Skipped: {raid.skip_reason}</Badge>
             )}

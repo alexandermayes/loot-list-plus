@@ -36,9 +36,13 @@ const KEY_TO_STATE: Record<string, CellState> = {
 // Proposed copy; owner sign-off is pending.
 const ATTENDANCE_LOAD_ERROR = "Couldn't load attendance for this raid. Check your connection and try again."
 
+const NO_MEMBERS: Member[] = []
+
 interface RaidMemberListProps {
   raidId: string
   members: Member[]
+  /** Raiders from outside the raid's team who can be marked here, such as backups. */
+  otherMembers?: Member[]
   attendanceMap: Record<string, AttendanceStatus> | undefined
   attendanceFailed?: boolean
   onRetryAttendance?: (raidId: string) => void
@@ -103,6 +107,7 @@ function StatusPill({ state, isSignedUp }: { state: CellState; isSignedUp: boole
 export function RaidMemberList({
   raidId,
   members,
+  otherMembers = NO_MEMBERS,
   attendanceMap,
   attendanceFailed = false,
   onRetryAttendance,
@@ -140,7 +145,7 @@ export function RaidMemberList({
     return () => document.removeEventListener('keydown', handler)
   }, [raidId, onSetAttendanceStatus])
 
-  const noMembers = members.length === 0
+  const noMembers = members.length === 0 && otherMembers.length === 0
   const noUnlinked = !unlinkedAttendees || unlinkedAttendees.length === 0
 
   if (attendanceFailed) {
@@ -190,12 +195,246 @@ export function RaidMemberList({
     (m) => getCellState(attendanceMap?.[m.character_id]) === 'empty'
   )
 
-  const visibleUnlinked = (unlinkedAttendees ?? []).filter(
-    (attendee) =>
-      !members.some(
-        (m) => m.character_name.toLowerCase() === attendee.character_name.toLowerCase()
-      )
+  const listedNames = new Set(
+    [...members, ...otherMembers].map((m) => m.character_name.toLowerCase())
   )
+  const visibleUnlinked = (unlinkedAttendees ?? []).filter(
+    (attendee) => !listedNames.has(attendee.character_name.toLowerCase())
+  )
+
+  const renderMember = (member: Member) => {
+    const status = attendanceMap?.[member.character_id]
+    const state = getCellState(status)
+    const isSignedUp = status?.signed_up || false
+    const memberLoot = (loot ?? []).filter((l) =>
+      // Prefer matching on character_id (survives reassignment), fall back to
+      // name for unlinked attendees that have no character_id
+      l.character_id
+        ? l.character_id === member.character_id
+        : l.character_name.toLowerCase() === member.character_name.toLowerCase()
+    )
+
+    return (
+      <div
+        key={member.character_id}
+        className={`flex flex-col rounded-lg transition-colors ${getCellStyle(state)}`}
+        onMouseEnter={() => {
+          hoveredRef.current = {
+            characterId: member.character_id,
+            userId: member.user_id,
+          }
+        }}
+        onMouseLeave={() => {
+          if (hoveredRef.current?.characterId === member.character_id) {
+            hoveredRef.current = null
+          }
+        }}
+      >
+        <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => onCycleStatus(raidId, member.character_id, member.user_id)}
+            className="flex items-center gap-2 min-w-0 flex-1 px-3 py-2 text-left cursor-pointer hover:bg-muted/50 rounded-l-lg transition-colors"
+          >
+            <span
+              className="font-medium text-13 truncate"
+              style={{ color: classTextColor(member.class_color) }}
+            >
+              {member.character_name}
+            </span>
+
+            {memberLoot.length > 0 && (
+              <span className="hidden sm:flex items-center gap-2 text-12 min-w-0 overflow-hidden">
+                <span className="text-muted-foreground flex-shrink-0">→</span>
+                {memberLoot.slice(0, 2).map((lootEntry) => (
+                  <span
+                    key={lootEntry.id}
+                    className="min-w-0 max-w-[180px] flex-shrink overflow-hidden"
+                  >
+                    <ItemLink
+                      name={lootEntry.item_name}
+                      wowheadId={lootEntry.item_wowhead_id}
+                      className="text-12"
+                    />
+                  </span>
+                ))}
+                {memberLoot.length > 2 && (
+                  <span
+                    className="text-11 font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full flex-shrink-0"
+                    title={memberLoot
+                      .slice(2)
+                      .map((l) => l.item_name)
+                      .join(', ')}
+                  >
+                    +{memberLoot.length - 2} more
+                  </span>
+                )}
+              </span>
+            )}
+
+            <span className="flex-1" />
+
+            <StatusPill state={state} isSignedUp={isSignedUp} />
+          </button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 flex-shrink-0 mr-1"
+                aria-label={`Actions for ${member.character_name}`}
+              >
+                <HugeiconsIcon icon={MoreVerticalIcon} size={16} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onClick={() =>
+                  onSetAttendanceStatus(
+                    raidId,
+                    member.character_id,
+                    member.user_id,
+                    'attended'
+                  )
+                }
+                className={state === 'attended' ? 'bg-muted' : ''}
+              >
+                Mark as attended
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  onSetAttendanceStatus(
+                    raidId,
+                    member.character_id,
+                    member.user_id,
+                    'late'
+                  )
+                }
+                className={state === 'late' ? 'bg-muted' : ''}
+              >
+                Mark as late
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  onSetAttendanceStatus(
+                    raidId,
+                    member.character_id,
+                    member.user_id,
+                    'standby'
+                  )
+                }
+                className={state === 'standby' ? 'bg-muted' : ''}
+              >
+                Mark as standby
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  onSetAttendanceStatus(
+                    raidId,
+                    member.character_id,
+                    member.user_id,
+                    'no-show'
+                  )
+                }
+                className={state === 'no-show' ? 'bg-muted' : ''}
+              >
+                Mark as no show
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  onSetAttendanceStatus(
+                    raidId,
+                    member.character_id,
+                    member.user_id,
+                    'excused'
+                  )
+                }
+                className={state === 'excused' ? 'bg-muted' : ''}
+              >
+                Mark as excused
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  onSetAttendanceStatus(
+                    raidId,
+                    member.character_id,
+                    member.user_id,
+                    'empty'
+                  )
+                }
+                className={state === 'empty' ? 'bg-muted' : ''}
+              >
+                Clear status
+              </DropdownMenuItem>
+              {useSignups && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() =>
+                      onToggleSignup(raidId, member.character_id, member.user_id)
+                    }
+                  >
+                    {isSignedUp ? 'Remove signup' : 'Mark as signed up'}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {memberLoot.length > 0 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() =>
+                      onOpenReassign({
+                        raidId,
+                        lootEntries: memberLoot,
+                        currentMember: member,
+                      })
+                    }
+                  >
+                    Reassign loot
+                  </DropdownMenuItem>
+                </>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => onRemoveFromAttendance(raidId, member.character_id)}
+                className="text-destructive"
+              >
+                Remove from raid
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        {memberLoot.length > 0 && (
+          <div className="flex items-center gap-2 text-12 sm:hidden px-3 pb-2 flex-wrap">
+            <span className="text-muted-foreground">→</span>
+            {memberLoot.map((lootEntry) => (
+              <div key={lootEntry.id} className="flex items-center gap-1">
+                <ItemLink
+                  name={lootEntry.item_name}
+                  wowheadId={lootEntry.item_wowhead_id}
+                  className="text-12"
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onDeleteLootEntry(lootEntry.id, raidId)
+                  }}
+                  className="text-destructive hover:text-destructive/80 h-5 w-5 p-0"
+                  title="Remove loot"
+                >
+                  <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="border-t border-border px-4 sm:px-6 py-4">
@@ -212,239 +451,16 @@ export function RaidMemberList({
       )}
 
       <div className="space-y-1">
-        {members.map((member) => {
-          const status = attendanceMap?.[member.character_id]
-          const state = getCellState(status)
-          const isSignedUp = status?.signed_up || false
-          const memberLoot = (loot ?? []).filter((l) =>
-            // Prefer matching on character_id (survives reassignment), fall back to
-            // name for unlinked attendees that have no character_id
-            l.character_id
-              ? l.character_id === member.character_id
-              : l.character_name.toLowerCase() === member.character_name.toLowerCase()
-          )
+        {members.map(renderMember)}
 
-          return (
-            <div
-              key={member.character_id}
-              className={`flex flex-col rounded-lg transition-colors ${getCellStyle(state)}`}
-              onMouseEnter={() => {
-                hoveredRef.current = {
-                  characterId: member.character_id,
-                  userId: member.user_id,
-                }
-              }}
-              onMouseLeave={() => {
-                if (hoveredRef.current?.characterId === member.character_id) {
-                  hoveredRef.current = null
-                }
-              }}
-            >
-              <div className="flex items-center">
-                <button
-                  type="button"
-                  onClick={() => onCycleStatus(raidId, member.character_id, member.user_id)}
-                  className="flex items-center gap-2 min-w-0 flex-1 px-3 py-2 text-left cursor-pointer hover:bg-muted/50 rounded-l-lg transition-colors"
-                >
-                  <span
-                    className="font-medium text-13 truncate"
-                    style={{ color: classTextColor(member.class_color) }}
-                  >
-                    {member.character_name}
-                  </span>
-
-                  {memberLoot.length > 0 && (
-                    <span className="hidden sm:flex items-center gap-2 text-12 min-w-0 overflow-hidden">
-                      <span className="text-muted-foreground flex-shrink-0">→</span>
-                      {memberLoot.slice(0, 2).map((lootEntry) => (
-                        <span
-                          key={lootEntry.id}
-                          className="min-w-0 max-w-[180px] flex-shrink overflow-hidden"
-                        >
-                          <ItemLink
-                            name={lootEntry.item_name}
-                            wowheadId={lootEntry.item_wowhead_id}
-                            className="text-12"
-                          />
-                        </span>
-                      ))}
-                      {memberLoot.length > 2 && (
-                        <span
-                          className="text-11 font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full flex-shrink-0"
-                          title={memberLoot
-                            .slice(2)
-                            .map((l) => l.item_name)
-                            .join(', ')}
-                        >
-                          +{memberLoot.length - 2} more
-                        </span>
-                      )}
-                    </span>
-                  )}
-
-                  <span className="flex-1" />
-
-                  <StatusPill state={state} isSignedUp={isSignedUp} />
-                </button>
-
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 flex-shrink-0 mr-1"
-                      aria-label={`Actions for ${member.character_name}`}
-                    >
-                      <HugeiconsIcon icon={MoreVerticalIcon} size={16} />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onClick={() =>
-                        onSetAttendanceStatus(
-                          raidId,
-                          member.character_id,
-                          member.user_id,
-                          'attended'
-                        )
-                      }
-                      className={state === 'attended' ? 'bg-muted' : ''}
-                    >
-                      Mark as attended
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() =>
-                        onSetAttendanceStatus(
-                          raidId,
-                          member.character_id,
-                          member.user_id,
-                          'late'
-                        )
-                      }
-                      className={state === 'late' ? 'bg-muted' : ''}
-                    >
-                      Mark as late
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() =>
-                        onSetAttendanceStatus(
-                          raidId,
-                          member.character_id,
-                          member.user_id,
-                          'standby'
-                        )
-                      }
-                      className={state === 'standby' ? 'bg-muted' : ''}
-                    >
-                      Mark as standby
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() =>
-                        onSetAttendanceStatus(
-                          raidId,
-                          member.character_id,
-                          member.user_id,
-                          'no-show'
-                        )
-                      }
-                      className={state === 'no-show' ? 'bg-muted' : ''}
-                    >
-                      Mark as no show
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() =>
-                        onSetAttendanceStatus(
-                          raidId,
-                          member.character_id,
-                          member.user_id,
-                          'excused'
-                        )
-                      }
-                      className={state === 'excused' ? 'bg-muted' : ''}
-                    >
-                      Mark as excused
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() =>
-                        onSetAttendanceStatus(
-                          raidId,
-                          member.character_id,
-                          member.user_id,
-                          'empty'
-                        )
-                      }
-                      className={state === 'empty' ? 'bg-muted' : ''}
-                    >
-                      Clear status
-                    </DropdownMenuItem>
-                    {useSignups && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() =>
-                            onToggleSignup(raidId, member.character_id, member.user_id)
-                          }
-                        >
-                          {isSignedUp ? 'Remove signup' : 'Mark as signed up'}
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                    {memberLoot.length > 0 && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() =>
-                            onOpenReassign({
-                              raidId,
-                              lootEntries: memberLoot,
-                              currentMember: member,
-                            })
-                          }
-                        >
-                          Reassign loot
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={() => onRemoveFromAttendance(raidId, member.character_id)}
-                      className="text-destructive"
-                    >
-                      Remove from raid
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-
-              {memberLoot.length > 0 && (
-                <div className="flex items-center gap-2 text-12 sm:hidden px-3 pb-2 flex-wrap">
-                  <span className="text-muted-foreground">→</span>
-                  {memberLoot.map((lootEntry) => (
-                    <div key={lootEntry.id} className="flex items-center gap-1">
-                      <ItemLink
-                        name={lootEntry.item_name}
-                        wowheadId={lootEntry.item_wowhead_id}
-                        className="text-12"
-                      />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          onDeleteLootEntry(lootEntry.id, raidId)
-                        }}
-                        className="text-destructive hover:text-destructive/80 h-5 w-5 p-0"
-                        title="Remove loot"
-                      >
-                        <HugeiconsIcon icon={Cancel01Icon} size={14} />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )
-        })}
+        {otherMembers.length > 0 && (
+          <>
+            <h4 className="px-3 pt-4 pb-1 text-12 font-medium text-muted-foreground">
+              Not on this team
+            </h4>
+            {otherMembers.map(renderMember)}
+          </>
+        )}
 
         {visibleUnlinked.map((attendee, idx) => {
           const state = getCellState(attendee.status)
