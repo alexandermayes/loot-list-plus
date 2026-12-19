@@ -22,6 +22,8 @@ const state = vi.hoisted(() => ({
   /** Each team's own number of attendance weeks; null follows the guild's 4. */
   weeks: { red: null, blue: null } as Record<'red' | 'blue', number | null>,
   query: '',
+  /** The earliest raid day each read of the raids asked for. */
+  raidsFrom: [] as unknown[],
   listeners: new Set<() => void>(),
 }))
 
@@ -132,6 +134,7 @@ vi.mock('@/utils/supabase/client', () => {
     const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
     const chain: Record<string, unknown> = {}
     for (const method of ['select', 'neq', 'gte', 'lte', 'lt', 'is', 'not', 'or', 'order', 'range', 'limit', 'single', 'maybeSingle']) chain[method] = () => chain
+    if (table === 'raid_events') chain.gte = (_column: string, value: unknown) => { state.raidsFrom.push(value); return chain }
     chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
     chain.in = (column: string, values: unknown[]) => { filter(row => !(column in row) || values.includes(row[column])); return chain }
     chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(read()).then(resolve)
@@ -167,6 +170,7 @@ beforeEach(() => {
   tables.raid_events = events
   tables.expansions = expansion
   state.query = ''
+  state.raidsFrom = []
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => api[url.split('?')[0]] ?? { data: {}, priorities: [] } })))
 })
@@ -336,7 +340,7 @@ describe('the weeks Attendance says it counts', () => {
   })
 })
 
-describe('the first raid day Attendance creates for an expansion', () => {
+describe('the first raid day Attendance creates and loads for an expansion', () => {
   it.each(['America/Los_Angeles', 'America/New_York', 'UTC', 'Pacific/Auckland'])('is the day the expansion starts, in %s', async zone => {
     vi.stubEnv('TZ', zone)
     const daysAgo = (days: number) => {
@@ -355,5 +359,6 @@ describe('the first raid day Attendance creates for an expansion', () => {
     await waitFor(() => expect(seen('Aldra')).toBe(true))
     const sent = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/raid-events/ensure').map(([, init]) => JSON.parse(String(init?.body)).dates)
     expect(sent).toEqual([[start, toDateString(daysAgo(4)), toDateString(daysAgo(3))]])
+    expect(state.raidsFrom).toEqual([start])
   })
 })
