@@ -188,7 +188,7 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 
 ## Copy, signed off
 
-The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 was decided separately the same day and is the four "Score dialog" rows about "Winner". The dialog title was approved the same day too. The MS-09 rows at the end were approved the same day as part of the five tie changes. The three MS-23 rows at the end were approved on 2026-12-17, when the owner asked for the MS-23 fix to be merged; the last of them cannot show yet, because "Why?" never pairs an eligible raider with one who is not, and it stays as a safeguard. Add new wording under a new heading, so it is clear what has not been approved.
+The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 was decided separately the same day and is the four "Score dialog" rows about "Winner". The dialog title was approved the same day too. The MS-09 rows at the end were approved the same day as part of the five tie changes. The three MS-23 rows at the end were approved on 2026-12-17, when the owner asked for the MS-23 fix to be merged; the last of them cannot show yet, because "Why?" never pairs an eligible raider with one who is not, and it stays as a safeguard. Add new wording under a new heading, so it is clear what has not been approved. The four MS-17 rows and the five finding 48 rows after them, now last in the table, were approved on 2026-12-18.
 
 | Where | Before | Approved |
 |---|---|---|
@@ -246,6 +246,15 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Score dialog, the same score when one of the two is not eligible | Tied | Same score |
 | Score dialog tip, a close score when you are not eligible | Your scores are equal. Ties go to a roll. (or the "neck and neck" tip) | You aren't eligible for this item, so a close score doesn't go to a roll. |
 | Score dialog tip, a close score when they are not eligible | Your scores are equal. Ties go to a roll. (or the "neck and neck" tip) | They aren't eligible for this item, so a close score doesn't go to a roll. |
+| Master Sheet did not load, Rankings and Raid mode (MS-17) | No rankings yet / No raids yet / Submit your loot list first / items with nobody ranked, some with a short message | Couldn't load master sheet data. Check your connection and try again. / Try again (the words the short message already used) |
+| Master Sheet, Summary did not load (MS-17) | No ranked items, with the message: Couldn't load aggregate data. Try refreshing the page. | The same sentence and button as Rankings |
+| Master Sheet, the refresh after an award failed (MS-17) | Couldn't load rankings. Check your connection and try again. | Couldn't load master sheet data. Check your connection and try again. |
+| Gargul export, a read failed (MS-17) | Couldn't load item priorities. Some data may be missing. / Couldn't load BLP data. Some data may be missing. / No ranked items found to export. Make sure submissions are approved. | Couldn't export data. Try again. (already used for other export failures) |
+| Raid teams did not load (finding 48): Rankings, Raid mode and Summary | Every team's raiders as one, no message | Couldn't load master sheet data. Check your connection and try again. / Try again (words already used there) |
+| The same, Attendance | Every team's raids as one, no message | Couldn't load attendance data. Check your connection and try again. / Try again (words already used there) |
+| The same, Raid Tracking | Every team's raid days as one, no message | Couldn't load raid days. Check your connection and try again. / Try again (words already used there) |
+| The same, Loot history | Every team's loot, no message | Couldn't load loot history. Try again. / Try again (the words its short message already uses) |
+| The same, Loot Submissions | Every team's lists, no message | Couldn't load Loot Lists. Check your connection and try again. / Try again (words already used there) |
 
 ## Copy waiting for sign-off
 
@@ -258,15 +267,6 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Rankings table, read aloud only, for a raider who shares an earlier place | (nothing) | shares place 1, score |
 | Overview, Next in line | you're #1 | you're #1 by list rank |
 | Overview, Next in line | Tied with: | Same list rank: |
-| Master Sheet did not load, Rankings and Raid mode (MS-17) | No rankings yet / No raids yet / Submit your loot list first / items with nobody ranked, some with a short message | Couldn't load master sheet data. Check your connection and try again. / Try again (the words the short message already used) |
-| Master Sheet, Summary did not load (MS-17) | No ranked items, with the message: Couldn't load aggregate data. Try refreshing the page. | The same sentence and button as Rankings |
-| Master Sheet, the refresh after an award failed (MS-17) | Couldn't load rankings. Check your connection and try again. | Couldn't load master sheet data. Check your connection and try again. |
-| Raid teams did not load (finding 48): Rankings, Raid mode and Summary | Every team's raiders as one, no message | Couldn't load master sheet data. Check your connection and try again. / Try again (words already used there) |
-| The same, Attendance | Every team's raids as one, no message | Couldn't load attendance data. Check your connection and try again. / Try again (words already used there) |
-| The same, Raid Tracking | Every team's raid days as one, no message | Couldn't load raid days. Check your connection and try again. / Try again (words already used there) |
-| The same, Loot history | Every team's loot, no message | Couldn't load loot history. Try again. / Try again (the words its short message already uses) |
-| The same, Loot Submissions | Every team's lists, no message | Couldn't load Loot Lists. Check your connection and try again. / Try again (words already used there) |
-| Gargul export, a read failed (MS-17) | Couldn't load item priorities. Some data may be missing. / Couldn't load BLP data. Some data may be missing. / No ranked items found to export. Make sure submissions are approved. | Couldn't export data. Try again. (already used for other export failures) |
 
 ## Verification
 

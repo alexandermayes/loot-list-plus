@@ -132,7 +132,6 @@ interface UnlinkedAttendanceUpdate {
 }
 
 const LOOT_HISTORY_LOAD_ERROR = "Couldn't load loot history. Try again."
-// Proposed copy; owner sign-off is pending.
 const RAID_LOAD_ERROR = "Couldn't load raid days. Check your connection and try again."
 
 export default function RaidTrackingPage() {
