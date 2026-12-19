@@ -131,7 +131,7 @@ interface UnlinkedAttendanceUpdate {
   is_excused: boolean
 }
 
-// Proposed copy; owner sign-off is pending.
+const LOOT_HISTORY_LOAD_ERROR = "Couldn't load loot history. Try again."
 const RAID_LOAD_ERROR = "Couldn't load raid days. Check your connection and try again."
 
 export default function RaidTrackingPage() {
@@ -204,7 +204,10 @@ export default function RaidTrackingPage() {
   const { activeGuild, hasPermission, loading: guildLoading, currentExpansion, user } = useGuildContext()
   const { showNotification } = useNotification()
   const { confirm, ConfirmDialog } = useConfirm()
-  const { activeTeamId, activeTeam, teams, hasTeams, setTeam } = useRaidTeam()
+  const {
+    activeTeamId, activeTeam, teams, hasTeams, setTeam,
+    loading: teamsLoading, loadFailed: teamsFailed, retry: retryTeams,
+  } = useRaidTeam()
 
   // Snapshot of state read inside stable action handlers. Keeping these out of
   // useCallback deps lets the handlers stay reference-stable across renders,
@@ -324,6 +327,9 @@ export default function RaidTrackingPage() {
 
       setLoading(true)
       setLoadFailed(false)
+      // Without the teams this would merge every team's raid days. It runs
+      // again once they are known.
+      if (teamsLoading || teamsFailed) return
       try {
         // Fire auto-link in the background so it overlaps with the cold-load
         // reads. We still await it before generateRaidDates because that path
@@ -420,7 +426,7 @@ export default function RaidTrackingPage() {
 
     loadData().catch(console.error)
     return () => { stale = true }
-  }, [guildLoading, activeGuild, hasPermission, currentExpansion, activeTeamId, reloadKey])
+  }, [guildLoading, activeGuild, hasPermission, currentExpansion, activeTeamId, teamsLoading, teamsFailed, reloadKey])
 
   const generateRaidDates = async (guildId: string, settings: GuildSettings | null, expansion: GuildExpansion | null, isStale: () => boolean) => {
     // Use expansion raid schedule if available, fall back to guild settings for backwards compatibility
@@ -2558,7 +2564,7 @@ export default function RaidTrackingPage() {
       .slice(0, 40)
   }, [members, attendeeSearchQuery, showAttendeeResolutionModal?.name])
 
-  if (loading) {
+  if (loading && !teamsFailed) {
     return <RaidTrackingPageSkeleton />
   }
 
@@ -2598,6 +2604,8 @@ export default function RaidTrackingPage() {
         {activeTab === 'tracking' && !raidStartDateInFuture && (
           <Button
             variant="outline"
+            // Saved now, the raid day would belong to no team.
+            disabled={teamsFailed}
             onClick={openBonusModal}
             className="self-start"
           >
@@ -2631,8 +2639,17 @@ export default function RaidTrackingPage() {
         </Alert>
       )}
 
+      {teamsFailed && (
+        <ErrorState
+          message={activeTab === 'tracking' ? RAID_LOAD_ERROR : LOOT_HISTORY_LOAD_ERROR}
+          onRetry={retryTeams}
+          variant="card"
+          size="lg"
+        />
+      )}
+
       {/* Tracking Tab Content */}
-      {activeTab === 'tracking' && (
+      {activeTab === 'tracking' && !teamsFailed && (
         <>
       {/* Legend */}
       {!raidStartDateInFuture && (
@@ -2820,8 +2837,8 @@ export default function RaidTrackingPage() {
       )}
 
       {/* Loot History Tab Content */}
-      {activeTab === 'history' && (
-        <LootHistoryTab />
+      {activeTab === 'history' && !teamsFailed && (
+        <LootHistoryTab activeTeamId={activeTeamId} />
       )}
 
       {showBonusModal && (

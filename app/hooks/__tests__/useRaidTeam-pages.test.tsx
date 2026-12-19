@@ -1,0 +1,280 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+
+import { parseDate, toDateString } from '@/utils/date'
+import AttendanceContent from '../../(app)/attendance/components/AttendanceContent'
+import LootSubmissionsContent from '../../(app)/loot-submissions/components/LootSubmissionsContent'
+import MasterSheetContent from '../../(app)/master-sheet/components/MasterSheetContent'
+import RaidTrackingPage from '../../(app)/raid-tracking/_client'
+
+// The pages that scope by raid team, with the real hook. When the teams could
+// not be read, none of them may act as if the guild had no teams.
+//
+// Aldra raids with Red, the default team. Borin raids with Blue.
+
+type Row = Record<string, unknown>
+
+const state = vi.hoisted(() => ({
+  teams: 'ok' as 'ok' | 'failed' | 'none',
+  /** Red's own raid days; null follows the guild's Tuesday and Thursday. */
+  redDays: null as { raid_days_per_week: number; first_raid_day: number; second_raid_day: null } | null,
+  query: '',
+  listeners: new Set<() => void>(),
+}))
+
+vi.mock('@/app/contexts/GuildContext', () => {
+  const value = {
+    user: { id: 'user-a' },
+    isOfficer: true,
+    activeGuild: { id: 'guild-1', name: 'Guild', active_expansion_id: 'exp-1', subscription_tier: 'pro', created_at: '2026-01-01' },
+    activeCharacter: { id: 'char-a', name: 'Aldra', class: null },
+    currentExpansion: {
+      expansion_id: 'exp-1', expansion_name: 'Classic', raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4,
+      raid_start_date: new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10),
+    },
+    loading: false,
+    hasPermission: () => true,
+  }
+  return { useGuildContext: () => value }
+})
+vi.mock('@/app/contexts/ExpansionContext', () => {
+  const value = { guildExpansions: [] }
+  return { useExpansionData: () => value }
+})
+vi.mock('@/app/contexts/NotificationContext', () => {
+  const value = { showNotification: vi.fn() }
+  return { useNotification: () => value }
+})
+vi.mock('@/app/components/ExpansionGuard', () => ({ ExpansionGuard: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/app/components/ItemLink', () => ({ default: ({ name }: { name: string }) => <span>{name}</span> }))
+vi.mock('@/utils/analytics/client', () => ({ trackClientEvent: vi.fn(), usePagePerf: vi.fn() }))
+vi.mock('@/lib/wowhead', () => ({ refreshWowheadTooltips: vi.fn() }))
+vi.mock('@/lib/loot/tier-need-rows', () => ({ fetchTierNeedRows: async () => [] }))
+vi.mock('next/image', () => ({ default: () => null }))
+vi.mock('next/dynamic', async () => {
+  const { lazy, Suspense } = await import('react')
+  return {
+    default: (loader: () => Promise<unknown>) => {
+      const Loaded = lazy(async () => {
+        const loaded = await loader()
+        return (typeof loaded === 'function' ? { default: loaded } : loaded) as { default: React.ComponentType<object> }
+      })
+      const Dynamic = (props: object) => <Suspense fallback={null}><Loaded {...props} /></Suspense>
+      return Dynamic
+    },
+  }
+})
+vi.mock('next/navigation', async () => {
+  const { useMemo, useSyncExternalStore } = await import('react')
+  const router = {
+    push: vi.fn(),
+    replace: (url: string) => {
+      state.query = url.split('?')[1] ?? ''
+      state.listeners.forEach(listener => listener())
+    },
+  }
+  const subscribe = (listener: () => void) => {
+    state.listeners.add(listener)
+    return () => { state.listeners.delete(listener) }
+  }
+  return {
+    useRouter: () => router,
+    usePathname: () => '/page',
+    useSearchParams: () => {
+      const query = useSyncExternalStore(subscribe, () => state.query)
+      return useMemo(() => new URLSearchParams(query), [query])
+    },
+  }
+})
+
+const WEDNESDAY = 3
+const today = toDateString(new Date())
+const mage = { name: 'Mage', color_hex: '#3FC7EB' }
+const list = (id: string, name: string) => ({
+  id: `list-${id}`, status: 'pending', resubmission_count: 0, submitted_at: '2026-12-01T00:00:00Z', review_notes: null,
+  character_id: `char-${id}`, expansion_id: 'exp-1', phase: 1, character: { name, class: mage },
+})
+const settings = { guild_id: 'guild-1', raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4, rolling_attendance_weeks: 4 }
+const events = [
+  { id: 'event-red', raid_date: today, is_skipped: false, is_bonus: true, raid_team_id: 'red' },
+  { id: 'event-blue', raid_date: today, is_skipped: false, is_bonus: true, raid_team_id: 'blue' },
+]
+const tables: Record<string, Row | Row[]> = {
+  user_active_characters: { active_character_id: 'char-a', active_guild_id: 'guild-1' },
+  characters: { id: 'char-a', name: 'Aldra', class: mage },
+  character_guild_memberships: { role: 'Member', joined_at: null },
+  guild_settings: settings,
+  guilds: { active_expansion_id: 'exp-1' },
+  expansions: { id: 'exp-1', name: 'Classic', current_phase: 1, phase_groups: null, raid_start_date: null },
+  raid_tiers: [{
+    id: 'tier-1', name: 'Molten Core', phase: 1, is_active: true, is_guild_active: true, master_sheet_visible: true,
+    expansion: { id: 'exp-1', name: 'Classic' },
+  }],
+  loot_items: [{ id: 'item-1', name: 'Test Blade', boss_name: 'Boss', item_slot: 'Neck', wowhead_id: 1, raid_tier_id: 'tier-1', kind: 'item' }],
+  loot_submissions: [list('a', 'Aldra'), list('b', 'Borin')],
+  raid_events: events,
+  raid_team_members: [{ character_id: 'char-a', raid_team_id: 'red' }, { character_id: 'char-b', raid_team_id: 'blue' }],
+}
+
+vi.mock('@/utils/supabase/client', () => {
+  function from(table: string) {
+    let rows: unknown = null
+    const read = () => {
+      if (table !== 'raid_teams') return { data: rows, error: null }
+      if (state.teams === 'failed') return { data: null, error: { message: 'boom' } }
+      return { data: state.teams === 'none' ? [] : [{ id: 'red', name: 'Red', is_default: true, raid_days_override: state.redDays }, { id: 'blue', name: 'Blue', is_default: false }], error: null }
+    }
+    rows = tables[table] ?? []
+    const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
+    const chain: Record<string, unknown> = {}
+    for (const method of ['select', 'neq', 'gte', 'lte', 'lt', 'is', 'not', 'or', 'order', 'range', 'limit', 'single', 'maybeSingle']) chain[method] = () => chain
+    chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
+    chain.in = (column: string, values: unknown[]) => { filter(row => !(column in row) || values.includes(row[column])); return chain }
+    chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(read()).then(resolve)
+    return chain
+  }
+  const client = { from }
+  return { createClient: () => client }
+})
+
+const member = (id: string, name: string) => ({ user_id: `user-${id}`, role: 'Member', joined_at: null, characters: [{ id: `char-${id}`, name, class: mage }] })
+const api: Record<string, unknown> = {
+  '/api/guild-settings': { settings },
+  '/api/guild-members': { members: [member('a', 'Aldra'), member('b', 'Borin')] },
+  '/api/raid-events/ensure': { events },
+  '/api/loot-history': {
+    data: [{ id: 'loot-1', awarded_date: today, item_name: 'Test Blade', character_name: 'Aldra', character_id: 'char-a' }],
+    pagination: { total: 1 },
+  },
+  '/api/master-sheet/visibility': {
+    rankings: ['a', 'b'].map(id => ({ rank: 50, slot: 1, submission_id: `list-${id}`, loot_item_id: 'item-1' })),
+    submissions: ['a', 'b'].map(id => ({ id: `list-${id}`, status: 'approved', character_id: `char-${id}` })),
+    characters: [['a', 'Aldra'], ['b', 'Borin']].map(([id, name]) => ({ id: `char-${id}`, user_id: `user-${id}`, name, class: mage, spec: null, spec_id: null })),
+    memberships: ['a', 'b'].map(id => ({ character_id: `char-${id}`, role: 'Member', membership_status: 'full', joined_at: null })),
+  },
+}
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  localStorage.clear()
+  state.teams = 'ok'
+  state.redDays = null
+  state.query = ''
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => api[url.split('?')[0]] ?? { data: {}, priorities: [] } })))
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+/** The team sent with each request to a route, or null when none was. */
+const teamsSentTo = (route: string) => vi.mocked(fetch).mock.calls
+  .filter(([url]) => String(url).split('?')[0] === route)
+  .map(([url, init]) => init?.body
+    ? JSON.parse(String(init.body)).raid_team_id ?? null
+    : new URLSearchParams(String(url).split('?')[1]).get('raid_team_id'))
+
+const retry = () => fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+const seen = (name: string) => screen.queryAllByText(name).length > 0
+
+const RAID_DAYS = "Couldn't load raid days. Check your connection and try again."
+const LOOT_HISTORY = "Couldn't load loot history. Try again."
+
+const PAGES = [
+  { page: 'Loot Rankings', Page: MasterSheetContent, error: "Couldn't load master sheet data. Check your connection and try again.", action: /Export to Gargul/ },
+  { page: 'Attendance', Page: AttendanceContent, error: "Couldn't load attendance data. Check your connection and try again.", action: null },
+  { page: 'Raid Tracking', Page: RaidTrackingPage, error: RAID_DAYS, action: /Add bonus raid day/ },
+  { page: 'Loot Submissions', Page: LootSubmissionsContent, error: "Couldn't load Loot Lists. Check your connection and try again.", action: /Delete all/ },
+]
+
+describe.each(PAGES)('$page when the raid teams are read', ({ Page, error, action }) => {
+  it('shows an error when the read fails, then only the team on a retry', async () => {
+    state.teams = 'failed'
+    render(<Page />)
+    expect(await screen.findByText(error)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1)
+    expect(seen('Borin')).toBe(false)
+    // Exporting, saving or deleting now would cover every team.
+    if (action) expect(screen.getByRole('button', { name: action })).toBeDisabled()
+    expect(teamsSentTo('/api/raid-events/ensure')).toEqual([])
+
+    state.teams = 'ok'
+    retry()
+    await waitFor(() => expect(seen('Aldra')).toBe(true))
+    expect(seen('Borin')).toBe(false)
+    expect(screen.queryByText(error)).not.toBeInTheDocument()
+    if (action) await waitFor(() => expect(screen.getByRole('button', { name: action })).toBeEnabled())
+    expect(teamsSentTo('/api/raid-events/ensure').every(team => team === 'red')).toBe(true)
+  })
+
+  it('keeps the error when the retry fails too', async () => {
+    state.teams = 'failed'
+    render(<Page />)
+    await screen.findByText(error)
+    retry()
+    await waitFor(() => expect(screen.queryByText(error)).not.toBeInTheDocument())
+    expect(await screen.findByText(error)).toBeInTheDocument()
+    expect(seen('Borin')).toBe(false)
+  })
+
+  it('shows everyone, and no error, in a guild with no teams', async () => {
+    state.teams = 'none'
+    render(<Page />)
+    await waitFor(() => expect(seen('Borin')).toBe(true))
+    expect(seen('Aldra')).toBe(true)
+    expect(screen.queryByText(error)).not.toBeInTheDocument()
+    if (action) await waitFor(() => expect(screen.getByRole('button', { name: action })).toBeEnabled())
+    expect(teamsSentTo('/api/raid-events/ensure').every(team => team === null)).toBe(true)
+  })
+})
+
+describe('Loot history when the raid teams are read', () => {
+  const openHistory = () => fireEvent.click(screen.getByRole('button', { name: 'Loot history' }))
+
+  it('asks for no loot until the team is known', async () => {
+    state.teams = 'failed'
+    render(<RaidTrackingPage />)
+    await screen.findByText(RAID_DAYS)
+    openHistory()
+    expect(await screen.findByText(LOOT_HISTORY)).toBeInTheDocument()
+    expect(teamsSentTo('/api/loot-history')).toEqual([])
+
+    state.teams = 'ok'
+    retry()
+    expect((await screen.findAllByText('Test Blade')).length).toBeGreaterThan(0)
+    expect(new Set(teamsSentTo('/api/loot-history'))).toEqual(new Set(['red']))
+  })
+
+  it('asks for the whole guild\'s loot when there are no teams', async () => {
+    state.teams = 'none'
+    render(<RaidTrackingPage />)
+    await waitFor(() => expect(seen('Borin')).toBe(true))
+    openHistory()
+    expect((await screen.findAllByText('Test Blade')).length).toBeGreaterThan(0)
+    expect(new Set(teamsSentTo('/api/loot-history'))).toEqual(new Set([null]))
+  })
+})
+
+describe.each([
+  ['Attendance', AttendanceContent],
+  ['Raid Tracking', RaidTrackingPage],
+])('%s opened on a link that names the team', (_page, Page) => {
+  it.each(['ok', 'failed'] as const)('uses the team\'s own raid days (first read: %s)', async firstRead => {
+    state.query = 'team=red'
+    state.redDays = { raid_days_per_week: 1, first_raid_day: WEDNESDAY, second_raid_day: null }
+    state.teams = firstRead
+    render(<Page />)
+    if (firstRead === 'failed') {
+      await screen.findByRole('button', { name: 'Try again' })
+      state.teams = 'ok'
+      retry()
+    }
+    await waitFor(() => expect(seen('Aldra')).toBe(true))
+    const sent = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/raid-events/ensure').map(([, init]) => JSON.parse(String(init?.body)))
+    expect(sent).toHaveLength(1)
+    expect(new Set(sent[0].dates.map((date: string) => parseDate(date).getDay()))).toEqual(new Set([WEDNESDAY]))
+  })
+})

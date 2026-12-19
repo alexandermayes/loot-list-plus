@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useSearchParams, useRouter, usePathname } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
+import { assertRead } from '@/utils/supabase/assert-read'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import { resolveRollingWeeks, resolveRaidDays } from '@/domain/raid-team/settings'
@@ -10,6 +11,7 @@ import { resolveTeamSelection, ALL_TEAMS_SENTINEL } from '@/domain/raid-team/sel
 import type { RaidTeam } from '@/domain/raid-team/types'
 
 const STORAGE_KEY = 'lootlist_active_team'
+const NO_TEAMS: RaidTeam[] = []
 
 /**
  * Returns the stored team id for this guild, the All-teams sentinel if the
@@ -50,8 +52,12 @@ interface UseRaidTeamResult {
   hasTeams: boolean
   /** Whether the guild has Pro tier */
   isPro: boolean
-  /** Loading state */
+  /** The guild's teams are still being read, so `teams` says nothing yet. */
   loading: boolean
+  /** The teams could not be read. `teams` is empty because it is unknown, not because there are none. */
+  loadFailed: boolean
+  /** Read the teams again after a failure */
+  retry: () => void
   /** Set the active team (updates URL param + persists to localStorage) */
   setTeam: (teamId: string | null) => void
   /** Resolved rolling weeks (team override or guild default) */
@@ -77,6 +83,10 @@ interface UseRaidTeamResult {
  * team, the ensure route refuses to create unassigned events, so leaving an
  * officer on All teams by default meant the current week was never created.
  * When a team is selected, it's saved to localStorage so it persists across pages.
+ *
+ * An empty `teams` only means "no teams" once `loading` and `loadFailed` are both
+ * false. Until then a null `activeTeamId` is not "All teams", so a page must not
+ * load, show or save anything by it.
  */
 export function useRaidTeam(): UseRaidTeamResult {
   const searchParams = useSearchParams()
@@ -84,39 +94,49 @@ export function useRaidTeam(): UseRaidTeamResult {
   const pathname = usePathname()
   const { activeGuild } = useGuildContext()
 
-  const [teams, setTeams] = useState<RaidTeam[]>([])
-  const [loading, setLoading] = useState(false)
+  // Kept with its guild, so one guild's teams or failure never stand for another's.
+  const [lastRead, setLastRead] = useState<{ guildId: string; teams: RaidTeam[]; failed: boolean } | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   const guildIsPro = hasFeature(activeGuild, 'raid_teams')
   const teamIdParam = searchParams.get('team')
   const guildId = activeGuild?.id || ''
 
+  const read = guildIsPro && lastRead?.guildId === guildId ? lastRead : null
+  const teams = read?.teams ?? NO_TEAMS
+  const loadFailed = read?.failed ?? false
+  const loading = guildIsPro && !read
+
   // Fetch teams for Pro guilds
   useEffect(() => {
-    if (!activeGuild?.id || !guildIsPro) {
-      setTeams([])
-      return
-    }
+    if (!guildId || !guildIsPro) return
 
     let cancelled = false
-    setLoading(true)
-
-    const supabase = createClient()
-    supabase
-      .from('raid_teams')
-      .select('*')
-      .eq('guild_id', activeGuild.id)
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true })
-      .then(({ data }: { data: RaidTeam[] | null }) => {
-        if (!cancelled) {
-          setTeams(data || [])
-          setLoading(false)
-        }
-      })
+    const loadTeams = async () => {
+      try {
+        const result = await createClient()
+          .from('raid_teams')
+          .select('*')
+          .eq('guild_id', guildId)
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: true })
+        assertRead(result)
+        if (!cancelled) setLastRead({ guildId, teams: result.data ?? [], failed: false })
+      } catch (error) {
+        if (cancelled) return
+        console.error('Failed to load raid teams:', error)
+        setLastRead({ guildId, teams: [], failed: true })
+      }
+    }
+    void loadTeams()
 
     return () => { cancelled = true }
-  }, [activeGuild?.id, guildIsPro])
+  }, [guildId, guildIsPro, attempt])
+
+  const retry = useCallback(() => {
+    setLastRead(null)
+    setAttempt(n => n + 1)
+  }, [])
 
   // Resolve active team: URL param, then a stored choice (including a stored
   // All-teams choice), then the guild's default team, then null. Derived
@@ -188,6 +208,8 @@ export function useRaidTeam(): UseRaidTeamResult {
     hasTeams: guildIsPro && teams.length > 0,
     isPro: guildIsPro,
     loading,
+    loadFailed,
+    retry,
     setTeam,
     resolvedRollingWeeks: resolvedRollingWeeksFn,
     resolvedRaidDays: resolvedRaidDaysFn,

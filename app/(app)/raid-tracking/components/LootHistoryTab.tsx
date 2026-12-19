@@ -18,7 +18,6 @@ import { Select } from '@/components/ui/select'
 import { FileSearchIcon } from '@hugeicons/core-free-icons'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import type { LootHistoryEntry } from '@/app/api/loot-history/route'
-import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import PlayerLootModal from './PlayerLootModal'
 import { Card } from '@/components/ui/card'
 import { classTextColor } from '@/lib/class-text-color'
@@ -32,7 +31,12 @@ interface RaidTier {
 
 const ITEMS_PER_PAGE = 50
 
-export default function LootHistoryTab() {
+interface LootHistoryTabProps {
+  /** The team picked on the page, or null for all teams. */
+  activeTeamId: string | null
+}
+
+export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
   const [entries, setEntries] = useState<LootHistoryEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -60,7 +64,6 @@ export default function LootHistoryTab() {
   const { guildExpansions } = useExpansionData()
   const canManageLoot = hasPermission('manage_loot')
   const { showNotification } = useNotification()
-  const { activeTeamId } = useRaidTeam()
 
   const fetchHistory = useCallback(async (offset = 0, append = false) => {
     if (!activeGuild) return

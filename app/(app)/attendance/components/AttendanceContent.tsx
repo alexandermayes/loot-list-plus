@@ -117,6 +117,8 @@ const cellStyle: Record<RaidState, string> = {
 const UPCOMING = { glyph: '·', label: 'Upcoming' }
 const OTHER_TEAM = { glyph: '○', label: "Other team's raid" }
 
+const ATTENDANCE_LOAD_ERROR = "Couldn't load attendance data. Check your connection and try again."
+
 interface AttendanceContentProps {
   // Server-rendered heading from page.tsx — LCP target until the client
   // takes over with the same markup.
@@ -165,7 +167,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
   const supabase = createClient()
   const { showNotification } = useNotification()
-  const { activeTeamId, activeTeam, teams, hasTeams, setTeam, resolvedRaidDays, resolvedRollingWeeks } = useRaidTeam()
+  const {
+    activeTeamId, activeTeam, teams, hasTeams, setTeam, resolvedRaidDays, resolvedRollingWeeks,
+    loading: teamsLoading, loadFailed: teamsFailed, retry: retryTeams,
+  } = useRaidTeam()
 
   // Set page title
   useEffect(() => {
@@ -365,6 +370,9 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       if (!user) return
       setLoading(true)
       setError(null)
+      // Without the teams this would load every team's raids as one. It runs
+      // again once they are known.
+      if (teamsLoading || teamsFailed) return
 
       try {
         // Get active character
@@ -689,7 +697,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       } catch (error) {
         if (isStale()) return
         console.error('Failed to load attendance data:', error)
-        setError("Couldn't load attendance data. Check your connection and try again.")
+        setError(ATTENDANCE_LOAD_ERROR)
       } finally {
         if (!isStale()) setLoading(false)
       }
@@ -697,11 +705,11 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
     loadData().catch((error) => {
       console.error('Unhandled error in loadData:', error)
-      setError("Couldn't load attendance data. Check your connection and try again.")
+      setError(ATTENDANCE_LOAD_ERROR)
       setLoading(false)
     })
     return () => { stale = true }
-  }, [user, activeTeamId, reloadKey])
+  }, [user, activeTeamId, teamsLoading, teamsFailed, reloadKey])
 
   const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId?: string, raidDays: number[] = [], raidStartDate: string | null = null, rollingWeeks?: number, isStale: () => boolean = () => false) => {
       const raidEventIds = raidEvents.map(r => r.id)
@@ -1067,7 +1075,9 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       )}
 
       {/* Show skeleton while loading */}
-      {loading ? (
+      {teamsFailed ? (
+        <ErrorState message={ATTENDANCE_LOAD_ERROR} onRetry={retryTeams} size="lg" variant="card" />
+      ) : loading ? (
         <>
           <AttendanceStatsSkeleton />
           <TableSkeleton rows={8} cols={6} />
