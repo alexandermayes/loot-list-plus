@@ -1,7 +1,7 @@
 // @vitest-environment node
 // jsdom (the global vitest.config.ts environment) does not provide the web
 // Response/Request globals that next/server relies on.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { POST } from '../route'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
@@ -845,6 +845,49 @@ describe('WR-06: item_ids is bounded, checked and de-duplicated', () => {
     const itemReads = calls.filter(c => c.table === 'loot_items' && c.select === 'id, raid_tier_id')
     expect(itemReads).toHaveLength(1)
     expect(itemReads[0].filters.find(f => f.type === 'in' && f.col === 'id')?.val).toEqual([ITEM])
+  })
+})
+
+describe('MS-17: a failed read answers 500, never a sheet that looks like nobody ranked anything', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: USER_ID }, error: null } as never)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const expectFailure = async (tables: Record<string, Row[]>, fail: { failCgmSelect?: string; failTable?: string }) => {
+    vi.mocked(createServiceRoleClient).mockReturnValue(makeClient(tables, fail).client as never)
+    const res = await POST(request({ guild_id: GUILD, item_ids: [ITEM] }))
+    expect(res.status).toBe(500)
+    expect(await res.json()).not.toHaveProperty('rankings')
+  }
+
+  it.each([
+    ['submissions', { failTable: 'loot_submissions' }],
+    ['characters', { failTable: 'characters' }],
+    ['memberships', { failCgmSelect: 'character_id, role, membership_status, is_active, guild_id' }],
+  ])('officer path: %s', async (_read, fail) => {
+    await expectFailure(baseTables(), fail)
+  })
+
+  // Failing these used to lock an entitled raider out of a phase they had earned.
+  it.each(['guild_roles', 'raid_tiers', 'expansions', 'loot_submissions'])('raider path: %s', async failTable => {
+    await expectFailure(
+      baseTables({
+        guilds: [{ id: GUILD, created_by: OTHER_USER }],
+        character_guild_memberships: [
+          { character_id: CALLER_CHAR, guild_id: GUILD, role: 'Member', membership_status: 'active', is_active: true },
+        ],
+        guild_roles: [{ guild_id: GUILD, name: 'Member', position: 0, permissions: [] }],
+        loot_items: [{ id: ITEM, raid_tier_id: TIER_ID }],
+        raid_tiers: [{ id: TIER_ID, phase: 1, master_sheet_visible: true, expansion_id: EXP_ID }],
+        expansions: [{ id: EXP_ID, phase_groups: null }],
+      }),
+      { failTable },
+    )
   })
 })
 

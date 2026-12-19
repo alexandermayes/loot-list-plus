@@ -11,6 +11,8 @@
  * Result: Record<character_id, donationBonus>. Characters with no records
  * are present in the map with value 0 — callers can safely do
  * `result[id] ?? 0` either way.
+ *
+ * Throws when the read fails: zeros would score everyone as if nobody donated.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -38,13 +40,10 @@ export async function calculateDonationsBatch(
     .eq('guild_id', guildId)
     .in('character_id', characterIds)
 
-  if (error || !data) {
-    if (error) console.error('calculateDonationsBatch: query failed', error)
-    return result
-  }
+  if (error) throw error
 
   const byChar = new Map<string, DonationRecord[]>()
-  for (const row of data) {
+  for (const row of data ?? []) {
     if (!row.character_id) continue
     const records = byChar.get(row.character_id) ?? []
     records.push({ points: row.points, awarded_at: row.awarded_at })

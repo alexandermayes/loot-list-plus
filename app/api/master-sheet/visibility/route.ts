@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { roleHasPermission } from '@/domain/guild/roles'
 import { allowedMasterSheetTierIds, type GateExpansion } from '@/domain/loot/master-sheet-gate'
+import { assertRead } from '@/utils/supabase/assert-read'
 import { IN_FILTER_CHUNK_SIZE, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
 import { splitCandidatesByMembership } from '@/domain/loot/master-sheet-candidates'
@@ -84,10 +85,12 @@ async function filterItemsToEarnedPhases(
   ]
   if (tierIds.length === 0) return []
 
-  const { data: tiers } = await supabase
+  const tiersResult = await supabase
     .from('raid_tiers')
     .select('id, phase, master_sheet_visible, expansion_id')
     .in('id', tierIds)
+  assertRead(tiersResult)
+  const tiers = tiersResult.data
   if (!tiers || tiers.length === 0) return []
 
   // Phase groups are per-expansion; the requested tiers can in principle span
@@ -100,7 +103,7 @@ async function filterItemsToEarnedPhases(
     ),
   ]
 
-  const [{ data: expansions }, { data: approvedSubs }, { data: allTiers }] = await Promise.all([
+  const gateResults = await Promise.all([
     supabase.from('expansions').select('id, phase_groups').in('id', expansionIds),
     supabase
       .from('loot_submissions')
@@ -114,6 +117,8 @@ async function filterItemsToEarnedPhases(
     // approved list sits on the group's canonical phase.
     supabase.from('raid_tiers').select('phase, expansion_id').in('expansion_id', expansionIds),
   ])
+  for (const result of gateResults) assertRead(result)
+  const [{ data: expansions }, { data: approvedSubs }, { data: allTiers }] = gateResults
 
   // expansion_id -> phases the caller has an approved list for
   const approvedByExpansion = new Map<string, number[]>()
@@ -252,11 +257,13 @@ export async function POST(request: NextRequest) {
     // restricted to phases they've already committed a list to.
     let bypassPhaseGate = isGuildCreator
     if (!bypassPhaseGate && callerRoles.length > 0) {
-      const { data: roleRows } = await serviceSupabase
+      const rolesResult = await serviceSupabase
         .from('guild_roles')
         .select('name, position, permissions')
         .eq('guild_id', guild_id)
         .in('name', callerRoles)
+      assertRead(rolesResult)
+      const roleRows = rolesResult.data
 
       bypassPhaseGate = (roleRows || []).some((r: { position: number | null; permissions: string[] | null }) => {
         // Guilds that never seeded guild_roles fall back to the default
@@ -326,12 +333,14 @@ export async function POST(request: NextRequest) {
 
     // 2. Resolve those submission_ids to approved submissions in this guild.
     const submissionIds = [...new Set(rankings.map((r: { submission_id: string }) => r.submission_id))]
-    const { data: submissions } = await serviceSupabase
+    const submissionsResult = await serviceSupabase
       .from('loot_submissions')
       .select('id, status, character_id')
       .in('id', submissionIds)
       .eq('guild_id', guild_id)
       .eq('status', 'approved')
+    assertRead(submissionsResult)
+    const submissions = submissionsResult.data
 
     if (!submissions || submissions.length === 0) {
       return NextResponse.json({ rankings: [], submissions: [], characters: [], memberships: [] })
@@ -384,7 +393,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ rankings: [], submissions: [], characters: [], memberships: [] })
     }
 
-    const [{ data: characters }, { data: memberships }] = await Promise.all([
+    const [charactersResult, membershipsResult] = await Promise.all([
       serviceSupabase
         .from('characters')
         .select(`
@@ -402,12 +411,14 @@ export async function POST(request: NextRequest) {
         .eq('guild_id', guild_id)
         .in('character_id', characterIds),
     ])
+    assertRead(charactersResult)
+    assertRead(membershipsResult)
 
     return NextResponse.json({
       rankings: activeRankings,
       submissions: activeSubmissions,
-      characters: characters || [],
-      memberships: memberships || [],
+      characters: charactersResult.data || [],
+      memberships: membershipsResult.data || [],
     })
   } catch (error) {
     console.error('Error in POST /api/master-sheet/visibility:', error)

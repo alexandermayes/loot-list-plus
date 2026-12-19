@@ -75,7 +75,7 @@ The raid-night answer is in the product (who leads, who is tied, why) but the pa
 | F7 | P1 | Partly: the default reason no longer claims a score win [`88308a54`] (O, unit test). The award prompt itself still does not mention the tie; the banner above the table does |
 | F8 | P1 | Open, not small |
 | F9 | P1 | Open: needs the sheet's sticky columns reworked |
-| F10 | P1 | Open: failed load shown as empty. Touches data loading, wants its own tested change |
+| F10 | P1 | Fixed as MS-17 [`87e39798`] (O, unit tests) |
 | F11 | P1 | Open, not small |
 | F12 | P2 | Open |
 | F13 | P2 | Open |

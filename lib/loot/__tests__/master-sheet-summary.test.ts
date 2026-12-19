@@ -315,6 +315,21 @@ describe('loadMasterSheetSummary', () => {
 
     expect(calls.some(c => c.table === 'characters')).toBe(false)
   })
+
+  it.each([
+    ['loot_items', 'id, name, boss_name, item_slot, wowhead_id, classification, raid_tier_id, is_loot_council, kind'],
+    ['loot_submission_items', 'loot_item_id, rank, slot, submission_id'],
+    ['loot_submissions', 'id, character_id, status'],
+    ['characters', 'id, name, class:wow_classes(name, color_hex)'],
+    ['raid_team_members', 'character_id, raid_team_id'],
+    ['loot_history', 'loot_item:loot_items(id, wowhead_id, kind)'],
+  ])('S10: a failing %s read rejects, so it never passes for an empty Summary (MS-17)', async (table, select) => {
+    const { client } = makeClient(baseTables(), { fail: [{ table, select }] })
+
+    await expect(
+      loadMasterSheetSummary(client as never, { guildId: GUILD, activeTierIds: [TIER], activeTeamId: TEAM_A }),
+    ).rejects.toMatchObject({ message: expect.stringContaining('boom') })
+  })
 })
 
 describe('loadMasterSheetSummary need rows (D-02, D-19, DISC-06)', () => {

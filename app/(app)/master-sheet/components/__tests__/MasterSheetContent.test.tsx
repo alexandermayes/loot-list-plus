@@ -5,16 +5,27 @@ import type { ReactNode } from 'react'
 import MasterSheetContent from '../MasterSheetContent'
 
 // What the sheet shows must belong to the phase on screen, and a read that
-// failed must never be scored as if it came back empty.
+// failed must never be scored, or shown, as if it came back empty.
 
-const state = vi.hoisted(() => ({ query: '', failing: '', notify: vi.fn() }))
+const state = vi.hoisted(() => ({
+  query: '',
+  /** The table or API path that cannot be read. */
+  failing: '',
+  /** Tables that answer with nothing in them. */
+  empty: [] as string[],
+  /** Null grants everything, as an officer has. */
+  permissions: null as string[] | null,
+  settings: {} as Record<string, unknown>,
+  notify: vi.fn(),
+  summary: vi.fn(),
+}))
 
 vi.mock('@/app/contexts/GuildContext', () => {
   const value = {
     activeGuild: { id: 'guild-1', name: 'Guild', active_expansion_id: 'exp-1' },
     activeCharacter: { id: 'officer', name: 'Officer', class: null },
     loading: false,
-    hasPermission: () => true,
+    hasPermission: (permission: string) => state.permissions === null || state.permissions.includes(permission),
   }
   return { useGuildContext: () => value }
 })
@@ -24,7 +35,21 @@ vi.mock('@/app/hooks/useRaidTeam', () => ({
 }))
 vi.mock('@/app/components/ExpansionGuard', () => ({ ExpansionGuard: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/app/components/ItemLink', () => ({ default: ({ name }: { name: string }) => <span>{name}</span> }))
-vi.mock('next/dynamic', () => ({ default: () => () => null }))
+// Only the Summary matters here; the award dialog is reduced to the refresh it asks for.
+vi.mock('next/dynamic', () => {
+  const Summary = ({ items, loading }: { items: { item_name: string }[]; loading: boolean }) =>
+    loading ? null : <div>{items.length === 0 ? 'No ranked items' : items.map(i => i.item_name).join(', ')}</div>
+  const AwardDialog = ({ onAwardComplete }: { onAwardComplete: () => void }) => <button onClick={onAwardComplete}>Record award</button>
+  const Nothing = () => null
+  return {
+    default: (loader: () => Promise<unknown>) => {
+      const source = String(loader)
+      if (source.includes('LootListSummaryView')) return Summary
+      return source.includes('ItemCandidateModal') ? AwardDialog : Nothing
+    },
+  }
+})
+vi.mock('@/lib/loot/master-sheet-summary', () => ({ loadMasterSheetSummary: state.summary }))
 vi.mock('next/image', () => ({ default: () => null }))
 vi.mock('next/navigation', () => {
   const router = { push: vi.fn(), replace: vi.fn() }
@@ -39,7 +64,6 @@ vi.mock('next/navigation', () => {
 })
 vi.mock('@/utils/analytics/client', () => ({ trackClientEvent: vi.fn(), usePagePerf: vi.fn() }))
 vi.mock('@/lib/wowhead', () => ({ refreshWowheadTooltips: vi.fn() }))
-vi.mock('@/lib/donations/batch', () => ({ calculateDonationsBatch: async () => ({}) }))
 vi.mock('@/lib/loot/tier-need-rows', () => ({ fetchTierNeedRows: async () => [] }))
 
 const tier = (n: number) => ({
@@ -51,7 +75,9 @@ vi.mock('@/utils/supabase/client', () => {
   function from(table: string) {
     let tierIds: string[] = []
     const rows = (): unknown => {
-      if (table === 'guild_settings') return { guild_id: 'guild-1', raid_days_per_week: 2, rolling_attendance_weeks: 4 }
+      if (state.empty.includes(table)) return []
+      if (table === 'guild_settings') return { guild_id: 'guild-1', raid_days_per_week: 2, rolling_attendance_weeks: 4, ...state.settings }
+      if (table === 'loot_submissions') return [{ phase: 1 }]
       if (table === 'expansions') return { current_phase: 2, phase_groups: null }
       if (table === 'raid_tiers') return [tier(1), tier(2)]
       if (table === 'loot_items') {
@@ -61,9 +87,13 @@ vi.mock('@/utils/supabase/client', () => {
       return []
     }
     const chain: Record<string, unknown> = {}
-    for (const method of ['select', 'eq', 'lte', 'gte', 'order', 'range', 'single', 'or']) chain[method] = () => chain
+    for (const method of ['select', 'lte', 'gte', 'order', 'range', 'single', 'or']) chain[method] = () => chain
     chain.in = (column: string, ids: string[]) => {
       if (column === 'raid_tier_id') tierIds = ids
+      return chain
+    }
+    chain.eq = (column: string, value: string) => {
+      if (column === 'raid_tier_id') tierIds = [value]
       return chain
     }
     chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(
@@ -81,10 +111,19 @@ let holding: string[] = []
 beforeEach(() => {
   state.query = ''
   state.failing = ''
+  state.empty = []
+  state.permissions = null
+  state.settings = {}
   state.notify.mockClear()
+  state.summary.mockReset()
+  state.summary.mockImplementation(async () => {
+    if (state.failing === 'summary') throw new Error('boom')
+    return state.empty.includes('summary') ? [] : [{ item_id: 'item-tier-1', item_name: 'Wanted relic', boss_name: 'Boss' }]
+  })
   held = {}
   holding = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (state.failing && url.startsWith(state.failing)) return { ok: false, status: 500, json: async () => ({ error: 'boom' }) }
     if (url !== '/api/master-sheet/visibility') return { ok: true, json: async () => ({ data: {}, priorities: [] }) }
     const itemId: string = JSON.parse(String(init?.body)).item_ids[0]
     if (holding.includes(itemId)) await new Promise<void>(resolve => { held[itemId] = resolve })
@@ -131,10 +170,148 @@ describe('MasterSheetContent', () => {
     expect(screen.queryByText('Relic of tier-2')).not.toBeInTheDocument()
   })
 
-  it.each(['attendance_records', 'raid_events', 'loot_history', 'loot_items'])('shows no scores when %s could not be read', async table => {
-    state.failing = table
+})
+
+const LOAD_ERROR = "Couldn't load master sheet data. Check your connection and try again."
+/** Every way the page says "there is nothing here". */
+const EMPTY_WORDS = /No rankings yet|No raids yet|No raids turned on|No items available|No candidates|No ranked items|Submit your loot list first|Master sheet not available/
+
+const expectFailed = async () => {
+  expect(await screen.findByText(LOAD_ERROR)).toBeInTheDocument()
+  expect(screen.queryByText(EMPTY_WORDS)).not.toBeInTheDocument()
+  expect(screen.queryByText('Aldra')).not.toBeInTheDocument()
+}
+const tryAgain = () => fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+const chooseView = (label: string) => fireEvent.change(screen.getByRole('combobox', { name: 'View' }), {
+  target: { value: { Rankings: 'rankings', Summary: 'aggregate', 'Raid mode': 'raid' }[label] },
+})
+
+describe('MasterSheetContent: failed is not empty (MS-17)', () => {
+  it.each([
+    // Read once for the page
+    'guild_settings', 'expansions', 'raid_tiers',
+    // Read for the phase on screen. Scoring on without one would show a wrong leader.
+    'loot_items', 'loot_history', 'attendance_records', 'raid_events', 'donation_records',
+    '/api/master-sheet/visibility', '/api/prio-list', '/api/blp',
+  ])('shows an error when %s could not be read, and the sheet after a retry', async source => {
+    state.settings = { blp_enabled: true, donation_bonuses_enabled: true }
+    state.failing = source
     render(<MasterSheetContent />)
-    await waitFor(() => expect(state.notify).toHaveBeenCalledWith('error', "Couldn't load master sheet data. Check your connection and try again."))
-    expect(screen.queryByText('Aldra')).not.toBeInTheDocument()
+    await expectFailed()
+
+    state.failing = ''
+    tryAgain()
+    expect((await screen.findAllByText('Relic of tier-1')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Aldra').length).toBeGreaterThan(0)
+    expect(screen.queryByText(LOAD_ERROR)).not.toBeInTheDocument()
+  })
+
+  it('keeps the error when the retry fails too', async () => {
+    state.failing = '/api/master-sheet/visibility'
+    render(<MasterSheetContent />)
+    await expectFailed()
+    tryAgain()
+    await waitFor(() => expect(screen.queryByText(LOAD_ERROR)).not.toBeInTheDocument())
+    await expectFailed()
+  })
+
+  it('does not carry the error into the next phase', async () => {
+    state.failing = 'loot_history'
+    render(<MasterSheetContent />)
+    await expectFailed()
+    state.failing = ''
+    fireEvent.click(await phaseTab('BWL'))
+    expect((await screen.findAllByText('Relic of tier-2')).length).toBeGreaterThan(0)
+    expect(screen.queryByText(LOAD_ERROR)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['loot_items', 'No rankings yet'],
+    ['raid_tiers', 'No raids yet'],
+  ])('still says it is empty when %s was read and holds nothing', async (table, words) => {
+    state.empty = [table]
+    render(<MasterSheetContent />)
+    expect(await screen.findByText(words)).toBeInTheDocument()
+    expect(screen.queryByText(LOAD_ERROR)).not.toBeInTheDocument()
+  })
+
+  it('tells a raider the load failed, not to submit a list they already have', async () => {
+    state.permissions = []
+    state.failing = 'loot_submissions'
+    render(<MasterSheetContent />)
+    await expectFailed()
+    state.failing = ''
+    tryAgain()
+    expect((await screen.findAllByText('Relic of tier-1')).length).toBeGreaterThan(0)
+  })
+
+  it('still asks a raider with no approved list to submit one', async () => {
+    state.permissions = []
+    state.empty = ['loot_submissions']
+    render(<MasterSheetContent />)
+    expect(await screen.findByText('Submit your loot list first')).toBeInTheDocument()
+    expect(screen.queryByText(LOAD_ERROR)).not.toBeInTheDocument()
+  })
+
+  it('Raid mode shows the error and the retry too', async () => {
+    state.failing = '/api/master-sheet/visibility'
+    render(<MasterSheetContent />)
+    await expectFailed()
+    chooseView('Raid mode')
+    await expectFailed()
+    state.failing = ''
+    tryAgain()
+    expect(await screen.findByText('Aldra')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/Search items/)).toBeInTheDocument()
+  })
+
+  it('Summary shows its own failure and retries only itself', async () => {
+    render(<MasterSheetContent />)
+    await screen.findAllByText('Relic of tier-1')
+    state.failing = 'summary'
+    chooseView('Summary')
+    await expectFailed()
+
+    state.failing = ''
+    const sheetReads = vi.mocked(fetch).mock.calls.length
+    tryAgain()
+    expect(await screen.findByText('Wanted relic')).toBeInTheDocument()
+    expect(screen.queryByText(LOAD_ERROR)).not.toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.length).toBe(sheetReads)
+  })
+
+  it('Summary still says it is empty when it was read and holds nothing', async () => {
+    state.empty = ['summary']
+    render(<MasterSheetContent />)
+    await screen.findAllByText('Relic of tier-1')
+    chooseView('Summary')
+    expect(await screen.findByText('No ranked items')).toBeInTheDocument()
+    expect(screen.queryByText(LOAD_ERROR)).not.toBeInTheDocument()
+  })
+
+  it('keeps the sheet on screen when only the refresh after an award fails', async () => {
+    render(<MasterSheetContent />)
+    await screen.findAllByText('Aldra')
+    state.failing = '/api/master-sheet/visibility'
+    fireEvent.click(screen.getByRole('button', { name: 'Record award' }))
+    await waitFor(() => expect(state.notify).toHaveBeenCalledWith('error', LOAD_ERROR))
+    expect(screen.getAllByText('Aldra').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    '', 'loot_items', 'loot_history', '/api/master-sheet/visibility', '/api/prio-list', '/api/blp',
+  ])('the Gargul export copies nothing when a read fails (failing: "%s")', async source => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    state.settings = { blp_enabled: true }
+    render(<MasterSheetContent />)
+    await screen.findAllByText('Aldra')
+    state.failing = source
+    fireEvent.click(screen.getByRole('button', { name: /Export/ }))
+    await waitFor(() => expect(state.notify).toHaveBeenCalledTimes(1))
+    if (source) expect(state.notify).toHaveBeenCalledWith('error', "Couldn't export data. Try again.")
+    else expect(state.notify).toHaveBeenCalledWith('success', expect.stringContaining('Copied'))
+    expect(writeText).toHaveBeenCalledTimes(source ? 0 : 1)
   })
 })

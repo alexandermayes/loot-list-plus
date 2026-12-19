@@ -1164,12 +1164,16 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           }
 
           // Donation bonus for this character (0 when feature is off — short-circuit in helper).
+          // A failed read counts as 0 here, so it doesn't take the rest of Overview down.
           donationBonusForChar = (await calculateDonationsBatch(
             supabase,
             activeGuild.id,
             guildSettings,
             [characterId],
-          ))[characterId] ?? 0
+          ).catch((error): Record<string, number> => {
+            console.error('Error loading donation bonus:', error)
+            return {}
+          }))[characterId] ?? 0
 
           // Use engine for modifier display values + explanation
           const baseInput = {

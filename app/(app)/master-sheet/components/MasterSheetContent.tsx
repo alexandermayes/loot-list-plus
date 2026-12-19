@@ -3,7 +3,8 @@
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { createClient } from '@/utils/supabase/client'
-import { chunkIds, paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
+import { assertRead } from '@/utils/supabase/assert-read'
+import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { computeScore, computeAttendance, resolveAttendanceWindow, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
@@ -25,6 +26,7 @@ import { useNotification } from '@/app/contexts/NotificationContext'
 import { ExpansionGuard } from '@/app/components/ExpansionGuard'
 import { TierTabsSkeleton, MasterSheetContentSkeleton, Skeleton } from '@/components/ui/skeletons'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { NoRaidsEmptyState } from '@/app/components/NoRaidsEmptyState'
 import { getGuildGame } from '@/domain/expansion/game'
 import { Button } from '@/components/ui/button'
@@ -52,23 +54,38 @@ import { resolveRaidDays } from '@/domain/raid-team/settings'
 import { TeamSelector } from '@/app/components/TeamSelector'
 import { TrialMark } from '@/app/components/TrialMark'
 
+const SHEET_LOAD_ERROR = "Couldn't load master sheet data. Check your connection and try again."
+
 // WR-02: most ids one BLP GET may carry, so its URL stays short. Matches
 // IN_FILTER_CHUNK_SIZE in the visibility route; a Forever phase can rank up to
 // 435 needs, and its raids hold over 300 drops.
 const BLP_ID_CHUNK = 100
 
-/** BLP per row id, in as many requests as the ids need. A failed request adds nothing. */
+/**
+ * BLP per row id, in as many requests as the ids need. Throws when one fails:
+ * scoring on without it could put the wrong raider on top.
+ */
 async function fetchBlp(guildId: string, ids: readonly string[]): Promise<Record<string, number>> {
   const chunks: string[][] = []
   for (let i = 0; i < ids.length; i += BLP_ID_CHUNK) chunks.push(ids.slice(i, i + BLP_ID_CHUNK))
   const results = await Promise.all(
-    chunks.map(chunk =>
-      fetch(`/api/blp?guild_id=${guildId}&item_ids=${chunk.join(',')}`)
-        .then(res => res.ok ? res.json() : { data: {} })
-        .catch(() => ({ data: {} })),
-    ),
+    chunks.map(async chunk => {
+      const res = await fetch(`/api/blp?guild_id=${guildId}&item_ids=${chunk.join(',')}`)
+      if (!res.ok) throw new Error(`Failed to read BLP: HTTP ${res.status}`)
+      return res.json()
+    }),
   )
   return Object.assign({}, ...results.map(result => result.data || {}))
+}
+
+/** Item priorities for one tier, by item id. Throws when the read fails, as fetchBlp does. */
+async function fetchPriorities(guildId: string, tierId: string): Promise<Record<string, ItemPriority>> {
+  const res = await fetch(`/api/prio-list?guild_id=${guildId}&raid_tier_id=${tierId}`)
+  if (!res.ok) throw new Error(`Failed to read item priorities: HTTP ${res.status}`)
+  const { priorities } = await res.json()
+  const byItem: Record<string, ItemPriority> = {}
+  for (const prio of priorities || []) byItem[prio.item_id] = prio
+  return byItem
 }
 
 interface LootItem {
@@ -201,6 +218,11 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [initialLoading, setInitialLoading] = useState(true)
   const [contentLoading, setContentLoading] = useState(true)
   const [contentReady, setContentReady] = useState(false)
+  // Failed is not empty: each load keeps its own failure, and its reload key runs it again.
+  const [setupFailed, setSetupFailed] = useState(false)
+  const [setupReload, setSetupReload] = useState(0)
+  const [sheetFailed, setSheetFailed] = useState(false)
+  const [sheetReload, setSheetReload] = useState(0)
   const [guildId, setGuildId] = useState<string | null>(null)
   const [member, setMember] = useState<MemberInfo | null>(null)
   const [guildSettings, setGuildSettings] = useState<GuildSettings | null>(null)
@@ -229,6 +251,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [viewMode, setViewMode] = useState<'rankings' | 'aggregate' | 'raid'>('rankings')
   const [aggregateItems, setAggregateItems] = useState<LootListAggregateItem[]>([])
   const [aggregateLoading, setAggregateLoading] = useState(false)
+  const [aggregateFailed, setAggregateFailed] = useState(false)
+  const [aggregateReload, setAggregateReload] = useState(0)
   const [aggregateBossFilter, setAggregateBossFilter] = useState<string | null>(null)
   // Loot history: character_id-wowhead_id -> count of times received
   const [lootReceivedCounts, setLootReceivedCounts] = useState<Map<string, number>>(new Map())
@@ -328,13 +352,15 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     }
 
     // Query 2: Fetch expansion raid day config ONCE, resolve with team overrides
-    const raidDaySource = activeGuild?.active_expansion_id
-      ? (await supabase
+    const raidDayResult = activeGuild?.active_expansion_id
+      ? await supabase
           .from('expansions')
           .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day')
           .eq('id', activeGuild.active_expansion_id)
-          .single()).data
+          .single()
       : null
+    if (raidDayResult) assertRead(raidDayResult)
+    const raidDaySource = raidDayResult?.data ?? null
     const raidStartDate: string | null = (raidDaySource as { raid_start_date?: string | null } | null)?.raid_start_date || null
 
     const baseSettings = {
@@ -533,6 +559,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
   // Load initial data
   useEffect(() => {
+    let stale = false
     const loadData = async () => {
       // Wait for guild context to load
       if (guildLoading) {
@@ -562,11 +589,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         // (4 round-trips, ~800ms). Now only raid_tiers waits — it needs the
         // expansion's current_phase to filter, so it runs in a second batch.
         const expansionId = activeGuild?.active_expansion_id
-        const [
-          { data: settingsData },
-          { data: expansionData },
-          approvedSubsResult,
-        ] = await Promise.all([
+        const [settingsResult, expansionResult, approvedSubsResult] = await Promise.all([
           supabase
             .from('guild_settings')
             .select('*')
@@ -593,6 +616,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                 .eq('status', 'approved')
             : Promise.resolve({ data: null as null | { phase: number | null }[] }),
         ])
+        if (stale) return
+        // Going on without one of these would hide phases, or tell a raider with
+        // an approved list to submit one.
+        for (const result of [settingsResult, expansionResult, approvedSubsResult]) assertRead(result)
+        const settingsData = settingsResult.data
+        const expansionData = expansionResult.data
 
         if (settingsData) {
           setGuildSettings(settingsData)
@@ -625,7 +654,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             .lte('phase', currentPhase)
             .eq('is_guild_active', true)
 
-          const { data: tiersData } = await tiersQuery
+          const tiersResult = await tiersQuery
+          if (stale) return
+          assertRead(tiersResult)
+          const tiersData = tiersResult.data
 
           if (tiersData && tiersData.length > 0) {
             // Transform data to ensure expansion is a single object (Supabase returns it as array)
@@ -687,15 +719,27 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               .filter((p): p is number => p != null),
           ),
         )
+        setSetupFailed(false)
       } catch (error) {
+        if (stale) return
         console.error('Error loading master sheet data:', error)
+        // Nothing read for another guild may stay on screen under the error.
+        setRaidTiers([])
+        setPhases([])
+        setSetupFailed(true)
       } finally {
-        setInitialLoading(false)
+        if (!stale) setInitialLoading(false)
       }
     }
 
     loadData().catch(console.error)
-  }, [guildLoading, activeGuild, activeCharacter, canManageLoot])
+    return () => { stale = true }
+  }, [guildLoading, activeGuild, activeCharacter, canManageLoot, setupReload])
+
+  const retrySetup = () => {
+    setInitialLoading(true)
+    setSetupReload(n => n + 1)
+  }
 
   // Get tiers for the currently selected phase group (memoized to prevent infinite loops)
   const phaseTiers = useMemo(() => {
@@ -743,6 +787,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       const activeTierIds = phaseTiers
         .filter(t => t.is_guild_active !== false)
         .map(t => t.id)
+
+      if (!inBackground) setSheetFailed(false)
 
       if (selectedPhase === null || !guildId || !guildSettings || activeTierIds.length === 0) {
         setAllItemRankings([])
@@ -868,13 +914,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           guildSettings.blp_enabled ? fetchBlp(guildId, itemIds) : {},
 
           // Item priorities for all tiers in parallel
-          Promise.all(
-            activeTierIds.map(tierId =>
-              fetch(`/api/prio-list?guild_id=${guildId}&raid_tier_id=${tierId}`)
-                .then(res => res.ok ? res.json() : { priorities: [] })
-                .catch(() => ({ priorities: [] }))
-            )
-          )
+          Promise.all(activeTierIds.map(tierId => fetchPriorities(guildId, tierId))),
         ])
 
         if (stale) return
@@ -906,12 +946,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         const shownRows: LootItem[] = [...itemsData, ...shownDrops, ...(shownNeeds as LootItem[])]
 
         // Merge priorities from all tiers
-        const prioritiesMap: Record<string, ItemPriority> = {}
-        for (const prioData of prioritiesResults) {
-          for (const prio of prioData.priorities || []) {
-            prioritiesMap[prio.item_id] = prio
-          }
-        }
+        const prioritiesMap: Record<string, ItemPriority> = Object.assign({}, ...prioritiesResults)
         setItemPriorities(prioritiesMap)
 
         // Count how many times each character received each item (by wowhead_id).
@@ -936,15 +971,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         }
         setLootReceivedCounts(receivedItemCounts)
 
-        if (visibility.error) {
-          console.error('Error loading master-sheet visibility:', visibility.error)
-          showNotification('error', 'Couldn\'t load rankings. Check your connection and try again.')
-          // Keep the rankings already on screen when only the refresh failed.
-          if (inBackground) return
-          setAllItemRankings(itemsData.map((item: LootItem) => ({ item, rankings: [] })))
-          setContentLoading(false)
-          return
-        }
+        // Rows with no raiders would read as "nobody ranked this".
+        if (visibility.error) throw new Error(`Failed to read rankings: ${visibility.error}`)
 
         if (allRankingsData.length === 0) {
           setAllItemRankings(itemsData.map((item: LootItem) => ({ item, rankings: [] })))
@@ -1117,9 +1145,13 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       } catch (err) {
         if (stale) return
         console.error('Error loading rankings:', err)
-        showNotification('error', 'Couldn\'t load master sheet data. Check your connection and try again.')
-        if (inBackground) return
+        // Keep the rankings already on screen when only the refresh failed.
+        if (inBackground) {
+          showNotification('error', SHEET_LOAD_ERROR)
+          return
+        }
         setAllItemRankings([])
+        setSheetFailed(true)
       }
 
       setContentLoading(false)
@@ -1127,7 +1159,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
     void loadAllRankings().finally(() => { if (!stale) sheetLoadPending.current = false })
     return () => { stale = true }
-  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, awardRefresh])
+  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, awardRefresh, sheetReload])
 
   // Refresh Wowhead tooltips after items are loaded
   // Uses centralized debounced refresh to prevent excessive API calls
@@ -1139,6 +1171,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
   // Load aggregate loot list data when officer switches to aggregate view
   useEffect(() => {
+    let stale = false
     const loadAggregateData = async () => {
       // Get active tier IDs for this phase
       const activeTierIds = phaseTiers
@@ -1150,20 +1183,25 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       }
 
       setAggregateLoading(true)
+      setAggregateFailed(false)
 
       try {
-        setAggregateItems(await loadMasterSheetSummary(supabase, { guildId, activeTierIds, activeTeamId }))
+        const items = await loadMasterSheetSummary(supabase, { guildId, activeTierIds, activeTeamId })
+        if (stale) return
+        setAggregateItems(items)
       } catch (err) {
+        if (stale) return
         console.error('Error loading aggregate data:', err)
-        showNotification('error', 'Couldn\'t load aggregate data. Try refreshing the page.')
         setAggregateItems([])
+        setAggregateFailed(true)
       }
 
       setAggregateLoading(false)
     }
 
     loadAggregateData()
-  }, [viewMode, selectedPhase, phaseTiers, guildId, canManageLoot, activeTeamId])
+    return () => { stale = true }
+  }, [viewMode, selectedPhase, phaseTiers, guildId, canManageLoot, activeTeamId, aggregateReload])
 
   // Handle phase switching from query params. Each link is followed once, so
   // choosing another phase afterwards is not undone.
@@ -1371,8 +1409,11 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const fetchTierRankings = async (tierId: string): Promise<ItemRankings[]> => {
     if (!guildId || !guildSettings || !activeGuild) return []
 
+    // Any failed read here throws, so the export says it failed instead of
+    // copying a list with a raid or a bonus missing.
+
     // Get all loot items for this tier
-    const { data: itemsData } = await supabase
+    const itemsResult = await supabase
       .from('loot_items')
       .select('id, name, boss_name, item_slot, wowhead_id, is_loot_council')
       .eq('raid_tier_id', tierId)
@@ -1381,6 +1422,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       .eq('is_available', true)
       .order('boss_name')
       .order('name')
+    assertRead(itemsResult)
+    const itemsData = itemsResult.data
 
     if (!itemsData || itemsData.length === 0) return []
 
@@ -1432,55 +1475,19 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     ] = await Promise.all([
       tierVisibilityPromise,
 
-      // Load item priorities for this tier
-      (async (): Promise<Record<string, ItemPriority>> => {
-        try {
-          const prioResponse = await fetch(
-            `/api/prio-list?guild_id=${guildId}&raid_tier_id=${tierId}`
-          )
-          if (prioResponse.ok) {
-            const prioData = await prioResponse.json()
-            const map: Record<string, ItemPriority> = {}
-            for (const prio of prioData.priorities || []) {
-              map[prio.item_id] = prio
-            }
-            return map
-          }
-        } catch (err) {
-          console.error('Error loading item priorities:', err)
-          showNotification('warning', 'Couldn\'t load item priorities. Some data may be missing.')
-        }
-        return {}
-      })(),
+      // Item priorities for this tier
+      fetchPriorities(guildId, tierId),
 
       // Loot-history-based skip is applied globally by the caller after all
       // tier fetches complete — see `handleExportToGargul`. Doing it per tier
       // double-counted awards for wowheads that span tiers (e.g. Nether
       // Vortex in SSC + TK), removing the character from both blocks.
 
-      // Fetch BLP data for all items in this tier
-      (async (): Promise<Record<string, number>> => {
-        if (!guildSettings.blp_enabled) return {}
-        try {
-          const blpResponse = await fetch(
-            `/api/blp?guild_id=${guildId}&item_ids=${itemIds.join(',')}`
-          )
-          if (blpResponse.ok) {
-            const blpResult = await blpResponse.json()
-            return blpResult.data || {}
-          }
-        } catch (err) {
-          console.error('Error loading BLP data:', err)
-          showNotification('warning', 'Couldn\'t load BLP data. Some data may be missing.')
-        }
-        return {}
-      })(),
+      // BLP data for all items in this tier, in as many requests as the ids need
+      guildSettings.blp_enabled ? fetchBlp(guildId, itemIds) : ({} as Record<string, number>),
     ])
 
-    if (tierVisibility.error) {
-      console.error('Error loading master-sheet visibility (tier):', tierVisibility.error)
-      return itemsData.map((item: TierLootItem) => ({ item, rankings: [] }))
-    }
+    if (tierVisibility.error) throw new Error(`Failed to read rankings: ${tierVisibility.error}`)
 
     const allRankingsData = tierVisibility.rankings
     if (allRankingsData.length === 0) {
@@ -1495,11 +1502,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // raiders (on no team) so new members who haven't been rostered yet still
     // export — see buildTeamVisibility and the matching block in loadAllRankings.
     if (activeTeamId && charactersData.length > 0) {
-      const { data: teamMembers } = await supabase
+      const teamResult = await supabase
         .from('raid_team_members')
         .select('character_id, raid_team_id')
         .eq('guild_id', guildId)
-      const isTeamVisible = buildTeamVisibility(teamMembers || [], activeTeamId)
+      assertRead(teamResult)
+      const isTeamVisible = buildTeamVisibility(teamResult.data || [], activeTeamId)
       charactersData = charactersData.filter(c => isTeamVisible(c.id))
       subsData = subsData.filter(s => !!s.character_id && isTeamVisible(s.character_id))
     }
@@ -1629,7 +1637,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       // SSC + TK), and one award would drop the raider from both blocks.
       const [tierResults, lootHistoryData] = await Promise.all([
         Promise.all(raidTiers.map(tier => fetchTierRankings(tier.id))),
-        paginatedSelect<{ character_id: string; loot_item: { id: string; wowhead_id: number | null; kind: string | null } | null }>((start, end) =>
+        selectAllPagesOrThrow<{ character_id: string; loot_item: { id: string; wowhead_id: number | null; kind: string | null } | null }>('loot history', (start, end) =>
           supabase
             .from('loot_history')
             .select('character_id, loot_item:loot_items(id, wowhead_id, kind)')
@@ -1972,8 +1980,11 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           <MasterSheetContentSkeleton />
         ) : (
         <div className="animate-fade-in">
-        {/* Master Sheet Access Gates */}
-        {!canManageLoot && !canViewMasterSheet && !hasApprovedSubmission ? (
+        {/* Master Sheet Access Gates. A failed load comes first: a gate can't
+            tell "no approved list" from "couldn't check". */}
+        {setupFailed ? (
+          <ErrorState message={SHEET_LOAD_ERROR} onRetry={retrySetup} variant="card" size="lg" />
+        ) : !canManageLoot && !canViewMasterSheet && !hasApprovedSubmission ? (
           <Card className="p-12 text-center">
             <div className="max-w-md mx-auto">
               <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
@@ -2034,13 +2045,20 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             {noRaidTiers ? (
               <NoRaidsEmptyState game={getGuildGame(activeGuild)} />
             ) : viewMode === 'aggregate' && canManageLoot ? (
-              <LootListSummaryView
-                items={aggregateItems}
-                loading={aggregateLoading}
-                bosses={[...new Set(aggregateItems.map(i => i.boss_name))].sort()}
-                selectedBoss={aggregateBossFilter}
-                onBossFilter={setAggregateBossFilter}
-              />
+              aggregateFailed ? (
+                <ErrorState message={SHEET_LOAD_ERROR} onRetry={() => setAggregateReload(n => n + 1)} variant="card" size="lg" />
+              ) : (
+                <LootListSummaryView
+                  items={aggregateItems}
+                  loading={aggregateLoading}
+                  bosses={[...new Set(aggregateItems.map(i => i.boss_name))].sort()}
+                  selectedBoss={aggregateBossFilter}
+                  onBossFilter={setAggregateBossFilter}
+                />
+              )
+            ) : sheetFailed ? (
+              // Rankings and Raid mode read the same sheet.
+              <ErrorState message={SHEET_LOAD_ERROR} onRetry={() => setSheetReload(n => n + 1)} variant="card" size="lg" />
             ) : viewMode === 'raid' && canManageLoot ? (
               <RaidModeView
                 sortedRaidTiers={sortedRaidTiers}
@@ -2089,7 +2107,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         )}
 
         {/* Legend (rankings view only, hidden during loading to prevent CLS) */}
-        {viewMode === 'rankings' && contentReady && !initialLoading && !contentLoading && (
+        {viewMode === 'rankings' && contentReady && !initialLoading && !contentLoading && !setupFailed && !sheetFailed && (
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <p className="text-foreground-muted text-12">

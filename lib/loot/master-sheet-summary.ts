@@ -9,13 +9,13 @@
  * guild is left out of players, total_lists and average_rank, even if a
  * legacy approved list of theirs still exists. already_awarded is not
  * filtered by this rule (OD-02): it counts every copy handed out, and those
- * copies are gone whoever holds them now. A failed membership read throws,
- * so the caller's own catch (not this function) decides what the view
- * shows.
+ * copies are gone whoever holds them now. Any failed read throws, so the
+ * caller can tell a Summary that did not load from one with nothing in it.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { IN_FILTER_CHUNK_SIZE, paginatedSelect } from '@/utils/supabase/paginate'
+import { assertRead } from '@/utils/supabase/assert-read'
+import { IN_FILTER_CHUNK_SIZE, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { aggregateListStats } from '@/domain/loot/ranking-entries'
 import { buildTeamVisibility } from '@/domain/loot/apply-team-filter'
 import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
@@ -62,8 +62,7 @@ export interface LoadMasterSheetSummaryInput {
 /**
  * Loads the master sheet Summary view's aggregate items for one phase's
  * active tiers. Returns [] for every early exit (no items, no list rows, no
- * approved submissions, or every lister has left). Throws if the active-
- * membership lookup fails.
+ * approved submissions, or every lister has left). Throws if any read fails.
  */
 export async function loadMasterSheetSummary(
   supabase: QueryClient,
@@ -72,7 +71,7 @@ export async function loadMasterSheetSummary(
   // Get all loot items for all active tiers in this phase. D-19: the item
   // read is item-only; need rows and their rankings are read by tier below, so
   // a Discovery tier's seeded needs never enter an `in` filter (Pitfall 7).
-  const [{ data: itemsDataRaw }, needRows, needRankings] = await Promise.all([
+  const [itemsResult, needRows, needRankings] = await Promise.all([
     supabase
       .from('loot_items')
       .select('id, name, boss_name, item_slot, wowhead_id, classification, raid_tier_id, is_loot_council, kind')
@@ -84,7 +83,8 @@ export async function loadMasterSheetSummary(
     fetchTierNeedRows(supabase, activeTierIds),
     fetchTierNeedRankings(supabase, activeTierIds),
   ])
-  const itemsData: SummaryItemRow[] = itemsDataRaw || []
+  assertRead(itemsResult)
+  const itemsData: SummaryItemRow[] = itemsResult.data || []
 
   if (itemsData.length === 0 && needRows.length === 0) {
     return []
@@ -97,7 +97,8 @@ export async function loadMasterSheetSummary(
   const itemSubmissionItems: SubmissionItemData[] = []
   for (let i = 0; i < itemIds.length; i += IN_FILTER_CHUNK_SIZE) {
     const chunk = itemIds.slice(i, i + IN_FILTER_CHUNK_SIZE)
-    itemSubmissionItems.push(...await paginatedSelect<SubmissionItemData>(
+    itemSubmissionItems.push(...await selectAllPagesOrThrow<SubmissionItemData>(
+      'summary rankings',
       (start, end) =>
         supabase
           .from('loot_submission_items')
@@ -119,11 +120,13 @@ export async function loadMasterSheetSummary(
 
   // Get approved submissions only
   const submissionIds = [...new Set(submissionItemsData.map((si: SubmissionItemData) => si.submission_id))]
-  const { data: submissionsData } = await supabase
+  const submissionsResult = await supabase
     .from('loot_submissions')
     .select('id, character_id, status')
     .in('id', submissionIds)
     .eq('status', 'approved')
+  assertRead(submissionsResult)
+  const submissionsData = submissionsResult.data
 
   if (!submissionsData || submissionsData.length === 0) {
     return []
@@ -158,21 +161,24 @@ export async function loadMasterSheetSummary(
   const approvedSubmissionIds = new Set(keptSubmissions.map((s: AggregateSubmission) => s.id))
 
   // Get character info
-  const { data: charactersData } = await supabase
+  const charactersResult = await supabase
     .from('characters')
     .select('id, name, class:wow_classes(name, color_hex)')
     .in('id', characterIds)
+  assertRead(charactersResult)
+  const charactersData = charactersResult.data
 
   // Team filter: scope the Summary to the active team's members, keeping
   // unassigned raiders, so it matches the Rankings view and Gargul
   // export. See buildTeamVisibility and issue #165.
   let isTeamVisible: (characterId: string) => boolean = () => true
   if (activeTeamId) {
-    const { data: teamMembers } = await supabase
+    const teamResult = await supabase
       .from('raid_team_members')
       .select('character_id, raid_team_id')
       .eq('guild_id', guildId)
-    isTeamVisible = buildTeamVisibility(teamMembers || [], activeTeamId)
+    assertRead(teamResult)
+    isTeamVisible = buildTeamVisibility(teamResult.data || [], activeTeamId)
   }
 
   // Get loot history for awarded count (match by wowhead_id so cross-tier
@@ -186,14 +192,15 @@ export async function loadMasterSheetSummary(
     const identity = itemIdentityKey(row)
     if (identity != null) identitySet.add(identity)
   }
-  const lootHistoryData = await paginatedSelect<HistoryRow>(
+  const lootHistoryData = await selectAllPagesOrThrow<HistoryRow>(
+    'summary loot history',
     (start, end) =>
       supabase
         .from('loot_history')
         .select('loot_item:loot_items(id, wowhead_id, kind)')
         .eq('guild_id', guildId)
         .order('id', { ascending: true })
-        .range(start, end) as unknown as PromiseLike<{ data: HistoryRow[] | null }>
+        .range(start, end) as unknown as PromiseLike<{ data: HistoryRow[] | null; error: { message: string } | null }>
   )
 
   // Count awards per identity key (wowhead id for items, 'need:<id>' for needs)
