@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
+import { getAttendanceWindowStart } from '@/domain/scoring'
 import { parseDate, toDateString } from '@/utils/date'
 import AttendanceContent from '../../(app)/attendance/components/AttendanceContent'
 import LootSubmissionsContent from '../../(app)/loot-submissions/components/LootSubmissionsContent'
@@ -431,4 +432,55 @@ describe('a raider on no team, who backs up both teams', () => {
       if (others) expect(seen(others)).toBe(false)
     }, { timeout: 5000 })
   }, 15_000)
+
+  describe('when two raids a week are enough for full credit', () => {
+    // Red raids three times in each of the 4 weeks that count. Aldra makes them all, Cass two a week.
+    const firstDay = parseDate(getAttendanceWindowStart(undefined, 4))
+    const weeks = [0, 7, 14, 21].map(week => [0, 2, 4].map(day => {
+      const date = new Date(firstDay)
+      date.setDate(date.getDate() + week + day)
+      const raid_date = toDateString(date)
+      return { id: `red-${raid_date}`, raid_date, is_skipped: false, is_bonus: true, raid_team_id: 'red' as string | null }
+    }))
+    const set = (minimum: number | null, teams: 'ok' | 'none') => {
+      const twoIsEnough = { ...scoring, weekly_attendance_minimum: minimum }
+      state.teams = teams
+      tables.guild_settings = twoIsEnough
+      api['/api/guild-settings'] = { settings: twoIsEnough }
+      tables.raid_events = weeks.flat().map(event => ({ ...event, raid_team_id: teams === 'ok' ? 'red' : null }))
+      if (teams === 'none') tables.raid_team_members = []
+      tables.attendance_records = weeks.flatMap(week => [...week.map(event => mark('a', event.id)), ...week.slice(0, 2).map(event => mark('c', event.id))])
+    }
+    const places = [['with Red selected', 'ok', 'red'], ['with All teams selected', 'ok', ''], ['in a guild without teams', 'none', null]] as const
+    const open = async (Page: () => ReactNode, team: string | null) => {
+      render(<Page />)
+      await waitFor(() => expect(seen('Aldra')).toBe(true), { timeout: 5000 })
+      if (team !== null) fireEvent.change(screen.getByRole('combobox', { name: 'Team' }), { target: { value: team } })
+    }
+
+    it.each(places)('gives two raids a week full credit on the Master Sheet %s', async (_name, teams, team) => {
+      set(2, teams)
+      await open(MasterSheetContent, team)
+      await waitFor(() => {
+        expect(document.body.textContent).toMatch(/Aldra54\.00/)
+        expect(document.body.textContent).toMatch(/Cass54\.00/)
+      }, { timeout: 5000 })
+    }, 15_000)
+
+    it.each(places.slice(1))('gives two raids a week full credit on Attendance %s', async (_name, teams, team) => {
+      set(2, teams)
+      await open(AttendanceContent, team)
+      const row = (await screen.findByRole('rowheader', { name: 'Cass' })).closest('tr')!
+      expect(within(row).getByText('4.00')).toBeInTheDocument()
+    })
+
+    it('gives two of three raids two thirds of the credit when the setting is blank', async () => {
+      set(null, 'none')
+      await open(MasterSheetContent, null)
+      await waitFor(() => {
+        expect(document.body.textContent).toMatch(/Aldra54\.00/)
+        expect(document.body.textContent).toMatch(/Cass52\.67/)
+      }, { timeout: 5000 })
+    }, 15_000)
+  })
 })

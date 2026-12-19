@@ -22,8 +22,9 @@ import type {
   AttendanceRecord,
   AttendanceStatus,
   RaidEvent,
+  ScoringConfig,
 } from '../types'
-import { calculateAttendanceScore } from './attendance-score'
+import { calculateAttendanceScore, raidPoints, raidWorth } from './attendance-score'
 import { withDefaults } from './defaults'
 
 // ─── Date helpers (timezone-safe, mirrors utils/date.ts) ────
@@ -259,6 +260,169 @@ export function resolveStatus(record: {
   return 'absent'
 }
 
+// ─── creditRaids ────────────────────────────────────────────
+
+/** A raid attended with another team. Plain attendance, with no other marks. */
+const FILL_IN_RECORD: AttendanceRecord = { signed_up: false, attended: true, no_call_no_show: false }
+
+/** Scores closer than this are the same score, give or take rounding. */
+const SAME_SCORE = 1e-9
+
+interface RaidWeek {
+  events: RaidEvent[]
+  /** How many raids the raider attended with other teams instead. */
+  fillIns: number
+}
+
+interface RaidsToCredit {
+  /** The raids the raider owes, one per night (resolveOwnedEvents). */
+  events: RaidEvent[]
+  records: AttendanceInput['records']
+  /** Raids attended with another team, on nights their own team gave no credit. */
+  fillIns?: RaidEvent[]
+  /** Guild settings. The weekly minimum is read from here, so no caller can forget it. */
+  config: Partial<ScoringConfig>
+  /** The most raids that count in one week. Omit for no limit. */
+  weeklyCap?: number
+  weekResetDay?: number | null
+}
+
+interface CreditedRaids {
+  /** The score is worked out from these records, out of `totalRaids`. */
+  records: AttendanceRecord[]
+  totalRaids: number
+  score: number
+  /** What to show the raider: the raids that counted, and how many of them they made. */
+  countedEventIds: string[]
+  raidsInWindow: number
+  raidsAttended: number
+}
+
+function groupByWeek(events: RaidEvent[], fillIns: RaidEvent[], resetDay: number): RaidWeek[] {
+  const weeks = new Map<string, RaidWeek>()
+  const weekOf = (event: RaidEvent): RaidWeek => {
+    const key = weekKey(event.raid_date, resetDay)
+    const week = weeks.get(key) ?? { events: [], fillIns: 0 }
+    weeks.set(key, week)
+    return week
+  }
+  for (const event of events) weekOf(event).events.push(event)
+  for (const event of fillIns) weekOf(event).fillIns++
+  return [...weeks.values()]
+}
+
+const isCredited = (record: AttendanceRecord): boolean =>
+  !record.no_call_no_show && !record.is_excused && Boolean(record.attended || record.was_benched)
+
+/**
+ * Turn the raids a raider owes into a score.
+ *
+ * `weeklyCap` limits how many raids of a week count, best marks first. It
+ * limits both sides of the percentage, so a bonus raid on top of a team's
+ * normal week is never a raid to catch up on.
+ *
+ * The guild's `weekly_attendance_minimum` ("Minimum raids per week for full
+ * credit") makes a week with that many raids a full week:
+ *  - Linear and breakpoint: only that many raids of each week count, the
+ *    raider's best ones, so a raider who makes them has 100% of the week.
+ *  - Points per raid: points have no percentage to fill, so the week pays the
+ *    same as making every raid in it.
+ *
+ * The minimum only ever helps. Counting fewer raids can also lower a score
+ * (raiding more than the minimum, or missing a week with fewer raids in it),
+ * so a raider keeps the score they have without it when that is better.
+ *
+ * Exported for the addon routes, which send `records` and `totalRaids` to the
+ * game instead of a score.
+ */
+export function creditRaids(raids: RaidsToCredit): CreditedRaids & { attendedWithoutMinimum: number } {
+  const { records, weeklyCap = Infinity } = raids
+  const config = withDefaults(raids.config)
+  const weeks = groupByWeek(raids.events, raids.fillIns ?? [], raids.weekResetDay ?? DEFAULT_WEEK_RESET_DAY)
+  const recordByEventId = new Map(records.map(r => [r.raid_event_id, r]))
+
+  // Attended or benched first, then signed up, then missed.
+  const markRank = (event: RaidEvent): number => {
+    const record = recordByEventId.get(event.id)
+    if (!record || record.no_call_no_show || record.is_excused) return 0
+    if (record.attended || record.was_benched) return 2
+    return record.signed_up ? 1 : 0
+  }
+  const byMark = (a: RaidEvent, b: RaidEvent): number =>
+    markRank(b) - markRank(a) || a.raid_date.localeCompare(b.raid_date)
+  // As byMark, but being late to an extra raid can't push out a raid on time,
+  // and an excused raid stands in before a missed one.
+  const byCredit = (a: RaidEvent, b: RaidEvent): number => {
+    const [recordA, recordB] = [recordByEventId.get(a.id), recordByEventId.get(b.id)]
+    return markRank(b) - markRank(a)
+      || (recordB ? raidWorth(recordB, config) : 0) - (recordA ? raidWorth(recordA, config) : 0)
+      || Number(recordB?.is_excused ?? false) - Number(recordA?.is_excused ?? false)
+      || a.raid_date.localeCompare(b.raid_date)
+  }
+
+  /** The raids of a week that count when at most `limit` do. */
+  const pickRaids = (week: RaidWeek, limit: number, bestFirst: typeof byMark): RaidWeek => {
+    const attended = week.events.filter(event => {
+      const record = recordByEventId.get(event.id)
+      return record?.attended && !record.no_call_no_show
+    }).length
+    return {
+      events: [...week.events].sort(bestFirst).slice(0, limit),
+      fillIns: Math.min(week.fillIns, Math.max(0, limit - attended)),
+    }
+  }
+  const recordsOf = (picked: RaidWeek[]): AttendanceRecord[] => {
+    const ids = new Set(picked.flatMap(week => week.events.map(event => event.id)))
+    return [
+      ...records.filter(r => ids.has(r.raid_event_id)),
+      ...picked.flatMap(week => Array.from({ length: week.fillIns }, () => FILL_IN_RECORD)),
+    ]
+  }
+  const credit = (picked: RaidWeek[]): CreditedRaids => {
+    const countedEventIds = picked.flatMap(week => week.events.map(event => event.id))
+    const counted = recordsOf(picked)
+    const totalRaids = countedEventIds.length
+    // Benched counts as attended here so "X/Y raids" lines up with how Loot
+    // Score treats benched raiders (full credit, see attendance-score.ts).
+    const attended = counted.filter(r => !r.no_call_no_show && (r.attended || r.was_benched)).length
+    return {
+      records: counted,
+      totalRaids,
+      score: calculateAttendanceScore(counted, totalRaids, config),
+      countedEventIds,
+      raidsInWindow: totalRaids,
+      // Never more than the raids that count (fill-ins on a night off).
+      raidsAttended: totalRaids > 0 ? Math.min(attended, totalRaids) : attended,
+    }
+  }
+
+  const allRaids = weeks.map(week => pickRaids(week, weeklyCap, byMark))
+  const standard = credit(allRaids)
+  const attendedWithoutMinimum = standard.raidsAttended
+  const minimum = config.weekly_attendance_minimum
+  if (!minimum || minimum >= weeklyCap) return { ...standard, attendedWithoutMinimum }
+
+  const enoughRaids = weeks.map(week => pickRaids(week, minimum, byCredit))
+  const withMinimum = credit(enoughRaids)
+  if (config.attendance_type === 'points-per-raid') {
+    withMinimum.records = weeks.flatMap((_, i) => {
+      const best = recordsOf([enoughRaids[i]]).filter(isCredited)
+        .sort((a, b) => raidPoints(b, config) - raidPoints(a, config))
+        .slice(0, minimum)
+      if (best.length < minimum) return recordsOf([allRaids[i]])
+      // The raids they missed pay the same as the ones they made.
+      return Array.from({ length: Math.max(minimum, allRaids[i].events.length) }, (_, raid) => best[raid % minimum])
+    })
+    withMinimum.totalRaids = standard.totalRaids
+    withMinimum.score = calculateAttendanceScore(withMinimum.records, withMinimum.totalRaids, config)
+  }
+
+  const gain = withMinimum.score - standard.score
+  const share = (credited: CreditedRaids): number => credited.raidsAttended / (credited.raidsInWindow || 1)
+  const isBetter = gain > SAME_SCORE || (gain >= 0 && share(withMinimum) > share(standard))
+  return { ...(isBetter ? withMinimum : standard), attendedWithoutMinimum }
+}
+
 // ─── computeAttendance ──────────────────────────────────────
 
 /**
@@ -272,8 +436,10 @@ export function resolveStatus(record: {
  *      can push start date earlier than join date, matching master sheet)
  * 4. Resolve one event per raid_date for the raider via resolveOwnedEvents
  *    (legacy date-dedup when `raiderTeamId` is omitted, team-aware otherwise)
- * 5. Score using calculateAttendanceScore (3 modes)
- * 6. Check eligibility (minimum_gate mode)
+ * 5. Find raids attended with another team instead (fill-in credit)
+ * 6. Apply the team's weekly cap and the guild's weekly minimum, then score
+ *    (creditRaids)
+ * 7. Check eligibility (minimum_gate mode)
  */
 export function computeAttendance(input: AttendanceInput): AttendanceResult {
   const config = withDefaults(input.config)
@@ -346,14 +512,10 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
 
   // 4. Resolve one event per raid_date for this raider.
   const dedupedEvents = resolveOwnedEvents(effectiveEvents, input.records, input.raiderTeamId)
-  const dedupedIds = new Set(dedupedEvents.map(e => e.id))
 
-  let totalRaids = dedupedEvents.length
-
-  // 5a. Fill-in credit: check for cross-team attendance on weeks where team raids were missed
-  let fillInCredits = 0
+  // 5. Fill-in credit: raids attended with another team
+  let fillIns: RaidEvent[] = []
   if (input.fillInEvents?.length && input.fillInRecords?.length && input.weeklyAttendanceCap) {
-    const cap = input.weeklyAttendanceCap
     const fillInRecordIds = new Set(
       input.fillInRecords.filter(r => r.attended).map(r => r.raid_event_id)
     )
@@ -368,7 +530,7 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     // (rather than an *attended* own-team record) silently dropped every
     // cross-team fill-in for guilds whose teams raid the same nights — the
     // home team always has an event that date, so the credit vanished and the
-    // raider scored ~0 despite showing up. Match the per-week counter below:
+    // raider scored ~0 despite showing up. Match the per-week count in creditRaids:
     // "attended and not NCNS" is what counts as own-team credit.
     const attendedTeamDates = new Set(
       dedupedEvents
@@ -378,126 +540,32 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
         })
         .map(e => e.raid_date)
     )
-    const extraFillIns = fillInsInWindow.filter(e =>
+    fillIns = fillInsInWindow.filter(e =>
       !attendedTeamDates.has(e.raid_date) && fillInRecordIds.has(e.id)
     )
-
-    if (extraFillIns.length > 0) {
-      // Count attended team events per week
-      const teamAttendedPerWeek = new Map<string, number>()
-      const recordEventIds = new Set(input.records.map(r => r.raid_event_id))
-      for (const event of dedupedEvents) {
-        const week = weekKey(event.raid_date, resetDay)
-        if (recordEventIds.has(event.id)) {
-          // Check if actually attended (not just has a record)
-          const rec = input.records.find(r => r.raid_event_id === event.id)
-          if (rec && rec.attended && !rec.no_call_no_show) {
-            teamAttendedPerWeek.set(week, (teamAttendedPerWeek.get(week) || 0) + 1)
-          }
-        }
-      }
-
-      // For each fill-in event, give credit if the week isn't already at cap
-      for (const fillIn of extraFillIns) {
-        const week = weekKey(fillIn.raid_date, resetDay)
-        const attended = teamAttendedPerWeek.get(week) || 0
-        if (attended < cap) {
-          fillInCredits++
-          teamAttendedPerWeek.set(week, attended + 1)
-        }
-      }
-    }
   }
 
-  // 5b. Apply per-week cap if configured. Caps BOTH the denominator (events
-  // counted toward total) AND the numerator (records that earn credit). Per
-  // week, prefers to credit attended/benched events over missed ones so a
-  // raider hitting the minimum threshold gets full weekly credit.
-  let creditedEventIds = dedupedIds
-  if (input.weeklyAttendanceCap) {
-    const cap = input.weeklyAttendanceCap
-    const recordByEventId = new Map(input.records.map(r => [r.raid_event_id, r]))
-    const eventsByWeek = new Map<string, RaidEvent[]>()
-    for (const event of dedupedEvents) {
-      const week = weekKey(event.raid_date, resetDay)
-      if (!eventsByWeek.has(week)) eventsByWeek.set(week, [])
-      eventsByWeek.get(week)!.push(event)
-    }
-    // Sort within each week: attended/benched first (most credit), then signed-up,
-    // then missed. Within a tier, preserve date order for determinism.
-    const eventScore = (e: RaidEvent): number => {
-      const r = recordByEventId.get(e.id)
-      if (!r) return 0
-      if (r.no_call_no_show || r.is_excused) return 0
-      if (r.attended || r.was_benched) return 2
-      if (r.signed_up) return 1
-      return 0
-    }
-    let cappedTotal = 0
-    const kept = new Set<string>()
-    for (const events of eventsByWeek.values()) {
-      const sorted = [...events].sort((a, b) => {
-        const diff = eventScore(b) - eventScore(a)
-        return diff !== 0 ? diff : a.raid_date.localeCompare(b.raid_date)
-      })
-      const keep = sorted.slice(0, cap)
-      for (const e of keep) kept.add(e.id)
-      cappedTotal += keep.length
-    }
-    totalRaids = cappedTotal
-    creditedEventIds = kept
-  }
+  // 6. Weekly cap, weekly minimum and score
+  const credited = creditRaids({
+    events: dedupedEvents,
+    records: input.records,
+    fillIns,
+    config,
+    weeklyCap: input.weeklyAttendanceCap || undefined,
+    weekResetDay: resetDay,
+  })
 
-  // Filter records to only credited events (per-week capped subset of deduped)
-  const relevantRecords: AttendanceRecord[] = input.records
-    .filter(r => creditedEventIds.has(r.raid_event_id))
-    .map(r => ({
-      signed_up: r.signed_up,
-      attended: r.attended,
-      no_call_no_show: r.no_call_no_show,
-      was_late: r.was_late,
-      was_benched: r.was_benched,
-      is_excused: r.is_excused,
-      points_override: r.points_override,
-    }))
-
-  // Add synthetic records for fill-in credits (plain attended, no modifiers)
-  const fillInSyntheticRecords: AttendanceRecord[] = Array.from({ length: fillInCredits }, () => ({
-    signed_up: false,
-    attended: true,
-    no_call_no_show: false,
-  }))
-  const allRecords = [...relevantRecords, ...fillInSyntheticRecords]
-
-  // 6. Score
-  const score = allRecords.length > 0
-    ? calculateAttendanceScore(allRecords, totalRaids, config)
-    : 0
-
-  // Count attended (excluding NCNS), capped at denominator. Benched counts
-  // as attended for this ratio so the dashboard's "X/Y raids" reading lines
-  // up with how Loot Score treats benched raiders (full credit, see
-  // attendance-score.ts). Without this, benched weeks dragged the dashboard
-  // percentage below the underlying attendance sheet.
-  let raidsAttended = 0
-  for (const r of allRecords) {
-    if (!r.no_call_no_show && (r.attended || r.was_benched)) raidsAttended++
-  }
-  // Never exceed the denominator (handles edge cases with fill-ins or overlapping windows)
-  if (totalRaids > 0) {
-    raidsAttended = Math.min(raidsAttended, totalRaids)
-  }
-
-  // 7. Eligibility check (minimum_gate mode)
+  // 7. Eligibility check (minimum_gate mode). The weekly minimum can count
+  // fewer raids than the raider made, which must not make them ineligible.
   const isEligible = newMemberMode !== 'minimum_gate'
     || !config.minimum_raid_days_enabled
-    || raidsAttended >= config.minimum_raid_days
+    || credited.attendedWithoutMinimum >= config.minimum_raid_days
 
   return {
-    score,
-    raidsAttended,
-    raidsInWindow: totalRaids,
+    score: credited.score,
+    raidsAttended: credited.raidsAttended,
+    raidsInWindow: credited.raidsInWindow,
     isEligible,
-    countedEventIds: [...creditedEventIds],
+    countedEventIds: credited.countedEventIds,
   }
 }

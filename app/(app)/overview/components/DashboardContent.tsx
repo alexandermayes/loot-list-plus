@@ -1082,10 +1082,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           let fillInEvents: { id: string; raid_date: string }[] = []
           let fillInRecords: { raid_event_id: string; attended: boolean }[] = []
           const raidDaysPerWeek = raidDays.length || raidDaySource?.raid_days_per_week || 2
-          const weeklyMin = (guildSettings as { weekly_attendance_minimum?: number | null }).weekly_attendance_minimum
-          const weeklyCap = activeTeam
-            ? Math.min(weeklyMin ?? raidDaysPerWeek, raidDaysPerWeek)
-            : undefined
+          // A team's week never counts more raids than its raid days. The guild's
+          // weekly minimum is applied by the engine, with or without a team.
+          const weeklyCap = activeTeam ? raidDaysPerWeek : undefined
 
           if (activeTeam) {
             const fillInRecordCandidates = charRecords.filter((r: AttRecord) => !teamEventIds.has(r.raid_event_id) && r.attended)

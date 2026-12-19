@@ -1,0 +1,68 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+import { GET } from '../route'
+
+type Row = Record<string, unknown>
+
+const state = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]> }))
+
+vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: async () => ({ user: { id: 'officer' }, error: null }) }))
+vi.mock('@/utils/server-roles', () => ({ verifyPermission: async () => ({ hasPermission: true }) }))
+vi.mock('@/utils/supabase/service-role', () => ({
+  createServiceRoleClient: () => ({
+    from(table: string) {
+      let rows = state.tables[table] ?? []
+      let columns: string[] | null = null
+      // Only the columns asked for come back, as from the real database.
+      const shape = (row: Row | undefined) => row && columns
+        ? Object.fromEntries(columns.filter(column => column in row).map(column => [column, row[column]]))
+        : row ?? null
+      const query: Record<string, unknown> = {}
+      for (const method of ['gte', 'lte', 'ilike', 'is', 'order', 'limit']) query[method] = () => query
+      query.select = (list: string) => {
+        if (!list.includes('(')) columns = list.split(',').map(column => column.trim())
+        return query
+      }
+      query.eq = (column: string, value: unknown) => { rows = rows.filter(row => row[column] === value); return query }
+      query.in = (column: string, values: unknown[]) => { rows = rows.filter(row => values.includes(row[column])); return query }
+      query.single = query.maybeSingle = async () => ({ data: shape(rows[0]), error: null })
+      query.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows.map(shape), error: null }).then(resolve)
+      return query
+    },
+  }),
+}))
+
+// With a Tuesday reset and 4 weeks, Dec 31 counts Dec 1 to Dec 28.
+const NIGHTS = [[1, 2, 3], [8, 9, 10], [15, 16, 17], [22, 23, 24]].map(week => week.map(day => `2026-12-${String(day).padStart(2, '0')}`))
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T20:00:00Z') })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('GET /api/admin/diagnose', () => {
+  it.each([
+    [2, { score: 4, raidsAttended: 8, raidsInWindow: 8 }],
+    [null, { score: 8 / 3, raidsAttended: 8, raidsInWindow: 12 }],
+  ])('scores two of three raids a week as the Master Sheet does when the weekly minimum is %s', async (minimum, expected) => {
+    state.tables = {
+      characters: [{ id: 'char-1', name: 'Aldra', user_id: 'user-1', class: { name: 'Mage' } }],
+      character_guild_memberships: [{ character_id: 'char-1', guild_id: 'guild-1', role: 'Member', is_active: true, joined_at: null }],
+      guild_settings: [{
+        guild_id: 'guild-1', rolling_attendance_weeks: 4, max_attendance_bonus: 4, attendance_type: 'linear',
+        raid_days_per_week: 2, first_raid_day: null, second_raid_day: null, weekly_attendance_minimum: minimum,
+      }],
+      guilds: [{ id: 'guild-1', active_expansion_id: null }],
+      raid_events: NIGHTS.flat().map(date => ({ id: date, guild_id: 'guild-1', raid_date: date, is_skipped: false, raid_team_id: null, is_bonus: false })),
+      attendance_records: NIGHTS.flatMap(week => week.slice(0, 2)).map(date => ({
+        character_id: 'char-1', raid_event_id: date, attended: true, signed_up: false, no_call_no_show: false, status: 'attended',
+      })),
+    }
+    const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
+    expect(res.status).toBe(200)
+    expect((await res.json()).attendance.computed_score).toMatchObject(expected)
+  })
+})

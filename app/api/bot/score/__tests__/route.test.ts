@@ -390,6 +390,23 @@ describe('GET /api/bot/score: counts the raids the Master Sheet counts', () => {
     expect(body.attendance).toMatchObject({ raids_attended: 3, raids_in_window: 4 })
   })
 
+  it.each([
+    [2, { score: 4, score_percent: 100, raids_attended: 8, raids_in_window: 8 }],
+    [null, { score: 2.67, score_percent: 67, raids_attended: 8, raids_in_window: 12 }],
+  ])('gives two of three raids a week full credit when the weekly minimum is %s', async (minimum, expected) => {
+    const { client, calls } = makeClient(baseTables({
+      expansions: [expansion({ raid_days_per_week: 3, first_raid_day: 2, second_raid_day: 3, third_raid_day: 4 })],
+      guild_settings: [{ ...baseTables().guild_settings[0], attendance_type: 'linear', use_signups: false, weekly_attendance_minimum: minimum }],
+      raid_events: [...TUESDAYS, ...WEDNESDAYS, ...THURSDAYS].map(raid),
+      attendance_records: [...TUESDAYS, ...WEDNESDAYS].map(attendedRaid),
+    }))
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+    const res = await GET(request({ discord_guild_id: DISCORD, character_name: 'Active' }))
+    expect((await res.json()).attendance).toMatchObject(expected)
+    // The fake hands back whole rows, so check that the setting is asked for.
+    if (minimum) expect(calls.find((c) => c.table === 'guild_settings')!.select).toContain('weekly_attendance_minimum')
+  })
+
   it("uses the guild's raid days when it has no expansion", async () => {
     const raids = [...TUESDAYS, ...WEDNESDAYS, ...THURSDAYS]
     const { body } = await score({
