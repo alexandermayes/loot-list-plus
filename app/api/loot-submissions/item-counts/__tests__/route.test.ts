@@ -42,24 +42,16 @@ const LC1 = l(5)
 const LD1 = l(6)
 const LX = l(99)
 
-// A need row (D-22 holds ranking needs server-side, so no real list holds one
-// in Phase 3; this fixture stands past the hold).
-const NEED_ROW = {
-  id: `00000006-0000-0000-0000-${String(1).padStart(12, '0')}`,
-  name: 'Trinket, Healing',
-  kind: 'need',
-  need_key: 'trinket.healing',
-  wowhead_id: null,
-  boss_name: 'Needs',
-  item_slot: 'Trinket',
-  classification: 'Reserved',
-  allocation_cost: 3,
-}
-
 interface CharacterRow { id: string; user_id: string }
 interface MembershipRow { character_id: string; guild_id: string; is_active: boolean }
 interface ListRow { id: string; guild_id: string }
-interface ItemRow { id: string; submission_id: string; removed_at: string | null; loot_item_id?: string }
+interface ItemRow {
+  id: string
+  submission_id: string
+  removed_at: string | null
+  rank?: number
+  loot_item?: { kind: string; need_key: string | null } | null
+}
 
 interface Fixture {
   characters: CharacterRow[]
@@ -173,7 +165,12 @@ function makeClient(fixture: Fixture) {
       }
       rows = [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       if (call.range) rows = rows.slice(call.range.start, call.range.end + 1)
-      return { data: rows.map(item => ({ submission_id: item.submission_id })), error: null }
+      const data = rows.map(item => ({
+        submission_id: item.submission_id,
+        rank: item.rank ?? 50,
+        loot_item: item.loot_item ?? { kind: 'item', need_key: null },
+      }))
+      return { data, error: null }
     }
 
     return { data: [], error: null }
@@ -266,23 +263,45 @@ describe('GET and POST /api/loot-submissions/item-counts', () => {
     })
   })
 
-  describe('need row (past the D-22 hold)', () => {
-    it('counts a need row like an item row, by the list id, and counts a removed need row out', async () => {
+  describe('gear needs', () => {
+    let nextId = 900
+    const row = (listId: string, rank: number, loot_item: ItemRow['loot_item'], removed_at: string | null = null): ItemRow => ({
+      id: `00000005-0000-0000-0000-${String(nextId++).padStart(12, '0')}`,
+      submission_id: listId,
+      removed_at,
+      rank,
+      loot_item,
+    })
+    const need = (key: string) => ({ kind: 'need', need_key: key })
+    const count = async (rows: ItemRow[], ids: string[]) => {
       const fixture = defaultFixture()
-      fixture.items.push(
-        { id: `00000005-0000-0000-0000-${String(901).padStart(12, '0')}`, submission_id: LA3, removed_at: null, loot_item_id: NEED_ROW.id },
-        { id: `00000005-0000-0000-0000-${String(902).padStart(12, '0')}`, submission_id: LA3, removed_at: null, loot_item_id: `00000007-0000-0000-0000-${String(1).padStart(12, '0')}` },
-        { id: `00000005-0000-0000-0000-${String(903).padStart(12, '0')}`, submission_id: LA3, removed_at: '2026-09-01T00:00:00.000Z', loot_item_id: NEED_ROW.id },
-      )
-      const { calls } = setup(fixture)
-      const res = await POST(postRequest({ ids: [LA3] }))
+      fixture.items.push(...rows)
+      setup(fixture)
+      const res = await POST(postRequest({ ids }))
       expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ [LA3]: 2 })
+      return res.json()
+    }
 
-      // The count reads list rows only, never loot_items, so a need row needs
-      // no branch: it is one live row like any other.
-      expect(callsFor(calls, 'loot_items')).toHaveLength(0)
-      expect(callsFor(calls, 'loot_submission_items')[0].selectCols).toBe('submission_id')
+    it('counts five needs stored once for each of three raids as five', async () => {
+      const keys = ['weapon', 'chest', 'head', 'legs', 'ring']
+      const rows = [1, 2, 3].flatMap(() => keys.map((key, index) => row(LA3, 50 - index, need(key))))
+      expect(await count(rows, [LA3])).toEqual({ [LA3]: 5 })
+    })
+
+    it('counts a need until it is removed in every raid', async () => {
+      const removed = '2026-09-01T00:00:00.000Z'
+      expect(await count([
+        row(LA3, 50, need('chest'), removed), row(LA3, 50, need('chest')),
+        row(LA3, 49, need('ring'), removed), row(LA3, 49, need('ring'), removed),
+      ], [LA3])).toEqual({ [LA3]: 1 })
+    })
+
+    it('keeps the same need on two lists apart, and counts every item row', async () => {
+      const item = { kind: 'item', need_key: null }
+      expect(await count([
+        row(LA3, 50, need('chest')), row(LA3, 50, need('chest')),
+        row(LD1, 50, need('chest')), row(LD1, 50, item), row(LD1, 50, item),
+      ], [LA3, LD1])).toEqual({ [LA3]: 1, [LD1]: 4 })
     })
   })
 
