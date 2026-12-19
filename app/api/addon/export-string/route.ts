@@ -293,8 +293,8 @@ export async function GET(request: NextRequest) {
 
     // Pre-build per-character attendance summary using resolveOwnedEvents so
     // the addon's in-game score preview matches the website. Each raider gets
-    // their own `totalRaids` (denominator restricted to their team + null
-    // events) and a filtered record set.
+    // their own `totalRaids` (their team's and null events, or any team's for a
+    // raider on no team) and a filtered record set.
     type AttendanceRow = NonNullable<typeof attendanceRecords>[number] & { raid_event_id: string }
     const recordsByCharacter = new Map<string, AttendanceRow[]>()
     for (const rec of attendanceRecords || []) {
@@ -316,8 +316,7 @@ export async function GET(request: NextRequest) {
     }> = {}
     for (const cid of characterIds) {
       const charRecords = recordsByCharacter.get(cid) ?? []
-      const recordEventIds = new Set(charRecords.map(r => r.raid_event_id))
-      const owned = resolveOwnedEvents(allEvents, recordEventIds, teamIdByCharacterId.get(cid) ?? null)
+      const owned = resolveOwnedEvents(allEvents, charRecords, teamIdByCharacterId.get(cid) ?? null)
       const ownedIds = new Set(owned.map(e => e.id))
       attendanceByCharacter[cid] = {
         totalRaids: owned.length,

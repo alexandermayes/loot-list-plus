@@ -796,22 +796,83 @@ describe('computeAttendance', () => {
       expect(result.raidsAttended).toBe(0)
     })
 
-    it('raiderTeamId=null: only null-team events count', () => {
-      const events: RaidEvent[] = [
-        { id: 'team-a', raid_date: '2026-03-10', raid_team_id: 'A' },
-        { id: 'null-1', raid_date: '2026-03-13', raid_team_id: null },
-      ]
+    describe('a raider on no team (raiderTeamId=null)', () => {
+      const raid = (id: string, date: string, team: string | null): RaidEvent => ({ id, raid_date: date, raid_team_id: team })
+      const mark = (id: string, over: object = {}) => ({ raid_event_id: id, signed_up: false, attended: true, no_call_no_show: false, ...over })
+      const onNoTeam = (raidEvents: RaidEvent[], records: AttendanceInput['records'], over: Partial<AttendanceInput> = {}) =>
+        computeAttendance(makeInput({
+          raidEvents, records, raiderTeamId: null, asOfDate: '2026-03-18',
+          config: { attendance_type: 'linear', max_attendance_bonus: 4, use_signups: false }, ...over,
+        }))
+
+      it('earns credit for a team\'s raids, beside raids with no team', () => {
+        const result = onNoTeam(
+          [raid('red', '2026-03-10', 'A'), raid('blue', '2026-03-12', 'B'), raid('none', '2026-03-13', null)],
+          [mark('red'), mark('blue'), mark('none')],
+        )
+        expect(result).toMatchObject({ score: 4, raidsAttended: 3, raidsInWindow: 3 })
+      })
+
+      it('owes one raid a night, and a night they miss counts against them', () => {
+        const result = onNoTeam(
+          [raid('a1', '2026-03-10', 'A'), raid('b1', '2026-03-10', 'B'), raid('a2', '2026-03-12', 'A'), raid('b2', '2026-03-12', 'B')],
+          [mark('b1')],
+        )
+        expect(result).toMatchObject({ score: 2, raidsAttended: 1, raidsInWindow: 2 })
+        expect(result.countedEventIds).toEqual(['b1', 'a2'])
+      })
+
+      it.each([
+        ['attended', {}, 4],
+        ['standby', { attended: false, was_benched: true }, 4],
+      ])('counts the team they were %s with, not the one they only signed up for', (_status, over, score) => {
+        const events = [raid('a', '2026-03-10', 'A'), raid('b', '2026-03-10', 'B')]
+        const records = [mark('a', { signed_up: true, attended: false }), mark('b', over)]
+        for (const order of [events, [...events].reverse()]) {
+          const result = onNoTeam(order, records)
+          expect(result).toMatchObject({ score, raidsAttended: 1, raidsInWindow: 1 })
+          expect(result.countedEventIds).toEqual(['b'])
+        }
+      })
+
+      it('picks the same raid in any order when they have no mark, a raid with no team first', () => {
+        const events = [raid('b', '2026-03-10', 'B'), raid('a', '2026-03-10', 'A')]
+        for (const order of [events, [...events].reverse()]) expect(onNoTeam(order, []).countedEventIds).toEqual(['a'])
+        const withNone = [...events, raid('z', '2026-03-10', null)]
+        for (const order of [withNone, [...withNone].reverse()]) expect(onNoTeam(order, []).countedEventIds).toEqual(['z'])
+      })
+
+      it('counts a team\'s raid outside the guild\'s raid days only when they are marked on it', () => {
+        // The guild raids on Tuesday. Team B has its own Thursday.
+        const events = [raid('tue', '2026-03-10', 'A'), raid('thu1', '2026-03-05', 'B'), raid('thu2', '2026-03-12', 'B')]
+        const blank = mark('thu1', { attended: false })
+        const result = onNoTeam(events, [mark('tue'), mark('thu2'), blank], { raidDays: [2] })
+        expect(result.countedEventIds?.sort()).toEqual(['thu2', 'tue'])
+        expect(result).toMatchObject({ score: 4, raidsAttended: 2, raidsInWindow: 2 })
+      })
+
+      it('still leaves out a raid with no team outside the raid days, even when they are marked on it', () => {
+        const result = onNoTeam([raid('tue', '2026-03-10', null), raid('thu', '2026-03-12', null)], [mark('thu')], { raidDays: [2] })
+        expect(result).toMatchObject({ raidsAttended: 0, raidsInWindow: 1 })
+      })
+
+      it('passes the minimum raids check on the raids they joined with a team', () => {
+        const events = [raid('a1', '2026-03-10', 'A'), raid('a2', '2026-03-12', 'A')]
+        const over = { newMemberMode: 'minimum_gate' as const, config: { minimum_raid_days_enabled: true, minimum_raid_days: 2 } }
+        expect(onNoTeam(events, [mark('a1'), mark('a2')], over).isEligible).toBe(true)
+        expect(onNoTeam(events, [mark('a1')], over).isEligible).toBe(false)
+      })
+    })
+
+    it('a raider on a team does not get a raid outside their raid days by being marked on another team', () => {
       const result = computeAttendance(makeInput({
-        raidEvents: events,
-        records: [
-          { raid_event_id: 'team-a', signed_up: false, attended: true, no_call_no_show: false },
-          { raid_event_id: 'null-1', signed_up: false, attended: true, no_call_no_show: false },
-        ],
-        raiderTeamId: null,
+        raidEvents: [{ id: 'tue', raid_date: '2026-03-10', raid_team_id: 'A' }, { id: 'thu', raid_date: '2026-03-12', raid_team_id: 'B' }],
+        records: [{ raid_event_id: 'thu', signed_up: false, attended: true, no_call_no_show: false }],
+        raidDays: [2],
+        raiderTeamId: 'A',
         asOfDate: '2026-03-18',
       }))
-      expect(result.raidsInWindow).toBe(1)
-      expect(result.raidsAttended).toBe(1)
+      expect(result.countedEventIds).toEqual(['tue'])
     })
 
     it('legacy events with no raid_team_id field act as null-team', () => {

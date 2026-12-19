@@ -324,8 +324,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     return order[tierName] || 999 // Unknown tiers go to the end
   }
 
-  // Batched attendance calculation for multiple characters
-  // Bulk-fetches data (4 queries), then uses computeAttendance() per character
+  // Attendance for every raider on the sheet. A raider on no team stays on the
+  // sheet when a team is selected, and is scored on any team's raids either way,
+  // so their number matches Overview, Attendance and the bot.
   const calculateAttendanceBatch = async (
     characters: Array<{ id: string; user_id: string }>,
     isStale: () => boolean = () => false,
@@ -333,6 +334,36 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     if (!guildId || !guildSettings || characters.length === 0) {
       return {}
     }
+
+    const { data: teamMembers, error: teamError } = await supabase
+      .from('raid_team_members')
+      .select('character_id, raid_team_id')
+      .eq('guild_id', guildId)
+      .in('character_id', characters.map(c => c.id))
+    if (teamError) throw teamError
+    const teamIdByCharacterId = new Map<string, string>()
+    for (const m of teamMembers ?? []) teamIdByCharacterId.set(m.character_id, m.raid_team_id)
+
+    if (!activeTeam) return scoreAttendance(characters, null, teamIdByCharacterId, isStale)
+
+    const onTeam = characters.filter(c => teamIdByCharacterId.has(c.id))
+    const onNoTeam = characters.filter(c => !teamIdByCharacterId.has(c.id))
+    const [teamScores, noTeamScores] = await Promise.all([
+      scoreAttendance(onTeam, activeTeam, teamIdByCharacterId, isStale),
+      onNoTeam.length > 0 ? scoreAttendance(onNoTeam, null, teamIdByCharacterId, isStale) : {},
+    ])
+    return { ...teamScores, ...noTeamScores }
+  }
+
+  // Bulk-fetches the raids and records for one team, or for the whole guild when
+  // `team` is null, then uses computeAttendance() per character.
+  const scoreAttendance = async (
+    characters: Array<{ id: string; user_id: string }>,
+    team: typeof activeTeam,
+    teamIdByCharacterId: ReadonlyMap<string, string>,
+    isStale: () => boolean,
+  ): Promise<Record<string, AttendanceResult>> => {
+    if (!guildId || !guildSettings) return {}
 
     const characterIds = characters.map(c => c.id)
     const newMemberMode = (guildSettings.new_member_mode || 'raw') as 'raw' | 'fair' | 'minimum_gate'
@@ -374,12 +405,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       fourth_raid_day: (raidDaySource || guildSettings).fourth_raid_day ?? null,
       fifth_raid_day: (raidDaySource || guildSettings).fifth_raid_day ?? null,
     }
-    // Apply team raid day overrides if a team is selected
-    const raidDays = resolveRaidDays(baseSettings, activeTeam?.raid_days_override)
+    // Apply team raid day overrides when scoring a team
+    const raidDays = resolveRaidDays(baseSettings, team?.raid_days_override)
     const raidDaysPerWeek = raidDays.length || baseSettings.raid_days_per_week
     // Weekly attendance cap: clamp guild minimum to this team's effective raid days
     const weeklyMin = (guildSettings as { weekly_attendance_minimum?: number | null }).weekly_attendance_minimum
-    const weeklyCap = activeTeamId
+    const weeklyCap = team
       ? Math.min(weeklyMin ?? raidDaysPerWeek, raidDaysPerWeek)
       : undefined
 
@@ -401,7 +432,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // of 0).
     const { rollingWeeks: weeks, fetchStart: periodStartStr } = resolveAttendanceWindow({
       guildRollingWeeks: guildSettings.rolling_attendance_weeks,
-      teamRollingWeeksOverride: activeTeam?.rolling_weeks_override,
+      teamRollingWeeksOverride: team?.rolling_weeks_override,
       asOfDate: todayStr,
       weekResetDay: resetDay,
     })
@@ -413,8 +444,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       .eq('is_skipped', false)
       .gte('raid_date', periodStartStr)
       .lte('raid_date', todayStr)
-    if (activeTeamId) {
-      raidEventsQuery = raidEventsQuery.or(`raid_team_id.eq.${activeTeamId},raid_team_id.is.null`)
+    if (team) {
+      raidEventsQuery = raidEventsQuery.or(`raid_team_id.eq.${team.id},raid_team_id.is.null`)
     }
     // A read that fails must stop here: scoring on without it would show every
     // raider with no attendance.
@@ -425,9 +456,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       return Object.fromEntries(characterIds.map(id => [id, { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }]))
     }
 
-    // Track most recent raid event for award attribution
+    // Track most recent raid event for award attribution. With a team selected,
+    // that is the team's raid, never the guild-wide pass for raiders on no team.
     const sorted = [...recentRaids].sort((a: { raid_date: string }, b: { raid_date: string }) => b.raid_date.localeCompare(a.raid_date))
-    if (sorted.length > 0 && !isStale()) setMostRecentRaidEventId(sorted[0].id)
+    if (team === activeTeam && !isStale()) setMostRecentRaidEventId(sorted[0].id)
+
+    if (characters.length === 0) return {}
 
     const raidIds = recentRaids.map((r: { id: string }) => r.id)
 
@@ -457,16 +491,6 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .range(start, end)
     )
 
-    // Query 4b: Raid team membership per character — drives team-aware scoring
-    const { data: teamMembers, error: teamError } = await supabase
-      .from('raid_team_members')
-      .select('character_id, raid_team_id')
-      .eq('guild_id', guildId)
-      .in('character_id', characterIds)
-    if (teamError) throw teamError
-    const teamIdByCharacterId = new Map<string, string>()
-    for (const m of teamMembers ?? []) teamIdByCharacterId.set(m.character_id, m.raid_team_id)
-
     // Build lookup: character_id -> attendance records
     const attendanceByCharacter = new Map<string, Array<{
       raid_event_id: string
@@ -483,10 +507,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       attendanceByCharacter.get(record.character_id)!.push(record)
     }
 
-    // Fill-in credit: fetch all guild attendance for fill-in detection (team mode only)
+    // Fill-in credit: fetch all guild attendance for fill-in detection (team only)
     const fillInEventMap = new Map<string, { id: string; raid_date: string }>()
     const fillInRecordsByChar: Record<string, { raid_event_id: string; attended: boolean }[]> = {}
-    if (activeTeamId) {
+    if (team) {
       // Paginated — same truncation risk as Query 4 above (and on a guild with
       // long history, this set is even bigger because there's no event-id filter).
       const allGuildAtt = await selectAllPagesOrThrow<{

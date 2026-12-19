@@ -316,8 +316,7 @@ export async function GET(request: NextRequest) {
     const attendance: Record<string, { records: Array<{ signed_up: boolean; attended: boolean; no_call_no_show: boolean }>; totalRaids: number }> = {}
     for (const cid of characterIds) {
       const charRecords = recordsByCharacter.get(cid) ?? []
-      const recordEventIds = new Set(charRecords.map(r => r.raid_event_id))
-      const owned = resolveOwnedEvents(allEvents, recordEventIds, teamIdByCharacterId.get(cid) ?? null)
+      const owned = resolveOwnedEvents(allEvents, charRecords, teamIdByCharacterId.get(cid) ?? null)
       const ownedIds = new Set(owned.map(e => e.id))
       attendance[cid] = {
         totalRaids: owned.length,

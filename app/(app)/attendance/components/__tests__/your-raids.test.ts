@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeAttendance } from '@/domain/scoring'
-import { describeYourRaids } from '../your-raids'
+import { describeYourRaids, raidsOwed } from '../your-raids'
 
 // Wednesday; the last completed reset week ends Monday 14 December.
 const today = '2026-12-16'
@@ -28,7 +28,7 @@ describe('describeYourRaids', () => {
     raids,
     attendance: new Map(records.map(r => [r.raid_event_id, r])),
     countedEventIds: result.countedEventIds ?? [],
-    raidTeamId: 'team-a',
+    owedEventIds: new Set(raidsOwed(raids, records, 'team-a', []).map(r => r.id)),
     today,
     rollingWeeks: 4,
     weekResetDay: 2,
@@ -43,7 +43,7 @@ describe('describeYourRaids', () => {
       raids: [raids[1]],
       attendance: new Map([['in', { ...flags, attended: false, is_excused: true }]]),
       countedEventIds: ['in'],
-      raidTeamId: null,
+      owedEventIds: new Set(['in']),
       today,
       rollingWeeks: 4,
       weekResetDay: 2,
@@ -58,5 +58,31 @@ describe('describeYourRaids', () => {
       ['in', 'attended', 'Counts'],
       ['old', 'empty', 'Too old to count'],
     ])
+  })
+})
+
+describe('raidsOwed', () => {
+  // Two teams share Tuesday. Team B also has its own Friday; the guild does not.
+  const shared = [
+    { id: 'a-tue', raid_date: '2026-12-08', raid_team_id: 'team-a' },
+    { id: 'b-tue', raid_date: '2026-12-08', raid_team_id: 'team-b' },
+    { id: 'b-fri', raid_date: '2026-12-11', raid_team_id: 'team-b' },
+    { id: 'none', raid_date: '2026-12-10', raid_team_id: null },
+  ]
+  const owed = (team: string | null, records: Parameters<typeof raidsOwed>[1] = []) =>
+    raidsOwed(shared, records, team, [2]).map(r => r.id)
+
+  it('is the team\'s raids and raids with no team, for a raider on a team', () => {
+    expect(owed('team-a')).toEqual(['a-tue', 'none'])
+    expect(owed('team-b')).toEqual(['b-tue', 'b-fri', 'none'])
+  })
+
+  it('is one raid a night for a raider on no team, the one they are marked on', () => {
+    expect(owed(null)).toEqual(['a-tue', 'none'])
+    expect(owed(null, [{ raid_event_id: 'b-tue', ...flags }])).toEqual(['b-tue', 'none'])
+  })
+
+  it('adds a team\'s own raid day for a raider on no team only when they are marked on it', () => {
+    expect(owed(null, [{ raid_event_id: 'b-fri', ...flags }])).toEqual(['a-tue', 'b-fri', 'none'])
   })
 })

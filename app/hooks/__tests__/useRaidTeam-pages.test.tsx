@@ -136,6 +136,12 @@ vi.mock('@/utils/supabase/client', () => {
     for (const method of ['select', 'neq', 'gte', 'lte', 'lt', 'is', 'not', 'or', 'order', 'range', 'limit', 'single', 'maybeSingle']) chain[method] = () => chain
     if (table === 'raid_events') chain.gte = (_column: string, value: unknown) => { state.raidsFrom.push(value); return chain }
     chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
+    // The one `or` that decides which raids are scored: one team's, and those with no team.
+    if (table === 'raid_events') chain.or = (either: string) => {
+      const team = either.match(/^raid_team_id\.eq\.(\w+),raid_team_id\.is\.null$/)?.[1]
+      filter(row => row.raid_team_id === null || row.raid_team_id === team)
+      return chain
+    }
     chain.in = (column: string, values: unknown[]) => { filter(row => !(column in row) || values.includes(row[column])); return chain }
     chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(read()).then(resolve)
     return chain
@@ -361,4 +367,68 @@ describe('the first raid day Attendance creates and loads for an expansion', () 
     expect(sent).toEqual([[start, toDateString(daysAgo(4)), toDateString(daysAgo(3))]])
     expect(state.raidsFrom).toEqual([start])
   })
+})
+
+describe('a raider on no team, who backs up both teams', () => {
+  const daysAgo = (days: number) => toDateString(new Date(Date.now() - days * 86_400_000))
+  // Always inside the 4 weeks that count, on any day of the week. The teams share the first two nights.
+  const raid = (team: string, days: number) => ({ id: `${team}-${days}`, raid_date: daysAgo(days), is_skipped: false, is_bonus: true, raid_team_id: team })
+  const raids = [raid('red', 26), raid('blue', 26), raid('red', 20), raid('blue', 20), raid('red', 14), raid('red', 8)]
+  const mark = (character: string, raid_event_id: string, over: Row = {}) => ({
+    character_id: `char-${character}`, raid_event_id, signed_up: false, attended: true, no_call_no_show: false,
+    was_late: false, was_benched: false, is_excused: false, points_override: null, ...over,
+  })
+  const scoring = { ...settings, attendance_type: 'linear', max_attendance_bonus: 4, use_signups: false, decimal_places: 2 }
+  const before = { tables: { ...tables }, api: { ...api } }
+
+  beforeEach(() => {
+    tables.raid_events = raids
+    tables.guild_settings = scoring
+    // Cass raided with Red, stood by for Blue, raided with Red again, then missed the last night: 3 of 4.
+    tables.attendance_records = [
+      mark('c', 'red-26'), mark('c', 'blue-26', { attended: false, signed_up: true }),
+      mark('c', 'blue-20', { attended: false, was_benched: true }),
+      mark('c', 'red-14'),
+      ...['red-26', 'red-20', 'red-14', 'red-8'].map(id => mark('a', id)),
+      ...['blue-26', 'blue-20'].map(id => mark('b', id)),
+    ]
+    api['/api/guild-settings'] = { settings: scoring }
+    api['/api/guild-members'] = { members: [member('a', 'Aldra'), member('b', 'Borin'), member('c', 'Cass')] }
+    api['/api/master-sheet/visibility'] = {
+      rankings: ['a', 'b', 'c'].map(id => ({ rank: 50, slot: 1, submission_id: `list-${id}`, loot_item_id: 'item-1' })),
+      submissions: ['a', 'b', 'c'].map(id => ({ id: `list-${id}`, status: 'approved', character_id: `char-${id}` })),
+      characters: [['a', 'Aldra'], ['b', 'Borin'], ['c', 'Cass']].map(([id, name]) => ({ id: `char-${id}`, user_id: `user-${id}`, name, class: mage, spec: null, spec_id: null })),
+      memberships: ['a', 'b', 'c'].map(id => ({ character_id: `char-${id}`, role: 'Member', membership_status: 'full', joined_at: null })),
+    }
+  })
+  afterEach(() => {
+    for (const key of Object.keys(tables)) delete tables[key]
+    Object.assign(tables, before.tables)
+    Object.assign(api, before.api)
+  })
+
+  it('earns credit on Attendance for the raids they joined, one a night', async () => {
+    render(<AttendanceContent />)
+    await screen.findByRole('rowheader', { name: 'Aldra' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Team' }), { target: { value: '' } })
+    const row = (await screen.findByRole('rowheader', { name: 'Cass' })).closest('tr')!
+    expect(within(row).getByText('3.00')).toBeInTheDocument()
+    // One missed night, and Red's raid on the night they stood by for Blue is not a second one.
+    expect(within(row).getAllByRole('img').map(cell => cell.getAttribute('aria-label')).sort()).toEqual([
+      'Attended', 'Attended', 'Benched', 'No record', "Other team's raid", 'Signed up only',
+    ])
+  })
+
+  it.each([['Red', 'red'], ['Blue', 'blue'], ['All teams', '']])('has the same score on the Master Sheet with %s selected', async (_name, team) => {
+    render(<MasterSheetContent />)
+    await waitFor(() => expect(seen('Cass')).toBe(true), { timeout: 5000 })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Team' }), { target: { value: team } })
+    // List rank 50 plus 3.00 for attendance, next to a raider who made every night.
+    const [other, others] = team === 'blue' ? ['Borin', 'Aldra'] : ['Aldra', team && 'Borin']
+    await waitFor(() => {
+      expect(document.body.textContent).toMatch(new RegExp(`${other}54\\.00`))
+      expect(document.body.textContent).toMatch(/Cass53\.00/)
+      if (others) expect(seen(others)).toBe(false)
+    }, { timeout: 5000 })
+  }, 15_000)
 })

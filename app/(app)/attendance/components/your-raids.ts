@@ -1,4 +1,4 @@
-import { getAttendanceWindowEnd, getAttendanceWindowStart, resolveStatus } from '@/domain/scoring'
+import { filterByRaidDay, getAttendanceWindowEnd, getAttendanceWindowStart, resolveOwnedEvents, resolveStatus } from '@/domain/scoring'
 
 /**
  * Answers "which raids counted?" for one raider. Whether a raid counts comes
@@ -30,6 +30,23 @@ interface Raid {
   id: string
   raid_date: string
   raid_team_id?: string | null
+  is_bonus?: boolean
+}
+
+/**
+ * The raids one raider is expected at. On a team: that team's raids and raids
+ * with no team. On no team: one raid a night, whichever team ran it. Another
+ * team's raid outside the guild's raid days only counts if they are marked on it.
+ */
+export function raidsOwed<R extends Raid>(
+  raids: R[],
+  records: Parameters<typeof resolveOwnedEvents>[1],
+  raidTeamId: string | null,
+  raidDays: number[],
+): R[] {
+  if (raidTeamId) return raids.filter(raid => raid.raid_team_id == null || raid.raid_team_id === raidTeamId)
+  const onRaidDay = new Set(filterByRaidDay(raids, raidDays, records, null))
+  return resolveOwnedEvents(raids.filter(raid => raid.raid_team_id == null || onRaidDay.has(raid)), records, null)
 }
 
 export interface YourRaid {
@@ -46,7 +63,7 @@ export function describeYourRaids(input: {
   raids: readonly Raid[]
   attendance: ReadonlyMap<string, Parameters<typeof resolveStatus>[0]>
   countedEventIds: readonly string[]
-  raidTeamId: string | null
+  owedEventIds: ReadonlySet<string>
   today: string
   rollingWeeks: number
   weekResetDay: number | null | undefined
@@ -59,7 +76,7 @@ export function describeYourRaids(input: {
     .filter(raid => {
       if (raid.raid_date > input.today) return false
       // Another team's raid is only this raider's business when they have a record on it.
-      return raid.raid_team_id == null || raid.raid_team_id === input.raidTeamId || input.attendance.has(raid.id)
+      return input.owedEventIds.has(raid.id) || input.attendance.has(raid.id)
     })
     .map(raid => {
       const counts = counted.has(raid.id)

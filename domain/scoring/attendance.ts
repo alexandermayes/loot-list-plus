@@ -146,44 +146,79 @@ function weekKey(dateStr: string, resetDay: number): string {
 
 // ─── resolveOwnedEvents ─────────────────────────────────────
 
+/** A raider's record on one raid, in whichever shape the caller read it. */
+type RaiderRecord = { raid_event_id: string } & Parameters<typeof resolveStatus>[0]
+
+/** Best for the raider first. Settles which of two raids on one night counts. */
+const BEST_RECORD_FIRST: AttendanceStatus[] = [
+  'attended', 'benched', 'late', 'signed_up', 'excused', 'no_show', 'absent',
+]
+
+/**
+ * Keep the raids held on the configured raid days. Bonus raids always stay:
+ * officers created them on purpose. So does a team's raid that a raider on no
+ * team is marked on, because a team can raid on days the guild does not.
+ */
+export function filterByRaidDay<E extends RaidEvent>(
+  events: E[],
+  raidDays: number[],
+  records: RaiderRecord[],
+  raiderTeamId: string | null | undefined
+): E[] {
+  if (raidDays.length === 0) return events
+  const marked = new Set(records.filter(r => resolveStatus(r) !== 'absent').map(r => r.raid_event_id))
+  return events.filter(e =>
+    e.is_bonus
+    || raidDays.includes(parseDateLocal(e.raid_date).getDay())
+    || (raiderTeamId === null && e.raid_team_id != null && marked.has(e.id))
+  )
+}
+
 /**
  * Resolve which raid events a raider "owes" — one per raid_date.
  *
- * Two modes, controlled by `raiderTeamId`:
- *  - `undefined` (legacy): dedup events by date, preferring events with the
- *    raider's record. Multi-team guilds silently lose cross-team events here.
- *  - provided (team-aware): exclude events belonging to other teams; among
- *    eligible same-date events, prefer the one holding the raider's record
- *    (so legacy null-team records still count after teams are adopted).
- *    Tiebreak: team > null.
+ * Three modes, controlled by `raiderTeamId`. All of them prefer an event that
+ * holds the raider's record over one that does not.
+ *  - `undefined` (legacy): dedup events by date. Multi-team guilds silently
+ *    lose cross-team events here.
+ *  - a team: exclude events belonging to other teams, so legacy null-team
+ *    records still count after teams are adopted. Tiebreak: team > null.
+ *  - `null` (on no team): any team's raid counts, so a backup is scored on the
+ *    raids they join. Tiebreak: the record that earns more, then null-team,
+ *    then id, so every page picks the same raid.
  *
  * Exported so non-engine consumers (e.g. the addon export route) can compute
  * per-raider denominators without duplicating dedup logic.
  */
 export function resolveOwnedEvents<E extends RaidEvent>(
   events: E[],
-  recordEventIds: Set<string>,
+  records: RaiderRecord[],
   raiderTeamId: string | null | undefined
 ): E[] {
-  const teamAware = raiderTeamId !== undefined
+  const recordRank = new Map(
+    records.map(r => [r.raid_event_id, BEST_RECORD_FIRST.indexOf(resolveStatus(r))])
+  )
+
+  const beats = (event: E, existing: E): boolean => {
+    const hasRecord = recordRank.has(event.id)
+    if (hasRecord !== recordRank.has(existing.id)) return hasRecord
+    if (raiderTeamId === undefined) return false
+    if (raiderTeamId !== null) {
+      return event.raid_team_id === raiderTeamId && existing.raid_team_id !== raiderTeamId
+    }
+    const rankGap = (recordRank.get(event.id) ?? 0) - (recordRank.get(existing.id) ?? 0)
+    if (rankGap !== 0) return rankGap < 0
+    const isNullTeam = event.raid_team_id == null
+    if (isNullTeam !== (existing.raid_team_id == null)) return isNullTeam
+    return event.id < existing.id
+  }
+
   const byDate = new Map<string, E>()
   for (const event of events) {
-    if (teamAware) {
-      const onTeam = raiderTeamId !== null && event.raid_team_id === raiderTeamId
-      const isNull = event.raid_team_id === null || event.raid_team_id === undefined
-      if (!onTeam && !isNull) continue
-    }
+    const isOtherTeams = raiderTeamId != null && event.raid_team_id != null && event.raid_team_id !== raiderTeamId
+    if (isOtherTeams) continue
     const existing = byDate.get(event.raid_date)
-    if (!existing) { byDate.set(event.raid_date, event); continue }
-    const incHasRec = recordEventIds.has(event.id)
-    const exHasRec = recordEventIds.has(existing.id)
-    if (incHasRec && !exHasRec) { byDate.set(event.raid_date, event); continue }
-    if (exHasRec && !incHasRec) continue
-    if (teamAware) {
-      const incOnTeam = raiderTeamId !== null && event.raid_team_id === raiderTeamId
-      const exOnTeam = raiderTeamId !== null && existing.raid_team_id === raiderTeamId
-      if (incOnTeam && !exOnTeam) byDate.set(event.raid_date, event)
-    }
+    if (!existing || beats(event, existing)) byDate.set(event.raid_date, event)
   }
   return Array.from(byDate.values())
 }
@@ -201,12 +236,12 @@ export function resolveOwnedEvents<E extends RaidEvent>(
  */
 export function resolveStatus(record: {
   status?: string | null
-  attended?: boolean
-  was_late?: boolean
-  was_benched?: boolean
-  no_call_no_show?: boolean
-  signed_up?: boolean
-  is_excused?: boolean
+  attended?: boolean | null
+  was_late?: boolean | null
+  was_benched?: boolean | null
+  no_call_no_show?: boolean | null
+  signed_up?: boolean | null
+  is_excused?: boolean | null
 }): AttendanceStatus {
   // Prefer pre-computed status column if present and valid
   const validStatuses: AttendanceStatus[] = ['attended', 'late', 'benched', 'no_show', 'excused', 'signed_up', 'absent']
@@ -269,15 +304,8 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     e.raid_date >= windowStartStr && e.raid_date <= windowEndStr
   )
 
-  // 2. Raid-day filter (bonus events bypass it: officers explicitly
-  // created them, so we trust them regardless of day-of-week)
-  if (input.raidDays.length > 0) {
-    eventsInWindow = eventsInWindow.filter(e => {
-      if (e.is_bonus) return true
-      const d = parseDateLocal(e.raid_date)
-      return input.raidDays.includes(d.getDay())
-    })
-  }
+  // 2. Raid-day filter
+  eventsInWindow = filterByRaidDay(eventsInWindow, input.raidDays, input.records, input.raiderTeamId)
 
   if (eventsInWindow.length === 0) {
     return { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }
@@ -316,11 +344,8 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     return { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }
   }
 
-  // Build set of event IDs that have attendance records (for dedup preference)
-  const recordEventIds = new Set(input.records.map(r => r.raid_event_id))
-
   // 4. Resolve one event per raid_date for this raider.
-  const dedupedEvents = resolveOwnedEvents(effectiveEvents, recordEventIds, input.raiderTeamId)
+  const dedupedEvents = resolveOwnedEvents(effectiveEvents, input.records, input.raiderTeamId)
   const dedupedIds = new Set(dedupedEvents.map(e => e.id))
 
   let totalRaids = dedupedEvents.length
@@ -360,6 +385,7 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     if (extraFillIns.length > 0) {
       // Count attended team events per week
       const teamAttendedPerWeek = new Map<string, number>()
+      const recordEventIds = new Set(input.records.map(r => r.raid_event_id))
       for (const event of dedupedEvents) {
         const week = weekKey(event.raid_date, resetDay)
         if (recordEventIds.has(event.id)) {
