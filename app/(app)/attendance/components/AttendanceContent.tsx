@@ -523,7 +523,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         // Use expansion start date as lower bound if set
         const lowerBound = raidStartDate
-          ? new Date(Math.max(new Date(raidStartDate).getTime(), periodStart.getTime()))
+          ? new Date(Math.max(parseDate(raidStartDate).getTime(), periodStart.getTime()))
           : periodStart
 
         // Build guild raid day settings (used for both event creation and filtering)
