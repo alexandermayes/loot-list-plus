@@ -87,7 +87,7 @@ export async function GET(request: Request) {
     const teamName = (team as { name?: string } | null)?.name ?? null
 
     // Load minimum data for computeAttendance
-    const [settingsResult, raidEventsResult, recordsResult] = await Promise.all([
+    const [settingsResult, raidEventsResult, recordsResult, expansionResult] = await Promise.all([
       supabase
         .from('guild_settings')
         .select('rolling_attendance_weeks, attendance_type, signup_weight, max_attendance_bonus, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, week_reset_day, late_early_penalty_enabled, late_early_penalty_value, minimum_raid_days, minimum_raid_days_enabled, middle_attendance_threshold, middle_attendance_bonus, max_attendance_threshold')
@@ -102,12 +102,24 @@ export async function GET(request: Request) {
         .from('attendance_records')
         .select('raid_event_id, signed_up, attended, no_call_no_show, was_late, was_benched, is_excused, points_override')
         .eq('character_id', characterId),
+      guild.active_expansion_id
+        ? supabase
+            .from('expansions')
+            .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day')
+            .eq('id', guild.active_expansion_id)
+            .maybeSingle()
+        : { data: null, error: null },
     ])
 
     const settings = settingsResult.data
     if (!settings) {
       return NextResponse.json({ error: 'guild_settings_missing' }, { status: 500 })
     }
+    // Without the expansion the score would come from the wrong raids.
+    if (expansionResult.error) {
+      throw new Error(`Failed to read the expansion's raid schedule: ${expansionResult.error.message}`)
+    }
+    const expansion = expansionResult.data
 
     const raidEvents = (raidEventsResult.data || []).map((e) => ({
       id: e.id,
@@ -123,14 +135,17 @@ export async function GET(request: Request) {
     const teamRaidDaysOverride = (team as { raid_days_override?: RaidDaysOverride | null } | null)?.raid_days_override ?? null
     const teamRollingWeeksOverride = (team as { rolling_weeks_override?: number | null } | null)?.rolling_weeks_override ?? null
 
+    // Officers set the raid days on the expansion, so it comes first, as on the
+    // Master Sheet. The guild_settings copy is only for a guild with none.
+    const raidDaySource = expansion ?? settings
     const raidDays = resolveRaidDays(
       {
-        raid_days_per_week: settings.raid_days_per_week ?? 2,
-        first_raid_day: settings.first_raid_day,
-        second_raid_day: settings.second_raid_day,
-        third_raid_day: settings.third_raid_day,
-        fourth_raid_day: settings.fourth_raid_day,
-        fifth_raid_day: settings.fifth_raid_day,
+        raid_days_per_week: raidDaySource.raid_days_per_week ?? 2,
+        first_raid_day: raidDaySource.first_raid_day,
+        second_raid_day: raidDaySource.second_raid_day,
+        third_raid_day: raidDaySource.third_raid_day,
+        fourth_raid_day: raidDaySource.fourth_raid_day,
+        fifth_raid_day: raidDaySource.fifth_raid_day,
       },
       teamRaidDaysOverride
     )
@@ -152,6 +167,7 @@ export async function GET(request: Request) {
       // passed through unchanged rather than defaulted.
       config: { ...settings, rolling_attendance_weeks: rollingWeeks } as Partial<ScoringConfig>,
       raidDays,
+      raidStartDate: expansion?.raid_start_date ?? undefined,
       raiderTeamId,
       weekResetDay: settings.week_reset_day,
     })

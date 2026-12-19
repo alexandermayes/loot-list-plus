@@ -10,8 +10,9 @@ import { computeAttendance } from '@/domain/scoring'
  * 4 sequential queries + score computation before LCP fired.
  *
  * This helper:
- *   1. Pulls guild_settings + raid_events for the guild (cached per-guild,
- *      so all characters in the guild share the cached result)
+ *   1. Pulls guild_settings, the expansion's raid schedule + raid_events for
+ *      the guild (cached per-guild, so all characters in the guild share the
+ *      cached result)
  *   2. Pulls attendance_records for the character (cached per-character)
  *   3. Pulls membership for memberJoinedAt (single row, cached per-character)
  *   4. Runs computeAttendance() and returns just the three numbers the
@@ -72,6 +73,36 @@ function getGuildSettings(guildId: string) {
   )()
 }
 
+interface RaidSchedule {
+  raid_start_date?: string | null
+  raid_days_per_week?: number | null
+  first_raid_day?: number | null
+  second_raid_day?: number | null
+  third_raid_day?: number | null
+  fourth_raid_day?: number | null
+  fifth_raid_day?: number | null
+}
+
+function getExpansionSchedule(guildId: string, expansionId: string): Promise<RaidSchedule | null> {
+  return unstable_cache(
+    async () => {
+      const supabase = createServiceRoleClient()
+      const { data, error } = await supabase
+        .from('expansions')
+        .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day')
+        .eq('id', expansionId)
+        .eq('guild_id', guildId)
+        .maybeSingle()
+      // Throwing keeps a failed read out of the cache. The card then waits for
+      // the page to load instead of showing a number from the wrong raids.
+      if (error) throw new Error('expansion schedule read failed')
+      return data
+    },
+    ['dashboard-attendance:expansion-schedule', guildId, expansionId],
+    { tags: [guildSettingsTag(guildId)], revalidate: 300 },
+  )()
+}
+
 function getRaidEvents(guildId: string, sinceDateStr: string, untilDateStr: string) {
   return unstable_cache(
     async () => {
@@ -115,10 +146,13 @@ function toDateString(d: Date): string {
 export async function getAttendanceSummary({
   guildId,
   characterId,
+  expansionId,
   memberJoinedAt,
 }: {
   guildId: string
   characterId: string
+  /** The guild's active expansion, which holds its raid days and start date. */
+  expansionId?: string | null
   memberJoinedAt?: string | null
 }): Promise<AttendanceSummary | null> {
   try {
@@ -130,22 +164,18 @@ export async function getAttendanceSummary({
     windowStart.setDate(windowStart.getDate() - 12 * 7)
     const sinceStr = toDateString(windowStart)
 
-    const [settings, raidEvents, records] = await Promise.all([
+    const [settings, expansion, raidEvents, records] = await Promise.all([
       getGuildSettings(guildId),
+      expansionId ? getExpansionSchedule(guildId, expansionId) : null,
       getRaidEvents(guildId, sinceStr, todayStr),
       getCharacterAttendance(characterId),
     ])
 
     if (!settings) return null
 
-    const raidDaysSrc = settings as {
-      raid_days_per_week?: number
-      first_raid_day?: number | null
-      second_raid_day?: number | null
-      third_raid_day?: number | null
-      fourth_raid_day?: number | null
-      fifth_raid_day?: number | null
-    }
+    // Officers set the raid days on the expansion, so it comes first, as on the
+    // Master Sheet. The guild_settings copy is only for a guild with none.
+    const raidDaysSrc = expansion ?? (settings as RaidSchedule)
     const raidDays = [
       raidDaysSrc.first_raid_day,
       raidDaysSrc.second_raid_day,
@@ -161,6 +191,7 @@ export async function getAttendanceSummary({
       raidEvents: raidEvents as { id: string; raid_date: string; raid_team_id?: string | null; is_skipped?: boolean }[],
       config: settings as Parameters<typeof computeAttendance>[0]['config'],
       raidDays,
+      raidStartDate: expansion?.raid_start_date ?? undefined,
       memberJoinedAt: memberJoinedAt ?? undefined,
       asOfDate: todayStr,
     })
