@@ -6,6 +6,7 @@ export interface RaidEvent {
   skip_reason: string | null
   wcl_report_code: string | null
   is_bonus?: boolean
+  raid_team_id?: string | null // null when the raid day belongs to no team
 }
 
 export interface AttendanceStatus {
@@ -29,6 +30,7 @@ export interface Member {
   class_name: string
   class_color: string
   role: string
+  team_id?: string | null // the raider's raid team; only read in the All teams view
 }
 
 export interface RaidLootEntry {

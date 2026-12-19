@@ -62,6 +62,7 @@ import type {
   UnlinkedAttendee,
 } from './components/types'
 import { getCellState, type CellState } from './components/cell-state'
+import { buildRaidRosters, compareRaidTeams, pickRaidsToShow, raidDayKey } from './components/raid-nights'
 import { readAwardResult } from '@/domain/loot/award-copies'
 import type { RecordLootInput, RecordLootOutcome } from './components/record-loot'
 // Modals are lazy-loaded so their JS doesn't ship in the initial bundle.
@@ -225,6 +226,7 @@ export default function RaidTrackingPage() {
     postingDiscord,
     linkingWcl,
     teams,
+    activeTeamId,
   })
   useEffect(() => {
     latestRef.current = {
@@ -239,6 +241,7 @@ export default function RaidTrackingPage() {
       postingDiscord,
       linkingWcl,
       teams,
+      activeTeamId,
     }
   })
 
@@ -341,12 +344,14 @@ export default function RaidTrackingPage() {
         }).catch(() => null)
 
         // All four cold-load reads are independent — run in parallel.
-        const teamMembersQuery = activeTeamId
+        // One team's raiders, or in the All teams view who is on which team.
+        type TeamMemberRow = { character_id: string; raid_team_id: string }
+        const teamMembersQuery = hasTeams
           ? supabase
               .from('raid_team_members')
-              .select('character_id')
-              .eq('raid_team_id', activeTeamId)
-          : Promise.resolve({ data: null as { character_id: string }[] | null, error: null })
+              .select('character_id, raid_team_id')
+              .eq(activeTeamId ? 'raid_team_id' : 'guild_id', activeTeamId ?? activeGuild.id)
+          : Promise.resolve({ data: null as TeamMemberRow[] | null, error: null })
 
         const [settingsResponse, membersResponse, aliasResult, teamMembersResult] =
           await Promise.all([
@@ -378,6 +383,9 @@ export default function RaidTrackingPage() {
         // Members (build raider list from guild memberships — all active members).
         const membersResult = membersResponse.ok ? await membersResponse.json() : null
         if (membersResult?.members && membersResult.members.length > 0) {
+          const teamByCharacter = new Map<string, string>(
+            (teamMembersResult.data ?? []).map((m: TeamMemberRow) => [m.character_id, m.raid_team_id])
+          )
           const formattedMembers: Member[] = []
           for (const member of membersResult.members) {
             for (const char of member.characters || []) {
@@ -388,16 +396,14 @@ export default function RaidTrackingPage() {
                 class_name: char.class?.name || 'Unknown',
                 class_color: char.class?.color_hex || '#888888',
                 role: member.role || 'Member',
+                team_id: teamByCharacter.get(char.id) ?? null,
               })
             }
           }
 
           let filteredMembers = formattedMembers
-          if (activeTeamId && teamMembersResult.data) {
-            const teamCharIds = new Set(
-              teamMembersResult.data.map((m: { character_id: string }) => m.character_id)
-            )
-            filteredMembers = formattedMembers.filter((m) => teamCharIds.has(m.character_id))
+          if (activeTeamId) {
+            filteredMembers = formattedMembers.filter((m) => m.team_id === activeTeamId)
           }
 
           filteredMembers.sort((a: Member, b: Member) => a.character_name.localeCompare(b.character_name))
@@ -436,8 +442,8 @@ export default function RaidTrackingPage() {
     const baseRaidDays = [first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day]
       .filter(day => day !== null && day !== undefined)
       .slice(0, raid_days_per_week as number)
-    // Apply team raid day overrides if a team is selected
-    const raidDays = activeTeam?.raid_days_override
+    // A team's own raid days, when it overrides the guild's
+    const raidDaysFor = (team: typeof activeTeam) => team?.raid_days_override
       ? resolveRaidDays({
           raid_days_per_week: raid_days_per_week || 2,
           first_raid_day: first_raid_day ?? null,
@@ -445,8 +451,9 @@ export default function RaidTrackingPage() {
           third_raid_day: third_raid_day ?? null,
           fourth_raid_day: fourth_raid_day ?? null,
           fifth_raid_day: fifth_raid_day ?? null,
-        }, activeTeam.raid_days_override)
+        }, team.raid_days_override)
       : baseRaidDays
+    const raidDays = raidDaysFor(activeTeam)
 
     // Generate dates: from expansion raid_start_date to today only
     const dates: string[] = []
@@ -516,36 +523,22 @@ export default function RaidTrackingPage() {
 
     // Filter events: show scheduled raid days only.
     // When a team is selected: strictly filter to team's raid days.
-    // When "All teams": also include off-schedule events that have attendance data.
+    // When "All teams": also include off-schedule events that have attendance data,
+    // and hold each team's event to that team's own raid days, not the guild's.
     // Bonus events (officer-created off-schedule raids) are always kept.
     const filteredEvents = (allEvents || []).filter((event: RaidEvent) => {
       if (event.is_bonus) return true
-      const eventDate = parseDate(event.raid_date)
-      if (activeTeamId) {
-        return isDateScheduled(event.raid_date, eventDate.getDay(), raidDays, activeTeam?.schedule_history ?? null)
-      }
-      if (eventsWithAttendance.has(event.id)) return true
-      return isDateScheduled(event.raid_date, eventDate.getDay(), raidDays, activeTeam?.schedule_history ?? null)
+      if (!activeTeamId && eventsWithAttendance.has(event.id)) return true
+      const team = activeTeam ?? teams.find(t => t.id === event.raid_team_id) ?? null
+      const dayOfWeek = parseDate(event.raid_date).getDay()
+      return isDateScheduled(event.raid_date, dayOfWeek, raidDaysFor(team), team?.schedule_history ?? null)
     })
 
-    // Deduplicate by date - prefer events that already have attendance records
-    let deduplicatedEvents = filteredEvents
-    if (filteredEvents.length > 0) {
-      const dateMap = new Map<string, typeof filteredEvents[0]>()
-      filteredEvents.forEach((event: RaidEvent) => {
-        const existing = dateMap.get(event.raid_date)
-        if (!existing) {
-          dateMap.set(event.raid_date, event)
-        } else if (eventsWithAttendance.has(event.id) && !eventsWithAttendance.has(existing.id)) {
-          // Prefer the event that has attendance records
-          dateMap.set(event.raid_date, event)
-        }
-      })
-
-      deduplicatedEvents = Array.from(dateMap.values())
-        .sort((a, b) => b.raid_date.localeCompare(a.raid_date)) // Maintain DESC order
-
-    }
+    // One card per raid day: per date, or per date and team in a guild with
+    // teams, since two teams can raid on the same night.
+    const teamIds = teams.map(t => t.id)
+    const deduplicatedEvents = pickRaidsToShow(filteredEvents, eventsWithAttendance, teamIds)
+      .sort((a, b) => b.raid_date.localeCompare(a.raid_date) || compareRaidTeams(a, b, teamIds))
 
     if (isStale()) return
     // Also when there are none: the previous team's raids must not stay on screen.
@@ -786,6 +779,43 @@ export default function RaidTrackingPage() {
       return false
     }
   }, [supabase, showNotification])
+
+  /**
+   * Reads the other teams' raids on one date again. In the All teams view the
+   * server files each raider under their own team, so one import or drop can
+   * fill, or create, another team's raid that night.
+   */
+  const refreshOtherTeams = useCallback(async (raidId: string, date: string) => {
+    const { activeGuild: guild, activeTeamId: teamId, teams: guildTeams } = latestRef.current
+    if (!guild || teamId || guildTeams.length === 0) return
+
+    const { data, error } = await supabase
+      .from('raid_events')
+      .select('*')
+      .eq('guild_id', guild.id)
+      .eq('raid_date', date)
+      .not('raid_team_id', 'is', null)
+      .neq('id', raidId)
+    if (error) {
+      // The save itself worked; the other raids are right on the next load.
+      console.error('Error refreshing other teams\' raids:', error)
+      return
+    }
+    // Switched to one team, or to another guild, while this was loading.
+    if (latestRef.current.activeTeamId || latestRef.current.activeGuild?.id !== guild.id) return
+
+    const others = (data ?? []) as RaidEvent[]
+    const teamIds = guildTeams.map(t => t.id)
+    setRaidDates(prev => {
+      const days = new Set(prev.map(r => raidDayKey(r, true)))
+      const added = others.filter(r => !days.has(raidDayKey(r, true)))
+      if (added.length === 0) return prev
+      return [...prev, ...added].sort((a, b) =>
+        b.raid_date.localeCompare(a.raid_date) || compareRaidTeams(a, b, teamIds)
+      )
+    })
+    await Promise.all(others.map(r => loadRaidAttendance(r.id)))
+  }, [supabase, loadRaidAttendance])
 
   const toggleRaidExpanded = useCallback(async (raidId: string) => {
     setExpandedRaids(prev => {
@@ -1073,7 +1103,10 @@ export default function RaidTrackingPage() {
       const newEvent = body.event as RaidEvent
       setRaidDates(prev => {
         if (prev.some(r => r.id === newEvent.id)) return prev
-        return [newEvent, ...prev].sort((a, b) => b.raid_date.localeCompare(a.raid_date))
+        const teamIds = teams.map(t => t.id)
+        return [newEvent, ...prev].sort((a, b) =>
+          b.raid_date.localeCompare(a.raid_date) || compareRaidTeams(a, b, teamIds)
+        )
       })
       // Auto-expand the week containing the new event so officers can see it
       const firstRaidDayForExpand = currentExpansion?.first_raid_day ?? guildSettings?.first_raid_day ?? 0
@@ -1242,6 +1275,7 @@ export default function RaidTrackingPage() {
           .select('raid_team_id')
           .eq('id', savedId)
           .maybeSingle()
+        await refreshOtherTeams(raidId, date)
         const team = latestRef.current.teams.find(t => t.id === savedEvent?.raid_team_id)
         return { kind: 'recorded', savedTo: team?.name ?? 'another team' }
       }
@@ -1249,7 +1283,7 @@ export default function RaidTrackingPage() {
     } catch {
       return { kind: 'failed', message: 'Couldn\'t record loot. Check your connection and try again.' }
     }
-  }, [loadRaidAttendance, supabase])
+  }, [loadRaidAttendance, refreshOtherTeams, supabase])
 
   const deleteLootEntry = useCallback((lootId: string, raidId: string) => {
     confirm({
@@ -2042,6 +2076,7 @@ export default function RaidTrackingPage() {
     // Reload attendance data and update summary counts for this raid
     const importedRaidId = showImportModal.raidId
     await loadRaidAttendance(importedRaidId)
+    await refreshOtherTeams(importedRaidId, showImportModal.date)
 
     // Refresh summary count for this raid so collapsed headers show correct numbers
     try {
@@ -2469,27 +2504,44 @@ export default function RaidTrackingPage() {
 
   // Memoize expensive raid grouping computation
   const { raidsByWeek, weekKeys } = useMemo(() => {
+    const seenDays = new Set<string>()
     const grouped = raidDates.reduce((acc, raid) => {
       const weekStart = getWeekStart(raid.raid_date, firstRaidDay)
       if (!acc[weekStart]) {
         acc[weekStart] = []
       }
-      // Deduplicate: only add if this raid_date doesn't already exist in this week
-      const alreadyExists = acc[weekStart].some(r => r.raid_date === raid.raid_date)
-      if (!alreadyExists) {
+      // One card per raid day. Two teams on the same date are two raid days.
+      const day = raidDayKey(raid, hasTeams)
+      if (!seenDays.has(day)) {
+        seenDays.add(day)
         acc[weekStart].push(raid)
       }
       return acc
     }, {} as Record<string, RaidEvent[]>)
 
-    // Sort raids within each week by date ascending (earliest first)
+    // Sort raids within each week by date ascending (earliest first). The sort
+    // is stable, so raids on one date keep their team order.
     Object.keys(grouped).forEach(weekStart => {
       grouped[weekStart].sort((a, b) => a.raid_date.localeCompare(b.raid_date))
     })
 
     const keys = Object.keys(grouped).sort((a, b) => b.localeCompare(a)) // Most recent first
     return { raidsByWeek: grouped, weekKeys: keys }
-  }, [raidDates, firstRaidDay])
+  }, [raidDates, firstRaidDay, hasTeams])
+
+  // The All teams view can show two raids on one date, so each card says whose
+  // it is and lists that team. Kept free of attendance, so marking one raider
+  // does not hand every card a new roster.
+  const showsAllTeams = hasTeams && !activeTeamId
+  const raidRosters = useMemo(
+    () => (showsAllTeams ? buildRaidRosters(raidDates, members) : null),
+    [showsAllTeams, raidDates, members]
+  )
+  const raidTeamLabel = (raidId: string | undefined): string | undefined => {
+    if (!showsAllTeams || !raidId) return undefined
+    const teamId = raidDates.find(r => r.id === raidId)?.raid_team_id
+    return teams.find(t => t.id === teamId)?.name ?? 'All teams'
+  }
 
   // Compute upcoming raid dates (next week only) for the preview section
   const upcomingRaidDates = useMemo(() => {
@@ -2799,6 +2851,8 @@ export default function RaidTrackingPage() {
                     signupCount={signupCount}
                     lootCount={lootCount}
                     members={members}
+                    roster={raidRosters?.[raid.id]}
+                    teamLabel={raidTeamLabel(raid.id)}
                     attendanceMap={attendance[raid.id]}
                     attendanceFailed={failedRaids.has(raid.id)}
                     onRetryAttendance={loadRaidAttendance}
@@ -2861,6 +2915,7 @@ export default function RaidTrackingPage() {
         <SkipDayModal
           open={!!showSkipModal}
           date={showSkipModal.date}
+          teamLabel={raidTeamLabel(showSkipModal.raidId)}
           reason={skipReason}
           onReasonChange={setSkipReason}
           onCancel={() => setShowSkipModal(null)}
@@ -2871,6 +2926,7 @@ export default function RaidTrackingPage() {
       {showImportModal && (
         <ImportModal
           target={showImportModal}
+          teamLabel={raidTeamLabel(showImportModal.raidId)}
           attendanceData={attendanceData}
           lootData={lootData}
           signupsData={signupsData}
@@ -2899,6 +2955,7 @@ export default function RaidTrackingPage() {
       {recordLootTarget && (
         <RecordLootModal
           target={recordLootTarget}
+          teamLabel={raidTeamLabel(recordLootTarget.raidId)}
           lootItems={lootItems}
           members={members}
           attendanceMap={attendance[recordLootTarget.raidId]}
