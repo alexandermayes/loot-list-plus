@@ -16,6 +16,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { getExpansionVisuals, getExpansionDisplayName } from '@/utils/expansionVisuals'
 import { getGuildGame, getExpansionGame } from '@/domain/expansion/game'
 import { Card } from '@/components/ui/card'
+import { parseDay } from '@/utils/date'
 
 interface GuildExpansion {
   expansion_id: string
@@ -588,7 +589,7 @@ export default function ExpansionManager() {
                                 className="text-11 mt-1"
                                 style={{ color: `${visuals.textColor}60` }}
                               >
-                                Started {new Date(exp.raid_start_date).toLocaleDateString()}
+                                Started {parseDay(exp.raid_start_date).toLocaleDateString()}
                               </p>
                             )}
                           </Button>

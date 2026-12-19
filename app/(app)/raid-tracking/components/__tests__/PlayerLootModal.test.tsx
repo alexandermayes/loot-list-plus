@@ -35,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
@@ -110,5 +111,14 @@ describe('a player\'s loot', () => {
     await waitFor(() => expect(screen.getByText('Item 3')).toBeInTheDocument())
     expect(screen.queryByText('Item 9')).not.toBeInTheDocument()
     expect(screen.queryByText(ERROR)).not.toBeInTheDocument()
+  })
+
+  it.each(['America/Los_Angeles', 'America/New_York', 'UTC', 'Pacific/Auckland'])('shows the day an item was awarded, in %s', async zone => {
+    vi.stubEnv('TZ', zone)
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone)
+    answer = () => loot(['1'])
+    open()
+    await screen.findByText('Item 1')
+    expect(screen.getByText('Dec 1, 2026')).toBeInTheDocument()
   })
 })

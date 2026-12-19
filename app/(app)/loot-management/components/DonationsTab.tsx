@@ -19,6 +19,7 @@ import { GiftIcon, Edit01Icon, Delete01Icon } from '@hugeicons/core-free-icons'
 import LogDonationModal, { type DonationRecord, type DonationKind } from './LogDonationModal'
 import { Card } from '@/components/ui/card'
 import { classTextColor } from '@/lib/class-text-color'
+import { parseDay, toDateString } from '@/utils/date'
 
 interface Member {
   character_id: string
@@ -38,9 +39,8 @@ const KIND_LABELS: Record<DonationKind, string> = {
   other: 'Other',
 }
 
-function formatDate(iso: string): string {
-  const d = new Date(iso)
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+function formatDate(day: string): string {
+  return parseDay(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 function formatPoints(p: number): string {
@@ -206,7 +206,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
             kind: row.kind,
             amount_text: row.amount_text,
             note: `Revoked donation from ${row.awarded_at}`,
-            awarded_at: new Date().toISOString().slice(0, 10),
+            awarded_at: toDateString(new Date()),
           }),
         })
         const result = await res.json().catch(() => ({}))
@@ -250,7 +250,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   const totalPoints = useMemo(() => donations.reduce((sum, d) => sum + d.points, 0), [donations])
   const thisWeekCount = useMemo(() => {
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000
-    return donations.filter(d => new Date(d.awarded_at).getTime() >= weekAgo).length
+    return donations.filter(d => parseDay(d.awarded_at).getTime() >= weekAgo).length
   }, [donations])
 
   // ─── Render ────────────────────────────────────────────────
