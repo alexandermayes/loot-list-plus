@@ -12,8 +12,11 @@ import { NoRaidsEmptyState } from '@/app/components/NoRaidsEmptyState'
 import { getGuildGame, hidesRaidDependentCards, type RaidTierStatus } from '@/domain/expansion/game'
 
 // Lazy load modals to reduce initial bundle size
+// No server render: the dialog only ever opens in the browser, and the early-load
+// hint Next.js writes for it names a file the build never creates (a 404 per visit).
 const CreateCharacterModal = dynamic(() => import('@/app/components/CreateCharacterModal').then(mod => ({ default: mod.CreateCharacterModal })), {
-  loading: () => null
+  loading: () => null,
+  ssr: false,
 })
 const OnboardingModal = dynamic(() => import('@/app/components/OnboardingModal'), {
   loading: () => null
@@ -48,6 +51,7 @@ import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { SetupGuide } from './SetupGuide'
 import { SetYourFiveCard, discoveryListStatus, shouldShowSetYourFiveCard } from './SetYourFiveCard'
 import { buildOverviewScoreExplanation, topPickRank } from './overview-score'
+import { pickLowCompetitionItems } from './low-competition'
 import { ScoreSplit } from '@/app/components/ScoreSplit'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import type { RaidTeam } from '@/domain/raid-team/types'
@@ -1792,25 +1796,11 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       }
 
       // Quick Win 4: Low-competition items (not in top 5, 0-1 competitors)
-      const topItemIds = new Set(topPriority.map(p => p.item_id))
-      const lowComp: Array<{ item_id: string; item_name: string; wowhead_id: number | null; boss_name: string; competitors: number }> = []
-      for (const item of filteredItems) {
-        if (topItemIds.has(item.id)) continue
-        if (item.is_loot_council) continue // LC items aren't competing
-        const comp = competitionMap[item.id]
-        const competitors = comp?.totalWanting ?? 0
-        if (competitors <= 1) {
-          lowComp.push({
-            item_id: item.id,
-            item_name: item.name,
-            wowhead_id: item.wowhead_id,
-            boss_name: item.boss_name,
-            competitors
-          })
-        }
-      }
-      lowComp.sort((a, b) => a.competitors - b.competitors || a.item_name.localeCompare(b.item_name))
-      setLowCompetitionItems(lowComp.slice(0, 3))
+      setLowCompetitionItems(pickLowCompetitionItems(filteredItems, {
+        shownItemIds: new Set(topPriority.map(p => p.item_id)),
+        receivedIdentityKeys,
+        competition: competitionMap,
+      }))
 
     } catch (error) {
       console.error('Error loading loot priority:', error)
@@ -2020,22 +2010,23 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                       <button
                         key={phase}
                         onClick={() => router.push(`/loot-list?phase=${phase}`)}
-                        className="inline-flex items-center gap-2 h-7 pl-1.5 pr-3 rounded-full border border-border bg-background-elevated hover:border-accent/40 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-2 min-h-7 max-w-full py-0.5 pl-1.5 pr-3 rounded-2xl text-left border border-border bg-background-elevated hover:border-accent/40 transition-colors cursor-pointer"
                       >
-                        <span className="px-1.5 py-0.5 rounded bg-accent/20 text-accent text-11 font-bold">P{phase}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-accent/20 text-accent text-11 font-bold shrink-0">P{phase}</span>
                         {iconTier && (
                           <img
                             src={getRaidIcon(iconTier.name, getGuildGame(activeGuild))}
                             alt=""
-                            className="w-4 h-4 rounded border border-border/50"
+                            className="w-4 h-4 rounded border border-border/50 shrink-0"
                           />
                         )}
-                        <span className="text-xs text-foreground">{tierNames}</span>
+                        {/* A phase can hold several raids, so the names wrap inside the pill on a phone. */}
+                        <span className="min-w-0 text-xs text-foreground">{tierNames}</span>
                         {/* After a failed read the status is unknown, not "Not started". */}
                         {!listsFailed && (
                           <>
                             <span className="text-xs text-muted-foreground/60" aria-hidden="true">·</span>
-                            <span className={`text-xs ${statusTextColor(status)}`}>{statusLabel(status)}</span>
+                            <span className={`text-xs shrink-0 ${statusTextColor(status)}`}>{statusLabel(status)}</span>
                           </>
                         )}
                       </button>
