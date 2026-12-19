@@ -180,7 +180,7 @@ export function SettingsModal({
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <Label className="block mb-2 inline-flex items-center gap-1">Type of attendance bonus <InfoTooltip content="How attendance points are calculated. Points-per-raid gives flat points, linear scales with %, breakpoint gives fixed bonuses at thresholds." iconSize={12} /></Label>
+                      <div className="mb-2 inline-flex items-center gap-1"><Label>Type of attendance bonus</Label> <InfoTooltip content="How attendance points are calculated. Points-per-raid gives flat points, linear scales with %, breakpoint gives fixed bonuses at thresholds." iconSize={12} /></div>
                       <Select
                         variant="pill"
                         value={settings.attendance_type}
@@ -201,7 +201,7 @@ export function SettingsModal({
                     </div>
 
                     <div>
-                      <Label className="block mb-2 inline-flex items-center gap-1">Rolling attendance period (weeks) <InfoTooltip content="How far back to look when calculating attendance. Only raids within this window count toward a raider's score." iconSize={12} /></Label>
+                      <div className="mb-2 inline-flex items-center gap-1"><Label>Rolling attendance period (weeks)</Label> <InfoTooltip content="How far back to look when calculating attendance. Only raids within this window count toward a raider's score." iconSize={12} /></div>
                       <Input
                         variant="pill"
                         type="number"
@@ -217,7 +217,7 @@ export function SettingsModal({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <Label className="block mb-2 inline-flex items-center gap-1">Minimum raids per week for full credit <InfoTooltip content="If a raider attends at least this many raids in a calendar week, the week counts as full attendance. Helps shift workers who can't make every raid. Leave blank to require all scheduled raids." iconSize={12} /></Label>
+                      <div className="mb-2 inline-flex items-center gap-1"><Label>Minimum raids per week for full credit</Label> <InfoTooltip content="If a raider attends at least this many raids in a calendar week, the week counts as full attendance. Helps shift workers who can't make every raid. Leave blank to require all scheduled raids." iconSize={12} /></div>
                       <Input
                         variant="pill"
                         type="number"
@@ -243,7 +243,7 @@ export function SettingsModal({
                     </div>
 
                     <div>
-                      <Label className="block mb-2 inline-flex items-center gap-1">Weekly raid reset day <InfoTooltip content="Anchors the attendance week to your region's raid lockout reset. Raids in the current reset week don't count toward scoring until the next reset, so officers can finish entering attendance without it shifting priorities mid-evening." iconSize={12} /></Label>
+                      <div className="mb-2 inline-flex items-center gap-1"><Label>Weekly raid reset day</Label> <InfoTooltip content="Anchors the attendance week to your region's raid lockout reset. Raids in the current reset week don't count toward scoring until the next reset, so officers can finish entering attendance without it shifting priorities mid-evening." iconSize={12} /></div>
                       <Select
                         variant="pill"
                         value={String(settings.week_reset_day ?? 2)}
@@ -553,7 +553,7 @@ export function SettingsModal({
 
                           {settings.new_member_mode === 'minimum_gate' && (
                             <div className="ml-7 mt-2">
-                              <Label className="block mb-2 inline-flex items-center gap-1">Minimum raids before eligible <InfoTooltip content="New members must attend this many raids before they can receive loot. Their score still tracks in the background." iconSize={12} /></Label>
+                              <div className="mb-2 inline-flex items-center gap-1"><Label>Minimum raids before eligible</Label> <InfoTooltip content="New members must attend this many raids before they can receive loot. Their score still tracks in the background." iconSize={12} /></div>
                               <Input
                                 variant="pill"
                                 type="number"
@@ -576,7 +576,7 @@ export function SettingsModal({
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                              <Label className="block mb-2 inline-flex items-center gap-1">Enable trial penalty <InfoTooltip content="Applies a score penalty to trial members, giving established raiders priority. Removed when promoted to full member." iconSize={12} /></Label>
+                              <div className="mb-2 inline-flex items-center gap-1"><Label>Enable trial penalty</Label> <InfoTooltip content="Applies a score penalty to trial members, giving established raiders priority. Removed when promoted to full member." iconSize={12} /></div>
                               <Select
                                 variant="pill"
                                 value={settings.trial_penalty_enabled ? 'yes' : 'no'}
@@ -676,7 +676,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Bonus per loss <InfoTooltip content="How many points a raider gains each time they're in running for an item but don't receive it." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Bonus per loss</Label> <InfoTooltip content="How many points a raider gains each time they're in running for an item but don't receive it." iconSize={12} /></div>
                             <Input
                               variant="pill"
                               type="number"
@@ -692,7 +692,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Maximum bonus <InfoTooltip content="Cap on how high bad luck protection can stack. Prevents runaway scores from long absence periods." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Maximum bonus</Label> <InfoTooltip content="Cap on how high bad luck protection can stack. Prevents runaway scores from long absence periods." iconSize={12} /></div>
                             <Input
                               variant="pill"
                               type="number"
@@ -708,7 +708,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Include benched raiders <InfoTooltip content="Count benched raiders as in running. They showed up and were in the pool but got sat by officers, so they accrue BLP even though they couldn't roll." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Include benched raiders</Label> <InfoTooltip content="Count benched raiders as in running. They showed up and were in the pool but got sat by officers, so they accrue BLP even though they couldn't roll." iconSize={12} /></div>
                             <Select
                               variant="pill"
                               value={settings.blp_includes_benched ? 'yes' : 'no'}
@@ -722,7 +722,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Hard reset <InfoTooltip content="Hides every raid before this anchor from bad luck protection, so accrued BLP restarts at zero. Loot and attendance history are untouched. Clear the anchor to bring the old values back." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Hard reset</Label> <InfoTooltip content="Hides every raid before this anchor from bad luck protection, so accrued BLP restarts at zero. Loot and attendance history are untouched. Clear the anchor to bring the old values back." iconSize={12} /></div>
                             {settings.blp_reset_at && (
                               <p className="text-foreground-secondary text-12 mt-1 mb-1">
                                 Anchor: <span className="tabular-nums">{settings.blp_reset_at}</span>
@@ -779,7 +779,7 @@ export function SettingsModal({
                       <CardContent className="space-y-4">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Allocation points <InfoTooltip content="How many allocation points (from Reserved and Limited items) a raider can spend in each bracket. Unlimited items cost 0." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Allocation points</Label> <InfoTooltip content="How many allocation points (from Reserved and Limited items) a raider can spend in each bracket. Unlimited items cost 0." iconSize={12} /></div>
                             <Select
                               variant="pill"
                               value={settings.max_allocation_points_per_bracket}
@@ -794,7 +794,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Same category <InfoTooltip content="How many items of the same equipment type (e.g. weapon, chest) a raider can place in each bracket. Tokens are excluded from this limit." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Same category</Label> <InfoTooltip content="How many items of the same equipment type (e.g. weapon, chest) a raider can place in each bracket. Tokens are excluded from this limit." iconSize={12} /></div>
                             <Select
                               variant="pill"
                               value={settings.max_category_per_bracket}
@@ -826,7 +826,7 @@ export function SettingsModal({
                         {settings.enforce_slot_restrictions && (
                           <Card variant="nested" className="p-4">
                             <div className="w-full sm:w-1/3">
-                              <Label className="block mb-2 inline-flex items-center gap-1">Max tier tokens <InfoTooltip content="How many tier token items a raider can place in each bracket." iconSize={12} /></Label>
+                              <div className="mb-2 inline-flex items-center gap-1"><Label>Max tier tokens</Label> <InfoTooltip content="How many tier token items a raider can place in each bracket." iconSize={12} /></div>
                               <Select
                                 variant="pill"
                                 value={settings.max_tokens_per_bracket}
@@ -927,7 +927,7 @@ export function SettingsModal({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <Label className="block mb-2 inline-flex items-center gap-1">Role bonus priority on single item <InfoTooltip content="When enabled, raiders whose role matches an item's role tag (e.g. Tank) get a score boost for that item." iconSize={12} /></Label>
+                          <div className="mb-2 inline-flex items-center gap-1"><Label>Role bonus priority on single item</Label> <InfoTooltip content="When enabled, raiders whose role matches an item's role tag (e.g. Tank) get a score boost for that item." iconSize={12} /></div>
                           <Select
                             variant="pill"
                             value={settings.role_bonus_priority_single_item ? 'yes' : 'no'}
@@ -1091,7 +1091,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Donation bonus type <InfoTooltip content="How donation points persist. Permanent stays forever, rolling decays over time, hard reset clears on a schedule." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Donation bonus type</Label> <InfoTooltip content="How donation points persist. Permanent stays forever, rolling decays over time, hard reset clears on a schedule." iconSize={12} /></div>
                             <Select
                               variant="pill"
                               value={settings.donation_bonus_type}
@@ -1107,7 +1107,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Cap points <InfoTooltip content="Maximum total donation bonus a raider can accumulate. Applies to all donations including historical ones." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Cap points</Label> <InfoTooltip content="Maximum total donation bonus a raider can accumulate. Applies to all donations including historical ones." iconSize={12} /></div>
                             <Input
                               variant="pill"
                               type="number"
@@ -1122,7 +1122,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Rolling window (weeks) <InfoTooltip content="Donations older than this are excluded from a raider's bonus. Leave blank to reuse the attendance rolling window." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Rolling window (weeks)</Label> <InfoTooltip content="Donations older than this are excluded from a raider's bonus. Leave blank to reuse the attendance rolling window." iconSize={12} /></div>
                             <Input
                               variant="pill"
                               type="number"
@@ -1142,7 +1142,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <Label className="block mb-2 inline-flex items-center gap-1">Hard reset <InfoTooltip content="Hides all donations dated before this anchor from scoring. Use when starting a new tier or season. Records are preserved in the audit log." iconSize={12} /></Label>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Hard reset</Label> <InfoTooltip content="Hides all donations dated before this anchor from scoring. Use when starting a new tier or season. Records are preserved in the audit log." iconSize={12} /></div>
                             {settings.donation_reset_at && (
                               <p className="text-foreground-secondary text-12 mt-1 mb-1">
                                 Anchor: <span className="tabular-nums">{settings.donation_reset_at}</span>

@@ -77,7 +77,8 @@ Discovery shows what this team can do; the ranked editor is still the spreadshee
 | F10 | P2 | Open. The count mismatch seen locally comes from the test data; the code path is real |
 | F11 | P2 | Open: remove one of the two submit buttons. Left because it changes which control a raider has learned |
 | F12, F13, F14 | P2 | Open (F13, F14 are copy) |
-| F15 to F22 | P2 | Open |
+| F15 to F18, F20 to F22 | P2 | Open |
+| F19 | P2 | Fixed after this critique: DS-08 |
 | F23 | P2 | Fixed [`a1a53c61`]: the menu opens on-screen on a phone (O) |
 | F24 | P2 | Open |
 | F25 | P2 | Fixed [`a1a53c61`] (O) |

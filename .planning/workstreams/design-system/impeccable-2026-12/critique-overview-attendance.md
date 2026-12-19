@@ -73,7 +73,7 @@ Attendance has the right idea ("Which raids counted?" is honest and driven by th
 | F4 | P1 | Open, copy |
 | F5 | P1 | Fixed [`6bf7eb99`] (O) |
 | F6, F7 | P1 | Open, copy |
-| F8 | P1 | Open: shared tooltip |
+| F8 | P1 | Fixed after this critique: DS-08 |
 | F9, F10, F11 | P1 | Open. F11 is one default (sort worst-first for officers), left for the owner |
 | F12 to F18 | P2 | Open |
 | F19 | P2 | Partly: "Late" on Overview is no longer yellow text [`6bf7eb99`]. The rest is DS-07 |

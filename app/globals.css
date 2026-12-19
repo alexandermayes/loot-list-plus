@@ -110,7 +110,7 @@ img[alt=""] {
 /* Landing motion for people who ask their system for less: the item glows
    hold one steady glow, the hero text is just there, and the hover shimmer
    stays its plain colour. Framer Motion pieces follow the same setting
-   through LandingMotionConfig. */
+   through LandingMotionConfig. The InfoTooltip fade goes too. */
 @media (prefers-reduced-motion: reduce) {
   .breathing-glow,
   .breathing-glow:hover {
@@ -119,7 +119,8 @@ img[alt=""] {
     transition: none;
   }
 
-  .animate-hero-fade-in {
+  .animate-hero-fade-in,
+  .animate-tooltip-fade-in {
     animation: none;
   }
 
