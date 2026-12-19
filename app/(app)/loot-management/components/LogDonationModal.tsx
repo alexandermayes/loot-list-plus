@@ -14,6 +14,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { Text } from '@/components/ui/typography'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { classTextColor } from '@/lib/class-text-color'
+import { toDateString } from '@/utils/date'
 
 export type DonationKind = 'gold' | 'materials' | 'consumables' | 'other'
 
@@ -56,7 +57,8 @@ const KIND_LABELS: Record<DonationKind, string> = {
   other: 'Other',
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+// The officer's own day; in the US the UTC day is already tomorrow by evening.
+const today = () => toDateString(new Date())
 
 export default function LogDonationModal({
   open, onClose, guildId, members, editing, onSaved,
