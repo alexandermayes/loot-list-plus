@@ -1230,7 +1230,13 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         }
         recordSaved(scope, {
           ...submissionData,
-          submission: { ...submissionData.submission, ...upsertedSub, status } as LootSubmission,
+          submission: {
+            ...submissionData.submission,
+            ...upsertedSub,
+            status,
+            // Submitting clears the officer's note on the server too.
+            ...(status === 'pending' ? { review_notes: null, change_rejected_at: null } : {}),
+          } as LootSubmission,
           rankings: { ...toSave },
         }, toSave)
 

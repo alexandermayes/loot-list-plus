@@ -245,6 +245,11 @@ describe('POST /api/loot-submissions/submit', () => {
     ])
   })
 
+  it('clears the officer note, so a pending list does not still ask the raider to submit', async () => {
+    const { calls } = await run(baseFixture())
+    expect(submissionUpdates(calls).at(-1)?.updatePayload).toHaveProperty('review_notes', null)
+  })
+
   it('returns 403 with the rejoin message and writes nothing when the membership is inactive', async () => {
     const fixture = { ...baseFixture(), activeMemberships: [] }
     const { res, body, calls } = await run(fixture)
