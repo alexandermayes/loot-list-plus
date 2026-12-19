@@ -768,3 +768,41 @@ describe('ItemCandidateModal standing and interest (D-21)', () => {
     expect(Object.keys(context.top_candidates[0].components).sort()).toEqual(NINE_KEYS)
   })
 })
+
+// A raider who receives an item leaves the ranking, so an empty table has two
+// meanings and the dialog must say which one it is.
+describe('ItemCandidateModal with no candidates left', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  const renderEmpty = (receivedCount?: number) => {
+    stubFetch([])
+    render(
+      <ItemCandidateModal
+        open
+        onClose={() => {}}
+        item={ITEM}
+        rankings={[]}
+        priority={null}
+        receivedCharacterIds={new Set()}
+        receivedCount={receivedCount}
+        guildSettings={{}}
+        guildId="guild-1"
+        isOfficer
+      />,
+    )
+  }
+
+  it('says everyone who ranked the item has received it once the last of them won it', async () => {
+    renderEmpty(1)
+    expect(await screen.findByText('Everyone who ranked this item has already received it.')).toBeInTheDocument()
+    expect(screen.queryByText(/No one has ranked this item/)).not.toBeInTheDocument()
+  })
+
+  it.each([undefined, 0])('says no one ranked it when no entry was left out (%s)', async count => {
+    renderEmpty(count)
+    expect(await screen.findByText('No one has ranked this item.')).toBeInTheDocument()
+  })
+})

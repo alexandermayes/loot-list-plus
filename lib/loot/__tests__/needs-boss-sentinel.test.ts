@@ -131,6 +131,11 @@ export const BOSS_NAME_READERS: readonly BossNameReader[] = [
     note: 'plain text',
   },
   {
+    file: 'app/(app)/overview/components/low-competition.ts',
+    dispositions: ['display'],
+    note: 'passes boss_name through to the Overview list, shown as plain text',
+  },
+  {
     file: 'app/(app)/raid-tracking/_client.tsx',
     dispositions: ['display'],
     note: 'plain text',

@@ -482,6 +482,8 @@ export interface AwardedItem {
   item_name: string | null
   slot: string | null
   awarded_date: string
+  /** The guild that awarded it: the owner gets awards from every guild. */
+  guild_id: string
   source: 'loot_history'
 }
 

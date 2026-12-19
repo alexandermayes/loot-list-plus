@@ -39,6 +39,8 @@ import { Card } from '@/components/ui/card'
 import { getGuildGame } from '@/domain/expansion/game'
 import { detailRowKey, withoutDetailRow, restoreDetailRow, groupDetailRowsByRank, positionKey } from '@/domain/loot/list-row-updates'
 import { lockedRankTitle, LOCKED_RANK_LABEL, type ListSlotLock } from '@/domain/loot/slot-locks'
+import { pickWonRows, type ListAward } from '@/domain/loot/won-rows'
+import { WonMark } from '@/app/components/WonMark'
 import { diffListItems, type DiffEntry } from '@/domain/loot/list-diff'
 import { bulkDeleteIds, bulkDeleteNotice } from '@/domain/loot/bulk-delete'
 import { createPendingReviewNotification, type ReviewNotificationPayload } from './review-notification'
@@ -226,6 +228,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   const [submissionDetails, setSubmissionDetails] = useState<SubmissionDetailItem[]>([])
   // Award slot locks of the viewed list, keyed "{rank}-{slot}"
   const [submissionLocks, setSubmissionLocks] = useState<Record<string, ListSlotLock>>({})
+  // This guild's awards to the viewed raider, to mark the rows they already won
+  const [submissionAwards, setSubmissionAwards] = useState<ListAward[]>([])
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [detailsFailed, setDetailsFailed] = useState(false)
   const [listsFailed, setListsFailed] = useState(false)
@@ -681,12 +685,20 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     setDetailsFailed(false)
     setSubmissionDetails([]) // Clear previous data immediately
     setSubmissionLocks({})
+    setSubmissionAwards([])
     setSubmissionDiff([])
     setLoadingDetails(true)
     setLoadingDiff(true)
 
+    const viewedCharacterId = submissions.find(s => s.id === submissionId)?.character_id
+
     // Fetch current items and latest snapshot in parallel
-    const [{ data: itemsData, error: itemsError }, { data: snapshotData, error: snapshotError }, { data: locksData, error: locksError }] = await Promise.all([
+    const [
+      { data: itemsData, error: itemsError },
+      { data: snapshotData, error: snapshotError },
+      { data: locksData, error: locksError },
+      { data: awardsData, error: awardsError },
+    ] = await Promise.all([
       supabase
         .from('loot_submission_items')
         .select(`
@@ -710,7 +722,16 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
         .from('loot_list_slot_locks')
         .select('rank, slot, loot_item_id, locked_at')
         .eq('submission_id', submissionId)
-        .is('released_at', null)
+        .is('released_at', null),
+      // Members of the guild may read its loot history. Same match as the
+      // Master Sheet: this guild's awards to this raider, by item identity.
+      guildId && viewedCharacterId
+        ? supabase
+            .from('loot_history')
+            .select('awarded_date, loot_item:loot_items(id, wowhead_id, kind)')
+            .eq('guild_id', guildId)
+            .eq('character_id', viewedCharacterId)
+        : { data: null, error: null },
     ])
 
     // Only update state if this is still the current request (prevents race conditions)
@@ -723,6 +744,12 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           byKey[positionKey(Number(lock.rank), Number(lock.slot))] = lock
         }
         setSubmissionLocks(byKey)
+      }
+      if (awardsError) {
+        console.error('Error fetching awards for the review page')
+      } else if (awardsData) {
+        setSubmissionAwards((awardsData as unknown as Array<{ awarded_date: string; loot_item: ListAward['item'] }>)
+          .map(award => ({ item: award.loot_item, awardedDate: award.awarded_date })))
       }
       if (itemsData) {
         setSubmissionDetails(itemsData as SubmissionDetailItem[])
@@ -1253,10 +1280,20 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           return lock && lock.loot_item_id === item.loot_item?.id ? lock : undefined
         }
 
+        const wonRows = pickWonRows(
+          submissionDetails
+            .filter(item => !item.removed_at)
+            .map(item => ({ rank: Number(item.rank), slot: Number(item.slot), item: item.loot_item })),
+          submissionAwards,
+        )
+        const wonDateOf = (item: SubmissionDetailItem) =>
+          item.removed_at ? undefined : wonRows[positionKey(Number(item.rank), Number(item.slot))]
+
         const renderItemCell = (item: SubmissionDetailItem | undefined) => {
           if (!item) return <span className="text-muted-foreground text-sm">-</span>
           const isRemoved = !!item.removed_at
           const lock = lockFor(item)
+          const wonDate = wonDateOf(item)
           return (
             <div className={`flex items-center gap-2 group ${isRemoved ? 'opacity-50' : ''}`}>
               <ItemLink
@@ -1267,6 +1304,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               {item.loot_item?.classification && (
                 <ClassificationBadge classification={item.loot_item.classification as 'Reserved' | 'Limited' | 'Unlimited'} />
               )}
+              {wonDate && <WonMark awardedDate={wonDate} />}
               {lock && (
                 <span
                   role="img"
@@ -1338,6 +1376,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           if (!item) return null
           const isRemoved = !!item.removed_at
           const lock = lockFor(item)
+          const wonDate = wonDateOf(item)
           return (
             <div className="px-3 py-2 border-t border-border/50">
               <p className="text-11 text-muted-foreground font-medium mb-1">{slotLabel}</p>
@@ -1350,6 +1389,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                 {item.loot_item?.classification && (
                   <ClassificationBadge classification={item.loot_item.classification as 'Reserved' | 'Limited' | 'Unlimited'} />
                 )}
+                {wonDate && <WonMark awardedDate={wonDate} />}
                 {lock && (
                   <span
                     role="img"

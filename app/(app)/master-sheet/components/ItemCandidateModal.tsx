@@ -23,6 +23,7 @@ import type {
 } from '@/domain/types'
 import type { PlayerRanking, LootItem } from './BossSection'
 import { PrioritySummary } from './PrioritySummary'
+import { noCandidatesText } from './no-candidates'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { rankingEntryKey, bestEntryPerCharacter, sharedPlaces, tiedForLead, TIE_MARGIN } from '@/domain/loot/ranking-entries'
 import { readAwardResult } from '@/domain/loot/award-copies'
@@ -101,49 +102,32 @@ interface EquippedLevelsState {
   fetchedAt: number
 }
 
-function EquippedLevelCell({
-  item,
-  characterId,
-  levels,
-}: {
-  item: LootItem
-  characterId: string
-  levels: EquippedLevelsState
-}) {
-  // A row whose character was beyond the requested ids renders an empty cell.
-  if (!levels.requestedIds.has(characterId)) return <td className="px-4 py-2 text-right" />
+/** What the Equipped column says for one raider; null when there is nothing to say. */
+function equippedLevelOf(
+  item: LootItem,
+  characterId: string,
+  levels: EquippedLevelsState,
+): { text: string; title: string; isLevel: boolean } | null {
+  // A row whose character was beyond the requested ids stays empty.
+  if (!levels.requestedIds.has(characterId)) return null
   const summary = summarizeEquippedItemLevel(item.item_slot, item.name, levels.characters[characterId] ?? null)
   switch (summary.kind) {
-    case 'ok': {
-      const title =
-        summary.perSlot.map(entry => `${entry.slot}: ${entry.level}`).join(', ') +
-        syncedAgo(daysSinceSync(summary.syncedAt, new Date(levels.fetchedAt)))
-      return (
-        <td className="px-4 py-2 text-right tabular-nums" title={title}>
-          {summary.itemLevel}
-        </td>
-      )
-    }
+    case 'ok':
+      return {
+        text: String(summary.itemLevel),
+        title:
+          summary.perSlot.map(entry => `${entry.slot}: ${entry.level}`).join(', ') +
+          syncedAgo(daysSinceSync(summary.syncedAt, new Date(levels.fetchedAt))),
+        isLevel: true,
+      }
     case 'empty-slot':
-      return (
-        <td className="px-4 py-2 text-right text-11 text-muted-foreground" title={EQUIPPED_COPY.emptyTitle}>
-          {EQUIPPED_COPY.empty}
-        </td>
-      )
+      return { text: EQUIPPED_COPY.empty, title: EQUIPPED_COPY.emptyTitle, isLevel: false }
     case 'no-item-level':
-      return (
-        <td className="px-4 py-2 text-right text-11 text-muted-foreground" title={EQUIPPED_COPY.noItemLevelTitle}>
-          {EQUIPPED_COPY.noItemLevel}
-        </td>
-      )
+      return { text: EQUIPPED_COPY.noItemLevel, title: EQUIPPED_COPY.noItemLevelTitle, isLevel: false }
     case 'not-synced':
-      return (
-        <td className="px-4 py-2 text-right text-11 text-muted-foreground" title={EQUIPPED_COPY.notSyncedTitle}>
-          {EQUIPPED_COPY.notSynced}
-        </td>
-      )
+      return { text: EQUIPPED_COPY.notSynced, title: EQUIPPED_COPY.notSyncedTitle, isLevel: false }
     default:
-      return <td className="px-4 py-2 text-right" />
+      return null
   }
 }
 
@@ -184,6 +168,8 @@ interface ItemCandidateModalProps {
   rankings: PlayerRanking[]
   priority: ItemPriority | null
   receivedCharacterIds: Set<string>
+  /** Ranked entries no longer listed because that raider already received the item. */
+  receivedCount?: number
   guildSettings: Partial<ScoringConfig> & { decimal_places?: number; minimum_raid_days?: number }
   guildId: string | null
   isOfficer?: boolean
@@ -221,6 +207,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   rankings,
   priority,
   receivedCharacterIds,
+  receivedCount = 0,
   guildSettings,
   guildId,
   isOfficer,
@@ -619,7 +606,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       <ModalHeader onClose={onClose}>
         {/* Stacked on a phone: beside the title, "Edit priority" ran under the Close button. */}
         <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
-          <div className="min-w-0">
+          <div className="min-w-0 max-w-full">
             <ModalTitle>
               <ItemLink name={item.name} wowheadId={item.wowhead_id} className="text-lg" />
             </ModalTitle>
@@ -692,7 +679,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                     Close contest, <span className="tabular-nums">{contestInfo.gapToNext.toFixed(decimalPlaces)}</span> pts apart
                   </span>
                 </div>
-                <div className="flex items-center gap-4 text-13">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13">
                   <div className="flex items-center gap-2">
                     <span className="text-11 text-muted-foreground">#{contestInfo.leaderPlace}</span>
                     <span className="font-semibold" style={{ color: classTextColor(contestInfo.leader.class_color) }}>
@@ -728,19 +715,19 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
         {/* Candidate table */}
         {sortedRankings.length === 0 ? (
           <div className="px-6 py-8 text-center text-muted-foreground text-sm">
-            No one has ranked this item.
+            {noCandidatesText(receivedCount)}.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-13">
               <thead>
                 <tr className="bg-background-subtle text-11 font-medium text-muted-foreground uppercase tracking-wider">
-                  <th className="px-4 py-2 text-left w-8">#</th>
-                  <th className="px-4 py-2 text-left">Candidate</th>
+                  <th className="pl-4 pr-1 sm:px-4 py-2 text-left w-8">#</th>
+                  <th className="px-2 sm:px-4 py-2 text-left">Candidate</th>
                   {readyEquippedLevels && (
-                    <th className="px-4 py-2 text-right" title={EQUIPPED_COPY.headerTitle}>{EQUIPPED_COPY.header}</th>
+                    <th className="hidden sm:table-cell px-4 py-2 text-right" title={EQUIPPED_COPY.headerTitle}>{EQUIPPED_COPY.header}</th>
                   )}
-                  <th className="px-4 py-2 text-right">Score</th>
+                  <th className="px-2 sm:px-4 py-2 text-right">Score</th>
                   <th className="px-4 py-2 text-right" title="Standing: attendance, bad luck protection and officer bonuses">Standing</th>
                   <th className="px-4 py-2 text-right" title="How much they want this item">Interest</th>
                   <th className="px-4 py-2 text-right" title="Attendance score">Attend</th>
@@ -764,6 +751,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                   const entryKey = rankingEntryKey(r)
                   const explanation = topExplanations.get(entryKey)
                   const isConfirming = !!awardingCandidate && rankingEntryKey(awardingCandidate) === entryKey
+                  const equipped = readyEquippedLevels ? equippedLevelOf(item, r.character_id, readyEquippedLevels) : null
                   return (
                     <tr
                       key={entryKey}
@@ -771,47 +759,62 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                         !r.is_eligible ? 'opacity-50' : ''
                       } ${hasReceived ? 'bg-success/5' : ''} ${isConfirming ? 'bg-accent/10' : ''}`}
                     >
-                      <td className="px-4 py-2 text-muted-foreground text-12">{places[i]}</td>
-                      <td className="px-4 py-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium" style={{ color: classTextColor(r.class_color) }}>
-                            {r.player_name}
-                          </span>
-                          {r.is_trial && (
-                            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-warning text-warning-foreground">Trial</span>
-                          )}
-                          {!r.is_eligible && (
-                            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-destructive/20 text-destructive">Ineligible</span>
-                          )}
-                          {hasReceived && (
-                            <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success text-success-foreground">Has item</span>
-                          )}
-                        </div>
-                        {/* Standing and interest in plain sentences for the top 3 (D-21) */}
-                        {explanation && (
-                          <div className="mt-1">
-                            <ScoreSplit
-                              standing={explanation.standing}
-                              interest={explanation.interest}
-                              total={explanation.total}
-                              decimalPlaces={decimalPlaces}
-                              variant="rows"
-                            />
-                            {/* The sentence has the bonus number; this keeps the reason and end date visible (#357). */}
-                            {explanation.lines.map(line =>
-                              line.key === 'raiderBonus' && line.detail !== RAIDER_BONUS_GENERIC_DETAIL ? (
-                                <p key={line.key} className="text-11 text-muted-foreground mt-0.5">
-                                  {`Officer bonus (${line.detail})`}
-                                </p>
-                              ) : null
+                      <td className="pl-4 pr-1 sm:px-4 py-2 text-muted-foreground text-12">{places[i]}</td>
+                      <td className="px-2 sm:px-4 py-2">
+                        {/* On a phone this fills the space left by place, score and the pinned
+                            Award button (12.5rem), so the button never covers the score. */}
+                        <div className="min-w-[calc(100vw-12.5rem)] sm:min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-medium" style={{ color: classTextColor(r.class_color) }}>
+                              {r.player_name}
+                            </span>
+                            {r.is_trial && (
+                              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-warning text-warning-foreground">Trial</span>
+                            )}
+                            {!r.is_eligible && (
+                              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-destructive/20 text-destructive">Ineligible</span>
+                            )}
+                            {hasReceived && (
+                              <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success text-success-foreground">Has item</span>
                             )}
                           </div>
-                        )}
+                          {/* The Equipped column's answer, moved under the name on a phone */}
+                          {equipped && (
+                            <p className="sm:hidden mt-0.5 text-11 text-muted-foreground tabular-nums" title={equipped.title}>
+                              {`${EQUIPPED_COPY.header}: ${equipped.text}`}
+                            </p>
+                          )}
+                          {/* Standing and interest in plain sentences for the top 3 (D-21) */}
+                          {explanation && (
+                            <div className="mt-1">
+                              <ScoreSplit
+                                standing={explanation.standing}
+                                interest={explanation.interest}
+                                total={explanation.total}
+                                decimalPlaces={decimalPlaces}
+                                variant="rows"
+                              />
+                              {/* The sentence has the bonus number; this keeps the reason and end date visible (#357). */}
+                              {explanation.lines.map(line =>
+                                line.key === 'raiderBonus' && line.detail !== RAIDER_BONUS_GENERIC_DETAIL ? (
+                                  <p key={line.key} className="text-11 text-muted-foreground mt-0.5">
+                                    {`Officer bonus (${line.detail})`}
+                                  </p>
+                                ) : null
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       {readyEquippedLevels && (
-                        <EquippedLevelCell item={item} characterId={r.character_id} levels={readyEquippedLevels} />
+                        <td
+                          className={`hidden sm:table-cell px-4 py-2 text-right ${equipped?.isLevel ? 'tabular-nums' : 'text-11 text-muted-foreground'}`}
+                          title={equipped?.title}
+                        >
+                          {equipped?.text}
+                        </td>
                       )}
-                      <td className="px-4 py-2 text-right font-semibold tabular-nums">
+                      <td className="px-2 sm:px-4 py-2 text-right font-semibold tabular-nums">
                         {r.loot_score.toFixed(decimalPlaces)}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">

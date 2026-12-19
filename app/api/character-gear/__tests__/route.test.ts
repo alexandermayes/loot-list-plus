@@ -260,7 +260,7 @@ function makeClient(fixture: Fixture) {
     if (typeof call.limit === 'number') filtered = filtered.slice(0, call.limit)
 
     if (call.table === 'loot_history') {
-      const mapped = filtered.map(r => ({ id: r.id, awarded_date: r.awarded_date, loot_items: r.loot_items }))
+      const mapped = filtered.map(r => ({ id: r.id, guild_id: r.guild_id, awarded_date: r.awarded_date, loot_items: r.loot_items }))
       return { data: mapped, error: null }
     }
 
@@ -433,14 +433,14 @@ describe('GET /api/character-gear', () => {
       expect(warnSpy.mock.calls[0][1]).toEqual({ reader: 'character-gear', skipped: 2 })
     })
 
-    it('returns item awards exactly as before and never warns when there is no need award', async () => {
+    it('returns each item award with the guild that made it, and never warns when there is no need award', async () => {
       setup(defaultFixture(), OWNER)
       const res = await GET(getRequest(`character_id=${CH_T}`))
       const body = await res.json()
       expect(body.awarded_items).toEqual([
-        { wowhead_id: 1001, item_name: 'Item A', slot: 'Head', awarded_date: '2026-01-02', source: 'loot_history' },
-        { wowhead_id: 1003, item_name: 'Item C', slot: 'Chest', awarded_date: '2026-01-03', source: 'loot_history' },
-        { wowhead_id: 1004, item_name: 'Item D', slot: 'Legs', awarded_date: '2026-01-04', source: 'loot_history' },
+        { wowhead_id: 1001, item_name: 'Item A', slot: 'Head', awarded_date: '2026-01-02', guild_id: GUILD_A, source: 'loot_history' },
+        { wowhead_id: 1003, item_name: 'Item C', slot: 'Chest', awarded_date: '2026-01-03', guild_id: GUILD_C, source: 'loot_history' },
+        { wowhead_id: 1004, item_name: 'Item D', slot: 'Legs', awarded_date: '2026-01-04', guild_id: GUILD_D, source: 'loot_history' },
       ])
       expect(warnSpy).not.toHaveBeenCalled()
     })
@@ -449,6 +449,7 @@ describe('GET /api/character-gear', () => {
       const { calls } = setup(defaultFixture(), OWNER)
       await GET(getRequest(`character_id=${CH_T}`))
       expect(callsFor(calls, 'loot_history')[0].selectCols).toMatch(/\bkind\b/)
+      expect(callsFor(calls, 'loot_history')[0].selectCols).toMatch(/\bguild_id\b/)
     })
   })
 
