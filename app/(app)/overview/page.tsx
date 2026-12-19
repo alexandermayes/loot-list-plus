@@ -10,6 +10,7 @@ interface ActiveContext {
   characterColorHex: string | null
   characterId: string
   guildId: string | null
+  expansionId: string | null
   memberJoinedAt: string | null
 }
 
@@ -34,7 +35,12 @@ async function resolveActiveContext(): Promise<ActiveContext | null> {
     if (!character) return null
 
     // memberJoinedAt is needed for fair/minimum_gate attendance modes
-    type BundleMembership = { character_id: string; guild_id: string; joined_at: string }
+    type BundleMembership = {
+      character_id: string
+      guild_id: string
+      joined_at: string
+      guild?: { active_expansion_id: string | null } | null
+    }
     const memberships = (bundle.memberships ?? []) as BundleMembership[]
     const membership = memberships.find(
       m => m.character_id === activeCharId && m.guild_id === activeGuildId,
@@ -45,6 +51,7 @@ async function resolveActiveContext(): Promise<ActiveContext | null> {
       characterColorHex: character.class?.color_hex ?? null,
       characterId: activeCharId,
       guildId: activeGuildId ?? null,
+      expansionId: membership?.guild?.active_expansion_id ?? null,
       memberJoinedAt: membership?.joined_at ?? null,
     }
   } catch {
@@ -63,6 +70,7 @@ export default async function Dashboard() {
     initialAttendance = await getAttendanceSummary({
       guildId: ctx.guildId,
       characterId: ctx.characterId,
+      expansionId: ctx.expansionId,
       memberJoinedAt: ctx.memberJoinedAt,
     })
   }
