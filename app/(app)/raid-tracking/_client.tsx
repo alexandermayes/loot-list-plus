@@ -8,6 +8,7 @@ import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import nextDynamic from 'next/dynamic'
 import { Card } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/error-state'
+import { LOOT_HISTORY_LOAD_ERROR } from './components/load-errors'
 import { diffAttendance, diffLoot, lootToText, numberNewAwards, type SavedAttendance } from './components/import-diff'
 import { sendAttendanceBulk, importSaveFailureMessage, type AttendanceSaveFailure } from './components/attendance-save'
 
@@ -131,7 +132,6 @@ interface UnlinkedAttendanceUpdate {
   is_excused: boolean
 }
 
-const LOOT_HISTORY_LOAD_ERROR = "Couldn't load loot history. Try again."
 const RAID_LOAD_ERROR = "Couldn't load raid days. Check your connection and try again."
 
 export default function RaidTrackingPage() {

@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeletons'
 import { Text } from '@/components/ui/typography'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -19,6 +20,7 @@ import { FileSearchIcon } from '@hugeicons/core-free-icons'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import type { LootHistoryEntry } from '@/app/api/loot-history/route'
 import PlayerLootModal from './PlayerLootModal'
+import { LOOT_HISTORY_LOAD_ERROR } from './load-errors'
 import { Card } from '@/components/ui/card'
 import { classTextColor } from '@/lib/class-text-color'
 
@@ -31,6 +33,48 @@ interface RaidTier {
 
 const ITEMS_PER_PAGE = 50
 
+function StatsSkeleton() {
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+      {Array.from({ length: 3 }).map((_, i) => (
+        <Card key={i} className={`p-4 ${i === 2 ? ' col-span-2 sm:col-span-1' : ''}`}>
+          <Skeleton className="h-4 w-20" />
+          <Skeleton className="h-7 w-12 mt-1" />
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function TableSkeleton() {
+  return (
+    <div className="rounded-xl border border-border overflow-hidden">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-border bg-background-subtle">
+            <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-12" /></th>
+            <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-10" /></th>
+            <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-14" /></th>
+            <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-12" /></th>
+            <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-10" /></th>
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: 8 }).map((_, i) => (
+            <tr key={i} className="border-b border-border last:border-0">
+              <td className="px-4 py-3"><Skeleton className="h-4 w-16" /></td>
+              <td className="px-4 py-3"><Skeleton className="h-4 w-32" /></td>
+              <td className="px-4 py-3"><Skeleton className="h-4 w-24" /></td>
+              <td className="px-4 py-3"><Skeleton className="h-4 w-20" /></td>
+              <td className="px-4 py-3"><Skeleton className="h-4 w-16" /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 interface LootHistoryTabProps {
   /** The team picked on the page, or null for all teams. */
   activeTeamId: string | null
@@ -40,6 +84,11 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
   const [entries, setEntries] = useState<LootHistoryEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  // Only the first load hides the filters, so a search being typed keeps its focus.
+  const [firstLoad, setFirstLoad] = useState(true)
+  // Filters can change while a read is running; only the newest answer counts.
+  const requestRef = useRef(0)
   const [hasMore, setHasMore] = useState(true)
   const [total, setTotal] = useState(0)
   const [raidTiers, setRaidTiers] = useState<RaidTier[]>([])
@@ -49,6 +98,8 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
   const [filterTier, setFilterTier] = useState<string>('all')
   const [characterSearch, setCharacterSearch] = useState('')
   const [itemSearch, setItemSearch] = useState('')
+  const [debouncedCharacter, setDebouncedCharacter] = useState('')
+  const [debouncedItem, setDebouncedItem] = useState('')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
 
@@ -67,12 +118,10 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
 
   const fetchHistory = useCallback(async (offset = 0, append = false) => {
     if (!activeGuild) return
-
-    if (offset === 0) {
-      setLoading(true)
-    } else {
-      setLoadingMore(true)
-    }
+    const request = ++requestRef.current
+    setLoading(!append)
+    setLoadingMore(append)
+    setLoadFailed(false)
 
     try {
       const params = new URLSearchParams({
@@ -87,11 +136,11 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
       if (filterTier && filterTier !== 'all') {
         params.append('raid_tier_id', filterTier)
       }
-      if (characterSearch.trim()) {
-        params.append('character', characterSearch.trim())
+      if (debouncedCharacter.trim()) {
+        params.append('character', debouncedCharacter.trim())
       }
-      if (itemSearch.trim()) {
-        params.append('item', itemSearch.trim())
+      if (debouncedItem.trim()) {
+        params.append('item', debouncedItem.trim())
       }
       if (fromDate) {
         params.append('from', fromDate)
@@ -105,11 +154,8 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
 
       const response = await fetch(`/api/loot-history?${params}`)
       const result = await response.json()
-
-      if (!response.ok) {
-        showNotification('error', result.error || 'Couldn\'t load loot history. Try again.')
-        return
-      }
+      if (!response.ok) throw new Error(result.error || 'Failed to fetch')
+      if (request !== requestRef.current) return
 
       const incoming: LootHistoryEntry[] = result.data
 
@@ -142,13 +188,24 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
       setTotal(result.pagination.total)
       setHasMore(offset + result.data.length < result.pagination.total)
     } catch (error) {
+      if (request !== requestRef.current) return
       console.error('Error fetching loot history:', error)
-      showNotification('error', 'Couldn\'t load loot history. Try again.')
+      if (append) {
+        // The rows on screen are still right, and Load More is still there to press.
+        showNotification('error', LOOT_HISTORY_LOAD_ERROR)
+      } else {
+        // The rows on screen are from the filters before this one.
+        setEntries([])
+        setLoadFailed(true)
+      }
     } finally {
-      setLoading(false)
-      setLoadingMore(false)
+      if (request === requestRef.current) {
+        setLoading(false)
+        setLoadingMore(false)
+        setFirstLoad(false)
+      }
     }
-  }, [activeGuild, filterPhase, filterTier, characterSearch, itemSearch, fromDate, toDate, activeTeamId, showNotification])
+  }, [activeGuild, filterPhase, filterTier, debouncedCharacter, debouncedItem, fromDate, toDate, activeTeamId, showNotification])
 
   const loadRaidTiers = useCallback(async () => {
     if (!activeGuild) return
@@ -196,23 +253,18 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
 
   // Fetch history when filters change
   useEffect(() => {
-    if (activeGuild && canManageLoot) {
-      fetchHistory(0, false)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeGuild, canManageLoot, filterPhase, filterTier, fromDate, toDate, activeTeamId])
+    if (canManageLoot) fetchHistory()
+  }, [canManageLoot, fetchHistory])
 
   // Debounce search filters
   useEffect(() => {
-    if (!activeGuild || !canManageLoot) return
-
     const timer = setTimeout(() => {
-      fetchHistory(0, false)
+      setDebouncedCharacter(characterSearch)
+      setDebouncedItem(itemSearch)
     }, 300)
 
     return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [characterSearch, itemSearch, activeGuild, canManageLoot])
+  }, [characterSearch, itemSearch])
 
   // Refresh Wowhead tooltips after entries load
   useEffect(() => {
@@ -236,6 +288,8 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
     setFilterTier('all')
     setCharacterSearch('')
     setItemSearch('')
+    setDebouncedCharacter('')
+    setDebouncedItem('')
     setFromDate('')
     setToDate('')
   }
@@ -261,18 +315,10 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
     return date >= weekAgo
   }).length
 
-  if (loading && entries.length === 0) {
+  if (firstLoad) {
     return (
       <div className="space-y-6">
-        {/* Stats skeleton */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className={`p-4 ${i === 2 ? ' col-span-2 sm:col-span-1' : ''}`}>
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-7 w-12 mt-1" />
-            </Card>
-          ))}
-        </div>
+        <StatsSkeleton />
         {/* Filters skeleton */}
         <Card className="p-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -284,52 +330,34 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
             ))}
           </div>
         </Card>
-        {/* Table skeleton */}
-        <div className="rounded-xl border border-border overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-background-subtle">
-                <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-12" /></th>
-                <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-10" /></th>
-                <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-14" /></th>
-                <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-12" /></th>
-                <th className="text-left px-4 py-2.5"><Skeleton className="h-3 w-10" /></th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: 8 }).map((_, i) => (
-                <tr key={i} className="border-b border-border last:border-0">
-                  <td className="px-4 py-3"><Skeleton className="h-4 w-16" /></td>
-                  <td className="px-4 py-3"><Skeleton className="h-4 w-32" /></td>
-                  <td className="px-4 py-3"><Skeleton className="h-4 w-24" /></td>
-                  <td className="px-4 py-3"><Skeleton className="h-4 w-20" /></td>
-                  <td className="px-4 py-3"><Skeleton className="h-4 w-16" /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TableSkeleton />
       </div>
     )
   }
 
+  const waiting = loading && entries.length === 0
+
   return (
     <div className="space-y-6">
-      {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-        <Card className="p-4">
-          <Text size="sm" color="muted">Total Awards</Text>
-          <p className="text-2xl font-bold text-foreground">{total}</p>
-        </Card>
-        <Card className="p-4">
-          <Text size="sm" color="muted">This Week</Text>
-          <p className="text-2xl font-bold text-accent">{thisWeek}</p>
-        </Card>
-        <Card className="p-4 col-span-2 sm:col-span-1">
-          <Text size="sm" color="muted">Showing</Text>
-          <p className="text-2xl font-bold text-foreground">{entries.length}</p>
-        </Card>
-      </div>
+      {/* Stats. After a failed load there is nothing to count, and 0 would be a claim. */}
+      {waiting ? (
+        <StatsSkeleton />
+      ) : !loadFailed && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+          <Card className="p-4">
+            <Text size="sm" color="muted">Total Awards</Text>
+            <p className="text-2xl font-bold text-foreground">{total}</p>
+          </Card>
+          <Card className="p-4">
+            <Text size="sm" color="muted">This Week</Text>
+            <p className="text-2xl font-bold text-accent">{thisWeek}</p>
+          </Card>
+          <Card className="p-4 col-span-2 sm:col-span-1">
+            <Text size="sm" color="muted">Showing</Text>
+            <p className="text-2xl font-bold text-foreground">{entries.length}</p>
+          </Card>
+        </div>
+      )}
 
       {/* Filters */}
       <Card className="p-4">
@@ -432,7 +460,11 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
       </Card>
 
       {/* Table */}
-      {entries.length === 0 ? (
+      {waiting ? (
+        <TableSkeleton />
+      ) : loadFailed ? (
+        <ErrorState message={LOOT_HISTORY_LOAD_ERROR} onRetry={() => fetchHistory()} variant="card" size="lg" />
+      ) : entries.length === 0 ? (
         <EmptyState
           icon={FileSearchIcon}
           title="No loot awards found"
@@ -544,6 +576,8 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
                 variant="outline"
                 onClick={handleLoadMore}
                 loading={loadingMore}
+                // Until the new filters' rows are in, there is no next page to add to.
+                disabled={loading}
               >
                 Load More
               </Button>
