@@ -52,12 +52,13 @@ import { SetupGuide } from './SetupGuide'
 import { SetYourFiveCard, discoveryListStatus, shouldShowSetYourFiveCard } from './SetYourFiveCard'
 import { buildOverviewScoreExplanation, topPickRank } from './overview-score'
 import { pickLowCompetitionItems } from './low-competition'
+import { countWonListItems } from './won-count'
 import { ScoreSplit } from '@/app/components/ScoreSplit'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import type { RaidTeam } from '@/domain/raid-team/types'
 import type { Tables } from '@/lib/database.types'
 import { resolveRaidDays } from '@/domain/raid-team/settings'
-import { paginatedSelect } from '@/utils/supabase/paginate'
+import { paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
 import { isActiveCompetitor, buildItemCompetition } from '@/domain/loot/item-competition'
 import { itemIdentityKey, wowheadIdForDisplay } from '@/domain/loot/item-identity'
@@ -873,6 +874,13 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
     }
   }
 
+  // A character without a list to show must not keep the last character's cards.
+  const clearListCards = () => {
+    setLootPriority([])
+    setLootEfficiency(null)
+    setLowCompetitionItems([])
+  }
+
   // Function to load loot priority items
   const loadLootPriority = async (characterIds: string[]) => {
     try {
@@ -1273,7 +1281,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       const { data: submissionItems } = await submissionItemsPromise
 
       if (!submissionItems || submissionItems.length === 0) {
-        setLootPriority([])
+        clearListCards()
         return
       }
 
@@ -1288,7 +1296,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         .in('id', itemIds)
 
       if (!items) {
-        setLootPriority([])
+        clearListCards()
         return
       }
 
@@ -1352,7 +1360,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       }
 
       if (filteredItems.length === 0) {
-        setLootPriority([])
+        clearListCards()
         return
       }
 
@@ -1362,7 +1370,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       // Fetch BLP data, competition data, and loot efficiency in parallel
       const blpData: Record<string, number> = {}
       const competitionMap: Record<string, { totalWanting: number; userRank: number }> = {}
-      let totalReceivedCount = 0
+      // Stays false when the awards could not be read, so the page never says "Won 0" for that.
+      let awardsRead = false
       // D-19: identity keys, so a need is skipped only when that exact need was
       // awarded; items keep the wowhead_id key (every award of that wowhead is skipped).
       const receivedIdentityKeys = new Set<string>()
@@ -1466,33 +1475,24 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             // Competition data not critical
           }
         })(),
-        // Loot efficiency: count total received items + track which items were
-        // received (matched by wowhead_id so cross-tier awards on the same
-        // physical item are detected).
-        // The count query stays separate (head: true, count: exact) because it
-        // isn't capped at 1000. The data read is paginated — a 3+ year veteran
-        // can easily cross 1000 awards, and a truncated set would leave items
-        // they already received showing as still-available priorities.
+        // Track which items were received (matched by wowhead_id so cross-tier
+        // awards on the same physical item are detected).
+        // Paginated: a 3+ year veteran can easily cross 1000 awards, and a
+        // truncated set would leave items they already received showing as
+        // still-available priorities.
         (async () => {
           try {
-            const [countResult, allAwards] = await Promise.all([
+            type AwardRow = { loot_item: { id: string; wowhead_id: number | null; kind: string | null } | null }
+            const allAwards = await selectAllPagesOrThrow<AwardRow>('loot awards', (start, end) =>
               supabase
                 .from('loot_history')
-                .select('id', { count: 'exact', head: true })
+                .select('loot_item:loot_items(id, wowhead_id, kind)')
                 .eq('character_id', characterId)
-                .eq('guild_id', activeGuild.id),
-              paginatedSelect<{ loot_item: { id: string; wowhead_id: number | null; kind: string | null } | null }>(
-                (start, end) =>
-                  supabase
-                    .from('loot_history')
-                    .select('loot_item:loot_items(id, wowhead_id, kind)')
-                    .eq('character_id', characterId)
-                    .eq('guild_id', activeGuild.id)
-                    .order('id', { ascending: true })
-                    .range(start, end)
-              ),
-            ])
-            totalReceivedCount = countResult.count || 0
+                .eq('guild_id', activeGuild.id)
+                .order('id', { ascending: true })
+                .range(start, end)
+            )
+            awardsRead = true
             for (const h of allAwards) {
               const identityKey = itemIdentityKey(h.loot_item)
               if (identityKey != null) {
@@ -1779,7 +1779,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       }
 
       // Quick Win 2: Loot efficiency
-      setLootEfficiency({ received: totalReceivedCount, total: filteredItemIds.length })
+      setLootEfficiency(awardsRead ? countWonListItems(filteredItems, receivedIdentityKeys) : null)
 
       // Quick Win 3: Per-item BLP data for highlights
       if (savedGuildSettings?.blp_enabled && Object.keys(blpData).length > 0) {
