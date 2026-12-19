@@ -1021,6 +1021,27 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
     expect(attendance.raider).toEqual({ totalRaids: 2, records: [attended] })
   })
 
+  it.each([
+    // Enough raids make the week full, so the addon gets the missed raid as attended.
+    ['points-per-raid', 2, { totalRaids: 6, attended: 6 }],
+    ['linear', 2, { totalRaids: 4, attended: 4 }],
+    ['points-per-raid', null, { totalRaids: 6, attended: 4 }],
+    ['linear', null, { totalRaids: 6, attended: 4 }],
+  ])('sends two of three raids a week as a full week (%s) when the weekly minimum is %s', async (attendance_type, minimum, expected) => {
+    const fixture = baseFixture()
+    fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, attendance_type, weekly_attendance_minimum: minimum }]
+    // Three raids in each of two reset weeks: Thursday Jan 1 and Tuesday Jan 6 open them.
+    fixture.raid_events = [0, 1, 2, 5, 6, 7].map(day => ({ guild_id: GUILD_ID, id: `ev${day}`, raid_date: raidDate(day), raid_team_id: null, is_bonus: false }))
+    const marks = (character_id: string, days: number[]) => days.map(day => ({ raid_event_id: `ev${day}`, character_id, attended: true, signed_up: true, status: 'attended' }))
+    fixture.attendance_records = [...marks('two', [0, 1, 5, 6]), ...marks('three', [0, 1, 2, 5, 6, 7])]
+    use(fixture)
+    const res = await GET(request())
+    const { attendance } = decodePayload((await res.json()).exportString)
+    const record = { signed_up: true, attended: true, no_call_no_show: false }
+    expect(attendance.two).toEqual({ totalRaids: expected.totalRaids, records: Array(expected.attended).fill(record) })
+    expect(attendance.three).toEqual({ totalRaids: 6, records: Array(6).fill(record) })
+  })
+
   it('P3 builds members[].items from all 1001 approved loot_submissions', async () => {
     const fixture = baseFixture()
     // 1000 active raiders (the bounded membership read is one guild's registered

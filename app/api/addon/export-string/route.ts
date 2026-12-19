@@ -4,7 +4,7 @@ import { authenticateAddonRequest, authorizeAddonGuild } from '@/lib/addon/sync-
 import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-role'
 import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { trackApiError } from '@/utils/analytics/server'
-import { getAttendanceWindowEnd, resolveOwnedEvents, resolveActiveRaiderModifiers } from '@/domain/scoring'
+import { getAttendanceWindowEnd, resolveActiveRaiderModifiers } from '@/domain/scoring'
 import { toDateString } from '@/utils/date'
 import { deflateRawSync } from 'zlib'
 import { withFactionVariants } from '@/domain/loot/faction-item-aliases'
@@ -13,6 +13,7 @@ import type { Json } from '@/lib/database.types'
 import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
+import { summarizeAddonAttendance, type AddonAttendance } from '@/lib/addon/attendance-summary'
 
 /**
  * GET /api/addon/export-string
@@ -310,24 +311,14 @@ export async function GET(request: NextRequest) {
       ...recordsByCharacter.keys(),
     ])
     const allEvents = (raidEvents || []) as Array<{ id: string; raid_date: string; raid_team_id: string | null; is_bonus: boolean }>
-    const attendanceByCharacter: Record<string, {
-      records: Array<{ signed_up: boolean; attended: boolean; no_call_no_show: boolean }>
-      totalRaids: number
-    }> = {}
+    const attendanceByCharacter: Record<string, AddonAttendance> = {}
     for (const cid of characterIds) {
-      const charRecords = recordsByCharacter.get(cid) ?? []
-      const owned = resolveOwnedEvents(allEvents, charRecords, teamIdByCharacterId.get(cid) ?? null)
-      const ownedIds = new Set(owned.map(e => e.id))
-      attendanceByCharacter[cid] = {
-        totalRaids: owned.length,
-        records: charRecords
-          .filter(r => ownedIds.has(r.raid_event_id))
-          .map(r => ({
-            signed_up: r.signed_up || false,
-            attended: r.attended || false,
-            no_call_no_show: r.status === 'no_show',
-          })),
-      }
+      attendanceByCharacter[cid] = summarizeAddonAttendance({
+        events: allEvents,
+        records: recordsByCharacter.get(cid) ?? [],
+        raiderTeamId: teamIdByCharacterId.get(cid) ?? null,
+        settings,
+      })
     }
 
     // Debug: log data counts (v3)
@@ -425,10 +416,7 @@ interface BuildPayloadArgs {
    * events each raider owes (team-aware) and emits per-character `totalRaids`
    * plus the filtered record set. The Lua score engine consumes this directly.
    */
-  attendanceByCharacter: Record<string, {
-    records: Array<{ signed_up: boolean; attended: boolean; no_call_no_show: boolean }>
-    totalRaids: number
-  }>
+  attendanceByCharacter: Record<string, AddonAttendance>
 }
 
 function buildExportPayload(args: BuildPayloadArgs) {

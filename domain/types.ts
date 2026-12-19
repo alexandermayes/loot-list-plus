@@ -41,6 +41,8 @@ export interface ScoringConfig {
   single_raider_modifiers: Record<string, RaiderBonusEntry[]>
   minimum_raid_days_enabled: boolean
   minimum_raid_days: number
+  /** Raids in a reset week that make it a full week of credit. Null or absent means every raid counts. */
+  weekly_attendance_minimum?: number | null
   late_early_penalty_enabled: boolean
   late_early_penalty_value: number
   // Trial system
@@ -199,7 +201,10 @@ export interface AttendanceInput {
   fillInEvents?: RaidEvent[]
   /** Attendance records for fill-in events. Only needs raid_event_id + attended. */
   fillInRecords?: { raid_event_id: string; attended: boolean }[]
-  /** Max attendance credits per week (typically raids_per_week). Enables per-week capping. */
+  /**
+   * Max attendance credits per week: a team's raid days. Omit when scoring the
+   * whole guild. The guild's own weekly minimum comes from `config`.
+   */
   weeklyAttendanceCap?: number
   /**
    * Day of week (0=Sun..6=Sat) that anchors the WoW reset week. Default 2 (Tue, NA).
