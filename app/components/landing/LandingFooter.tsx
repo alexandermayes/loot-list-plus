@@ -81,7 +81,7 @@ export default function LandingFooter() {
             <p>
               Made with ❤️ by{' '}
               <a
-                href="https://discord.gg/JNJewThYAB"
+                href="https://yikesgaming.com"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[#bababa] hover:text-white transition-colors"
