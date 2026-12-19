@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import { parseDate, toDateString } from '@/utils/date'
@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
   teams: 'ok' as 'ok' | 'failed' | 'none',
   /** Red's own raid days; null follows the guild's Tuesday and Thursday. */
   redDays: null as { raid_days_per_week: number; first_raid_day: number; second_raid_day: null } | null,
+  /** Each team's own number of attendance weeks; null follows the guild's 4. */
+  weeks: { red: null, blue: null } as Record<'red' | 'blue', number | null>,
   query: '',
   listeners: new Set<() => void>(),
 }))
@@ -123,7 +125,7 @@ vi.mock('@/utils/supabase/client', () => {
     const read = () => {
       if (table !== 'raid_teams') return { data: rows, error: null }
       if (state.teams === 'failed') return { data: null, error: { message: 'boom' } }
-      return { data: state.teams === 'none' ? [] : [{ id: 'red', name: 'Red', is_default: true, raid_days_override: state.redDays }, { id: 'blue', name: 'Blue', is_default: false }], error: null }
+      return { data: state.teams === 'none' ? [] : [{ id: 'red', name: 'Red', is_default: true, raid_days_override: state.redDays, rolling_weeks_override: state.weeks.red }, { id: 'blue', name: 'Blue', is_default: false, rolling_weeks_override: state.weeks.blue }], error: null }
     }
     rows = tables[table] ?? []
     const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
@@ -160,6 +162,8 @@ beforeEach(() => {
   localStorage.clear()
   state.teams = 'ok'
   state.redDays = null
+  state.weeks = { red: null, blue: null }
+  tables.raid_events = events
   state.query = ''
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => api[url.split('?')[0]] ?? { data: {}, priorities: [] } })))
@@ -276,5 +280,55 @@ describe.each([
     const sent = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/raid-events/ensure').map(([, init]) => JSON.parse(String(init?.body)))
     expect(sent).toHaveLength(1)
     expect(new Set(sent[0].dates.map((date: string) => parseDate(date).getDay()))).toEqual(new Set([WEDNESDAY]))
+  })
+})
+
+describe('the weeks Attendance says it counts', () => {
+  // In 4 weeks but not in 2, and in 8 weeks but not in 4, on any day of the week.
+  const raids = [24, 42].map(days => ({
+    id: `event-${days}`, raid_date: toDateString(new Date(Date.now() - days * 86_400_000)), is_skipped: false, is_bonus: true, raid_team_id: null,
+  }))
+  beforeEach(() => { tables.raid_events = raids })
+
+  /** Every number of weeks on the page: the credit, the tracked raids (desktop, then phone) and the table. */
+  const weeksShown = () => [...document.body.textContent!.matchAll(/previous (\d+) weeks|Last (\d+) reset weeks|(\d+)wk window/g)]
+    .map(match => Number(match[1] ?? match[2] ?? match[3]))
+  /** Whether the raid 24 days ago, then the one 42 days ago, is marked as not counting. */
+  const markedOutside = (raider: string) => within(screen.getByRole('rowheader', { name: raider }).closest('tr')!).getAllByRole('img')
+    .map(cell => cell.getAttribute('aria-label')!)
+    .filter(label => label !== 'Upcoming')
+    .map(label => label.endsWith('outside the scoring window'))
+  const row = (raider: string) => screen.findByRole('rowheader', { name: raider })
+  const pick = (team: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Team' }), { target: { value: team } })
+
+  it.each([
+    ['more than the guild', 8, 8, [false, false]],
+    ['fewer than the guild', 2, 2, [true, true]],
+    ['none of its own', null, 4, [false, true]],
+  ])('are the team\'s, on a link to a team with %s', async (_team, own, shown, outside) => {
+    state.query = 'team=red'
+    state.weeks.red = own
+    render(<AttendanceContent />)
+    await row('Aldra')
+    expect(weeksShown()).toEqual([shown, shown, shown, shown])
+    expect(markedOutside('Aldra')).toEqual(outside)
+  })
+
+  it('follow the team that is picked, and are the guild\'s for All teams', async () => {
+    state.weeks = { red: 8, blue: 2 }
+    render(<AttendanceContent />)
+    await row('Aldra')
+    expect(weeksShown()).toEqual([8, 8, 8, 8])
+
+    // Aldra is not on Blue, so only the table is left to say it.
+    pick('blue')
+    await row('Borin')
+    expect(weeksShown()).toEqual([2])
+    expect(markedOutside('Borin')).toEqual([true, true])
+
+    pick('')
+    await row('Aldra')
+    expect(weeksShown()).toEqual([4, 4, 4, 4])
+    expect(markedOutside('Aldra')).toEqual([false, true])
   })
 })
