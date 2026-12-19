@@ -1,7 +1,7 @@
 'use client'
 
 import { createClient } from '@/utils/supabase/client'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import WelcomeScreen from '@/app/components/WelcomeScreen'
@@ -38,7 +38,8 @@ import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useResubmitCount } from '@/app/hooks/useResubmitCount'
 import ItemLink from '@/app/components/ItemLink'
-import { computeScore, computeAttendance, getRoleModifierWithLabel, calculateBadLuckBonus, resolveAttendanceWindow, type ItemPriority, type AttendanceResult, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
+import { computeScore, computeAttendance, filterByRaidDay, resolveOwnedEvents, getRoleModifierWithLabel, calculateBadLuckBonus, resolveAttendanceWindow, type ItemPriority, type AttendanceResult, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
+import type { RaidEvent } from '@/domain/types'
 import { calculateDonationsBatch } from '@/lib/donations/batch'
 import { getSpecRoles, getRoleDisplayName, type Role } from '@/domain/loot/spec-role-mapping'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
@@ -467,6 +468,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
   // Team membership for the active character (Pro guilds only)
   const [characterTeams, setCharacterTeams] = useState<Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override'>[]>([])
   const [teamCharacterIds, setTeamCharacterIds] = useState<Set<string> | null>(null)
+  // The character and guild whose teams are read, which may be none.
+  const teamsReadFor = useRef<string | null>(null)
 
   const supabase = createClient()
   const router = useRouter()
@@ -496,6 +499,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           const teams = data
             .map(m => m.raid_teams)
             .filter(Boolean) as Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override'>[]
+          teamsReadFor.current = `${activeGuild.id}:${activeCharacter.id}`
           setCharacterTeams(teams)
         }
       })
@@ -1112,31 +1116,16 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           // Build missed raids list — only events that count toward this character's attendance
           // Skip on the initial pass when teams haven't loaded yet (prevents flash)
           const teamsResolved = !hasFeature(activeGuild, 'raid_teams') || characterTeams.length > 0
+            || teamsReadFor.current === `${activeGuild.id}:${characterId}`
           if (totalRaidCount > 0 && teamsResolved) {
             const recordByEvent = new Map<string, AttRecord>()
             for (const r of teamRecords) recordByEvent.set(r.raid_event_id, r)
 
-            // Start with events relevant to this character's team (or all guild events if no team)
-            let relevantEvents = (raidEventsData as { id: string; raid_date: string }[])
-              .filter(e => !activeTeam || teamEventIds.has(e.id))
-            if (raidDays.length > 0) {
-              relevantEvents = relevantEvents.filter(e => {
-                const [y, m, d] = e.raid_date.split('-').map(Number)
-                return raidDays.includes(new Date(y, m - 1, d).getDay())
-              })
-            }
-            // Deduplicate by date — prefer events with attendance records
-            const byDate = new Map<string, { id: string; raid_date: string }>()
-            for (const e of relevantEvents) {
-              const existing = byDate.get(e.raid_date)
-              if (!existing) {
-                byDate.set(e.raid_date, e)
-              } else if (recordByEvent.has(e.id) && !recordByEvent.has(existing.id)) {
-                byDate.set(e.raid_date, e)
-              }
-            }
+            // The same raids the score picks from: the right raid days, one per night.
+            const teamId = activeTeam?.id ?? null
+            const onRaidDays = filterByRaidDay(raidEventsData as RaidEvent[], raidDays, teamRecords, teamId)
 
-            missedRaids = Array.from(byDate.values())
+            missedRaids = resolveOwnedEvents(onRaidDays, teamRecords, teamId)
               .filter(e => {
                 const rec = recordByEvent.get(e.id)
                 if (!rec) return true

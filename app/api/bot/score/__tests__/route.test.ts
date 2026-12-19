@@ -378,6 +378,18 @@ describe('GET /api/bot/score: counts the raids the Master Sheet counts', () => {
     expect(body.attendance).toMatchObject({ raids_attended: 4, raids_in_window: 4 })
   })
 
+  it('counts any team\'s raids for a raider on no team, one a night', async () => {
+    const red = WEDNESDAYS.map(date => ({ ...raid(date), raid_team_id: TEAM }))
+    const blue = WEDNESDAYS.map(date => ({ ...raid(date), id: `blue-${date}`, raid_team_id: 'aaaaaaaa-0000-0000-0000-000000000010' }))
+    const { body } = await score({
+      expansions: [expansion()],
+      raid_events: [...red, ...blue],
+      attendance_records: [attendedRaid(WEDNESDAYS[0]), attendedRaid(WEDNESDAYS[1]), attendedRaid(`blue-${WEDNESDAYS[2]}`)],
+    })
+    expect(body.team_name).toBeNull()
+    expect(body.attendance).toMatchObject({ raids_attended: 3, raids_in_window: 4 })
+  })
+
   it("uses the guild's raid days when it has no expansion", async () => {
     const raids = [...TUESDAYS, ...WEDNESDAYS, ...THURSDAYS]
     const { body } = await score({

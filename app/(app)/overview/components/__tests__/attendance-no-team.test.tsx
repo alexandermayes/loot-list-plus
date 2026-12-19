@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, render, screen } from '@testing-library/react'
+
+import { toDateString } from '@/utils/date'
+import DashboardContent from '../DashboardContent'
+
+// The real Overview, for one raider in a guild with two teams. Red and Blue
+// share the first two nights; the last two are Red's alone.
+
+type Row = Record<string, unknown>
+
+vi.mock('@/app/contexts/GuildContext', () => {
+  const value = {
+    user: { id: 'user-a' },
+    isOfficer: false,
+    activeGuild: { id: 'guild-1', name: 'Guild', active_expansion_id: 'exp-1', subscription_tier: 'pro', created_at: '2026-01-01' },
+    activeCharacter: { id: 'char-a', name: 'Aldra', class: null },
+    currentExpansion: { expansion_id: 'exp-1', expansion_name: 'Classic', raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4 },
+    loading: false,
+    hasPermission: () => true,
+  }
+  return { useGuildContext: () => value }
+})
+vi.mock('@/app/contexts/ExpansionContext', () => {
+  const value = { guildExpansions: [] }
+  return { useExpansionData: () => value }
+})
+vi.mock('@/app/contexts/NotificationContext', () => {
+  const value = { showNotification: vi.fn() }
+  return { useNotification: () => value }
+})
+vi.mock('@/utils/analytics/client', () => ({ trackClientEvent: vi.fn(), usePagePerf: vi.fn() }))
+vi.mock('@/lib/wowhead', () => ({ refreshWowheadTooltips: vi.fn() }))
+vi.mock('next/image', () => ({ default: () => null }))
+vi.mock('next/dynamic', () => ({ default: () => () => null }))
+vi.mock('next/navigation', () => {
+  const router = { push: vi.fn(), replace: vi.fn() }
+  const query = new URLSearchParams()
+  return { useRouter: () => router, usePathname: () => '/overview', useSearchParams: () => query }
+})
+
+const daysAgo = (days: number) => toDateString(new Date(Date.now() - days * 86_400_000))
+// Always inside the 4 weeks that count, on any day of the week.
+const raid = (team: string, days: number) => ({ id: `${team}-${days}`, raid_date: daysAgo(days), is_skipped: false, is_bonus: true, raid_team_id: team })
+const mark = (raid_event_id: string, over: Row = {}) => ({
+  character_id: 'char-a', raid_event_id, signed_up: false, attended: true, no_call_no_show: false,
+  was_late: false, was_benched: false, is_excused: false, points_override: null, ...over,
+})
+const tables: Record<string, Row | Row[]> = {
+  guild_settings: {
+    guild_id: 'guild-1', raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4, rolling_attendance_weeks: 4,
+    attendance_type: 'linear', max_attendance_bonus: 4, use_signups: false, decimal_places: 2,
+  },
+  character_guild_memberships: { role: 'Member', joined_at: null, membership_status: 'full' },
+  expansions: { id: 'exp-1', name: 'Classic', current_phase: 1, raid_start_date: null, raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4 },
+  raid_tiers: [{ id: 'tier-1', name: 'Molten Core', phase: 1, is_active: true, list_mode: 'ranked' }],
+  raid_events: [raid('red', 26), raid('blue', 26), raid('red', 20), raid('blue', 20), raid('red', 14), raid('red', 8)],
+  attendance_records: [
+    mark('red-26'), mark('blue-26', { attended: false, signed_up: true }),
+    mark('blue-20', { attended: false, was_benched: true }),
+    mark('red-14'),
+  ],
+}
+
+vi.mock('@/utils/supabase/client', () => {
+  function from(table: string) {
+    let rows: unknown = tables[table] ?? []
+    const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
+    const chain: Record<string, unknown> = {}
+    for (const method of ['select', 'neq', 'gte', 'lte', 'is', 'not', 'order', 'range', 'limit', 'single', 'maybeSingle']) chain[method] = () => chain
+    chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
+    chain.in = (column: string, values: unknown[]) => { filter(row => !(column in row) || values.includes(row[column])); return chain }
+    chain.or = (either: string) => { if (table === 'raid_events') filter(row => either.includes(`raid_team_id.eq.${row.raid_team_id},`)); return chain }
+    chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows, error: null, count: 0 }).then(resolve)
+    return chain
+  }
+  const client = { from, rpc: async () => ({ data: [], error: null }) }
+  return { createClient: () => client }
+})
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ data: [] }) })))
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('Attendance on Overview', () => {
+  const day = (days: number) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+
+  it.each([
+    ['counts any team\'s raids for a raider on no team, and lists the night they missed', [], '75%3 of 4 raids', [[8, 'No record'], [20, 'Benched']]],
+    ['counts only their team\'s raids for a raider on a team', [{ character_id: 'char-a', raid_team_id: 'red', raid_teams: { id: 'red', name: 'Red' } }],
+      '50%2 of 4 raids', [[8, 'No record'], [20, 'No record']]],
+  ] as [string, Row[], string, [number, string][]][])('%s', async (_name, teams, credit, missed) => {
+    tables.raid_team_members = teams
+    render(<DashboardContent />)
+    await screen.findByText('Missed raids', undefined, { timeout: 5000 })
+    // Teams load after the first pass, so let the page settle on its last answer.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+    const card = screen.getByText('Missed raids').closest('.p-5')!
+    expect(card.textContent).toContain(credit)
+    const listed = missed.map(([days, label]) => `${day(days)}${label}`)
+    expect(card.textContent).toMatch(new RegExp(`Missed raids.*${listed.join('.*')}$`))
+  }, 10_000)
+})

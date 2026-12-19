@@ -23,7 +23,7 @@ import { assertRead } from '@/utils/supabase/assert-read'
 import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
-import { describeYourRaids, getRaidState, RAID_STATES, type RaidState, type YourRaid } from './your-raids'
+import { describeYourRaids, getRaidState, RAID_STATES, raidsOwed, type RaidState, type YourRaid } from './your-raids'
 import { YourRaids } from './YourRaids'
 import { classTextColor } from '@/lib/class-text-color'
 
@@ -67,6 +67,7 @@ interface RaidEvent {
   notes: string | null
   wcl_report_code: string | null
   raid_team_id?: string | null
+  is_bonus?: boolean
 }
 
 interface GuildRaider {
@@ -79,8 +80,8 @@ interface GuildRaider {
   raidsInWindow: number
   countedEventIds: string[]
   attendance: Map<string, AttendanceStatus>
-  /** null = no team membership (raider only owes null-team events) */
-  raidTeamId: string | null
+  /** The raids they are expected at, which is fewer than the grid shows in a guild with teams. */
+  owedEventIds: ReadonlySet<string>
 }
 
 interface AttendanceStatus {
@@ -657,7 +658,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // events WITHOUT attendance only show if they match a configured raid day.
         // Bonus events (officer-created off-schedule raids) are always kept.
         const filteredRaidEvents = deduplicatedRaidEvents.filter(event => {
-          if ((event as RaidEvent & { is_bonus?: boolean }).is_bonus) return true
+          if (event.is_bonus) return true
           const eventDay = parseDate(event.raid_date).getDay()
           if (activeTeamId) {
             // Team view: only show the team's scheduled raid days
@@ -924,9 +925,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         const joinedAt = joinDateByCharacterId[s.character_id]
         const raiderTeamId = teamIdByCharacterId.get(s.character_id) ?? null
+        const owedRaids = raidsOwed(raidEvents, charRecords, raiderTeamId, raidDays)
         const result = computeAttendance({
           records: charRecords,
-          raidEvents,
+          raidEvents: raiderTeamId ? raidEvents : owedRaids,
           config: engineConfig,
           raidDays: [], // raidEvents already pre-filtered by caller
           memberJoinedAt: joinedAt ? toDateString(new Date(joinedAt)) : undefined,
@@ -950,7 +952,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           raidsInWindow: result.raidsInWindow,
           countedEventIds: result.countedEventIds ?? [],
           attendance: charAttendance,
-          raidTeamId: raiderTeamId,
+          owedEventIds: new Set(owedRaids.map(r => r.id)),
         }
       })
 
@@ -968,7 +970,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
             raids: raidEvents,
             attendance: myRaider.attendance,
             countedEventIds: myRaider.countedEventIds,
-            raidTeamId: myRaider.raidTeamId,
+            owedEventIds: myRaider.owedEventIds,
             today: todayStr,
             rollingWeeks: rollingWeeks ?? settings?.rolling_attendance_weeks ?? 4,
             weekResetDay: settings?.week_reset_day,
@@ -989,9 +991,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
             const myFillInEvents = myFillInRecords
               .map(r => fillInEventMap.get(r.raid_event_id))
               .filter(Boolean) as { id: string; raid_date: string }[]
+            const raiderTeamId = teamIdByCharacterId.get(activeCharacterId) ?? null
             const result = computeAttendance({
               records: charRecords,
-              raidEvents,
+              raidEvents: raiderTeamId ? raidEvents : raidsOwed(raidEvents, charRecords, null, raidDays),
               config: engineConfig,
               raidDays: [],
               memberJoinedAt: joinedAt ? toDateString(new Date(joinedAt)) : undefined,
@@ -1002,7 +1005,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               fillInRecords: myFillInRecords.length > 0 ? myFillInRecords : undefined,
               weeklyAttendanceCap: weeklyCap,
               weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
-              raiderTeamId: teamIdByCharacterId.get(activeCharacterId) ?? null,
+              raiderTeamId,
             })
             setAttendanceScore(result.score)
             setTrackedRaidCount(result.raidsInWindow)
@@ -1306,12 +1309,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                         }
                         const status = raider.attendance.get(raid.id)
                         const state = getRaidState(status)
-                        // Raider doesn't owe this event when it belongs to a
-                        // different team. Null-team events count for everyone.
-                        const owesEvent =
-                          raid.raid_team_id == null ||
-                          raid.raid_team_id === raider.raidTeamId
-                        const notOwed = !owesEvent && state === 'empty'
+                        const notOwed = !raider.owedEventIds.has(raid.id) && state === 'empty'
                         const cell = notOwed ? OTHER_TEAM : RAID_STATES[state]
                         const cellLabel = week.isOutsideWindow ? `${cell.label}, outside the scoring window` : cell.label
                         return (

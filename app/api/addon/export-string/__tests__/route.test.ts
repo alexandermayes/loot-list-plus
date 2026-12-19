@@ -1004,6 +1004,23 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
     }
   })
 
+  it('counts any team\'s raids for a raider on no team, one a night', async () => {
+    const fixture = baseFixture()
+    const raid = (id: string, day: number, team: string) => ({ guild_id: GUILD_ID, id, raid_date: raidDate(day), raid_team_id: team, is_bonus: false })
+    fixture.raid_events = [raid('red0', 0, 'red'), raid('blue0', 0, 'blue'), raid('red1', 1, 'red'), raid('blue1', 1, 'blue')]
+    const mark = (character_id: string, raid_event_id: string, status: string) => ({
+      raid_event_id, character_id, attended: status === 'attended', signed_up: true, status,
+    })
+    fixture.attendance_records = [mark('backup', 'red0', 'signed_up'), mark('backup', 'blue0', 'attended'), mark('raider', 'red0', 'attended')]
+    fixture.raid_team_members = [{ guild_id: GUILD_ID, character_id: 'raider', raid_team_id: 'red' }]
+    use(fixture)
+    const res = await GET(request())
+    const { attendance } = decodePayload((await res.json()).exportString)
+    const attended = { signed_up: true, attended: true, no_call_no_show: false }
+    expect(attendance.backup).toEqual({ totalRaids: 2, records: [attended] })
+    expect(attendance.raider).toEqual({ totalRaids: 2, records: [attended] })
+  })
+
   it('P3 builds members[].items from all 1001 approved loot_submissions', async () => {
     const fixture = baseFixture()
     // 1000 active raiders (the bounded membership read is one guild's registered

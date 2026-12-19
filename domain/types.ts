@@ -214,7 +214,8 @@ export interface AttendanceInput {
    *  - `string`: raider is on this team. Events on other teams are excluded;
    *    same-date team + null-team events are deduped, preferring the event
    *    that holds the raider's record (tiebreak: team > null).
-   *  - `null`: raider has no team membership. Only null-team events count.
+   *  - `null`: raider has no team membership. One raid per night counts,
+   *    whichever team ran it, preferring the one they are marked on.
    */
   raiderTeamId?: string | null
 }
