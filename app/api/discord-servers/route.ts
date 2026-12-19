@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { canManageDiscordServer } from '@/lib/discord-server-access'
+import { canManageDiscordServer, discordServerAccessError } from '@/lib/discord-server-access'
 
 /** Partial shape of a guild object from the Discord API (GET /users/@me/guilds) */
 interface DiscordGuild {
@@ -23,14 +23,14 @@ export async function GET() {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
     }
 
-    // Get the provider token from the session
+    // The session only carries the Discord token for a while after a Discord
+    // sign-in. Without it the user has to reconnect; the code tells the create
+    // guild dialog to offer that.
     const providerToken = session.provider_token
 
     if (!providerToken) {
-      return NextResponse.json(
-        { error: 'No Discord access token found. Please log out and log back in.' },
-        { status: 400 }
-      )
+      const { status, body } = discordServerAccessError('token_expired')
+      return NextResponse.json(body, { status })
     }
 
     // Fetch guilds from Discord API using the provider token
@@ -49,6 +49,11 @@ export async function GET() {
           { error: 'Discord rate limit reached. Please wait a moment and try again.' },
           { status: 429 }
         )
+      }
+
+      if (discordResponse.status === 401 || discordResponse.status === 403) {
+        const { status, body } = discordServerAccessError('token_expired')
+        return NextResponse.json(body, { status })
       }
 
       return NextResponse.json(

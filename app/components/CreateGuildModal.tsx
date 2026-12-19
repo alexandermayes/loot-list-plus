@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useId } from 'react'
+import { useState, useEffect, useId, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { User } from '@supabase/supabase-js'
@@ -29,6 +29,7 @@ import { getExpansionDisplayName } from '@/utils/expansionVisuals'
 import { GAME_VERSION_LABELS, resolveSignupExpansion, DEFAULT_SIGNUP_GAME } from '@/domain/expansion/game'
 import type { GameVersion } from '@/domain/expansion/game'
 import { LOOT_STYLE_PRESETS, isLootStyleId, type LootStyleId } from '@/domain/guild/loot-style-presets'
+import { createGuildModalPath } from '@/lib/guild-modal-url'
 
 interface DiscordGuild {
   id: string
@@ -49,6 +50,9 @@ interface CreateGuildModalProps {
 }
 
 type Step = 'discord' | 'details' | 'settings'
+
+/** The error code both Discord-backed routes answer with once the Discord sign-in has run out. */
+const DISCORD_EXPIRED_CODE = 'discord_token_expired'
 
 // Client component: never import the expansion seeder service here (it pulls
 // every raid data file into the browser bundle). Ids must match the seeder's
@@ -116,6 +120,14 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
   const [nameError, setNameError] = useState('')
   const [error, setError] = useState('')
   const [discordError, setDiscordError] = useState('')
+  const [discordExpired, setDiscordExpired] = useState(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  // The last step is taller than the dialog and its error comes last, so without
+  // this a refused Create guild looks like nothing happened.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [error])
 
   // Load user and Discord servers on open
   useEffect(() => {
@@ -126,6 +138,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
       setCurrentStep('discord')
       setError('')
       setDiscordError('')
+      setDiscordExpired(false)
       setDiscordGuilds([])
       setSelectedDiscordServer('')
       setShowManualEntry(false)
@@ -193,6 +206,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
 
   const loadDiscordServers = async (userId: string) => {
     setDiscordError('')
+    setDiscordExpired(false)
     try {
       const cacheKey = `discord_servers_${userId}`
       const cached = localStorage.getItem(cacheKey)
@@ -229,12 +243,25 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
       } else {
         // Clear cache on error
         localStorage.removeItem(cacheKey)
+        setDiscordExpired(data.code === DISCORD_EXPIRED_CODE)
         setDiscordError(data.error || 'Couldn\'t load Discord servers. Check your connection and try again.')
       }
     } catch (err) {
       console.error('Error fetching Discord servers:', err)
       setDiscordError('Couldn\'t connect to Discord. Check your connection and try again.')
     }
+  }
+
+  // Signing in with Discord again is the only way to get a new Discord token.
+  // The link brings the user back to this dialog on the same game version.
+  const reconnectDiscord = async () => {
+    await supabase.auth.signInWithOAuth({
+      provider: 'discord',
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(createGuildModalPath(game))}`,
+        scopes: 'identify guilds',
+      },
+    })
   }
 
   // Check bot installation
@@ -329,6 +356,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
 
   const handleSubmit = async () => {
     setError('')
+    setDiscordExpired(false)
 
     if (!guildName.trim()) {
       setError('Guild name is required')
@@ -391,6 +419,10 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
       const data = await response.json()
 
       if (!response.ok) {
+        if (data.code === DISCORD_EXPIRED_CODE) {
+          setDiscordExpired(true)
+          if (user) localStorage.removeItem(`discord_servers_${user.id}`)
+        }
         setError(data.error || 'Couldn\'t create guild. Try again.')
         setCreating(false)
         return
@@ -526,17 +558,17 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                 <div className="relative flex flex-col flex-1 min-h-0 -mt-6 -mx-6">
                   {/* Scrollable Server Selection */}
                   <div className={`flex-1 overflow-y-auto min-h-0 px-6 pt-6 ${getActiveServerId() ? (botInstalled ? 'pb-24' : 'pb-36') : 'pb-6'}`}>
-                    <Label className="mb-3">Select your Discord server</Label>
+                    <Label className="mb-3 block">Select your Discord server</Label>
 
                     {discordError ? (
-                      <div className="p-4 bg-warning/10 border border-warning/50 rounded-xl">
-                        <p className="text-warning text-13 mb-2">{discordError}</p>
-                        {discordError.includes('log out') && (
-                          <p className="text-warning dark:text-warning/70 text-12">
-                            Your Discord session may have expired. Try logging out and back in, or use the manual entry below.
-                          </p>
+                      <Alert variant="destructive" className="flex flex-col gap-4">
+                        <AlertDescription>{discordError}</AlertDescription>
+                        {discordExpired ? (
+                          <Button onClick={reconnectDiscord}>Reconnect Discord</Button>
+                        ) : (
+                          <Button variant="outline" onClick={loadUserData}>Try again</Button>
                         )}
-                      </div>
+                      </Alert>
                     ) : discordGuilds.length > 0 ? (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pr-2">
                         {discordGuilds.map((guild) => (
@@ -965,8 +997,11 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
 
               {/* Error */}
               {error && (
-                <Alert variant="destructive" className="mt-4">
+                <Alert ref={errorRef} variant="destructive" className="mt-4 flex flex-col gap-4">
                   <AlertDescription>{error}</AlertDescription>
+                  {discordExpired && (
+                    <Button onClick={reconnectDiscord}>Reconnect Discord</Button>
+                  )}
                 </Alert>
               )}
             </div>
