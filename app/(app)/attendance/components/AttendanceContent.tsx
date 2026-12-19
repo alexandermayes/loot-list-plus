@@ -160,6 +160,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
   // Guild attendance state
   const [guildRaiders, setGuildRaiders] = useState<GuildRaider[]>([])
   const [guildRaidEvents, setGuildRaidEvents] = useState<RaidEvent[]>([])
+  // The weeks the loaded scores count: the team's own number, or the guild's.
+  const [scoredWeeks, setScoredWeeks] = useState(4)
   // GH #119: tracked raids in the window that fall outside the scored schedule.
   const [scheduleMismatch, setScheduleMismatch] = useState<{ count: number; days: number[] } | null>(null)
   const [sortBy, setSortBy] = useState<'score' | 'name'>('score')
@@ -324,9 +326,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     // window vs. engine, so events in the in-progress reset week rendered as
     // "current" while the engine excluded them — making a raider's visual
     // attendance count look higher than the scored one.
-    const rollingWeeks = guildSettings?.rolling_attendance_weeks || 4
     const resetDay = guildSettings?.week_reset_day ?? null
-    const windowStartStr = getAttendanceWindowStart(todayStr, rollingWeeks, resetDay)
+    const windowStartStr = getAttendanceWindowStart(todayStr, scoredWeeks, resetDay)
     const windowEndStr = getAttendanceWindowEnd(todayStr, resetDay)
 
     return Object.entries(grouped)
@@ -345,7 +346,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           (a.raid_team_id ?? '').localeCompare(b.raid_team_id ?? '')
         )
       }))
-  }, [guildRaidEvents, expansionRaidSchedule, guildSettings, mostRecentTrackedWeek, configuredRaidDays])
+  }, [guildRaidEvents, scoredWeeks, expansionRaidSchedule, guildSettings, mostRecentTrackedWeek, configuredRaidDays])
 
   // Sort raiders
   const sortedRaiders = useMemo(() => {
@@ -669,6 +670,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         if (isStale()) return
         setGuildRaidEvents(filteredRaidEvents)
+        setScoredWeeks(weeks)
 
         // GH #119: flag tracked raids that fall outside the scored schedule.
         // Mirror the engine's own determination (resolveRaidDays + isDateScheduled)
@@ -1109,7 +1111,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           <div className="grid grid-cols-3 gap-3 sm:gap-6">
             <Card className="p-3 sm:p-6">
               <p className="text-muted-foreground text-xs sm:text-sm mb-1 inline-flex items-center gap-1">
-                <span className="hidden sm:inline">Attendance credit (previous {guildSettings?.rolling_attendance_weeks || 4} weeks)</span>
+                <span className="hidden sm:inline">Attendance credit (previous {scoredWeeks} weeks)</span>
                 <span className="sm:hidden">Credit</span>
                 <InfoTooltip content="Points earned from attending raids within the rolling window. Contributes directly to your Loot Score." iconSize={12} />
               </p>
@@ -1135,7 +1137,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               <p className="text-28 sm:text-42 font-bold text-foreground leading-none">
                 {trackedRaidCount ?? 0}
               </p>
-              <p className="text-muted-foreground text-xs sm:text-sm mt-2"><span className="hidden sm:inline">Last {guildSettings?.rolling_attendance_weeks || 4} reset weeks</span><span className="sm:hidden">{guildSettings?.rolling_attendance_weeks || 4}wk window</span></p>
+              <p className="text-muted-foreground text-xs sm:text-sm mt-2"><span className="hidden sm:inline">Last {scoredWeeks} reset weeks</span><span className="sm:hidden">{scoredWeeks}wk window</span></p>
             </Card>
           </div>
           <YourRaids raids={yourRaids} teams={teams} />
@@ -1148,7 +1150,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           <div>
             <h2 className="text-foreground font-semibold">Guild attendance</h2>
             <p className="text-foreground-muted text-12 mt-0.5">
-              Last {guildSettings?.rolling_attendance_weeks || 4} reset weeks
+              Last {scoredWeeks} reset weeks
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
