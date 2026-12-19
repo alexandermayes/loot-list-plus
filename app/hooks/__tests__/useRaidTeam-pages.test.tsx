@@ -22,6 +22,8 @@ const state = vi.hoisted(() => ({
   /** Each team's own number of attendance weeks; null follows the guild's 4. */
   weeks: { red: null, blue: null } as Record<'red' | 'blue', number | null>,
   query: '',
+  /** The earliest raid day each read of the raids asked for. */
+  raidsFrom: [] as unknown[],
   listeners: new Set<() => void>(),
 }))
 
@@ -102,13 +104,14 @@ const events = [
   { id: 'event-red', raid_date: today, is_skipped: false, is_bonus: true, raid_team_id: 'red' },
   { id: 'event-blue', raid_date: today, is_skipped: false, is_bonus: true, raid_team_id: 'blue' },
 ]
+const expansion = { id: 'exp-1', name: 'Classic', current_phase: 1, phase_groups: null, raid_start_date: null }
 const tables: Record<string, Row | Row[]> = {
   user_active_characters: { active_character_id: 'char-a', active_guild_id: 'guild-1' },
   characters: { id: 'char-a', name: 'Aldra', class: mage },
   character_guild_memberships: { role: 'Member', joined_at: null },
   guild_settings: settings,
   guilds: { active_expansion_id: 'exp-1' },
-  expansions: { id: 'exp-1', name: 'Classic', current_phase: 1, phase_groups: null, raid_start_date: null },
+  expansions: expansion,
   raid_tiers: [{
     id: 'tier-1', name: 'Molten Core', phase: 1, is_active: true, is_guild_active: true, master_sheet_visible: true,
     expansion: { id: 'exp-1', name: 'Classic' },
@@ -131,6 +134,7 @@ vi.mock('@/utils/supabase/client', () => {
     const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
     const chain: Record<string, unknown> = {}
     for (const method of ['select', 'neq', 'gte', 'lte', 'lt', 'is', 'not', 'or', 'order', 'range', 'limit', 'single', 'maybeSingle']) chain[method] = () => chain
+    if (table === 'raid_events') chain.gte = (_column: string, value: unknown) => { state.raidsFrom.push(value); return chain }
     chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
     chain.in = (column: string, values: unknown[]) => { filter(row => !(column in row) || values.includes(row[column])); return chain }
     chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(read()).then(resolve)
@@ -164,13 +168,16 @@ beforeEach(() => {
   state.redDays = null
   state.weeks = { red: null, blue: null }
   tables.raid_events = events
+  tables.expansions = expansion
   state.query = ''
+  state.raidsFrom = []
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => api[url.split('?')[0]] ?? { data: {}, priorities: [] } })))
 })
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
@@ -330,5 +337,28 @@ describe('the weeks Attendance says it counts', () => {
     await row('Aldra')
     expect(weeksShown()).toEqual([4, 4, 4, 4])
     expect(markedOutside('Aldra')).toEqual([false, true])
+  })
+})
+
+describe('the first raid day Attendance creates and loads for an expansion', () => {
+  it.each(['America/Los_Angeles', 'America/New_York', 'UTC', 'Pacific/Auckland'])('is the day the expansion starts, in %s', async zone => {
+    vi.stubEnv('TZ', zone)
+    const daysAgo = (days: number) => {
+      const date = new Date()
+      date.setDate(date.getDate() - days)
+      return date
+    }
+    // The guild raids on the day the expansion starts and on the day before it.
+    const start = toDateString(daysAgo(10))
+    state.teams = 'none'
+    tables.expansions = {
+      ...expansion, raid_start_date: start,
+      raid_days_per_week: 2, first_raid_day: daysAgo(11).getDay(), second_raid_day: daysAgo(10).getDay(),
+    }
+    render(<AttendanceContent />)
+    await waitFor(() => expect(seen('Aldra')).toBe(true))
+    const sent = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/raid-events/ensure').map(([, init]) => JSON.parse(String(init?.body)).dates)
+    expect(sent).toEqual([[start, toDateString(daysAgo(4)), toDateString(daysAgo(3))]])
+    expect(state.raidsFrom).toEqual([start])
   })
 })
