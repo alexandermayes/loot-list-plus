@@ -90,7 +90,7 @@ export async function GET(request: Request) {
     const [settingsResult, raidEventsResult, recordsResult, expansionResult] = await Promise.all([
       supabase
         .from('guild_settings')
-        .select('rolling_attendance_weeks, attendance_type, signup_weight, max_attendance_bonus, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, week_reset_day, late_early_penalty_enabled, late_early_penalty_value, minimum_raid_days, minimum_raid_days_enabled, middle_attendance_threshold, middle_attendance_bonus, max_attendance_threshold')
+        .select('rolling_attendance_weeks, attendance_type, signup_weight, max_attendance_bonus, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, week_reset_day, late_early_penalty_enabled, late_early_penalty_value, minimum_raid_days, minimum_raid_days_enabled, middle_attendance_threshold, middle_attendance_bonus, max_attendance_threshold, weekly_attendance_minimum')
         .eq('guild_id', guild.id)
         .single(),
       supabase
@@ -177,9 +177,9 @@ export async function GET(request: Request) {
     //   - score / max_attendance_bonus: the "Attendance credit" the app
     //     leads with. Per-week capping means partial attendance can still
     //     produce a full score, so this is what actually feeds Loot Score.
-    //   - raidsAttended / raidsInWindow: raw "you showed up to N of M
-    //     tracked raids" stat. Useful for context but not what drives
-    //     priority.
+    //   - raidsAttended / raidsInWindow: "you made N of the M raids that
+    //     count". Useful for context but not what drives priority. With a
+    //     weekly minimum, M can be fewer than the raids held.
     const maxAttendanceBonus = settings.max_attendance_bonus ?? 4
     const score = Math.round(attendance.score * 100) / 100
     const scorePercent = maxAttendanceBonus > 0

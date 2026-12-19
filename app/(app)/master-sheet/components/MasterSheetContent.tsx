@@ -410,11 +410,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // Apply team raid day overrides when scoring a team
     const raidDays = resolveRaidDays(baseSettings, team?.raid_days_override)
     const raidDaysPerWeek = raidDays.length || baseSettings.raid_days_per_week
-    // Weekly attendance cap: clamp guild minimum to this team's effective raid days
-    const weeklyMin = (guildSettings as { weekly_attendance_minimum?: number | null }).weekly_attendance_minimum
-    const weeklyCap = team
-      ? Math.min(weeklyMin ?? raidDaysPerWeek, raidDaysPerWeek)
-      : undefined
+    // A team's week never counts more raids than its raid days. The guild's
+    // weekly minimum is applied by the engine, with or without a team.
+    const weeklyCap = team ? raidDaysPerWeek : undefined
 
     // Query 3: Fetch raid events — team+unassigned for denominator.
     //

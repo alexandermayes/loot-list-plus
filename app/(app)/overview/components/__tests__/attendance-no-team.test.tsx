@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 
-import { toDateString } from '@/utils/date'
+import { getAttendanceWindowStart } from '@/domain/scoring'
+import { parseDate, toDateString } from '@/utils/date'
 import DashboardContent from '../DashboardContent'
 
 // The real Overview, for one raider in a guild with two teams. Red and Blue
@@ -104,5 +105,32 @@ describe('Attendance on Overview', () => {
     expect(card.textContent).toContain(credit)
     const listed = missed.map(([days, label]) => `${day(days)}${label}`)
     expect(card.textContent).toMatch(new RegExp(`Missed raids.*${listed.join('.*')}$`))
+  }, 10_000)
+
+  it.each([
+    [2, '100%8 of 8 raids'],
+    [null, '67%8 of 12 raids'],
+  ])('gives two of three raids a week full credit when the weekly minimum is %s', async (minimum, credit) => {
+    const firstDay = parseDate(getAttendanceWindowStart(undefined, 4))
+    const weeks = [0, 7, 14, 21].map(week => [0, 2, 4].map(offset => {
+      const date = new Date(firstDay)
+      date.setDate(date.getDate() + week + offset)
+      return { id: toDateString(date), raid_date: toDateString(date), is_skipped: false, is_bonus: true, raid_team_id: null }
+    }))
+    const before = { ...tables }
+    Object.assign(tables, {
+      raid_team_members: [],
+      guild_settings: { ...tables.guild_settings, weekly_attendance_minimum: minimum },
+      raid_events: weeks.flat(),
+      attendance_records: weeks.flatMap(week => week.slice(0, 2)).map(event => mark(event.id)),
+    })
+    try {
+      render(<DashboardContent />)
+      await screen.findByText('Missed raids', undefined, { timeout: 5000 })
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+      expect(screen.getByText('Missed raids').closest('.p-5')!.textContent).toContain(credit)
+    } finally {
+      Object.assign(tables, before)
+    }
   }, 10_000)
 })

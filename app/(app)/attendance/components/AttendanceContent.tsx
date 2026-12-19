@@ -724,10 +724,9 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         ...(settings || {}),
         ...(rollingWeeks != null ? { rolling_attendance_weeks: rollingWeeks } : {}),
       }
-      const weeklyMin = settings?.weekly_attendance_minimum as number | null | undefined
-      const weeklyCap = activeTeamId
-        ? Math.min(weeklyMin ?? raidDaysPerWeek, raidDaysPerWeek)
-        : undefined
+      // A team's week never counts more raids than its raid days. The guild's
+      // weekly minimum is applied by the engine, with or without a team.
+      const weeklyCap = activeTeamId ? raidDaysPerWeek : undefined
 
       // Types for the two paginated attendance reads
       type AttendanceRow = {

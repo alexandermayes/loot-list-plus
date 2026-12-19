@@ -81,6 +81,17 @@ describe("the attendance Overview shows before it finishes loading", () => {
     expect(await summary(null)).toEqual({ percentage: 100, attended: 8, total: 8 })
   })
 
+  it.each([
+    [2, { percentage: 100, attended: 8, total: 8 }],
+    [null, { percentage: 67, attended: 8, total: 12 }],
+  ])('gives two of three raids a week full credit when the weekly minimum is %s', async (minimum, expected) => {
+    setUp([...TUESDAYS, ...WEDNESDAYS, ...THURSDAYS], [...TUESDAYS, ...WEDNESDAYS], {
+      expansions: [expansion({ raid_days_per_week: 3, first_raid_day: 2, second_raid_day: 3, third_raid_day: 4 })],
+      guild_settings: [{ ...settings, weekly_attendance_minimum: minimum }],
+    })
+    expect(await summary()).toEqual(expected)
+  })
+
   it('shows nothing yet when the expansion read fails, not a number from the wrong raids', async () => {
     setUp(WEDNESDAYS, WEDNESDAYS, { expansions: [expansion()] })
     state.fail = 'expansions'
