@@ -1,6 +1,6 @@
 {
  "source": "https://nether.wowhead.com/forever/tooltip/item/{id}",
- "fetchedAt": "2026-12-18T16:55:42.402Z",
+ "fetchedAt": "2026-12-19T16:02:29.221Z",
  "items": [
   {
    "id": 12717,
@@ -211,7 +211,7 @@
   {
    "id": 266151,
    "name": "Twisted Bough of the World Tree",
-   "itemLevel": 62,
+   "itemLevel": 65,
    "slot": "Two-Hand",
    "type": "Staff",
    "classes": [
@@ -2023,6 +2023,14 @@
    "classes": []
   },
   {
+   "id": 278670,
+   "name": "Edge of Obsession",
+   "itemLevel": 70,
+   "slot": "One-Hand",
+   "type": "Dagger",
+   "classes": []
+  },
+  {
    "id": 278913,
    "name": "Umbrinoth's Heart",
    "itemLevel": 72,
@@ -2268,6 +2276,14 @@
    "itemLevel": 70,
    "slot": "Chest",
    "type": "Cloth",
+   "classes": []
+  },
+  {
+   "id": 278966,
+   "name": "Footpads of Secret Trysts",
+   "itemLevel": 70,
+   "slot": "Feet",
+   "type": "Leather",
    "classes": []
   },
   {
