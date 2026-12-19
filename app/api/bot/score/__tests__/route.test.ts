@@ -308,3 +308,90 @@ describe('GET /api/bot/score: a Premium guild sees no change', () => {
     expect(body.rolling_weeks).toBe(4)
   })
 })
+
+describe('GET /api/bot/score: counts the raids the Master Sheet counts', () => {
+  const EXPANSION = 'aaaaaaaa-0000-0000-0000-000000000002'
+  const TEAM = 'aaaaaaaa-0000-0000-0000-000000000009'
+  // With a Tuesday reset and 4 weeks, Dec 31 counts Dec 1 to Dec 28.
+  const TUESDAYS = ['2026-12-01', '2026-12-08', '2026-12-15', '2026-12-22']
+  const WEDNESDAYS = ['2026-12-02', '2026-12-09', '2026-12-16', '2026-12-23']
+  const THURSDAYS = ['2026-12-03', '2026-12-10', '2026-12-17', '2026-12-24']
+
+  const raid = (date: string) => ({ id: date, guild_id: GUILD, raid_date: date, is_bonus: false, is_skipped: false, raid_team_id: null })
+  const attendedRaid = (date: string) => ({
+    character_id: ACTIVE_CHAR, raid_event_id: date, signed_up: true, attended: true, no_call_no_show: false,
+    was_late: false, was_benched: false, is_excused: false, points_override: null,
+  })
+  const expansion = (over: Row = {}) => ({
+    id: EXPANSION, raid_start_date: null, raid_days_per_week: 2, first_raid_day: 3, second_raid_day: 4,
+    third_raid_day: null, fourth_raid_day: null, fifth_raid_day: null, ...over,
+  })
+
+  async function score(tables: Partial<Record<string, Row[]>>, options?: { fail?: FailSpec[] }) {
+    const { client } = makeClient(baseTables(tables), options)
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+    const res = await GET(request({ discord_guild_id: DISCORD, character_name: 'Active' }))
+    return { status: res.status, body: await res.json() }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T20:00:00Z') })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('leaves out raids from before the expansion starts', async () => {
+    const raids = [...WEDNESDAYS, ...THURSDAYS]
+    const { body } = await score({
+      expansions: [expansion({ raid_start_date: '2026-12-03' })],
+      guild_settings: [{ ...baseTables().guild_settings[0], attendance_type: 'breakpoint' }],
+      raid_events: raids.map(raid),
+      attendance_records: raids.filter(date => date !== '2026-12-02').map(attendedRaid),
+    })
+    expect(body.attendance).toEqual({ score: 4, max_score: 4, score_percent: 100, raids_attended: 7, raids_in_window: 7 })
+  })
+
+  it("goes by the expansion's raid days, not the guild's old copy", async () => {
+    const raids = [...TUESDAYS, ...THURSDAYS]
+    const { body } = await score({
+      expansions: [expansion({ first_raid_day: 2, second_raid_day: 4 })],
+      guild_settings: [{ ...baseTables().guild_settings[0], first_raid_day: 2, second_raid_day: 1 }],
+      raid_events: raids.map(raid),
+      attendance_records: THURSDAYS.map(attendedRaid),
+    })
+    expect(body.attendance).toMatchObject({ raids_attended: 4, raids_in_window: 8 })
+  })
+
+  it("still lets a team's own raid days win", async () => {
+    const raids = [...WEDNESDAYS, ...THURSDAYS]
+    const { body } = await score({
+      expansions: [expansion()],
+      raid_team_members: [{
+        raid_team_id: TEAM, character_id: ACTIVE_CHAR, guild_id: GUILD,
+        raid_teams: { id: TEAM, name: 'Thursdays', raid_days_override: { raid_days_per_week: 1, first_raid_day: 4 }, rolling_weeks_override: null },
+      }],
+      raid_events: raids.map(raid),
+      attendance_records: THURSDAYS.map(attendedRaid),
+    })
+    expect(body.attendance).toMatchObject({ raids_attended: 4, raids_in_window: 4 })
+  })
+
+  it("uses the guild's raid days when it has no expansion", async () => {
+    const raids = [...TUESDAYS, ...WEDNESDAYS, ...THURSDAYS]
+    const { body } = await score({
+      guilds: [{ ...baseTables().guilds[0], active_expansion_id: null }],
+      expansions: [expansion({ first_raid_day: 2, raid_start_date: '2026-12-20' })],
+      raid_events: raids.map(raid),
+      attendance_records: raids.map(attendedRaid),
+    })
+    expect(body.attendance).toMatchObject({ raids_attended: 8, raids_in_window: 8 })
+  })
+
+  it('answers 500 when the expansion read fails, not a score from the wrong raids', async () => {
+    const { status, body } = await score({ expansions: [expansion()] }, { fail: [{ table: 'expansions' }] })
+    expect(status).toBe(500)
+    expect(body).toEqual({ error: 'Internal server error' })
+  })
+})
