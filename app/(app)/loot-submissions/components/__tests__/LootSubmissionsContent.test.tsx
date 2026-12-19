@@ -207,3 +207,29 @@ describe('LootSubmissionsContent filters and bulk delete', () => {
     expect(deleteAll).toBeEnabled()
   })
 })
+
+describe('LootSubmissionsContent won items', () => {
+  const award = (wowhead_id: number) => ({ awarded_date: '2026-12-18', loot_item: { id: `award-${wowhead_id}`, wowhead_id, kind: 'item' } })
+
+  it('marks an item the raider already won, in the table and on the phone card', async () => {
+    state.tables.loot_history = { data: [award(1)], error: null }
+    render(<LootSubmissionsContent />)
+    const dialog = await openList('Aldra')
+    expect(await within(dialog).findAllByText('Won Dec 18')).toHaveLength(2)
+  })
+
+  it('leaves an item open when the award was for something else', async () => {
+    state.tables.loot_history = { data: [award(2)], error: null }
+    render(<LootSubmissionsContent />)
+    const dialog = await openList('Aldra')
+    expect(within(dialog).queryByText(/^Won/)).not.toBeInTheDocument()
+  })
+
+  it('still opens the list for review when the awards did not load', async () => {
+    state.tables.loot_history = FAILED
+    render(<LootSubmissionsContent />)
+    const dialog = await openList('Aldra')
+    expect(within(dialog).getAllByText('Test Blade').length).toBeGreaterThan(0)
+    expect(within(dialog).queryByText(/^Won/)).not.toBeInTheDocument()
+  })
+})

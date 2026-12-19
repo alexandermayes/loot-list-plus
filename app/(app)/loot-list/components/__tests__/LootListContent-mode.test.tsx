@@ -244,3 +244,27 @@ describe('LootListContent picker switch (D-12)', () => {
     expect(await screen.findByTestId('bis-import')).toBeInTheDocument()
   })
 })
+
+describe('LootListContent won items', () => {
+  const ranked = (wonPositions: Record<string, string>) => {
+    setLootList(null)
+    Object.assign(hoisted.lootList.current, {
+      lootItems: [{ id: 'item-1', name: 'Test Blade', boss_name: 'Onyxia', item_slot: 'Weapon', wowhead_id: 1, classification: 'Unlimited' }],
+      rankings: { '50-1': 'item-1' },
+      originalStatus: 'approved',
+      wonPositions,
+    })
+    render(<LootListContent />)
+  }
+
+  it('marks an item the raider already won with the day, in the table and on the phone card', () => {
+    ranked({ '50-1': '2026-12-18' })
+    expect(screen.getAllByText('Won Dec 18')).toHaveLength(2)
+  })
+
+  it('marks nothing on an item still open', () => {
+    ranked({})
+    expect(screen.getAllByText('Onyxia').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/^Won/)).not.toBeInTheDocument()
+  })
+})

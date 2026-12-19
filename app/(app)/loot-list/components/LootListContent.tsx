@@ -70,6 +70,7 @@ const BisPasteModal = dynamic(
 import { HorizontalScroll } from '@/components/ui/horizontal-scroll'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import ItemLink from '@/app/components/ItemLink'
+import { WonMark } from '@/app/components/WonMark'
 import { getCharacterPrimaryStat } from '@/utils/specPrimaryStat'
 import { getClassArmorType } from '@/utils/wowClassRestrictions'
 import { classTextColor } from '@/lib/class-text-color'
@@ -231,9 +232,12 @@ interface RankRowProps {
   lockedPositions?: Record<string, ListSlotLock>
   /** "{rank}-{slot}" keys of ranked items outside their zone's officer prio (#484) */
   outOfPrioPositions?: ReadonlySet<string>
+  /** Rows already won, "{rank}-{slot}" to the award date */
+  wonPositions?: Record<string, string>
 }
 
 const NO_POSITIONS: ReadonlySet<string> = new Set()
+const NO_WINS: Record<string, string> = {}
 
 const RankRow = memo(function RankRow({
   rank,
@@ -255,6 +259,7 @@ const RankRow = memo(function RankRow({
   allLootItems,
   lockedPositions = {},
   outOfPrioPositions = NO_POSITIONS,
+  wonPositions = NO_WINS,
 }: RankRowProps) {
   // Lookup uses the bracket-filtered pool first, then falls back to the broad
   // pool so an item placed via a path the bracket filter doesn't allow still
@@ -371,6 +376,7 @@ const RankRow = memo(function RankRow({
               <ClassificationBadge classification={selectedItem1.classification as 'Reserved' | 'Limited' | 'Unlimited'} />
             )}
             {isOutOfPrio1 && <OutOfPrioBadge />}
+            {wonPositions[`${rank}-1`] && <WonMark awardedDate={wonPositions[`${rank}-1`]} />}
           </div>
         ) : removedItem1 ? (
           <span className="text-muted-foreground text-12">{normalizeBossName(removedItem1.boss_name)}</span>
@@ -452,6 +458,7 @@ const RankRow = memo(function RankRow({
               <ClassificationBadge classification={selectedItem2.classification as 'Reserved' | 'Limited' | 'Unlimited'} />
             )}
             {isOutOfPrio2 && <OutOfPrioBadge />}
+            {wonPositions[`${rank}-2`] && <WonMark awardedDate={wonPositions[`${rank}-2`]} />}
           </div>
         ) : removedItem2 ? (
           <span className="text-muted-foreground text-12">{normalizeBossName(removedItem2.boss_name)}</span>
@@ -484,6 +491,7 @@ const MobileRankCard = memo(function MobileRankCard({
   allLootItems,
   lockedPositions = {},
   outOfPrioPositions = NO_POSITIONS,
+  wonPositions = NO_WINS,
 }: RankRowProps) {
   // Same fallback resolver as RankRow — see GH #79.
   const resolveItem = (id: string) =>
@@ -567,6 +575,7 @@ const MobileRankCard = memo(function MobileRankCard({
                 <ClassificationBadge classification={selectedItem.classification as 'Reserved' | 'Limited' | 'Unlimited'} />
               )}
               {outOfPrioPositions.has(`${rank}-${slotNum}`) && <OutOfPrioBadge />}
+              {wonPositions[`${rank}-${slotNum}`] && <WonMark awardedDate={wonPositions[`${rank}-${slotNum}`]} />}
             </div>
           ) : isSlotDisabledByReserved ? (
             <p className="text-muted-foreground text-11 italic pl-1">{otherSlotReservedLabel}</p>
@@ -626,6 +635,8 @@ interface BracketSectionProps {
   lockedPositions: Record<string, ListSlotLock>
   /** Ranked positions outside officer prio (passed through to the rows, #484) */
   outOfPrioPositions: ReadonlySet<string>
+  /** Rows already won, with the award date (passed through to the rows) */
+  wonPositions: Record<string, string>
   validation?: { allocationPoints: number; maxPoints: number; violations: string[] }
   maxAllocationPoints?: number
   expandedErrors: Set<string>
@@ -658,6 +669,7 @@ function BracketSection({
   onRestoreItem,
   lockedPositions,
   outOfPrioPositions,
+  wonPositions,
   validation,
   maxAllocationPoints,
   expandedErrors,
@@ -805,6 +817,7 @@ function BracketSection({
                   enforceReservedAlone={enforceReservedAlone}
                   lockedPositions={lockedPositions}
                   outOfPrioPositions={outOfPrioPositions}
+                  wonPositions={wonPositions}
                 />
               ))}
             </tbody>
@@ -835,6 +848,7 @@ function BracketSection({
               onRestoreItem={onRestoreItem}
               lockedPositions={lockedPositions}
               outOfPrioPositions={outOfPrioPositions}
+              wonPositions={wonPositions}
             />
           ))}
         </div>
@@ -914,6 +928,7 @@ export default function LootListContent({
     originalStatus,
     removedItems,
     lockedPositions,
+    wonPositions,
     needTierSlots,
     loadFailed,
     refreshData,
@@ -2241,6 +2256,7 @@ export default function LootListContent({
             onRestoreItem={handleRestoreItem}
             lockedPositions={lockedPositions}
             outOfPrioPositions={outOfPrioPositions}
+            wonPositions={wonPositions}
             validation={getBracketValidation(bracket.name)}
             maxAllocationPoints={bracketLimits.maxAllocationPoints}
             expandedErrors={expandedErrors}

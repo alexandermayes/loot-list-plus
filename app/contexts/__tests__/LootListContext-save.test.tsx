@@ -36,6 +36,7 @@ const hoisted = vi.hoisted(() => {
     items: { current: [] as unknown[] },
     bootstrapBody: { current: {} as Record<string, unknown> },
     submissionFailed: { current: false },
+    awards: { current: [] as unknown[] },
   }
 })
 
@@ -78,7 +79,7 @@ vi.mock('@/app/hooks/use-api', () => {
   // A read that failed before any list came back (04-20 loadFailed).
   const failedSubmission = { data: undefined, error: new Error('boom'), isLoading: false, mutate: vi.fn() }
   const statuses = { data: { phaseStatuses: {} } }
-  const gear = { data: { items: [], awarded_items: [] }, isLoading: false, mutate: vi.fn() }
+  const gear = { data: { items: [], get awarded_items() { return hoisted.awards.current } }, isLoading: false, mutate: vi.fn() }
   return {
     useRaidTiers: () => tiers,
     usePhaseSubmission: () => (hoisted.submissionFailed.current ? failedSubmission : submission),
@@ -120,6 +121,7 @@ beforeEach(() => {
   hoisted.needTierSlots.current = null
   hoisted.items.current = []
   hoisted.submissionFailed.current = false
+  hoisted.awards.current = []
   hoisted.bootstrapBody.current = {
     tiers: [],
     current_phase: 1,
@@ -477,5 +479,24 @@ describe('LootListContext pasted BiS list', () => {
       result = await getApi().saveSubmission(true, { rankings: { '50-1': 'need-a' }, quiet: true })
     })
     expect(result).toMatchObject({ ok: false, message: sentence })
+  })
+})
+
+describe('LootListContext won rows', () => {
+  const ring = { id: 'item-from-state', name: 'Test Ring', wowhead_id: 100, kind: 'item', boss_name: 'Onyxia', item_slot: 'Finger' }
+  const award = (guild_id: string) => ({ wowhead_id: 100, item_name: 'Test Ring', slot: 'Finger', awarded_date: '2026-12-18', guild_id, source: 'loot_history' })
+
+  it('names the row this guild already awarded', async () => {
+    hoisted.items.current = [ring]
+    hoisted.awards.current = [award('guild-1')]
+    const getApi = await mountProvider()
+    expect(getApi().wonPositions).toEqual({ '50-1': '2026-12-18' })
+  })
+
+  it('ignores the same item won in another guild', async () => {
+    hoisted.items.current = [ring]
+    hoisted.awards.current = [award('guild-2')]
+    const getApi = await mountProvider()
+    expect(getApi().wonPositions).toEqual({})
   })
 })
