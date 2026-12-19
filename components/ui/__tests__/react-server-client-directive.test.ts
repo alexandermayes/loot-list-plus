@@ -48,7 +48,7 @@ function listSourceFiles(dir: string): string[] {
     .map((e) => path.join(e.parentPath ?? abs, e.name))
     .filter((p) => /\.tsx?$/.test(p))
     .filter((p) => !/__tests__|\.test\.tsx?$/.test(p))
-    .map((p) => path.relative(repoRoot, p))
+    .map((p) => path.relative(repoRoot, p).split(path.sep).join('/'))
 }
 
 /** True when the file opens with a "use client" directive (comments/blanks allowed before it). */

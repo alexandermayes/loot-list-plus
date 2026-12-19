@@ -1,0 +1,7 @@
+# Check text files out with Unix line endings on every OS. Git for Windows
+# turns them into CRLF by default, and tests that compare migrations, JSON and
+# docs byte for byte then fail there while passing in CI.
+* text=auto eol=lf
+
+# Data exports keep the line endings they were written with.
+*.csv -text
