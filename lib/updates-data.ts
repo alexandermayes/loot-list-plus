@@ -75,6 +75,16 @@ export const updates: UpdateEntry[] = [
         title: 'Marks missing from bonus raid days',
         description: 'In guilds with raid teams, attendance and loot marked on a bonus raid day could disappear from Raid Tracking and stop counting. New marks now stay on a raid day you can see.',
       },
+      {
+        category: 'fix',
+        title: 'Loading problems no longer look like missing data',
+        description: 'When the Master Sheet couldn\'t load, it could look like nobody had ranked anything, or show scores with bonuses missing. It now shows an error with Try again. Attendance, Raid Tracking and Loot Submissions do the same when your raid teams can\'t load, instead of mixing every team together. The Loot history tab also shows an error instead of looking empty.',
+      },
+      {
+        category: 'fix',
+        title: 'Team raid days after a refresh',
+        description: 'For raid teams with their own raid days, refreshing Attendance or Raid Tracking could use the guild\'s raid days instead, so raids and attendance could be wrong. Both pages now use the team\'s days.',
+      },
     ],
   },
   // Copy signed off 2026-11-11 (04-19). The entry shipped on 2026-11-11, one day
