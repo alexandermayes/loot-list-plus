@@ -11,6 +11,7 @@ import { ErrorState } from '@/components/ui/error-state'
 import { FileSearchIcon } from '@hugeicons/core-free-icons'
 import ItemLink from '@/app/components/ItemLink'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
+import { parseDay } from '@/utils/date'
 import type { LootHistoryEntry } from '@/app/api/loot-history/route'
 import { classTextColor } from '@/lib/class-text-color'
 
@@ -118,7 +119,7 @@ export default function PlayerLootModal({
   }
 
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
+    const date = parseDay(dateString)
     return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
   }
 
