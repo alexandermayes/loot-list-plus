@@ -50,7 +50,7 @@ const ItemCandidateModal = dynamic(() => import('./ItemCandidateModal').then(mod
 import { RaidModeView } from './RaidModeView'
 import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
-import { resolveRaidDays } from '@/domain/raid-team/settings'
+import { countTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
 import { TeamSelector } from '@/app/components/TeamSelector'
 import { TrialMark } from '@/app/components/TrialMark'
 
@@ -562,6 +562,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .map(r => fillInEventMap.get(r.raid_event_id))
         .filter(Boolean) as { id: string; raid_date: string }[]
 
+      const raiderTeamId = teamIdByCharacterId.get(character.id) ?? null
+
       const result = computeAttendance({
         records: characterRecords,
         raidEvents: recentRaids,
@@ -575,7 +577,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         fillInRecords: charFillInRecords.length > 0 ? charFillInRecords : undefined,
         weeklyAttendanceCap: weeklyCap,
         weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
-        raiderTeamId: teamIdByCharacterId.get(character.id) ?? null,
+        raiderTeamId,
+        teamRaidDays: raiderTeamId
+          ? countTeamRaidDays(baseSettings, teams.find(t => t.id === raiderTeamId)?.raid_days_override)
+          : undefined,
       })
 
       results[character.id] = result

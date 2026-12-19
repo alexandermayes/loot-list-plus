@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { verifyPermission } from '@/utils/server-roles'
 import { computeAttendance } from '@/domain/scoring/attendance'
+import type { RaidDaysOverride } from '@/domain/raid-team/types'
 import { toDateString, parseDate } from '@/utils/date'
 
 /**
@@ -141,11 +142,13 @@ export async function GET(request: NextRequest) {
     // Look up this character's raid team for team-aware scoring
     const { data: charTeam } = await serviceSupabase
       .from('raid_team_members')
-      .select('raid_team_id')
+      .select('raid_team_id, raid_teams(raid_days_override)')
       .eq('guild_id', guildId)
       .eq('character_id', charId)
       .maybeSingle()
     const raiderTeamId = charTeam?.raid_team_id ?? null
+    const team = Array.isArray(charTeam?.raid_teams) ? charTeam.raid_teams[0] : charTeam?.raid_teams
+    const teamDaysOverride = (team as { raid_days_override?: RaidDaysOverride | null } | null | undefined)?.raid_days_override
 
     // Get attendance records for this character
     const eventIds = raidEvents?.map(e => e.id) || []
@@ -190,6 +193,9 @@ export async function GET(request: NextRequest) {
         raidStartDate: expansionRaidDays?.raid_start_date || undefined,
         weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
         raiderTeamId,
+        teamRaidDays: raiderTeamId
+          ? teamDaysOverride?.raid_days_per_week ?? raidDaysSource?.raid_days_per_week ?? undefined
+          : undefined,
       })
     }
 

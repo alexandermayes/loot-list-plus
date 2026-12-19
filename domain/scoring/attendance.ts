@@ -284,6 +284,8 @@ interface RaidsToCredit {
   config: Partial<ScoringConfig>
   /** The most raids that count in one week. Omit for no limit. */
   weeklyCap?: number
+  /** See `AttendanceInput.teamRaidDays`. */
+  teamRaidDays?: number
   weekResetDay?: number | null
 }
 
@@ -314,6 +316,9 @@ function groupByWeek(events: RaidEvent[], fillIns: RaidEvent[], resetDay: number
 const isCredited = (record: AttendanceRecord): boolean =>
   !record.no_call_no_show && !record.is_excused && Boolean(record.attended || record.was_benched)
 
+const sumPoints = (records: AttendanceRecord[], config: ScoringConfig): number =>
+  records.reduce((sum, record) => sum + raidPoints(record, config), 0)
+
 /**
  * Turn the raids a raider owes into a score.
  *
@@ -324,9 +329,11 @@ const isCredited = (record: AttendanceRecord): boolean =>
  * The guild's `weekly_attendance_minimum` ("Minimum raids per week for full
  * credit") makes a week with that many raids a full week:
  *  - Linear and breakpoint: only that many raids of each week count, the
- *    raider's best ones, so a raider who makes them has 100% of the week.
+ *    raider's best ones, so a raider who makes them has 100% of the week. An
+ *    excused raid is not part of the week, so it never stands in for a missed one.
  *  - Points per raid: points have no percentage to fill, so the week pays the
- *    same as making every raid in it.
+ *    same as making every raid in it, up to the team's raid days. The counts
+ *    leave out only the raids a full week did not need.
  *
  * The minimum only ever helps. Counting fewer raids can also lower a score
  * (raiding more than the minimum, or missing a week with fewer raids in it),
@@ -350,13 +357,11 @@ export function creditRaids(raids: RaidsToCredit): CreditedRaids & { attendedWit
   }
   const byMark = (a: RaidEvent, b: RaidEvent): number =>
     markRank(b) - markRank(a) || a.raid_date.localeCompare(b.raid_date)
-  // As byMark, but being late to an extra raid can't push out a raid on time,
-  // and an excused raid stands in before a missed one.
+  // As byMark, but being late to an extra raid can't push out a raid on time.
   const byCredit = (a: RaidEvent, b: RaidEvent): number => {
     const [recordA, recordB] = [recordByEventId.get(a.id), recordByEventId.get(b.id)]
     return markRank(b) - markRank(a)
       || (recordB ? raidWorth(recordB, config) : 0) - (recordA ? raidWorth(recordA, config) : 0)
-      || Number(recordB?.is_excused ?? false) - Number(recordA?.is_excused ?? false)
       || a.raid_date.localeCompare(b.raid_date)
   }
 
@@ -402,19 +407,40 @@ export function creditRaids(raids: RaidsToCredit): CreditedRaids & { attendedWit
   const minimum = config.weekly_attendance_minimum
   if (!minimum || minimum >= weeklyCap) return { ...standard, attendedWithoutMinimum }
 
-  const enoughRaids = weeks.map(week => pickRaids(week, minimum, byCredit))
-  const withMinimum = credit(enoughRaids)
+  const enoughRaids = weeks.map(week =>
+    pickRaids({ ...week, events: week.events.filter(event => !recordByEventId.get(event.id)?.is_excused) }, minimum, byCredit)
+  )
+
+  /** One week in points per raid: what it pays, and the raids to show for it. */
+  const payWeek = (all: RaidWeek, enough: RaidWeek): { records: AttendanceRecord[]; shown: RaidWeek } => {
+    const asMarked = recordsOf([all])
+    const best = recordsOf([enough]).filter(isCredited)
+      .sort((a, b) => raidPoints(b, config) - raidPoints(a, config))
+      .slice(0, minimum)
+    if (best.length < minimum) return { records: asMarked, shown: all }
+    // The raids they missed pay the same as the ones they made.
+    const made = asMarked.filter(isCredited).length
+    const length = Math.max(minimum, made, Math.min(all.events.length, raids.teamRaidDays ?? Infinity))
+    const fullWeek = Array.from({ length }, (_, raid) => best[raid % minimum])
+    return {
+      records: sumPoints(fullWeek, config) >= sumPoints(asMarked, config) ? fullWeek : asMarked,
+      // Sorted best first, so this drops the raids they did not need.
+      shown: { ...all, events: all.events.slice(0, made) },
+    }
+  }
+
+  let withMinimum: CreditedRaids
   if (config.attendance_type === 'points-per-raid') {
-    withMinimum.records = weeks.flatMap((_, i) => {
-      const best = recordsOf([enoughRaids[i]]).filter(isCredited)
-        .sort((a, b) => raidPoints(b, config) - raidPoints(a, config))
-        .slice(0, minimum)
-      if (best.length < minimum) return recordsOf([allRaids[i]])
-      // The raids they missed pay the same as the ones they made.
-      return Array.from({ length: Math.max(minimum, allRaids[i].events.length) }, (_, raid) => best[raid % minimum])
-    })
-    withMinimum.totalRaids = standard.totalRaids
-    withMinimum.score = calculateAttendanceScore(withMinimum.records, withMinimum.totalRaids, config)
+    const paid = weeks.map((_, i) => payWeek(allRaids[i], enoughRaids[i]))
+    const paidRecords = paid.flatMap(week => week.records)
+    withMinimum = {
+      ...credit(paid.map(week => week.shown)),
+      records: paidRecords,
+      totalRaids: standard.totalRaids,
+      score: calculateAttendanceScore(paidRecords, standard.totalRaids, config),
+    }
+  } else {
+    withMinimum = credit(enoughRaids)
   }
 
   const gain = withMinimum.score - standard.score
@@ -552,6 +578,7 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     fillIns,
     config,
     weeklyCap: input.weeklyAttendanceCap || undefined,
+    teamRaidDays: input.teamRaidDays || undefined,
     weekResetDay: resetDay,
   })
 

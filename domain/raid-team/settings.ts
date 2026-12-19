@@ -91,6 +91,14 @@ export function resolveRaidDays(
     .filter((d): d is number => d != null)
 }
 
+/** How many days a week a team raids: its own raid days over the guild's. */
+export function countTeamRaidDays(
+  guildSettings: RaidDaySettings,
+  teamOverride: RaidDaysOverride | null | undefined
+): number {
+  return resolveRaidDays(guildSettings, teamOverride).length || guildSettings.raid_days_per_week
+}
+
 /**
  * Resolve the full raid day settings object (for UI display).
  */
