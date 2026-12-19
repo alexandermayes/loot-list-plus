@@ -2,6 +2,7 @@
 
 import { parseDay } from '@/utils/date'
 import { createClient } from '@/utils/supabase/client'
+import { assertRead } from '@/utils/supabase/assert-read'
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import ItemLink from '@/app/components/ItemLink'
 import { useGuildContext } from '@/app/contexts/GuildContext'
@@ -20,7 +21,7 @@ import { FileSearchIcon } from '@hugeicons/core-free-icons'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import type { LootHistoryEntry } from '@/app/api/loot-history/route'
 import PlayerLootModal from './PlayerLootModal'
-import { LOOT_HISTORY_LOAD_ERROR } from './load-errors'
+import { LOOT_HISTORY_LOAD_ERROR, RAID_LISTS_LOAD_ERROR } from './load-errors'
 import { Card } from '@/components/ui/card'
 import { classTextColor } from '@/lib/class-text-color'
 
@@ -92,6 +93,8 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
   const [hasMore, setHasMore] = useState(true)
   const [total, setTotal] = useState(0)
   const [raidTiers, setRaidTiers] = useState<RaidTier[]>([])
+  const [raidTiersRead, setRaidTiersRead] = useState<'ok' | 'failed' | 'retrying'>('ok')
+  const raidTiersRequestRef = useRef(0)
 
   // Filters
   const [filterPhase, setFilterPhase] = useState<number | 'all'>('all')
@@ -209,6 +212,7 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
 
   const loadRaidTiers = useCallback(async () => {
     if (!activeGuild) return
+    const request = ++raidTiersRequestRef.current
 
     // Load every guild expansion's tiers so the Phase dropdown can list all
     // content phases that have loot, and the Raid dropdown can scope to them.
@@ -216,17 +220,27 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
 
     if (expansionIds.length === 0) {
       setRaidTiers([])
+      setRaidTiersRead('ok')
       return
     }
 
-    const { data } = await supabase
-      .from('raid_tiers')
-      .select('id, name, expansion_id, phase')
-      .in('expansion_id', expansionIds)
-      .order('name')
-
-    if (data) {
-      setRaidTiers(data)
+    setRaidTiersRead(read => read === 'ok' ? 'ok' : 'retrying')
+    try {
+      const result = await supabase
+        .from('raid_tiers')
+        .select('id, name, expansion_id, phase')
+        .in('expansion_id', expansionIds)
+        .order('name')
+      assertRead(result)
+      if (request !== raidTiersRequestRef.current) return
+      setRaidTiers(result.data ?? [])
+      setRaidTiersRead('ok')
+    } catch (error) {
+      if (request !== raidTiersRequestRef.current) return
+      console.error('Error loading raid tiers:', error)
+      // Keep what an earlier read found, but never another guild's raids.
+      setRaidTiers(tiers => tiers.filter(t => expansionIds.includes(t.expansion_id)))
+      setRaidTiersRead('failed')
     }
   }, [activeGuild, guildExpansions, supabase])
 
@@ -335,7 +349,23 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
     )
   }
 
+  // One press is enough when both reads failed.
+  const handleRetry = () => {
+    fetchHistory()
+    if (raidTiersRead === 'failed') loadRaidTiers()
+  }
+
   const waiting = loading && entries.length === 0
+
+  // The history does not need these lists, so only the lists say they failed.
+  const raidListsError = raidTiersRead !== 'ok' && (
+    <div role="alert" className="mt-3 flex flex-wrap items-center gap-3">
+      <Text size="sm" color="muted">{RAID_LISTS_LOAD_ERROR}</Text>
+      <Button variant="outline" size="sm" onClick={loadRaidTiers} loading={raidTiersRead === 'retrying'}>
+        Try again
+      </Button>
+    </div>
+  )
 
   return (
     <div className="space-y-6">
@@ -449,6 +479,8 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
           </div>
         </div>
 
+        {raidListsError}
+
         {/* Clear Filters */}
         {hasActiveFilters && (
           <div className="mt-3 pt-3 border-t border-border">
@@ -463,7 +495,7 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
       {waiting ? (
         <TableSkeleton />
       ) : loadFailed ? (
-        <ErrorState message={LOOT_HISTORY_LOAD_ERROR} onRetry={() => fetchHistory()} variant="card" size="lg" />
+        <ErrorState message={LOOT_HISTORY_LOAD_ERROR} onRetry={handleRetry} variant="card" size="lg" />
       ) : entries.length === 0 ? (
         <EmptyState
           icon={FileSearchIcon}
@@ -596,6 +628,7 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
           classColor={selectedPlayer.character_class_color}
           availablePhases={availablePhases}
           initialPhase={filterPhase}
+          phasesError={raidListsError}
         />
       )}
     </div>
