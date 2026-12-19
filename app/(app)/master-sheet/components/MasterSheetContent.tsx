@@ -266,7 +266,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [awardRefresh, setAwardRefresh] = useState(0)
   const handledAwardRefresh = useRef(0)
   const sheetLoadPending = useRef(false)
-  const { activeTeamId, activeTeam, teams, hasTeams, setTeam } = useRaidTeam()
+  const {
+    activeTeamId, activeTeam, teams, hasTeams, setTeam,
+    loading: teamsLoading, loadFailed: teamsFailed, retry: retryTeams,
+  } = useRaidTeam()
 
   // Set page title
   useEffect(() => {
@@ -737,6 +740,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   }, [guildLoading, activeGuild, activeCharacter, canManageLoot, setupReload])
 
   const retrySetup = () => {
+    if (teamsFailed) retryTeams()
     setInitialLoading(true)
     setSetupReload(n => n + 1)
   }
@@ -808,6 +812,14 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       }
 
       if (!inBackground) setContentLoading(true)
+      // Without the teams this would rank every team's raiders together. It runs
+      // again once they are known.
+      if (teamsLoading) return
+      if (teamsFailed) {
+        setAllItemRankings([])
+        setContentLoading(false)
+        return
+      }
 
       try {
         // Get all loot items for all active tiers in this phase. D-19: the
@@ -1159,7 +1171,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
     void loadAllRankings().finally(() => { if (!stale) sheetLoadPending.current = false })
     return () => { stale = true }
-  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, awardRefresh, sheetReload])
+  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, teamsLoading, teamsFailed, awardRefresh, sheetReload])
 
   // Refresh Wowhead tooltips after items are loaded
   // Uses centralized debounced refresh to prevent excessive API calls
@@ -1178,7 +1190,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .filter(t => t.is_guild_active !== false)
         .map(t => t.id)
 
-      if (viewMode !== 'aggregate' || selectedPhase === null || !guildId || !canManageLoot || activeTierIds.length === 0) {
+      if (viewMode !== 'aggregate' || selectedPhase === null || !guildId || !canManageLoot || activeTierIds.length === 0 || teamsLoading || teamsFailed) {
         return
       }
 
@@ -1201,7 +1213,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
     loadAggregateData()
     return () => { stale = true }
-  }, [viewMode, selectedPhase, phaseTiers, guildId, canManageLoot, activeTeamId, aggregateReload])
+  }, [viewMode, selectedPhase, phaseTiers, guildId, canManageLoot, activeTeamId, teamsLoading, teamsFailed, aggregateReload])
 
   // Handle phase switching from query params. Each link is followed once, so
   // choosing another phase afterwards is not undone.
@@ -1738,7 +1750,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               {canManageLoot && (
                 <Button
                   onClick={handleExportToGargul}
-                  disabled={contentLoading || raidTiers.length === 0 || isExporting}
+                  disabled={contentLoading || teamsLoading || teamsFailed || raidTiers.length === 0 || isExporting}
                   loading={isExporting}
                   loadingText="Exporting..."
                   className="flex-1 sm:flex-none bg-accent hover:bg-accent/90 text-accent-foreground border-0 shadow-lg"
@@ -1976,7 +1988,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         <div className="px-4 sm:px-6 lg:px-8 pt-1.5 pb-6 space-y-6">
 
         {/* Content Loading State */}
-        {(initialLoading || contentLoading || !contentReady) ? (
+        {(initialLoading || teamsLoading || contentLoading || !contentReady) ? (
           <MasterSheetContentSkeleton />
         ) : (
         <div className="animate-fade-in">
@@ -2044,6 +2056,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             {/* Aggregate View (Officer Only) */}
             {noRaidTiers ? (
               <NoRaidsEmptyState game={getGuildGame(activeGuild)} />
+            ) : teamsFailed ? (
+              <ErrorState message={SHEET_LOAD_ERROR} onRetry={retryTeams} variant="card" size="lg" />
             ) : viewMode === 'aggregate' && canManageLoot ? (
               aggregateFailed ? (
                 <ErrorState message={SHEET_LOAD_ERROR} onRetry={() => setAggregateReload(n => n + 1)} variant="card" size="lg" />
@@ -2107,7 +2121,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         )}
 
         {/* Legend (rankings view only, hidden during loading to prevent CLS) */}
-        {viewMode === 'rankings' && contentReady && !initialLoading && !contentLoading && !setupFailed && !sheetFailed && (
+        {viewMode === 'rankings' && contentReady && !initialLoading && !contentLoading && !setupFailed && !teamsFailed && !sheetFailed && (
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <p className="text-foreground-muted text-12">

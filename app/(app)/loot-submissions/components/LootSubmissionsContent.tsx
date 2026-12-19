@@ -250,14 +250,15 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   const { activeGuild, loading: guildLoading, hasPermission } = useGuildContext()
   const { showNotification } = useNotification()
   const { confirm, ConfirmDialog } = useConfirm()
-  const { activeTeamId, teams, hasTeams, setTeam } = useRaidTeam()
+  const { activeTeamId, teams, hasTeams, setTeam, loading: teamsLoading, loadFailed: teamsFailed, retry: retryTeams } = useRaidTeam()
   // Kept with its team, so one team's members never filter another team's lists.
   const [teamMembers, setTeamMembers] = useState<{ teamId: string; ids: Set<string> } | null>(null)
-  const [teamFailed, setTeamFailed] = useState(false)
+  const [teamMembersFailed, setTeamMembersFailed] = useState(false)
   const teamCharacterIds = activeTeamId && teamMembers?.teamId === activeTeamId ? teamMembers.ids : null
-  // Until the team's members are known the lists below cannot be scoped to it,
-  // and neither can the bulk deletes.
-  const teamPending = Boolean(activeTeamId) && !teamCharacterIds
+  // Until the guild's teams and the picked team's members are known the lists
+  // below cannot be scoped, and neither can the bulk deletes.
+  const teamFailed = teamsFailed || teamMembersFailed
+  const teamPending = teamsLoading || (Boolean(activeTeamId) && !teamCharacterIds)
 
   useEffect(() => {
     document.title = 'LootList+ • Loot Submissions'
@@ -286,7 +287,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
 
   // Fetch team member character IDs when a team is selected
   useEffect(() => {
-    setTeamFailed(false)
+    setTeamMembersFailed(false)
     if (!activeTeamId) return
     let stale = false
     const supabaseClient = createClient()
@@ -297,7 +298,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       .then(({ data }: { data: { character_id: string }[] | null }) => {
         if (stale) return
         if (data) setTeamMembers({ teamId: activeTeamId, ids: new Set(data.map(m => m.character_id)) })
-        else setTeamFailed(true)
+        else setTeamMembersFailed(true)
       })
     return () => { stale = true }
   }, [activeTeamId, reloadKey])
@@ -458,6 +459,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   }, [activePhase, guildId, activeGuild?.active_expansion_id, loadSubmissions, reloadKey])
 
   const retryLists = () => {
+    if (teamsFailed) retryTeams()
     if (initialLoadRef.current) {
       setReloadKey(n => n + 1)
     } else {
