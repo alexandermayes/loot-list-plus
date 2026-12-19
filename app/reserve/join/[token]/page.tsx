@@ -1480,7 +1480,7 @@ export default function ReserveJoinPage() {
             <p className="text-xs text-muted-foreground/50 text-center md:text-right">
               Made with love by{' '}
               <a
-                href="https://discord.gg/JNJewThYAB"
+                href="https://yikesgaming.com"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-muted-foreground hover:text-foreground transition-colors"
