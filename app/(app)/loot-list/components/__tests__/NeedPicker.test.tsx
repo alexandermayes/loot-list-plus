@@ -68,6 +68,9 @@ function setContexts(overrides: Record<string, unknown> = {}) {
   }
 }
 
+// Unsent picks are kept on the device, so each test starts without any.
+beforeEach(() => window.localStorage.clear())
+
 describe('NeedPicker tracer (D-11, D-27)', () => {
   beforeEach(() => setContexts())
 
@@ -218,7 +221,7 @@ describe('NeedPicker rows (D-16, D-04)', () => {
   it('shows the default-list helper for a spec with a default and no saved list', () => {
     render(<NeedPicker />)
 
-    expect(screen.getByText('We picked these for Mage Mage. Tap a row to change it.')).toBeInTheDocument()
+    expect(screen.getByText('We picked these for Mage. Tap a row to change it.')).toBeInTheDocument()
   })
 
   it('opens five empty rows with the no-default helper for a spec without a default', () => {
@@ -541,7 +544,13 @@ describe('NeedPicker server budget refusal (D-07, DISC-03)', () => {
 // 04-20 Task 2: status block and the approved read-only state
 // ---------------------------------------------------------------------------
 
-type Submission = { id: string; status: string; review_notes?: string | null; change_rejected_at?: string | null }
+type Submission = {
+  id: string
+  status: string
+  submitted_at?: string | null
+  review_notes?: string | null
+  change_rejected_at?: string | null
+}
 const submissionWith = (status: string, extra: Partial<Submission> = {}): Submission => ({
   id: 'sub-1',
   status,
@@ -552,10 +561,41 @@ const submissionWith = (status: string, extra: Partial<Submission> = {}): Submis
 const statusRegion = () => screen.getAllByRole('status').find((node) => node.hasAttribute('data-need-status'))
 
 describe('NeedPicker status block (D-11, D-27)', () => {
-  it('shows no status block before a first submit', () => {
-    setSaved(MAGE_DEFAULT)
+  beforeEach(() => setContexts())
+
+  it('before a first submit: says the filled rows have not been sent (LL-04)', () => {
     render(<NeedPicker />)
 
+    const region = statusRegion()!
+    expect(within(region).getByText('Draft')).toBeInTheDocument()
+    expect(within(region).getByText('Not sent yet. Tap Looks right to send these to officers.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Looks right' })).toBeInTheDocument()
+  })
+
+  it('a draft that never went out names Save my 5 when that is the button', () => {
+    setSaved(EIGHT_POINTS, { submission: submissionWith('draft') })
+    render(<NeedPicker />)
+
+    expect(within(statusRegion()!).getByText('Not sent yet. Save your 5 to send it to officers.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save my 5' })).toBeInTheDocument()
+  })
+
+  it('a draft of a list officers have seen reads as changed, not as never sent', () => {
+    setSaved(EIGHT_POINTS, { submission: submissionWith('draft', { submitted_at: '2026-12-01T00:00:00Z' }) })
+    render(<NeedPicker />)
+
+    expect(within(statusRegion()!).getByText('You changed your 5. Save to send it to officers.')).toBeInTheDocument()
+  })
+
+  it('five empty rows have nothing to send, so no status block', () => {
+    setContexts()
+    hoisted.guild.current = {
+      ...hoisted.guild.current,
+      activeCharacter: { id: 'char-1', name: 'Testchar', class: { id: 'x', name: 'Nobody', color_hex: '#fff' }, spec: null },
+    }
+    render(<NeedPicker />)
+
+    expect(screen.getByText('Pick the five gear needs you want most.')).toBeInTheDocument()
     expect(statusRegion()).toBeUndefined()
   })
 
