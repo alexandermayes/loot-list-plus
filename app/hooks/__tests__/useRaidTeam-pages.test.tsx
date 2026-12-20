@@ -19,7 +19,7 @@ type Row = Record<string, unknown>
 const state = vi.hoisted(() => ({
   teams: 'ok' as 'ok' | 'failed' | 'none',
   /** Red's own raid days; null follows the guild's Tuesday and Thursday. */
-  redDays: null as { raid_days_per_week: number; first_raid_day: number; second_raid_day: null } | null,
+  redDays: null as { raid_days_per_week: number; first_raid_day: number; second_raid_day: number | null } | null,
   /** Each team's own number of attendance weeks; null follows the guild's 4. */
   weeks: { red: null, blue: null } as Record<'red' | 'blue', number | null>,
   query: '',
@@ -473,6 +473,33 @@ describe('a raider on no team, who backs up both teams', () => {
       const row = (await screen.findByRole('rowheader', { name: 'Cass' })).closest('tr')!
       expect(within(row).getByText('4.00')).toBeInTheDocument()
     })
+
+    // Red raids two days a week, so the third raid is a bonus Cass did not need. Both score 12 if it is paid.
+    const twoDays = { raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4 }
+    const pointsPerRaid = () => {
+      const row = { ...(tables.guild_settings as Row), attendance_type: 'points-per-raid', max_attendance_bonus: 12, signup_weight: 0 }
+      tables.guild_settings = row
+      api['/api/guild-settings'] = { settings: row }
+      tables.expansions = { ...expansion, ...twoDays, raid_days_per_week: 3, third_raid_day: 6 }
+      state.redDays = twoDays
+      // Cass is on Red here, not a backup for both teams.
+      tables.raid_team_members = [...(tables.raid_team_members as Row[]), { character_id: 'char-c', raid_team_id: 'red' }]
+    }
+
+    it.each(places.slice(0, 2))('gives a raider the same points on the Master Sheet %s', async (_name, teams, team) => {
+      set(2, teams)
+      pointsPerRaid()
+      await open(MasterSheetContent, team)
+      await waitFor(() => expect(document.body.textContent).toMatch(/Cass58\.00/), { timeout: 5000 })
+    }, 15_000)
+
+    it.each(places.slice(0, 2))('gives a raider the same points on Attendance %s', async (_name, teams, team) => {
+      set(2, teams)
+      pointsPerRaid()
+      await open(AttendanceContent, team)
+      const row = (await screen.findByRole('rowheader', { name: 'Cass' })).closest('tr')!
+      await waitFor(() => expect(within(row).getByText('8.00')).toBeInTheDocument())
+    }, 15_000)
 
     it('gives two of three raids two thirds of the credit when the setting is blank', async () => {
       set(null, 'none')

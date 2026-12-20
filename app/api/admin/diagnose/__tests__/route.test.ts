@@ -65,4 +65,26 @@ describe('GET /api/admin/diagnose', () => {
     expect(res.status).toBe(200)
     expect((await res.json()).attendance.computed_score).toMatchObject(expected)
   })
+
+  it.each([
+    ["its own two raid days", { raid_days_per_week: 2 }, 8],
+    ["the guild's three raid days", null, 12],
+  ])('pays a full week for a team with %s', async (_name, raid_days_override, score) => {
+    state.tables = {
+      characters: [{ id: 'char-1', name: 'Aldra', user_id: 'user-1', class: { name: 'Mage' } }],
+      character_guild_memberships: [{ character_id: 'char-1', guild_id: 'guild-1', role: 'Member', is_active: true, joined_at: null }],
+      guild_settings: [{
+        guild_id: 'guild-1', rolling_attendance_weeks: 4, max_attendance_bonus: 12, attendance_type: 'points-per-raid',
+        raid_days_per_week: 3, first_raid_day: null, second_raid_day: null, weekly_attendance_minimum: 2,
+      }],
+      guilds: [{ id: 'guild-1', active_expansion_id: null }],
+      raid_team_members: [{ character_id: 'char-1', guild_id: 'guild-1', raid_team_id: 'red', raid_teams: { raid_days_override } }],
+      raid_events: NIGHTS.flat().map(date => ({ id: date, guild_id: 'guild-1', raid_date: date, is_skipped: false, raid_team_id: 'red', is_bonus: true })),
+      attendance_records: NIGHTS.flatMap(week => week.slice(0, 2)).map(date => ({
+        character_id: 'char-1', raid_event_id: date, attended: true, signed_up: true, no_call_no_show: false, status: 'attended',
+      })),
+    }
+    const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
+    expect((await res.json()).attendance.computed_score.score).toBe(score)
+  })
 })

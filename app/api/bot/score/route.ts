@@ -169,6 +169,7 @@ export async function GET(request: Request) {
       raidDays,
       raidStartDate: expansion?.raid_start_date ?? undefined,
       raiderTeamId,
+      teamRaidDays: raiderTeamId ? raidDays.length || raidDaySource.raid_days_per_week || undefined : undefined,
       weekResetDay: settings.week_reset_day,
     })
 

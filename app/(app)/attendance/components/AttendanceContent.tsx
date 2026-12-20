@@ -16,6 +16,7 @@ import { getWclReportUrl } from '@/lib/warcraftlogs'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { parseDate, toDateString } from '@/utils/date'
 import { isDateScheduled } from '@/domain/raid-team/schedule-history'
+import { countTeamRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { TeamSelector } from '@/app/components/TeamSelector'
@@ -696,7 +697,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         // Load guild-wide attendance data (includes score for all characters)
         // Pass filteredRaidEvents (schedule-filtered) so computeAttendance matches the overview
-        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, raidDays as number[], raidStartDate, weeks, isStale)
+        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, raidDays as number[], raidStartDate, weeks, isStale)
       } catch (error) {
         if (isStale()) return
         console.error('Failed to load attendance data:', error)
@@ -714,7 +715,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     return () => { stale = true }
   }, [user, activeTeamId, teamsLoading, teamsFailed, reloadKey])
 
-  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId?: string, raidDays: number[] = [], raidStartDate: string | null = null, rollingWeeks?: number, isStale: () => boolean = () => false) => {
+  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId: string, guildRaidDays: RaidDaySettings, raidDays: number[], raidStartDate: string | null, rollingWeeks: number, isStale: () => boolean) => {
       const raidEventIds = raidEvents.map(r => r.id)
       const raidDaysPerWeek = raidDays.length || settings?.raid_days_per_week || 2
       // The engine must score the same rolling window this page fetched with.
@@ -727,6 +728,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       // A team's week never counts more raids than its raid days. The guild's
       // weekly minimum is applied by the engine, with or without a team.
       const weeklyCap = activeTeamId ? raidDaysPerWeek : undefined
+      const teamRaidDays = (teamId: string | null) =>
+        teamId ? countTeamRaidDays(guildRaidDays, teams.find(t => t.id === teamId)?.raid_days_override) : undefined
 
       // Types for the two paginated attendance reads
       type AttendanceRow = {
@@ -939,6 +942,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           weeklyAttendanceCap: weeklyCap,
           weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
           raiderTeamId,
+          teamRaidDays: teamRaidDays(raiderTeamId),
         })
 
         return {
@@ -1005,6 +1009,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               weeklyAttendanceCap: weeklyCap,
               weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
               raiderTeamId,
+              teamRaidDays: teamRaidDays(raiderTeamId),
             })
             setAttendanceScore(result.score)
             setTrackedRaidCount(result.raidsInWindow)
