@@ -330,7 +330,7 @@ export default function ComparePage() {
               What&apos;s the bracket system?
             </h3>
             <p>
-              Raiders rank 50 items. The top slots are organized into brackets with allocation point limits. Reserved items (the big ones, weapons, tier tokens) cost more points. Limited items cost less. Raiders have to make real choices instead of putting every weapon in their top 5. A loot council thinks the same way: &quot;You can&apos;t have everything, so tell me what you actually care about.&quot;
+              Raiders get 50 ranks with up to two items on each. The top ranks are organized into brackets with allocation point limits. Reserved items (the big ones, weapons, tier tokens) cost more points. Limited items cost less. Raiders have to make real choices instead of putting every weapon in their top 5. A loot council thinks the same way: &quot;You can&apos;t have everything, so tell me what you actually care about.&quot;
             </p>
 
             {/* Q11 */}

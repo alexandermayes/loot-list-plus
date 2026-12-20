@@ -20,7 +20,7 @@ export default function TermsOfServicePage() {
           Terms of Service
         </Heading>
         <Text color="secondary" className="mb-8">
-          Last updated: May 12, 2026
+          Last updated: December 20, 2026
         </Text>
 
         <div className="space-y-8 text-foreground">
@@ -45,7 +45,7 @@ export default function TermsOfServicePage() {
                 <Text>Create and manage World of Warcraft character profiles</Text>
               </li>
               <li>
-                <Text>Submit ranked loot priority lists (up to 50 items across multiple brackets)</Text>
+                <Text>Submit ranked loot priority lists (50 ranks across multiple brackets, with up to two items per rank)</Text>
               </li>
               <li>
                 <Text>Import gear and best-in-slot lists from external tools like WowSims</Text>

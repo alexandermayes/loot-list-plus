@@ -10,7 +10,7 @@ import { trackClientEvent } from '@/utils/analytics/client'
 type CellValue = boolean | string
 
 const features: { name: string; tip: string; lootlist: CellValue; tmb: CellValue; dkp: CellValue; epgp: CellValue; council: CellValue }[] = [
-  { name: 'Ranked loot lists', tip: 'Raiders rank up to 50 items, most wanted first. Officers see what everyone wants.', lootlist: true, tmb: true, dkp: false, epgp: false, council: false },
+  { name: 'Ranked loot lists', tip: 'Raiders rank the items they want from 50 down to 1. Officers see what everyone wants.', lootlist: true, tmb: true, dkp: false, epgp: false, council: false },
   { name: 'Automated scoring', tip: 'A 7-component formula works out who should get each item, using rank, attendance, role, and more.', lootlist: true, tmb: false, dkp: true, epgp: true, council: false },
   { name: 'Attendance feeds the loot score', tip: 'TMB does track attendance (percentages, decay, Warcraft Logs import) but only displays it next to a raider\'s name. In LootList+ it is a weighted component of the score itself.', lootlist: true, tmb: 'shown only', dkp: true, epgp: true, council: false },
   { name: 'Score breakdown per item', tip: 'Every raider can see why they\'re ranked #1 or #5 for any item, component by component.', lootlist: true, tmb: false, dkp: false, epgp: false, council: false },
