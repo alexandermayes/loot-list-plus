@@ -25,7 +25,8 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
-import { getExpansionDisplayName } from '@/utils/expansionVisuals'
+import { getExpansionDisplayName, getExpansionVisuals } from '@/utils/expansionVisuals'
+import { Scene } from '@/app/components/Scene'
 import { GAME_VERSION_LABELS, resolveSignupExpansion, DEFAULT_SIGNUP_GAME } from '@/domain/expansion/game'
 import type { GameVersion } from '@/domain/expansion/game'
 import { LOOT_STYLE_PRESETS, isLootStyleId, type LootStyleId } from '@/domain/guild/loot-style-presets'
@@ -69,9 +70,9 @@ const EXPANSIONS = [
 
 // The two game version tiles shown first at signup (D-04). WoW Forever is
 // listed first and is the signup default (D-07).
-const GAME_VERSION_TILES: Array<{ id: GameVersion; name: string; image: string }> = [
-  { id: 'forever', name: GAME_VERSION_LABELS.forever, image: '/images/expansions/ForeverLogo.webp' },
-  { id: 'classic', name: GAME_VERSION_LABELS.classic, image: '/images/expansions/WoWlogo.webp' },
+const GAME_VERSION_TILES: Array<{ id: GameVersion; name: string; image: string; scene: string }> = [
+  { id: 'forever', name: GAME_VERSION_LABELS.forever, image: '/images/expansions/ForeverLogo.webp', scene: getExpansionVisuals('Forever').sceneUrl! },
+  { id: 'classic', name: GAME_VERSION_LABELS.classic, image: '/images/expansions/WoWlogo.webp', scene: getExpansionVisuals('Classic').sceneUrl! },
 ]
 
 export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServerId, suggestedName, initialGame = DEFAULT_SIGNUP_GAME }: CreateGuildModalProps) {
@@ -495,7 +496,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                     disabled={!canAccess}
                     className={`flex items-center gap-2 px-4 py-2 rounded-full text-12 font-medium transition-colors shrink-0 ${
                       isCompleted
-                        ? 'bg-accent text-foreground'
+                        ? 'bg-muted text-foreground hover:bg-border'
                         : isCurrent
                           ? 'bg-primary text-primary-foreground'
                           : canAccess
@@ -504,7 +505,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                     }`}
                   >
                     {isCompleted ? (
-                      <HugeiconsIcon icon={Tick01Icon} size={16} />
+                      <HugeiconsIcon icon={Tick01Icon} size={16} className="text-accent" />
                     ) : step === 'discord' ? (
                       <HugeiconsIcon icon={Link01Icon} size={16} />
                     ) : step === 'details' ? (
@@ -771,7 +772,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                   {/* Game version */}
                   <div>
                     <Label className="mb-2">Game version</Label>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    <div className="grid grid-cols-2 gap-3">
                       {GAME_VERSION_TILES.map((tile) => (
                         <div key={tile.id} className="relative group">
                           <Button
@@ -780,12 +781,13 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                             aria-pressed={game === tile.id}
                             className="flex flex-col items-center gap-1 w-full h-auto p-0 !ring-0 !outline-none"
                           >
-                            <div className={`relative aspect-square w-full rounded-lg overflow-hidden border-2 transition-colors ${
+                            <div className={`relative aspect-video w-full rounded-lg overflow-hidden border-2 transition-colors ${
                               game === tile.id
                                 ? 'border-accent ring-2 ring-accent/30'
                                 : 'border-border-strong hover:border-foreground-muted'
                             }`}>
-                              <img src={tile.image} alt={tile.name} className="w-full h-full object-contain p-2" />
+                              <Scene src={tile.scene} sizes="(min-width: 640px) 280px, 50vw" className="object-right" />
+                              <img src={tile.image} alt={tile.name} className="relative w-full h-full object-contain p-3 sm:p-4" />
                             </div>
                             <span className={`text-11 font-medium text-center leading-tight transition-colors ${
                               game === tile.id ? 'text-accent' : 'text-muted-foreground'
@@ -818,7 +820,8 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                                     ? 'border-accent ring-2 ring-accent/30'
                                     : 'border-border-strong hover:border-foreground-muted'
                               }`}>
-                                <img src={exp.image} alt={exp.name} className="w-full h-full object-contain p-2" />
+                                <Scene src={getExpansionVisuals(exp.id).sceneUrl!} sizes="(min-width: 640px) 112px, 33vw" className="object-[78%_50%]" />
+                                <img src={exp.image} alt={exp.name} className="relative w-full h-full object-contain p-1.5" />
                               </div>
                               <span className={`text-11 font-medium text-center leading-tight transition-colors ${
                                 !exp.available
