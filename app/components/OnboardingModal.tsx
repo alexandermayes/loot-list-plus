@@ -7,6 +7,7 @@ import { ArrowRight01Icon, Cancel01Icon } from '@hugeicons/core-free-icons'
 import { Modal, ModalTitle, ModalBody, ModalFooter } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
+import { HeadlineWord } from '@/components/ui/typography'
 import { onboardingSlides, type OnboardingListMode } from '@/lib/onboarding'
 import { cn } from '@/lib/utils'
 
@@ -105,7 +106,7 @@ export default function OnboardingModal({
             const isCurrent = i === step
             const title = (
               <>
-                {s.title} <span className="font-wow font-normal text-accent">{s.highlight}</span>
+                {s.title} <HeadlineWord>{s.highlight}</HeadlineWord>
               </>
             )
             const titleClass = 'text-24 sm:text-28 font-bold [overflow-wrap:anywhere]'
