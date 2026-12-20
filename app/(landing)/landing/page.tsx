@@ -21,7 +21,7 @@ function getRecentFeatures(): string {
 }
 
 export const metadata: Metadata = {
-  title: { absolute: 'Loot Lists, Attendance & Loot Score Tracking | LootList+' },
+  title: { absolute: 'LootList+: Loot Lists, Attendance & Loot Scores for WoW Guilds' },
   description: 'Rank loot lists, track attendance, and see who has priority on each item for your World of Warcraft guild. Create your guild free with Discord.',
   alternates: {
     canonical: 'https://www.getlootlist.com',

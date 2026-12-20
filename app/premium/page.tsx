@@ -8,7 +8,7 @@ import PremiumFeatures from '@/app/components/landing/PremiumFeatures'
 import PremiumPricing from '@/app/components/landing/PremiumPricing'
 
 export const metadata: Metadata = {
-  title: 'LootList+ Premium: Raid Teams & Activity Feed',
+  title: { absolute: 'LootList+ Premium: Raid Teams & Activity Feed' },
   description:
     'Upgrade your guild to LootList+ Premium: run multiple raid teams with separate schedules and attendance, get a full officer activity feed, and host reserve runs for pugs.',
   alternates: {

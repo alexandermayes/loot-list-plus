@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 // export metadata. This server layout supplies a unique title/description and
 // canonical for the route (previously it fell back to the generic site default).
 export const metadata: Metadata = {
-  title: 'LootList+ Changelog: Recent Updates',
+  title: { absolute: 'LootList+ Changelog: Recent Updates' },
   description:
     'Recent LootList+ releases: new features, fixes, and improvements. See what shipped and when.',
   alternates: {

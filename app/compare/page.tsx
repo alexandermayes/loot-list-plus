@@ -5,7 +5,7 @@ import LandingCTA from '@/app/components/landing/LandingCTA'
 import LandingFooter from '@/app/components/landing/LandingFooter'
 
 export const metadata: Metadata = {
-  title: 'LootList+ vs TMB, DKP, EPGP, Suicide Kings and Loot Council',
+  title: { absolute: 'LootList+ vs TMB, DKP, EPGP, Suicide Kings and Loot Council' },
   description:
     'Feature-by-feature comparison of LootList+, That\'s My BiS, DKP, EPGP, Suicide Kings, and loot council: ranked lists, attendance tracking, and computed loot priority.',
   keywords: [

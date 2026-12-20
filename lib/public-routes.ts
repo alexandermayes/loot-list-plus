@@ -52,6 +52,8 @@ export function isPublicPathname(pathname: string): boolean {
     || pathname.startsWith('/reserve/')
     || pathname === '/research'
     || pathname.startsWith('/research/')
+    || pathname === '/docs'
+    || pathname.startsWith('/docs/')
     || pathname === '/customers'
     || pathname.startsWith('/customers/')
   )

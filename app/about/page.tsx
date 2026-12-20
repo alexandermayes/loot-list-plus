@@ -6,7 +6,7 @@ import LandingFooter from '@/app/components/landing/LandingFooter'
 const APP_URL = 'https://www.lootlistplus.com'
 
 export const metadata: Metadata = {
-  title: 'About LootList+: Built by a World of Warcraft Guild',
+  title: { absolute: 'About LootList+: Built by a World of Warcraft Guild' },
   description:
     'LootList+ was built by a World of Warcraft guild to replace its loot spreadsheets. Raiders rank what they want, attendance counts, and everyone can see the scores.',
   alternates: {
