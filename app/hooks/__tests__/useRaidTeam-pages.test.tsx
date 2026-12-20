@@ -7,7 +7,7 @@ import { GET as getAddonExport } from '@/app/api/addon/export-string/route'
 import { GET as getAddonGuildData } from '@/app/api/addon/guild-data/route'
 import { GET as getBotScore } from '@/app/api/bot/score/route'
 import type { RaidDaysOverride } from '@/domain/raid-team/types'
-import { getAttendanceWindowStart } from '@/domain/scoring'
+import { calculateAttendanceScore, getAttendanceWindowStart } from '@/domain/scoring'
 import { parseDate, toDateString } from '@/utils/date'
 import AttendanceContent from '../../(app)/attendance/components/AttendanceContent'
 import LootSubmissionsContent from '../../(app)/loot-submissions/components/LootSubmissionsContent'
@@ -554,6 +554,10 @@ describe('a raider on no team, who backs up both teams', () => {
     const redNights = { raid_days_per_week: 2, first_raid_day: redOne, second_raid_day: redTwo }
     const blueNights = { raid_days_per_week: 2, first_raid_day: blueOne, second_raid_day: blueTwo }
     const raidId = (week: number, night: number) => `${night < 4 ? 'red' : 'blue'}-${toDateString(dateOf(week, night))}`
+    const raidOn = (week: number, night: number) => ({
+      id: raidId(week, night), guild_id: 'guild-1', raid_date: toDateString(dateOf(week, night)),
+      is_skipped: false, is_bonus: false, raid_team_id: night < 4 ? 'red' : 'blue',
+    })
     const WEEKS = [0, 1, 2, 3]
 
     /** Aldra makes these nights of every week. */
@@ -568,10 +572,7 @@ describe('a raider on no team, who backs up both teams', () => {
       tables.expansions = {
         ...expansion, raid_days_per_week: 4, first_raid_day: redOne, second_raid_day: redTwo, third_raid_day: blueOne, fourth_raid_day: blueTwo,
       }
-      tables.raid_events = WEEKS.flatMap(week => NIGHTS.map(night => ({
-        id: raidId(week, night), guild_id: 'guild-1', raid_date: toDateString(dateOf(week, night)),
-        is_skipped: false, is_bonus: false, raid_team_id: night < 4 ? 'red' : 'blue',
-      })))
+      tables.raid_events = WEEKS.flatMap(week => NIGHTS.map(night => raidOn(week, night)))
       tables.attendance_records = WEEKS.flatMap(week => made.map(night => mark('a', raidId(week, night), { status: 'attended' })))
       tables.raid_team_members = [
         { guild_id: 'guild-1', character_id: 'char-b', raid_team_id: 'blue', raid_teams: { raid_days_override: blueNights } },
@@ -596,8 +597,9 @@ describe('a raider on no team, who backs up both teams', () => {
     const request = (url: string, authorization = '') => ({
       url: `http://localhost${url}`, nextUrl: new URL(`http://localhost${url}`), headers: new Headers(authorization ? { authorization } : {}),
     }) as never
-    /** One point for each raid the addon is told the raider made. */
-    const addonPoints = (attendance: Record<string, { records: { attended: boolean }[] }>) => attendance['char-a'].records.filter(record => record.attended).length
+    /** What the addon works out from the raids it is sent. */
+    const addonPoints = (attendance: Record<string, { records: Parameters<typeof calculateAttendanceScore>[0]; totalRaids: number }>) =>
+      calculateAttendanceScore(attendance['char-a'].records, attendance['char-a'].totalRaids, tables.guild_settings as Parameters<typeof calculateAttendanceScore>[2])
     const readPage = async (Page: () => ReactNode, text: RegExp, team: string | null = null) => {
       const { container, unmount } = render(<Page />)
       if (team !== null) {
@@ -611,7 +613,7 @@ describe('a raider on no team, who backs up both teams', () => {
       unmount()
       return points
     }
-    const scores = async () => {
+    const scores = async (teams = ['red', 'blue']) => {
       vi.stubEnv('BOT_API_KEY', 'key')
       vi.spyOn(console, 'log').mockImplementation(() => {})
       const pro = state.tier === 'pro'
@@ -619,18 +621,19 @@ describe('a raider on no team, who backs up both teams', () => {
       const guildData = await (await getAddonGuildData(request('/api/addon/guild-data?guild_id=guild-1'))).json()
       const { exportString } = await (await getAddonExport(request('/api/addon/export-string?guild_id=guild-1'))).json()
       const exported = JSON.parse(inflateRawSync(Buffer.from(exportString.replace('LLP1:1:', ''), 'base64')).toString())
-      return {
-        overview: await readPage(DashboardContent, /Standing \d+: attendance (\d+) of 20/),
-        ...Object.fromEntries(await (pro ? ['', 'red', 'blue'] : [null]).reduce<Promise<[string, number][]>>(async (read, team) => [
+      const all: Record<string, number> = {
+        overview: await readPage(DashboardContent, /Standing [\d.]+: attendance ([\d.]+) of 20/),
+        ...Object.fromEntries(await (pro ? ['', ...teams] : [null]).reduce<Promise<[string, number][]>>(async (read, team) => [
           ...await read,
           // List rank 50 plus attendance.
-          [`loot rankings ${team ?? ''}`.trim(), await readPage(MasterSheetContent, /Aldra(\d+)\.00/, team) - 50],
+          [`loot rankings ${team ?? ''}`.trim(), await readPage(MasterSheetContent, /Aldra(\d+\.\d\d)/, team) - 50],
         ], Promise.resolve([]))),
-        attendance: await readPage(AttendanceContent, /AldraMember(\d+)\.00/, pro ? '' : null),
+        attendance: await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, pro ? '' : null),
         ...(pro && { bot: bot.attendance.score }),
         'addon sync': addonPoints(guildData.attendance),
         'addon string': addonPoints(exported.attendance),
       }
+      return Object.fromEntries(Object.entries(all).map(([place, points]) => [place, Math.round(points * 100) / 100]))
     }
 
     it.each([
@@ -658,5 +661,71 @@ describe('a raider on no team, who backs up both teams', () => {
       const all = await scores()
       expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 12])))
     }, 60_000)
+
+    // The guild and Red raid on Red's two nights. Blue has three nights of its own, outside the guild's raid days.
+    describe("and Blue's are outside the guild's raid days", () => {
+      const setBlueOutside = (made: number[], team: 'blue' | null, minimum: number | null, over: Row = {}) => {
+        set(made, minimum, { max_attendance_threshold: 0.9, middle_attendance_threshold: 0.5, middle_attendance_bonus: 10, ...over })
+        const ownNights = { ...blueNights, raid_days_per_week: 3, third_raid_day: dateOf(0, 6).getDay() }
+        tables.expansions = { ...expansion, ...redNights }
+        state.redDays = null
+        state.blueDays = ownNights
+        const raidsOn = (nights: number[]) => WEEKS.flatMap(week => nights.map(night => raidOn(week, night)))
+        // Borin and Cass are marked on their team's raids, but nobody is marked on Blue's last night.
+        const marks = raidsOn(NIGHTS).map(raid => mark(raid.raid_team_id === 'blue' ? 'b' : 'c', raid.id, { status: 'attended' }))
+        // A raid with no team on Red's first night, which a Blue raider does not owe.
+        const noTeam = team ? WEEKS.map(week => ({ ...raidOn(week, 0), id: `none-${week}`, raid_team_id: null })) : []
+        tables.raid_events = [...raidsOn([...NIGHTS, 6]), ...noTeam]
+        tables.attendance_records = [
+          ...(tables.attendance_records as Row[]), ...marks, ...noTeam.map(raid => mark('c', raid.id, { status: 'attended' })),
+        ]
+        tables.raid_team_members = [
+          { guild_id: 'guild-1', character_id: 'char-b', raid_team_id: 'blue', raid_teams: { raid_days_override: ownNights } },
+          { guild_id: 'guild-1', character_id: 'char-c', raid_team_id: 'red', raid_teams: { raid_days_override: null } },
+          ...(team ? [{ guild_id: 'guild-1', character_id: 'char-a', raid_team_id: team, raid_teams: { id: team, name: 'Blue', raid_days_override: ownNights } }] : []),
+        ]
+      }
+      const everywhere = (all: object, score: number) => Object.fromEntries(Object.keys(all).map(place => [place, score]))
+
+      describe.each([
+        ['points-per-raid', null, { backup: 8, blue: 8 }],
+        ['points-per-raid', 2, { backup: 8, blue: 12 }],
+        ['linear', null, { backup: 20, blue: 13.33 }],
+        ['linear', 2, { backup: 20, blue: 20 }],
+        ['breakpoint', null, { backup: 20, blue: 10 }],
+        ['breakpoint', 2, { backup: 20, blue: 20 }],
+      ])('%s, weekly minimum %s', (attendance_type, minimum, points) => {
+        it('gives a raider on no team who makes every Red raid the same score everywhere', async () => {
+          setBlueOutside([0, 2], null, minimum, { attendance_type })
+          const all = await scores()
+          expect(all).toEqual(everywhere(all, points.backup))
+        }, 60_000)
+
+        it('gives a Blue raider who makes two of three raids the same score everywhere', async () => {
+          setBlueOutside([4, 5], 'blue', minimum, { attendance_type })
+          const all = await scores(['blue'])
+          expect(all).toEqual(everywhere(all, points.blue))
+        }, 60_000)
+      })
+
+      it("warns in Attendance about Red's raids there, not about Blue's", async () => {
+        const openAllTeams = async () => {
+          const { container, unmount } = render(<AttendanceContent />)
+          await waitFor(() => expect(screen.getByRole('combobox', { name: 'Team' })).toBeInTheDocument(), { timeout: 5000 })
+          fireEvent.change(screen.getByRole('combobox', { name: 'Team' }), { target: { value: '' } })
+          await waitFor(() => expect(container.textContent).toMatch(/AldraMember\d/), { timeout: 5000 })
+          const text = container.textContent
+          unmount()
+          return text
+        }
+        setBlueOutside([4, 5], 'blue', null)
+        expect(await openAllTeams()).not.toContain('outside your raid schedule')
+
+        const stray = { ...raidOn(0, 4), id: 'red-stray', raid_team_id: 'red' }
+        tables.raid_events = [...(tables.raid_events as Row[]), stray]
+        tables.attendance_records = [...(tables.attendance_records as Row[]), mark('c', stray.id)]
+        expect(await openAllTeams()).toContain('1 tracked raid fall outside your raid schedule')
+      }, 60_000)
+    })
   })
 })

@@ -110,4 +110,35 @@ describe('GET /api/admin/diagnose', () => {
     const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
     expect((await res.json()).attendance.computed_score.score).toBe(score)
   })
+
+  // Red raids with the guild from Tuesday to Thursday, Blue on Friday and Saturday.
+  const blueDays = { raid_days_per_week: 2, first_raid_day: 5, second_raid_day: 6 }
+  it.each([
+    ['on no team, who makes two of three raids', null, [0, 1], ['Tue', 'Wed', 'Thu'], 8, 12],
+    ['on no team, who also joins Blue once a week', null, [0, 1, 3], ['Tue', 'Wed', 'Thu'], 12, 16],
+    ["on Red, who makes only the guild's third raid day", 'red', [2], ['Tue', 'Wed', 'Thu'], 4, 12],
+    ['on Blue, who makes one of two raids', 'blue', [4], ['Fri', 'Sat'], 4, 8],
+  ])('goes by the raid days of a raider %s', async (_name, team, made, raid_days, raidsAttended, raidsInWindow) => {
+    const raids = NIGHTS.flatMap(([tuesday]) => [0, 1, 2, 3, 4].map(night => {
+      const raid_date = `2026-12-${String(Number(tuesday.slice(-2)) + night).padStart(2, '0')}`
+      return { id: raid_date, guild_id: 'guild-1', raid_date, is_skipped: false, raid_team_id: night < 3 ? 'red' : 'blue', is_bonus: false, night }
+    }))
+    state.tables = {
+      characters: [{ id: 'char-1', name: 'Aldra', user_id: 'user-1', class: { name: 'Mage' } }],
+      character_guild_memberships: [{ character_id: 'char-1', guild_id: 'guild-1', role: 'Member', is_active: true, joined_at: null }],
+      guild_settings: [{ guild_id: 'guild-1', rolling_attendance_weeks: 4, max_attendance_bonus: 4, attendance_type: 'linear', weekly_attendance_minimum: null }],
+      guilds: [{ id: 'guild-1', active_expansion_id: 'exp-1' }],
+      expansions: [{ id: 'exp-1', raid_days_per_week: 3, first_raid_day: 2, second_raid_day: 3, third_raid_day: 4 }],
+      raid_teams: [null, blueDays].map(raid_days_override => ({ guild_id: 'guild-1', raid_days_override })),
+      raid_team_members: team ? [{ character_id: 'char-1', guild_id: 'guild-1', raid_team_id: team, raid_teams: { raid_days_override: team === 'blue' ? blueDays : null } }] : [],
+      raid_events: raids,
+      attendance_records: raids.filter(raid => made.includes(raid.night)).map(raid => ({
+        character_id: 'char-1', raid_event_id: raid.id, attended: true, signed_up: true, no_call_no_show: false, status: 'attended',
+      })),
+    }
+    const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
+    const { attendance } = await res.json()
+    expect(attendance.raid_days).toEqual(raid_days)
+    expect(attendance.computed_score).toMatchObject({ raidsAttended, raidsInWindow })
+  })
 })

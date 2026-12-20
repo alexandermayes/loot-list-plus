@@ -16,7 +16,7 @@ import { getWclReportUrl } from '@/lib/warcraftlogs'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { parseDate, toDateString } from '@/utils/date'
 import { isDateScheduled } from '@/domain/raid-team/schedule-history'
-import { countBusiestTeamRaidDays, countTeamRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
+import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { TeamSelector } from '@/app/components/TeamSelector'
@@ -653,6 +653,13 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           }, new Map<string, RaidEvent>()).values()
         )
 
+        // In All teams, a team's raid is also on schedule on that team's own raid days.
+        const isOnItsTeamsDay = (event: RaidEvent) => {
+          const team = activeTeamId ? undefined : teams.find(t => t.id === event.raid_team_id)
+          return team !== undefined
+            && resolveRaidDays(guildRaidDaySettings, team.raid_days_override).includes(parseDate(event.raid_date).getDay())
+        }
+
         // Filter out events that don't match the current raid schedule.
         // When a team is selected: strictly filter to team's raid days only.
         // When "All teams": events WITH attendance always show (officer tracked an off-schedule day),
@@ -666,7 +673,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
             return isDateScheduled(event.raid_date, eventDay, raidDays as number[], activeTeam?.schedule_history ?? null)
           }
           // All teams: keep events with attendance + scheduled events
-          if (raidIdsWithAttendance.has(event.id)) return true
+          if (raidIdsWithAttendance.has(event.id) || isOnItsTeamsDay(event)) return true
           return isDateScheduled(event.raid_date, eventDay, raidDays as number[], activeTeam?.schedule_history ?? null)
         })
 
@@ -682,7 +689,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         const winStart = getAttendanceWindowStart(undefined, weeks, settingsData?.week_reset_day)
         const winEnd = getAttendanceWindowEnd(undefined, settingsData?.week_reset_day)
         const trackedInWindow = deduplicatedRaidEvents.filter(e =>
-          e.raid_date >= winStart && e.raid_date <= winEnd && raidIdsWithAttendance.has(e.id)
+          e.raid_date >= winStart && e.raid_date <= winEnd && raidIdsWithAttendance.has(e.id) && !isOnItsTeamsDay(e)
         )
         const mismatch = detectScheduleMismatch(
           trackedInWindow as unknown as ScheduleMismatchEvent[],
@@ -822,6 +829,13 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       const teamRaidDays = (teamId: string | null) => teamId
         ? countTeamRaidDays(guildRaidDays, teams.find(t => t.id === teamId)?.raid_days_override)
         : busiestTeamRaidDays
+      // In All teams, a raider on a team goes by that team's raid days. With a
+      // team selected, raidEvents already holds only the raids on its days.
+      const raidDaysOf = (teamId: string | null) => {
+        if (!teamId) return raidDays
+        const team = activeTeamId ? undefined : teams.find(t => t.id === teamId)
+        return team ? resolveRaidDays(guildRaidDays, team.raid_days_override) : []
+      }
 
       // The personal numbers below are only set when they can be worked out, so
       // start from none instead of the previously chosen team's.
@@ -938,12 +952,12 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         const joinedAt = joinDateByCharacterId[s.character_id]
         const raiderTeamId = teamIdByCharacterId.get(s.character_id) ?? null
-        const owedRaids = raidsOwed(raidEvents, charRecords, raiderTeamId, raidDays)
+        const owedRaids = raidsOwed(raidEvents, charRecords, raiderTeamId, raidDaysOf(raiderTeamId))
         const result = computeAttendance({
           records: charRecords,
           raidEvents: raiderTeamId ? raidEvents : owedRaids,
           config: engineConfig,
-          raidDays: [], // raidEvents already pre-filtered by caller
+          raidDays: raiderTeamId ? raidDaysOf(raiderTeamId) : [], // owedRaids are already filtered
           memberJoinedAt: joinedAt ? toDateString(new Date(joinedAt)) : undefined,
           newMemberMode,
           asOfDate: todayStr,
@@ -1010,7 +1024,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               records: charRecords,
               raidEvents: raiderTeamId ? raidEvents : raidsOwed(raidEvents, charRecords, null, raidDays),
               config: engineConfig,
-              raidDays: [],
+              raidDays: raiderTeamId ? raidDaysOf(raiderTeamId) : [],
               memberJoinedAt: joinedAt ? toDateString(new Date(joinedAt)) : undefined,
               newMemberMode,
               asOfDate: todayStr,

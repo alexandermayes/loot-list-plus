@@ -10,10 +10,8 @@ import { buildMemberRankedItems, fetchReceivedCounts, inExportExpansion } from '
 import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
-import { ADDON_ATTENDANCE_COLUMNS, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { ADDON_ATTENDANCE_COLUMNS, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
-import { countBusiestTeamRaidDays } from '@/domain/raid-team/settings'
-import type { RaidDaysOverride } from '@/domain/raid-team/types'
 
 /**
  * GET /api/addon/guild-data
@@ -208,10 +206,10 @@ export async function GET(request: NextRequest) {
     const guildTeams = readRowsOrThrow(
       'raid_teams',
       await supabase.from('raid_teams').select('raid_days_override').eq('guild_id', guildId),
-    ) as { raid_days_override: RaidDaysOverride | null }[]
+    )
     const guildRaidDays = pickScheduleSource(expansion, settings as RaidScheduleRow | null)
     const teams = teamsByCharacterId(teamMembers, guildRaidDays)
-    const noTeam = { id: null, raidDays: guildRaidDays ? countBusiestTeamRaidDays(guildRaidDays, guildTeams) : undefined }
+    const noTeam = raiderOnNoTeam(guildTeams, guildRaidDays)
 
     // Build raid name lookup
     const raidNameMap: Record<string, string> = {}

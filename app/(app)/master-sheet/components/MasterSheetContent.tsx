@@ -572,12 +572,14 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .filter(Boolean) as { id: string; raid_date: string }[]
 
       const raiderTeamId = teamIdByCharacterId.get(character.id) ?? null
+      const raiderTeamDays = teams.find(t => t.id === raiderTeamId)?.raid_days_override
 
       const result = computeAttendance({
         records: characterRecords,
         raidEvents: recentRaids,
         config: { ...guildSettings, rolling_attendance_weeks: weeks },
-        raidDays,
+        // In All teams, each raider is scored on their own team's raid days.
+        raidDays: team ? raidDays : resolveRaidDays(baseSettings, raiderTeamDays),
         memberJoinedAt: membership?.joined_at ? toDateString(new Date(membership.joined_at)) : undefined,
         newMemberMode,
         asOfDate: todayStr,
@@ -588,7 +590,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
         raiderTeamId,
         teamRaidDays: raiderTeamId
-          ? countTeamRaidDays(baseSettings, teams.find(t => t.id === raiderTeamId)?.raid_days_override)
+          ? countTeamRaidDays(baseSettings, raiderTeamDays)
           : countBusiestTeamRaidDays(baseSettings, guildTeams),
       })
 

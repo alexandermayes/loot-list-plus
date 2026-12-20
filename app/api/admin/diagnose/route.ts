@@ -4,7 +4,7 @@ import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { verifyPermission } from '@/utils/server-roles'
 import { computeAttendance } from '@/domain/scoring/attendance'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
-import { countBusiestTeamRaidDays } from '@/domain/raid-team/settings'
+import { countBusiestTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
 import type { RaidDaysOverride } from '@/domain/raid-team/types'
 import { toDateString, parseDate } from '@/utils/date'
 
@@ -181,12 +181,8 @@ export async function GET(request: NextRequest) {
       }
     }).sort((a, b) => (a.date || '').localeCompare(b.date || ''))
 
-    // Compute attendance score
-    const raidDays = [
-      raidDaysSource?.first_raid_day,
-      raidDaysSource?.second_raid_day,
-    ].filter((d): d is number => d !== null && d !== undefined)
-      .slice(0, raidDaysSource?.raid_days_per_week || 2)
+    // Compute attendance score on the raider's own raid days: their team's, else the guild's
+    const raidDays = guildRaidDays ? resolveRaidDays(guildRaidDays, teamDaysOverride) : []
 
     let computedScore = null
     if (attendanceRecords?.length && raidEvents?.length) {
