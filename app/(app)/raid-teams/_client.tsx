@@ -15,7 +15,7 @@ import { Heading, Text } from '@/components/ui/typography'
 import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody, ModalFooter } from '@/components/ui/modal'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeletons'
+import { RaidTeamsPageSkeleton, Skeleton } from '@/components/ui/skeletons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Delete02Icon, PencilEdit01Icon, UserAdd01Icon, Calendar01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import type { RaidTeam, RaidDaysOverride } from '@/domain/raid-team/types'
@@ -441,18 +441,8 @@ export default function RaidTeamsPage() {
     )
   }
 
-  if (guildLoading || loading) {
-    return (
-      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-4 w-72" />
-        <div className="space-y-3">
-          <Skeleton className="h-20 w-full rounded-xl" />
-          <Skeleton className="h-20 w-full rounded-xl" />
-        </div>
-      </div>
-    )
-  }
+  // Same skeleton as this route's loading.tsx
+  if (guildLoading || loading) return <RaidTeamsPageSkeleton />
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6">

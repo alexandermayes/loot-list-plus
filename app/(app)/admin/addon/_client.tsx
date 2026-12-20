@@ -5,6 +5,7 @@ import { useGuildContext } from '@/app/contexts/GuildContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Heading, Text } from '@/components/ui/typography'
+import { AddonPageSkeleton } from '@/components/ui/skeletons'
 import { AddonExportDialog } from '@/components/addon/AddonExportDialog'
 import { AddonImportDialog } from '@/components/addon/AddonImportDialog'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -15,9 +16,12 @@ function Command({ children }: { children: string }) {
 }
 
 export default function AddonPage() {
-  const { activeGuild } = useGuildContext()
+  const { activeGuild, loading } = useGuildContext()
   const [showExport, setShowExport] = useState(false)
   const [showImport, setShowImport] = useState(false)
+
+  // Same skeleton as this route's loading.tsx; "No active guild" only once the guild has loaded
+  if (loading) return <AddonPageSkeleton />
 
   if (!activeGuild) {
     return (

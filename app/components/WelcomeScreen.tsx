@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/ui/loading-spinner'
+import { DiscordGuildListSkeleton } from '@/app/components/DiscordGuildListSkeleton'
 import {
   Modal,
   ModalHeader,
@@ -357,9 +357,7 @@ export default function WelcomeScreen() {
 
         <ModalBody>
           {discordLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <LoadingSpinner text="Loading available guilds..." />
-            </div>
+            <DiscordGuildListSkeleton />
           ) : discordError ? (
             <Alert variant="destructive" className="flex flex-col gap-4">
               <AlertDescription>{discordError}</AlertDescription>

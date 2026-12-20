@@ -14,7 +14,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { helpCategories, findArticle, type HelpArticle, type HelpCategory } from '@/lib/help-content'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/ui/loading-spinner'
+import { HelpArticlePageSkeleton } from '@/components/ui/skeletons'
 import { renderHelpMarkdown } from '@/lib/help-markdown'
 import { cn } from '@/lib/utils'
 
@@ -26,6 +26,8 @@ const iconMap: Record<string, typeof Rocket01Icon> = {
   Calendar01Icon: Calendar01Icon,
   HelpCircleIcon: HelpCircleIcon,
 }
+
+const SIDEBAR_GROUPS = helpCategories.map((category) => category.articles.length)
 
 function Sidebar({
   currentSlug,
@@ -143,12 +145,11 @@ export default function HelpArticlePage() {
 
   const { prev, next } = getAdjacentArticles()
 
+  // Same skeleton as this route's loading.tsx. A static article is found on
+  // the first effect, before the bones' delay is up, so only a community
+  // answer (fetched) ever shows it.
   if (!articleData) {
-    return (
-      <div className="p-8 flex items-center justify-center min-h-[40vh]">
-        <LoadingSpinner />
-      </div>
-    )
+    return <HelpArticlePageSkeleton sidebarGroups={SIDEBAR_GROUPS} />
   }
 
   const { article, category } = articleData

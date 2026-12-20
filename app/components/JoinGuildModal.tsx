@@ -8,7 +8,7 @@ import { useGuildContext } from '../contexts/GuildContext'
 import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { LoadingSpinner } from '@/components/ui/loading-spinner'
+import { DiscordGuildListSkeleton } from './DiscordGuildListSkeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card } from '@/components/ui/card'
 import { PaintedArt } from '@/components/ui/painted-art'
@@ -50,6 +50,8 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
   const [modalView, setModalView] = useState<'main' | 'discord'>(initialView)
   const [inviteCode, setInviteCode] = useState('')
   const [joining, setJoining] = useState(false)
+  // Which Discord guild's Join was pressed, so only that button spins.
+  const [joiningGuildId, setJoiningGuildId] = useState<string | null>(null)
   const [discordLoading, setDiscordLoading] = useState(false)
   const [availableGuilds, setAvailableGuilds] = useState<DiscordGuildEntry[]>([])
   const [discordError, setDiscordError] = useState('')
@@ -147,6 +149,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
 
   const handleJoinDiscordGuild = async (guildId: string) => {
     setJoining(true)
+    setJoiningGuildId(guildId)
     setDiscordError('')
     try {
       const response = await fetch('/api/discord-guilds/join', {
@@ -281,9 +284,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
 
           <ModalBody>
             {discordLoading ? (
-              <div className="flex items-center justify-center py-12">
-                <LoadingSpinner text="Loading available guilds..." />
-              </div>
+              <DiscordGuildListSkeleton />
             ) : discordError ? (
               <Alert variant="destructive" className="flex flex-col gap-4">
                 <AlertDescription>{discordError}</AlertDescription>
@@ -364,7 +365,8 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                         <Button
                           size="sm"
                           onClick={() => handleJoinDiscordGuild(guild.id)}
-                          loading={joining}
+                          loading={joining && joiningGuildId === guild.id}
+                          disabled={joining}
                           className="shrink-0"
                         >
                           Join

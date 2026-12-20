@@ -349,7 +349,7 @@ export function BulkRaiderBonusModal({
         <Button variant="outline" onClick={close} disabled={saving}>
           Cancel
         </Button>
-        <Button variant="primary" onClick={handleSave} disabled={!canSave}>
+        <Button variant="primary" onClick={handleSave} disabled={!canSave} loading={saving}>
           {`Add bonus for ${raiders(characterIds.length)}`}
         </Button>
       </ModalFooter>

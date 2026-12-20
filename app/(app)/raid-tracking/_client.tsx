@@ -13,26 +13,11 @@ import { diffAttendance, diffLoot, lootToText, numberNewAwards, type SavedAttend
 import { sendAttendanceBulk, importSaveFailureMessage, type AttendanceSaveFailure } from './components/attendance-save'
 
 const LootHistoryTab = nextDynamic(() => import('./components/LootHistoryTab'), {
-  loading: () => (
-    <div className="min-h-[400px] space-y-4 p-4">
-      <div className="flex gap-3">
-        <div className="h-9 w-48 bg-muted rounded-[52px] animate-pulse" />
-        <div className="h-9 w-32 bg-muted rounded-[52px] animate-pulse" />
-      </div>
-      <div className="rounded-xl border border-border overflow-hidden">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-4 px-4 py-3 border-b border-border last:border-b-0">
-            <div className="w-8 h-8 bg-muted rounded animate-pulse shrink-0" />
-            <div className="h-4 w-40 bg-muted rounded animate-pulse flex-1" />
-            <div className="h-4 w-24 bg-muted rounded animate-pulse" />
-            <div className="h-4 w-16 bg-muted rounded animate-pulse" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+  // The same placeholder the tab shows for its first read, so nothing swaps.
+  loading: () => <LootHistorySkeleton />,
 })
 import { RaidTrackingPageSkeleton } from '@/components/ui/skeletons'
+import { LootHistorySkeleton } from './components/LootHistorySkeleton'
 import { Heading, Text } from '@/components/ui/typography'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useGuildContext } from '@/app/contexts/GuildContext'
@@ -182,6 +167,11 @@ export default function RaidTrackingPage() {
   const [importing, setImporting] = useState(false)
   const [postingDiscord, setPostingDiscord] = useState<string | null>(null)
   const [linkingWcl, setLinkingWcl] = useState<string | null>(null)
+  // The raid day whose unskip is saving, the skip being saved, and the award
+  // being moved, so the control that started each one shows it is working.
+  const [unskippingRaid, setUnskippingRaid] = useState<string | null>(null)
+  const [skippingDay, setSkippingDay] = useState(false)
+  const [reassigningLootId, setReassigningLootId] = useState<string | null>(null)
   // raidId currently being prepared for import (loadLootItems + optional loadRaidAttendance)
   const [openingImport, setOpeningImport] = useState<string | null>(null)
   // Record loot modal: the raid day a drop is being recorded for, and the
@@ -999,30 +989,35 @@ export default function RaidTrackingPage() {
     const { reassignModal: target, activeGuild: latestGuild } = latestRef.current
     if (!target) return
 
-    const res = await fetch('/api/loot-history/bulk', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        guild_id: latestGuild?.id,
-        id: lootId,
-        updates: {
-          character_id: newCharacterId,
-          character_name: newCharacterName,
-          notes: `Reassigned from ${target.currentMember.character_name}`
-        }
+    setReassigningLootId(lootId)
+    try {
+      const res = await fetch('/api/loot-history/bulk', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guild_id: latestGuild?.id,
+          id: lootId,
+          updates: {
+            character_id: newCharacterId,
+            character_name: newCharacterName,
+            notes: `Reassigned from ${target.currentMember.character_name}`
+          }
+        })
       })
-    })
 
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}))
-      console.error('Failed to reassign loot:', errBody)
-      showNotification('error', errBody.error || 'Couldn\'t reassign loot. Try again.')
-      return
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        console.error('Failed to reassign loot:', errBody)
+        showNotification('error', errBody.error || 'Couldn\'t reassign loot. Try again.')
+        return
+      }
+
+      await loadRaidAttendance(target.raidId)
+      setReassignModal(null)
+      showNotification('success', `Loot reassigned to ${newCharacterName}`)
+    } finally {
+      setReassigningLootId(null)
     }
-
-    await loadRaidAttendance(target.raidId)
-    setReassignModal(null)
-    showNotification('success', `Loot reassigned to ${newCharacterName}`)
   }, [showNotification, loadRaidAttendance])
 
   const toggleSkipDay = useCallback(async (raidId: string, currentSkipped: boolean) => {
@@ -1032,47 +1027,57 @@ export default function RaidTrackingPage() {
         setShowSkipModal({ raidId, date: raid.raid_date })
       }
     } else {
-      const { data: updated, error } = await supabase
-        .from('raid_events')
-        .update({ is_skipped: false, skip_reason: null })
-        .eq('id', raidId)
-        .select('id')
+      setUnskippingRaid(raidId)
+      try {
+        const { data: updated, error } = await supabase
+          .from('raid_events')
+          .update({ is_skipped: false, skip_reason: null })
+          .eq('id', raidId)
+          .select('id')
 
-      // RLS-blocked updates return no error but zero rows — treat both as failure.
-      if (error || !updated?.length) {
-        console.error('Failed to unskip raid:', error)
-        showNotification('error', 'Couldn\'t restore the raid day. Try again.')
-        return
+        // RLS-blocked updates return no error but zero rows — treat both as failure.
+        if (error || !updated?.length) {
+          console.error('Failed to unskip raid:', error)
+          showNotification('error', 'Couldn\'t restore the raid day. Try again.')
+          return
+        }
+
+        setRaidDates(prev => prev.map(r =>
+          r.id === raidId ? { ...r, is_skipped: false, skip_reason: null } : r
+        ))
+      } finally {
+        setUnskippingRaid(null)
       }
-
-      setRaidDates(prev => prev.map(r =>
-        r.id === raidId ? { ...r, is_skipped: false, skip_reason: null } : r
-      ))
     }
   }, [supabase, showNotification])
 
   const confirmSkipDay = async () => {
     if (!showSkipModal) return
 
-    const { data: updated, error } = await supabase
-      .from('raid_events')
-      .update({ is_skipped: true, skip_reason: skipReason || 'Holiday/Cancelled' })
-      .eq('id', showSkipModal.raidId)
-      .select('id')
+    setSkippingDay(true)
+    try {
+      const { data: updated, error } = await supabase
+        .from('raid_events')
+        .update({ is_skipped: true, skip_reason: skipReason || 'Holiday/Cancelled' })
+        .eq('id', showSkipModal.raidId)
+        .select('id')
 
-    // RLS-blocked updates return no error but zero rows — treat both as failure.
-    if (error || !updated?.length) {
-      console.error('Failed to skip raid:', error)
-      showNotification('error', 'Couldn\'t skip the raid day. Try again.')
-      return
+      // RLS-blocked updates return no error but zero rows — treat both as failure.
+      if (error || !updated?.length) {
+        console.error('Failed to skip raid:', error)
+        showNotification('error', 'Couldn\'t skip the raid day. Try again.')
+        return
+      }
+
+      setRaidDates(prev => prev.map(r =>
+        r.id === showSkipModal.raidId ? { ...r, is_skipped: true, skip_reason: skipReason || 'Holiday/Cancelled' } : r
+      ))
+
+      setShowSkipModal(null)
+      setSkipReason('')
+    } finally {
+      setSkippingDay(false)
     }
-
-    setRaidDates(prev => prev.map(r =>
-      r.id === showSkipModal.raidId ? { ...r, is_skipped: true, skip_reason: skipReason || 'Holiday/Cancelled' } : r
-    ))
-
-    setShowSkipModal(null)
-    setSkipReason('')
   }
 
   const openBonusModal = () => {
@@ -2867,6 +2872,7 @@ export default function RaidTrackingPage() {
                     isLinkingWcl={linkingWcl === raid.id}
                     isOpeningImport={openingImport === raid.id}
                     isOpeningRecordLoot={openingRecordLoot === raid.id}
+                    isUnskipping={unskippingRaid === raid.id}
                     onToggleExpanded={toggleRaidExpanded}
                     onImport={handleImportClick}
                     onRecordLoot={handleRecordLootClick}
@@ -2919,6 +2925,7 @@ export default function RaidTrackingPage() {
           teamLabel={raidTeamLabel(showSkipModal.raidId)}
           reason={skipReason}
           onReasonChange={setSkipReason}
+          skipping={skippingDay}
           onCancel={() => setShowSkipModal(null)}
           onConfirm={confirmSkipDay}
         />
@@ -2998,6 +3005,7 @@ export default function RaidTrackingPage() {
           members={members}
           onClose={() => setReassignModal(null)}
           onReassign={reassignLoot}
+          reassigningLootId={reassigningLootId}
         />
       )}
 

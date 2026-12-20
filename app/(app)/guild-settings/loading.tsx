@@ -1,5 +1,6 @@
-import { GuildSettingsContentSkeleton } from '@/components/ui/skeletons'
+import { GuildSettingsPageSkeleton } from '@/components/ui/skeletons'
 
+// The Guild settings header and its eight section cards.
 export default function Loading() {
-  return <GuildSettingsContentSkeleton />
+  return <GuildSettingsPageSkeleton />
 }

@@ -7,6 +7,8 @@ import { GuildIcon } from '@/app/components/GuildIcon'
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import dynamic from 'next/dynamic'
 import { CharacterSelector } from './CharacterSelector'
+import { SidebarCardSkeleton } from './SidebarSkeleton'
+import { LoadingRegion } from '@/components/ui/skeleton'
 import UpgradeModal from './UpgradeModal'
 import { useSidebar } from '../contexts/SidebarContext'
 import { Button } from '@/components/ui/button'
@@ -332,14 +334,9 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
 
           <div className="relative" ref={dropdownRef}>
           {loading ? (
-            /* Loading skeleton for guild selector */
-            <Card className="w-full px-[14px] py-2 flex items-center gap-3 animate-pulse">
-              <div className="w-5 h-5 rounded-[4px] bg-border-strong shrink-0 border border-border" />
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <div className="h-3 bg-border-strong rounded w-24" />
-                <div className="h-2 bg-border-strong rounded w-16" />
-              </div>
-            </Card>
+            <LoadingRegion label="Loading your guild">
+              <SidebarCardSkeleton mark="square" />
+            </LoadingRegion>
           ) : !activeGuild && loadFailed ? (
             // Unknown, not "no guild": the page itself explains and offers a retry.
             <Card className="w-full px-[14px] py-2 text-13 text-muted-foreground">Couldn&apos;t load guild</Card>
@@ -556,14 +553,9 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               </Text>
             </div>
             {loading ? (
-              /* Loading skeleton for character selector */
-              <Card className="w-full px-[14px] py-2 flex items-center gap-3 animate-pulse">
-                <div className="w-5 h-5 rounded-full bg-border-strong flex-shrink-0 border border-border" />
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  <div className="h-3 bg-border-strong rounded w-24" />
-                  <div className="h-2 bg-border-strong rounded w-16" />
-                </div>
-              </Card>
+              <LoadingRegion label="Loading your character">
+                <SidebarCardSkeleton />
+              </LoadingRegion>
             ) : (
               <CharacterSelector />
             )}
@@ -754,14 +746,9 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
 
           {/* User Profile Card */}
           {loading ? (
-            /* Loading skeleton for user profile */
-            <div className="w-full bg-background-elevated border border-muted rounded-xl px-3.5 py-2 flex items-center gap-3 mt-2 animate-pulse">
-              <div className="w-5 h-5 rounded-full bg-border-strong shrink-0 border border-border" />
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <div className="h-3 bg-border-strong rounded w-20" />
-                <div className="h-2 bg-border-strong rounded w-12" />
-              </div>
-            </div>
+            <LoadingRegion label="Loading your profile">
+              <SidebarCardSkeleton className="mt-2" />
+            </LoadingRegion>
           ) : (
             <Button
               variant="ghost"

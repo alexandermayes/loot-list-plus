@@ -19,7 +19,8 @@ import SearchableItemSelect from '@/app/components/SearchableItemSelect'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getGuildGame } from '@/domain/expansion/game'
 import { ExpansionGuard } from '@/app/components/ExpansionGuard'
-import { TierTabsSkeleton, LootListContentSkeleton, Skeleton } from '@/components/ui/skeletons'
+import { TierTabsSkeleton, LootListContentSkeleton, LootListPageSkeleton, LootListStatusBannerSkeleton, LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeletons'
+import { Spinner } from '@/components/ui/loading-spinner'
 import {
   Modal,
   ModalHeader,
@@ -877,7 +878,12 @@ function DraftSaveStatus({ save, unsaved, isDraft, onRetry }: {
       <span role="status">
         {saved && `${isDraft ? 'Draft saved' : 'Saved'} ${save.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
       </span>
-      {save?.state === 'saving' && 'Saving...'}
+      {save?.state === 'saving' && (
+        <>
+          <Spinner size="xs" />
+          <span>Saving…</span>
+        </>
+      )}
       {failed && (
         <>
           <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-warning text-11 font-bold leading-none text-warning-foreground">!</span>
@@ -1546,6 +1552,10 @@ export default function LootListContent({
     if (firstTime) setListSentOpen(true)
   }
 
+  // Which of the two submit buttons was pressed, so only that one shows it is
+  // sending while the other just waits.
+  const [submitFrom, setSubmitFrom] = useState<'banner' | 'nudge'>('banner')
+
   // Shared submit handler so the header button and the "not submitted" nudge below
   // run the exact same validation and confirm flow.
   const handleSubmitForReview = () => {
@@ -1688,7 +1698,7 @@ export default function LootListContent({
   }, [moveRanking, handleItemSelect, rankings, lockedPositions, bracket14Items, noBracketItems, offSpecItems, showNotification])
 
   return (
-    <ExpansionGuard serverHeading={serverHeading}>
+    <ExpansionGuard serverHeading={serverHeading} fallback={<LootListPageSkeleton />}>
       <DndContext
         sensors={dndSensors}
         onDragStart={handleDragStart}
@@ -1712,18 +1722,23 @@ export default function LootListContent({
               ) : (
                 serverHeading ?? <Heading level={1} emblem="quill">Loot Lists</Heading>
               )}
+              {/* Until the phases are in, a line the subtitle's size holds its place. */}
+              {isLoading && !hasNoRaidTiers ? (
+                <SkeletonText className="text-base mt-1 w-72 max-w-full" />
+              ) : (
               <p className="text-muted-foreground mt-1 text-base">
-                {!hasNoRaidTiers && (isLoading ? 'Loading phases...' : (() => {
+                {!hasNoRaidTiers && (() => {
                   const group = resolvedGroups.find(g => g.canonicalPhase === selectedPhase)
                   const label = group ? getPhaseGroupShortLabel(group).replace(/^P/, 'Phase ').replace(/\+P/g, '+') : `Phase ${selectedPhase}`
                   return `Rank your preferred items for ${label}${phaseTiers.length > 0 ? ` (${phaseTiers.map(t => t.name).join(', ')})` : ''}`
-                })())}
+                })()}
                 {viewingExpansionId && guildGame !== 'forever' && (
                   <span className="ml-2 px-3 py-1 bg-blue-950/50 border border-blue-600/50 text-blue-300 text-xs font-medium rounded-full">
                     Viewing Past: {getExpansionDisplayName(guildExpansions.find(e => e.expansion_id === viewingExpansionId)?.expansion_name)}
                   </span>
                 )}
               </p>
+              )}
             </div>
             <div className="flex items-center gap-2 sm:gap-3">
               {/* Expansion Selector - Dropdown */}
@@ -1872,25 +1887,7 @@ export default function LootListContent({
         )}
 
         {/* Status Banner skeleton - reserves space during loading to prevent CLS (initial load only) */}
-        {(isLoading || isContentLoading) && !hasLoadedOnce.current && (
-          <div className="px-4 sm:px-6 lg:px-8 pb-2">
-            <Card className="p-4 sm:p-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="w-10 h-10 rounded-lg" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-6 w-48" />
-                    <Skeleton className="h-4 w-56" />
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Skeleton className="h-10 w-24 rounded-[40px]" />
-                  <Skeleton className="h-10 w-32 rounded-[40px]" />
-                </div>
-              </div>
-            </Card>
-          </div>
-        )}
+        {(isLoading || isContentLoading) && !hasLoadedOnce.current && <LootListStatusBannerSkeleton />}
         {/* Status Banner - inside sticky header */}
         {!pickerMode && !loadFailed && !isLoading && !isContentLoading && selectedPhase !== null && (
           <div className="px-4 sm:px-6 lg:px-8 pb-2">
@@ -2023,12 +2020,13 @@ export default function LootListContent({
                         </Button>
                       ) : (
                         <Button
-                          onClick={handleSubmitForReview}
+                          onClick={() => { setSubmitFrom('banner'); handleSubmitForReview() }}
                           disabled={
                             !canSubmit ||
+                            isSaving ||
                             (!hasChanges && (originalStatus === 'approved' || originalStatus === 'pending'))
                           }
-                          loading={isSaving}
+                          loading={isSaving && submitFrom === 'banner'}
                         >
                           {(hasChanges && (originalStatus === 'approved' || originalStatus === 'pending')) || hasUnsubmittedChanges ? 'Resubmit for review' : 'Submit for review'}
                         </Button>
@@ -2076,9 +2074,9 @@ export default function LootListContent({
                   </div>
                 </div>
                 <Button
-                  onClick={handleSubmitForReview}
-                  disabled={!canSubmit}
-                  loading={isSaving}
+                  onClick={() => { setSubmitFrom('nudge'); handleSubmitForReview() }}
+                  disabled={!canSubmit || isSaving}
+                  loading={isSaving && submitFrom === 'nudge'}
                   className="shrink-0"
                 >
                   Resubmit for review
@@ -2169,7 +2167,9 @@ export default function LootListContent({
             {pickerView === 'loot' && <RaidLootView tierNames={activeRaidNames} />}
           </>
         ) : (isLoading || isContentLoading) && !hasLoadedOnce.current ? (
-          <LootListContentSkeleton />
+          <LoadingRegion label="Loading your loot list">
+            <LootListContentSkeleton />
+          </LoadingRegion>
         ) : loadFailed ? (
           // An empty editor here would look like an empty list and invite a save over the real one.
           <ErrorState message={LIST_LOAD_ERROR} onRetry={refreshData} variant="card" size="lg" />

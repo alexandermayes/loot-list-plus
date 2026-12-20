@@ -99,7 +99,7 @@ export function SetYourFiveSendRow({ guildId, hasChannel, hasDiscoveryTier }: Se
           className="shrink-0"
           onClick={() => setConfirmOpen(true)}
           loading={sending}
-          loadingText="Sending..."
+          loadingText="Sending…"
           disabled={!hasChannel || coolingDown}
         >
           Send Set your 5
@@ -113,7 +113,7 @@ export function SetYourFiveSendRow({ guildId, hasChannel, hasDiscoveryTier }: Se
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         // Starts the send and returns at once so the modal closes and the
-        // button below shows "Sending..." instead of the modal.
+        // button below shows "Sending…" instead of the modal.
         onConfirm={() => {
           setConfirmOpen(false)
           void send()
