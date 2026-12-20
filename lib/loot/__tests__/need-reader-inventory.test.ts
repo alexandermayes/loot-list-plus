@@ -687,6 +687,12 @@ export const NEED_READERS: readonly NeedReader[] = [
     note: SCRIPT_NOTES.catalog,
   },
   {
+    file: 'scripts/fix-forever-recipe-slots.ts',
+    dispositions: ['script'],
+    plan: '-',
+    note: 'one-time recipe slot fix; item rows only, by Wowhead id',
+  },
+  {
     file: 'scripts/fix-missing-items.ts',
     dispositions: ['script'],
     plan: '-',

@@ -20,6 +20,12 @@ The preload script deliberately exposes individual `ipcRenderer.invoke` wrappers
 rather than the `ipcRenderer` module — Electron 29 made passing the module over
 `contextBridge` an error, and the narrow surface is the safer pattern regardless.
 
+## Which file it syncs
+
+People often have several WoW versions and accounts on one computer. Each pass
+syncs the `LootListPlus.lua` that was saved last, across all of them (see
+`WowFinder.findSyncFile`).
+
 ## Data written for the addon
 
 The sync engine writes `LootListPlusDB.profiles.Default.guildData` into the

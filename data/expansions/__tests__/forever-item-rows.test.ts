@@ -41,6 +41,14 @@ describe('the committed drops', () => {
     expect(rows.filter(r => r.slot === 'Relic').map(r => r.name)).toEqual([])
   })
 
+  it('holds every recipe as a recipe, not as the gear it makes', () => {
+    const recipes = rows.filter(r => /^(?:Plans|Pattern|Schematic|Formula|Recipe): /.test(r.name))
+    expect(recipes.length).toBeGreaterThanOrEqual(8)
+    for (const recipe of recipes) {
+      expect(recipe, recipe.name).toMatchObject({ slot: 'Recipe', armorType: null, weaponType: null, classes: [] })
+    }
+  })
+
   it('names only real classes, and the token rule matches the tooltips', () => {
     expect(rows.flatMap(r => r.classes).filter(name => !(name in CLASS_PROFICIENCIES))).toEqual([])
     const tokens = rows.filter(r => r.slot === 'Token')

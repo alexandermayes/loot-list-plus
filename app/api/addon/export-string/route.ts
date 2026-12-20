@@ -13,7 +13,7 @@ import type { Json } from '@/lib/database.types'
 import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
-import { summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { ADDON_ATTENDANCE_COLUMNS, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
 import { countBusiestTeamRaidDays } from '@/domain/raid-team/settings'
 import type { RaidDaysOverride } from '@/domain/raid-team/types'
@@ -282,7 +282,7 @@ export async function GET(request: NextRequest) {
       : await selectAllPagesOrThrow('attendance_records', (start, end) =>
           supabase
             .from('attendance_records')
-            .select('character_id, raid_event_id, attended, signed_up, status')
+            .select(ADDON_ATTENDANCE_COLUMNS)
             .in('raid_event_id', raidEventIds)
             .order('id', { ascending: true })
             .range(start, end))

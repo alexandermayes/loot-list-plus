@@ -51,7 +51,7 @@ const bob: Member = {
 const baseProps = {
   raidId: 'raid-1',
   members: [alice, bob],
-  attendanceMap: undefined as Record<string, AttendanceStatus> | undefined,
+  attendanceMap: {} as Record<string, AttendanceStatus> | undefined,
   loot: undefined as RaidLootEntry[] | undefined,
   unlinkedAttendees: undefined as UnlinkedAttendee[] | undefined,
   useSignups: false,
@@ -78,6 +78,21 @@ describe('RaidMemberList', () => {
     render(<RaidMemberList {...baseProps} members={[]} unlinkedAttendees={unlinked} />)
     expect(screen.queryByText('No raiders with loot lists')).not.toBeInTheDocument()
     expect(screen.getByText('Stranger')).toBeInTheDocument()
+  })
+
+  // ─── Attendance not read yet ──────────────────────────
+
+  it('shows placeholders, not raiders to mark, until the saved attendance is read', () => {
+    render(<RaidMemberList {...baseProps} attendanceMap={undefined} />)
+    expect(screen.getByTestId('raid-member-list-skeleton')).toBeInTheDocument()
+    expect(screen.queryByText('Alice')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('does not say the raid has no raiders until the saved attendance is read', () => {
+    render(<RaidMemberList {...baseProps} members={[]} attendanceMap={undefined} />)
+    expect(screen.queryByText('No raiders with loot lists')).not.toBeInTheDocument()
+    expect(screen.getByTestId('raid-member-list-skeleton')).toBeInTheDocument()
   })
 
   // ─── Roster rendering ─────────────────────────────────
