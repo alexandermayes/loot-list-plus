@@ -6,10 +6,9 @@
  * scripts/lib/gift-code.ts precedent).
  *
  * Writes go only through syncExpansionCatalog, which inserts tiers, need rows and
- * known drops, and makes the one guarded Discovery switch (D-05). This file
- * itself reads the expansions and raid_tiers tables and nothing else, and the
- * report carries expansion ids, guild ids, manifest tier names and counts only, including the
- * tiers-to-switch, need-row and item counts (Standing Constraint 3).
+ * known drops and changes no existing row. This file itself reads the expansions
+ * and raid_tiers tables and nothing else, and the report carries expansion ids,
+ * guild ids, manifest tier names and counts only (Standing Constraint 3).
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { syncExpansionCatalog } from '@/app/services/expansionCatalogSync'
@@ -36,8 +35,6 @@ export interface ForeverSyncExpansionReport {
   guildId: string | null
   matched: number
   toInsert: ForeverSyncTierPlan[]
-  /** Pre-Discovery tiers switched to Discovery; what a dry run would switch. */
-  tiersToFlip: number
   /** Need rows written; what a dry run would write. */
   needRowsToInsert: number
   /** Known drops written; what a dry run would write. */
@@ -167,7 +164,6 @@ export async function runForeverSync(
         guildId: row.guild_id,
         matched: result.matched.length,
         toInsert: result.inserted.map(({ name, phase, sort_order }) => ({ name, phase, sort_order })),
-        tiersToFlip: result.tiersFlipped,
         needRowsToInsert: result.needRowsInserted,
         itemRowsToInsert: result.itemRowsInserted,
       })
@@ -184,8 +180,8 @@ export function formatForeverSyncReport(report: ForeverSyncReport): string {
   const lines: string[] = []
   lines.push(
     report.apply
-      ? 'APPLIED: missing tiers, need rows and items were inserted and Forever tiers switched to Discovery (no row was deleted or renamed)'
-      : 'DRY RUN: nothing was written (pass --apply to insert missing tiers, need rows and items and switch Forever tiers to Discovery)'
+      ? 'APPLIED: missing tiers, need rows and items were inserted (no existing row was changed)'
+      : 'DRY RUN: nothing was written (pass --apply to insert missing tiers, need rows and items)'
   )
   lines.push('')
 
@@ -196,8 +192,8 @@ export function formatForeverSyncReport(report: ForeverSyncReport): string {
       tier => `${tier.name} (phase ${tier.phase}, sort ${tier.sort_order})`
     )
     const tail = report.apply
-      ? `switched ${entry.tiersToFlip} to Discovery, need rows inserted ${entry.needRowsToInsert}, items inserted ${entry.itemRowsToInsert}`
-      : `switch ${entry.tiersToFlip} to Discovery, need rows would insert ${entry.needRowsToInsert}, items would insert ${entry.itemRowsToInsert}`
+      ? `need rows inserted ${entry.needRowsToInsert}, items inserted ${entry.itemRowsToInsert}`
+      : `need rows would insert ${entry.needRowsToInsert}, items would insert ${entry.itemRowsToInsert}`
     lines.push(
       tiers.length > 0
         ? `${head}, ${verb} ${tiers.length}: ${tiers.join(', ')}, ${tail}`
@@ -229,14 +225,12 @@ export function formatForeverSyncReport(report: ForeverSyncReport): string {
   }
 
   const tierCount = report.expansions.reduce((sum, entry) => sum + entry.toInsert.length, 0)
-  const flipCount = report.expansions.reduce((sum, entry) => sum + entry.tiersToFlip, 0)
   const needCount = report.expansions.reduce((sum, entry) => sum + entry.needRowsToInsert, 0)
   const itemCount = report.expansions.reduce((sum, entry) => sum + entry.itemRowsToInsert, 0)
   lines.push('')
   lines.push(
     `Totals: expansions scanned ${report.expansions.length + report.failures.length}, ` +
       `tiers ${report.apply ? 'inserted' : 'would insert'} ${tierCount}, ` +
-      `tiers switched to Discovery ${flipCount}, ` +
       `need rows ${report.apply ? 'inserted' : 'would insert'} ${needCount}, ` +
       `items ${report.apply ? 'inserted' : 'would insert'} ${itemCount}, ` +
       `failures ${report.failures.length}, duplicates ${report.duplicates.length}`
