@@ -360,7 +360,7 @@ precedes changes shape, and needs updating alongside it.
 ### Painted art
 
 Painted art brings the getlootlist.com look into the app. There are two kinds, and they do not mix:
-**objects mark pages, characters mark moments.** Everything wears the LootList+ emblem or none, never
+**objects mark pages and dialogs, characters mark moments.** Everything wears the LootList+ emblem or none, never
 Horde or Alliance colours.
 
 **Page emblems** (`components/ui/page-emblem.tsx`). One small painted object in front of a page
@@ -370,6 +370,14 @@ title: a bell for Attendance, a cup for Loot Rankings. Set it with the `emblem` 
 - Every page has its own. A new page gets a new object, not a borrowed one.
 - Pages with their own picture already (Updates, Help, a profile's avatar, an expansion's logo) take
   none. Where a page also has a server-rendered heading in `page.tsx`, set the same emblem there.
+
+**Dialog emblems** (`components/ui/dialog-emblem.tsx`). The same kind of object beside a dialog's
+title: a loot sack for Record loot, a helmet in a nightcap for Skip raid day. Set it with the
+`emblem` prop on `ModalHeader` (40px, 48px from `sm`).
+
+- Work dialogs get an object, never a scene: the form is what people came for.
+- Every dialog has its own, and none is shared with a page.
+- Dialogs that delete, reset, leave or remove have none.
 
 **Scenes** (`PaintedArt` and `ArtStage`, `components/ui/painted-art.tsx`). All eight original races,
 a few animals and a few objects, acting out what just happened: a troll runs off with a sent list, a
