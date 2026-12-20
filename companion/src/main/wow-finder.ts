@@ -28,6 +28,8 @@ const PLATFORM_PATHS = {
 }
 
 const VERSION_FOLDERS: Record<string, string> = {
+  '_forever_': 'WoW Forever',
+  '_anniversary_': 'Classic Anniversary',
   '_classic_era_': 'Classic Era',
   '_classic_': 'Classic (TBC/Wrath/Cata)',
   '_retail_': 'Retail',
@@ -90,33 +92,47 @@ export class WowFinder {
   }
 
   /**
-   * Find SavedVariables path for a WoW version
-   * Returns the first account's SavedVariables folder that contains LootListPlus.lua
+   * Find the SavedVariables folder of a WoW version: the account whose
+   * LootListPlus.lua the game wrote last, or the first account when the addon
+   * has not saved anything yet.
    */
   private static findSavedVariables(versionPath: string): string | null {
     const wtfPath = path.join(versionPath, 'WTF', 'Account')
     if (!fs.existsSync(wtfPath)) return null
 
     try {
-      const accounts = fs.readdirSync(wtfPath)
-      for (const account of accounts) {
-        if (account.startsWith('.')) continue
-        const svPath = path.join(wtfPath, account, 'SavedVariables')
-        if (fs.existsSync(svPath)) {
-          // Check if our addon's SavedVariables exists
-          const llpFile = path.join(svPath, 'LootListPlus.lua')
-          if (fs.existsSync(llpFile)) {
-            return svPath
-          }
-          // Even if it doesn't exist yet, return the path for the first account
-          return svPath
-        }
-      }
+      const folders = fs.readdirSync(wtfPath)
+        .filter(account => !account.startsWith('.'))
+        .map(account => path.join(wtfPath, account, 'SavedVariables'))
+        .filter(folder => fs.existsSync(folder))
+      return this.lastPlayed(folders) ?? folders[0] ?? null
     } catch {
       // Permission denied or other fs error
+      return null
     }
+  }
 
-    return null
+  /** The folder whose LootListPlus.lua was written last, or null when none has one. */
+  private static lastPlayed(folders: string[]): string | null {
+    let latest: { folder: string; time: number } | null = null
+    for (const folder of folders) {
+      const file = this.getSavedVarsFile(folder)
+      if (!fs.existsSync(file)) continue
+      const time = fs.statSync(file).mtimeMs
+      if (!latest || time > latest.time) latest = { folder, time }
+    }
+    return latest?.folder ?? null
+  }
+
+  /**
+   * The LootListPlus.lua to sync. People have several WoW versions installed;
+   * the one they raid on is the one that saved last. Null when no version has
+   * a SavedVariables folder.
+   */
+  static findSyncFile(install: WowInstall): string | null {
+    const folders = install.versions.flatMap(version => version.savedVarsPath ?? [])
+    const folder = this.lastPlayed(folders) ?? folders[0]
+    return folder ? this.getSavedVarsFile(folder) : null
   }
 
   /**
