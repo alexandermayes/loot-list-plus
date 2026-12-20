@@ -9,6 +9,7 @@ import { ScrollIcon } from '@hugeicons/core-free-icons'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeletons'
 import { rankingEntryKey } from '@/domain/loot/ranking-entries'
 import { classTextColor } from '@/lib/class-text-color'
 
@@ -81,32 +82,31 @@ export default function LootListSummaryView({
 
   if (loading) {
     return (
-      <div className="space-y-4">
-        {/* Boss filter skeleton */}
-        <div className="flex items-center gap-3">
-          <div className="h-4 w-20 bg-muted rounded animate-pulse" />
-          <div className="h-9 w-48 bg-muted rounded-[52px] animate-pulse" />
+      <LoadingRegion label="Loading ranked items" className="space-y-4">
+        {/* Boss filter row, as the real one: label, select, item count */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-center gap-3 flex-1">
+            <SkeletonText className="text-sm w-24" />
+            <Skeleton className="h-9 flex-1 sm:flex-initial sm:w-40 rounded-xl" />
+          </div>
+          <SkeletonText className="text-sm w-14 sm:ml-auto" />
         </div>
-        {/* Item card skeletons */}
         <div className="space-y-3">
-          {[1, 2, 3, 4, 5].map(i => (
-            <Card key={i} className="overflow-hidden animate-pulse">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Card key={i} className="overflow-hidden">
               <div className="p-4">
                 <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-2 flex-1">
-                    <div className="h-5 w-48 bg-muted rounded" />
-                    <div className="flex items-center gap-3">
-                      <div className="h-3 w-24 bg-muted rounded" />
-                      <div className="h-3 w-16 bg-muted rounded" />
-                    </div>
+                  <div className="min-w-0 flex-1">
+                    <SkeletonText className="text-14 w-48" />
+                    <SkeletonText className="text-12 w-36 mt-1" />
                   </div>
-                  <div className="h-8 w-16 bg-muted rounded-full" />
+                  <Skeleton className="h-[34px] w-14 shrink-0 rounded-full" />
                 </div>
-                {/* Player pills skeleton */}
+                {/* Up to three raider pills before "+N more" */}
                 <div className="mt-3 pt-3 border-t border-border/50">
                   <div className="flex flex-wrap gap-2">
                     {Array.from({ length: 3 }).map((_, j) => (
-                      <div key={j} className="h-7 w-24 bg-muted rounded-full" />
+                      <Skeleton key={j} className="h-7 w-24 rounded-full" />
                     ))}
                   </div>
                 </div>
@@ -114,7 +114,7 @@ export default function LootListSummaryView({
             </Card>
           ))}
         </div>
-      </div>
+      </LoadingRegion>
     )
   }
 

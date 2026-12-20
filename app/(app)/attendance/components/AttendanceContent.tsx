@@ -6,7 +6,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Calendar01Icon, ArrowDown01Icon, ArrowUp01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
-import { AttendanceStatsSkeleton, TableSkeleton } from '@/components/ui/skeletons'
+import { AttendanceContentSkeleton } from '@/components/ui/skeletons'
 import { ErrorState } from '@/components/ui/error-state'
 import { Heading } from '@/components/ui/typography'
 import { computeAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart } from '@/domain/scoring'
@@ -1121,14 +1121,11 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         </div>
       )}
 
-      {/* Show skeleton while loading */}
+      {/* The body of AttendancePageSkeleton, so loading.tsx hands over without a swap */}
       {teamsFailed ? (
         <ErrorState message={ATTENDANCE_LOAD_ERROR} onRetry={retryTeams} size="lg" variant="card" />
       ) : loading ? (
-        <>
-          <AttendanceStatsSkeleton />
-          <TableSkeleton rows={8} cols={6} />
-        </>
+        <AttendanceContentSkeleton label="Loading attendance" />
       ) : error ? (
         <ErrorState
           message={error}

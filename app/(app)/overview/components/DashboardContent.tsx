@@ -35,7 +35,7 @@ import { usePendingSubmissionCount } from '@/app/hooks/usePendingSubmissionCount
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { onboardingListMode } from '@/lib/onboarding'
-import { DashboardDataSkeleton } from '@/components/ui/skeletons'
+import { DashboardDataSkeleton, SkeletonText } from '@/components/ui/skeletons'
 import { StatusBadge, type SubmissionStatus } from '@/components/ui/status-badge'
 import { getRaidIcon } from '@/utils/raidIcons'
 import { Heading } from '@/components/ui/typography'
@@ -1990,15 +1990,15 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             {greeting[0]}<span style={{ color: classTextColor(activeCharacter?.class?.color_hex) }}>{greetingName}</span>{greeting[1]}
           </Heading>
         )}
-        <p className="text-muted-foreground mt-1 text-base">
-          {!heroReady || (activeCharacter && insightsLoading)
-            ? 'Loading your dashboard...'
-            : activeCharacter
-              ? contextualSubtitle
-              : activeGuild
-                ? `Welcome back to ${activeGuild.name}`
-                : 'Loading your dashboard...'}
-        </p>
+        {/* The subtitle depends on the dashboard data: one line of bone, the
+            same as DashboardContentSkeleton's, until it's known */}
+        {!heroReady || (activeCharacter && insightsLoading) || (!activeCharacter && !activeGuild) ? (
+          <SkeletonText className="mt-1 w-[42%] max-w-md text-base" />
+        ) : (
+          <p className="text-muted-foreground mt-1 text-base">
+            {activeCharacter ? contextualSubtitle : `Welcome back to ${activeGuild?.name}`}
+          </p>
+        )}
         {(characterTeams.length > 0 || (activeCharacter && raidTiers.length > 0)) && (
           <div className="flex items-center gap-2 flex-wrap mt-4">
             {characterTeams.map(team => (
@@ -2126,8 +2126,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         />
       )}
 
-      {/* Guild context loading is handled by the page-level loading.tsx skeleton */}
-      {guildLoading ? null : (
+      {/* While the guild loads, the body of DashboardContentSkeleton (this
+          route's loading.tsx), so the hand-over doesn't swap shapes */}
+      {guildLoading ? <DashboardDataSkeleton label="Loading your dashboard" /> : (
         <>
           {/* Error Message (e.g., no expansion set) */}
           {error && (
@@ -2180,7 +2181,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
 
           {/* Insights: load progressively (don't block stats above) */}
           {insightsLoading ? (
-            activeCharacter && !dataLoading && !hideRaidCards ? <DashboardDataSkeleton /> : null
+            activeCharacter && !dataLoading && !hideRaidCards ? <DashboardDataSkeleton label="Loading your dashboard" /> : null
           ) : (
           <>
 

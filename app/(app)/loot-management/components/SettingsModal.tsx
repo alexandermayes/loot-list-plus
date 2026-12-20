@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/modal'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/loading-spinner'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
@@ -90,7 +91,12 @@ export function SettingsModal({
         <ModalHeader emblem="levers" onClose={() => onClose()}>
           <div className="flex items-center gap-3">
             <ModalTitle>Loot system settings</ModalTitle>
-            {saveStatus === 'saving' && <span className="text-12 text-muted-foreground">Saving...</span>}
+            {saveStatus === 'saving' && (
+              <span className="flex items-center gap-1.5 text-12 text-muted-foreground">
+                <Spinner size="xs" />
+                Saving…
+              </span>
+            )}
             {saveStatus === 'saved' && <span className="text-12 text-success">Saved</span>}
             {saveStatus === 'error' && <span className="text-12 text-destructive">Save failed</span>}
           </div>

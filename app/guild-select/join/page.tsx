@@ -2,20 +2,20 @@
 
 import { useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Skeleton } from '@/components/ui/skeletons'
+import { LoadingSpinner } from '@/components/ui/loading-spinner'
 
-function RedirectSkeleton() {
+// A redirect: the next screen's shape isn't known here, so a spinner, not bones
+function RedirectSpinner() {
   return (
-    <div className="p-8 space-y-6">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-64 w-full rounded-xl" />
+    <div className="flex min-h-screen items-center justify-center p-8">
+      <LoadingSpinner />
     </div>
   )
 }
 
 export default function JoinGuildPage() {
   return (
-    <Suspense fallback={<RedirectSkeleton />}>
+    <Suspense fallback={<RedirectSpinner />}>
       <JoinGuildRedirect />
     </Suspense>
   )
@@ -36,5 +36,5 @@ function JoinGuildRedirect() {
     router.replace(code ? `/?next=${encodeURIComponent(`/guild-select/join?code=${code}`)}` : '/')
   }, [])
 
-  return <RedirectSkeleton />
+  return <RedirectSpinner />
 }

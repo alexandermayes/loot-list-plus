@@ -24,7 +24,7 @@ import { toDateString } from '@/utils/date'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { ExpansionGuard } from '@/app/components/ExpansionGuard'
-import { TierTabsSkeleton, MasterSheetContentSkeleton, Skeleton } from '@/components/ui/skeletons'
+import { TierTabsSkeleton, MasterSheetContentSkeleton, MasterSheetBossNavSkeleton, MasterSheetPageSkeleton, LoadingRegion } from '@/components/ui/skeletons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { NoRaidsEmptyState } from '@/app/components/NoRaidsEmptyState'
@@ -1773,7 +1773,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const noRaidTiers = !contentLoading && raidTiers.length === 0
 
   return (
-    <ExpansionGuard serverHeading={serverHeading}>
+    <ExpansionGuard serverHeading={serverHeading} fallback={<MasterSheetPageSkeleton />}>
       <div className="font-poppins">
         {/* Header - Always visible */}
         <div className="p-4 sm:p-6 lg:p-8 pb-1.5">
@@ -1816,7 +1816,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                   onClick={handleExportToGargul}
                   disabled={contentLoading || teamsLoading || teamsFailed || raidTiers.length === 0 || isExporting}
                   loading={isExporting}
-                  loadingText="Exporting..."
+                  loadingText="Exporting…"
                   className="flex-1 sm:flex-none"
                 >
                   <Image src="/icons/gargul.png" alt="Gargul" width={20} height={20} priority />
@@ -1953,20 +1953,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
         {/* Boss Quick Navigation - Sticky below tier tabs (rankings view only) */}
         {/* Skeleton placeholder during loading to prevent CLS */}
-        {(initialLoading || contentLoading) && viewMode === 'rankings' && (
-          <div className="sticky top-[112px] sm:top-[56px] z-20 px-4 sm:px-6 lg:px-8 py-2.5 bg-background">
-            <div className="hidden sm:flex gap-2">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-9 w-28 rounded-[40px] flex-shrink-0" />
-              ))}
-            </div>
-            <div className="sm:hidden flex gap-2">
-              <Skeleton className="h-9 flex-1 rounded-lg" />
-              <Skeleton className="h-9 w-20 rounded-[40px]" />
-              <Skeleton className="h-9 w-22 rounded-[40px]" />
-            </div>
-          </div>
-        )}
+        {(initialLoading || contentLoading) && viewMode === 'rankings' && <MasterSheetBossNavSkeleton />}
         {!initialLoading && !contentLoading && bossNames.length > 0 && viewMode === 'rankings' && (
           <div className="sticky top-[112px] sm:top-[56px] z-20 px-4 sm:px-6 lg:px-8 py-2.5 bg-background">
             {/* Mobile: Dropdown + Expand/Collapse */}
@@ -2054,7 +2041,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
         {/* Content Loading State */}
         {(initialLoading || teamsLoading || contentLoading || !contentReady) ? (
-          <MasterSheetContentSkeleton />
+          <LoadingRegion label="Loading loot rankings">
+            <MasterSheetContentSkeleton />
+          </LoadingRegion>
         ) : (
         <div className="animate-fade-in">
         {/* Master Sheet Access Gates. A failed load comes first: a gate can't

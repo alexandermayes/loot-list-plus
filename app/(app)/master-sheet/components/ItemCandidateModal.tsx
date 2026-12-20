@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/typography'
+import { LoadingRegion, SkeletonText } from '@/components/ui/skeletons'
+import { Spinner } from '@/components/ui/loading-spinner'
 import ItemLink from '@/app/components/ItemLink'
 import { ScoreSplit, formatScoreValue } from '@/app/components/ScoreSplit'
 import { useNotification } from '@/app/contexts/NotificationContext'
@@ -970,7 +972,16 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
         <div className="px-6 py-4 border-t border-border bg-background-subtle">
           <Text size="sm" color="secondary" className="font-medium uppercase tracking-wider mb-2">Recent awards</Text>
           {awardsLoading ? (
-            <Text size="sm" color="muted">Loading...</Text>
+            <LoadingRegion label="Loading recent awards" className="space-y-1">
+              {/* Award lines as they will read: date, arrow, raider, who awarded it */}
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-2 text-12">
+                  <SkeletonText className="w-16" />
+                  <SkeletonText className="w-24" />
+                  <SkeletonText className="w-20" />
+                </div>
+              ))}
+            </LoadingRegion>
           ) : awardsError ? (
             <div role="alert" className="flex flex-wrap items-center gap-3">
               <Text size="sm" color="muted">{AWARD_HISTORY_COPY.error}</Text>
@@ -1008,9 +1019,16 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                         onConfirm: () => handleUndoAward(award),
                       })}
                       disabled={undoingAwardId === award.id}
-                      className="ml-auto text-11 text-muted-foreground underline underline-offset-2 hover:text-destructive disabled:opacity-50"
+                      aria-busy={undoingAwardId === award.id || undefined}
+                      className="relative ml-auto text-11 text-muted-foreground underline underline-offset-2 hover:text-destructive disabled:opacity-50 aria-busy:disabled:opacity-100"
                     >
-                      {undoingAwardId === award.id ? 'Removing...' : 'Undo'}
+                      {/* While it removes, a spinner takes the word's place and the row keeps its width. */}
+                      <span className={undoingAwardId === award.id ? 'opacity-0' : undefined}>Undo</span>
+                      {undoingAwardId === award.id && (
+                        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
+                          <Spinner size="xs" />
+                        </span>
+                      )}
                     </button>
                   )}
                 </div>

@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Heading, Text } from '@/components/ui/typography'
-import { Skeleton } from '@/components/ui/skeletons'
+import { ReserveJoinPageSkeleton } from '@/components/ui/skeletons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import ReserveItemPicker from '@/app/components/ReserveItemPicker'
 import ItemLink from '@/app/components/ItemLink'
@@ -730,17 +730,8 @@ export default function ReserveJoinPage() {
     })
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-background">
-        <div className="p-4 sm:p-6 lg:p-8 pt-8 space-y-6">
-          <Skeleton className="h-8 w-48 mx-auto" />
-          <Skeleton className="h-40 w-full rounded-xl" />
-          <Skeleton className="h-60 w-full rounded-xl" />
-        </div>
-      </div>
-    )
-  }
+  // Same skeleton as this route's loading.tsx
+  if (loading) return <ReserveJoinPageSkeleton />
 
   if (notFound || !run) {
     return (

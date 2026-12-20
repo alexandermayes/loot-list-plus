@@ -11,6 +11,8 @@ import UpgradeModal from '@/app/components/UpgradeModal'
 import { PremiumMoment } from '@/app/components/PremiumMoment'
 import { PaintedArt } from '@/components/ui/painted-art'
 import { Card } from '@/components/ui/card'
+import { LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeleton'
+import { Spinner } from '@/components/ui/loading-spinner'
 import { billingViewState, trialEligible } from '@/lib/billing/subscription-view'
 
 interface SubscriptionRow {
@@ -23,7 +25,7 @@ interface SubscriptionRow {
 }
 
 // Awaiting owner sign-off, see finding 71 in UX-OVERHAUL-2026-12.md.
-const TURNING_ON = 'Checkout is done. Turning Premium on...'
+const TURNING_ON = 'Checkout is done. Turning Premium on…'
 const STILL_OFF = "Checkout went through, but Premium isn't on yet. It can take a minute. Reload this page to check."
 
 /** Stripe tells the server about a checkout on its own time, usually within seconds. */
@@ -176,8 +178,17 @@ export function BillingSection() {
         </p>
       </div>
       <div className="p-6 space-y-4">
+        {viewState === 'loading' && (
+          <LoadingRegion label="Loading billing" className="space-y-4">
+            <SkeletonText lines={2} className="text-13 max-w-md" />
+            <Skeleton className="h-11 w-44 rounded-pill" />
+          </LoadingRegion>
+        )}
         {viewState === 'turning-on' && (
-          <p role="status" className="text-13 text-muted-foreground">{TURNING_ON}</p>
+          <p role="status" className="flex items-center gap-2 text-13 text-muted-foreground">
+            <Spinner size="sm" />
+            {TURNING_ON}
+          </p>
         )}
         {viewState === 'pro' && (
           <>
@@ -193,8 +204,8 @@ export function BillingSection() {
               )}
             </p>
             {subscription?.stripe_customer_id && (
-              <Button variant="outline" onClick={openPortal} disabled={busy}>
-                {busy ? 'Opening…' : 'Manage billing'}
+              <Button variant="outline" onClick={openPortal} loading={busy}>
+                Manage billing
               </Button>
             )}
           </>
@@ -205,8 +216,8 @@ export function BillingSection() {
               Your trial ended, so Premium is paused. Add a payment method to
               turn it back on. Your guild data is safe and nothing was lost.
             </p>
-            <Button variant="primary" onClick={openPortal} disabled={busy}>
-              {busy ? 'Opening…' : 'Add payment method'}
+            <Button variant="primary" onClick={openPortal} loading={busy}>
+              Add payment method
             </Button>
           </>
         )}

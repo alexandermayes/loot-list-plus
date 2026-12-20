@@ -38,6 +38,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { parseWclGuildUrl } from '@/lib/warcraftlogs'
 import { Card } from '@/components/ui/card'
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton'
 
 export default function GuildSettingsContent() {
   const [loading, setLoading] = useState(true)
@@ -221,7 +222,7 @@ export default function GuildSettingsContent() {
       // Read on every save: a server that changes its icon kills the saved URL.
       if (serverId) {
         if (!guildIconUrl || serverIdChanged) {
-          showNotification('info', 'Saving and fetching Discord icon...')
+          showNotification('info', 'Saving and fetching Discord icon…')
         }
 
         try {
@@ -539,7 +540,9 @@ export default function GuildSettingsContent() {
 
         {/* Show skeleton while loading */}
         {(loading || guildLoading) ? (
-          <GuildSettingsContentSkeleton />
+          <LoadingRegion label="Loading guild settings">
+            <GuildSettingsContentSkeleton />
+          </LoadingRegion>
         ) : (
           <>
         {/* Guild Information and Members - Side by Side */}
@@ -726,29 +729,39 @@ export default function GuildSettingsContent() {
                   <div className="space-y-2">
                     <Label htmlFor="raidSummaryChannel">Raid summary channel</Label>
                     <div className="flex items-center gap-2">
-                      <Select
-                        id="raidSummaryChannel"
-                        value={raidSummaryChannelId || ''}
-                        onChange={(e) => handleSaveRaidSummaryChannel(e.target.value || null)}
-                        disabled={discordChannelsLoading || savingChannel}
-                        className="flex-1"
-                      >
-                        <option value="">None (disabled)</option>
-                        {discordChannels.map(ch => (
-                          <option key={ch.id} value={ch.id}>
-                            #{ch.name}
-                          </option>
-                        ))}
-                      </Select>
+                      {discordChannelsLoading && discordChannels.length === 0 ? (
+                        // First read of the channel list: a field-sized bone,
+                        // so the saved channel is never shown as "None".
+                        <LoadingRegion label="Loading Discord channels" className="flex-1">
+                          <Skeleton className="h-11 w-full rounded-pill" />
+                        </LoadingRegion>
+                      ) : (
+                        <Select
+                          id="raidSummaryChannel"
+                          value={raidSummaryChannelId || ''}
+                          onChange={(e) => handleSaveRaidSummaryChannel(e.target.value || null)}
+                          disabled={discordChannelsLoading || savingChannel}
+                          aria-busy={savingChannel || undefined}
+                          className="flex-1"
+                        >
+                          <option value="">None (disabled)</option>
+                          {discordChannels.map(ch => (
+                            <option key={ch.id} value={ch.id}>
+                              #{ch.name}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={loadDiscordChannels}
-                        disabled={discordChannelsLoading}
+                        loading={discordChannelsLoading}
                         className="shrink-0 px-2"
                         title="Refresh channels"
+                        aria-label="Refresh channels"
                       >
-                        <HugeiconsIcon icon={RotateClockwiseIcon} size={16} className={discordChannelsLoading ? 'animate-spin' : ''} />
+                        <HugeiconsIcon icon={RotateClockwiseIcon} size={16} />
                       </Button>
                     </div>
                     <p className="text-muted-foreground text-11">

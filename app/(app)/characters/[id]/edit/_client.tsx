@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { CharacterFormSkeleton } from '@/components/ui/skeletons'
+import { EditCharacterPageSkeleton } from '@/components/ui/skeletons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { BattlenetCharacterPickerModal } from '@/app/components/BattlenetCharacterPickerModal'
@@ -334,7 +334,7 @@ export default function EditCharacterPage() {
     .filter((id): id is number => id != null)
 
   if (loading) {
-    return <CharacterFormSkeleton />
+    return <EditCharacterPageSkeleton />
   }
 
   if (!character) {
@@ -531,7 +531,6 @@ export default function EditCharacterPage() {
               size="lg"
               disabled={!hasChanges}
               loading={saving}
-              loadingText="Saving..."
             >
               Save changes
             </Button>
@@ -561,7 +560,7 @@ export default function EditCharacterPage() {
                 variant="outline"
                 onClick={handleSyncGear}
                 loading={syncingGear}
-                loadingText="Syncing..."
+                loadingText="Syncing gear…"
               >
                 <HugeiconsIcon icon={Download04Icon} size={16} />
                 Sync gear
@@ -630,7 +629,6 @@ export default function EditCharacterPage() {
                   onClick={handleDelete}
                   disabled={deleteConfirmName.toLowerCase() !== character?.name.toLowerCase()}
                   loading={deleting}
-                  loadingText="Deleting..."
                 >
                   <HugeiconsIcon icon={Delete01Icon} size={16} />
                   Delete forever
@@ -690,7 +688,6 @@ export default function EditCharacterPage() {
               if (removeGuildId) handleRemoveFromGuild(removeGuildId)
             }}
             loading={removingGuildId !== null}
-            loadingText="Removing..."
           >
             <HugeiconsIcon icon={Logout01Icon} size={16} />
             Remove from guild

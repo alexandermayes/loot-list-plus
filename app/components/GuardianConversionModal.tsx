@@ -29,7 +29,8 @@ export default function GuardianConversionModal({
   guardianSpecId,
   onSpecChanged,
 }: GuardianConversionModalProps) {
-  const [loading, setLoading] = useState(false)
+  // Which answer is being saved, so only that button spins.
+  const [saving, setSaving] = useState<'feral' | 'guardian' | null>(null)
   const { showNotification } = useNotification()
 
   async function dismissConversion() {
@@ -48,7 +49,7 @@ export default function GuardianConversionModal({
   }
 
   async function keepFeral() {
-    setLoading(true)
+    setSaving('feral')
     try {
       const res = await fetch(`/api/characters/${characterId}`, {
         method: 'PUT',
@@ -61,12 +62,12 @@ export default function GuardianConversionModal({
     } catch {
       showNotification('error', 'Something went wrong. Try again.')
     } finally {
-      setLoading(false)
+      setSaving(null)
     }
   }
 
   async function switchToGuardian() {
-    setLoading(true)
+    setSaving('guardian')
     try {
       const res = await fetch(`/api/characters/${characterId}`, {
         method: 'PUT',
@@ -83,7 +84,7 @@ export default function GuardianConversionModal({
     } catch {
       showNotification('error', 'Something went wrong. Try again.')
     } finally {
-      setLoading(false)
+      setSaving(null)
     }
   }
 
@@ -112,10 +113,10 @@ export default function GuardianConversionModal({
         </div>
       </ModalBody>
       <ModalFooter>
-        <Button variant="outline" onClick={keepFeral} loading={loading}>
+        <Button variant="outline" onClick={keepFeral} loading={saving === 'feral'} disabled={saving !== null}>
           I&apos;m DPS (keep Feral)
         </Button>
-        <Button variant="primary" onClick={switchToGuardian} loading={loading}>
+        <Button variant="primary" onClick={switchToGuardian} loading={saving === 'guardian'} disabled={saving !== null}>
           I&apos;m a Tank (switch to Guardian)
         </Button>
       </ModalFooter>

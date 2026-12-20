@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Camera01Icon, SentIcon } from '@hugeicons/core-free-icons'
-import { Spinner } from '@/components/ui/loading-spinner'
+import { Skeleton, LoadingRegion } from '@/components/ui/skeleton'
 import { useNotification } from '@/app/contexts/NotificationContext'
 // html2canvas is dynamically imported in captureScreenshot() to reduce initial bundle size (~140KB)
 import {
@@ -181,17 +181,17 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                     variant="link"
                     size="sm"
                     onClick={captureScreenshot}
-                    disabled={capturing}
+                    loading={capturing}
                     className="text-12 h-auto p-0"
                   >
-                    {capturing ? 'Capturing...' : 'Retake'}
+                    Retake
                   </Button>
                 </div>
                 <Card className="relative border-border-strong overflow-hidden aspect-video">
                   {capturing ? (
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <Spinner size="lg" className="text-muted-foreground" />
-                    </div>
+                    <LoadingRegion label="Taking a screenshot" className="absolute inset-0">
+                      <Skeleton className="h-full w-full rounded-none" />
+                    </LoadingRegion>
                   ) : screenshot ? (
                     <img
                       src={screenshot}

@@ -13,6 +13,7 @@ import { Add01Icon, Delete01Icon, Shield01Icon, UserIcon, Edit01Icon, Tick01Icon
 import { Switch } from '@/components/ui/switch'
 import { PERMISSIONS, type PermissionCode, ALL_PERMISSION_CODES } from '@/domain/guild/roles'
 import { classTextColor } from '@/lib/class-text-color'
+import { LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeleton'
 
 interface GuildRole {
   id: string
@@ -37,6 +38,10 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null)
   const [editingRoleName, setEditingRoleName] = useState('')
   const [editingPermissions, setEditingPermissions] = useState<string[]>([])
+  // Which write is running, so the button that started it shows it.
+  const [creatingRole, setCreatingRole] = useState(false)
+  const [savingRoleId, setSavingRoleId] = useState<string | null>(null)
+  const [movingRole, setMovingRole] = useState<{ id: string; direction: 'up' | 'down' } | null>(null)
 
   const supabase = createClient()
   const { activeGuild } = useGuildContext()
@@ -91,6 +96,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
       return
     }
 
+    setCreatingRole(true)
     try {
       // Find minimum position among custom roles and Member (below Officer at 50)
       const customRoles = roles.filter(r => r.position < 50)
@@ -118,6 +124,8 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
       onRolesChanged?.()
     } catch (error: unknown) {
       showNotification('error', error instanceof Error ? error.message : 'Couldn\'t create role. Try again.')
+    } finally {
+      setCreatingRole(false)
     }
   }
 
@@ -134,6 +142,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
     }
 
     const oldRole = roles.find(r => r.id === roleId)
+    setSavingRoleId(roleId)
     try {
       const res = await fetch('/api/guild-roles', {
         method: 'PUT',
@@ -160,6 +169,8 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
       onRolesChanged?.()
     } catch (error: unknown) {
       showNotification('error', error instanceof Error ? error.message : 'Couldn\'t save role. Try again.')
+    } finally {
+      setSavingRoleId(null)
     }
   }
 
@@ -203,6 +214,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
   }
 
   const handleMoveRole = async (role: GuildRole, direction: 'up' | 'down') => {
+    setMovingRole({ id: role.id, direction })
     try {
       // Get moveable roles (everything except position 100 and 50)
       const moveableRoles = roles.filter(r => r.position !== 100 && r.position !== 50)
@@ -238,6 +250,8 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
       onRolesChanged?.()
     } catch (error: unknown) {
       showNotification('error', error instanceof Error ? error.message : 'Couldn\'t reorder roles. Try again.')
+    } finally {
+      setMovingRole(null)
     }
   }
 
@@ -250,7 +264,7 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
   return (
     <div className="p-6 space-y-4">
       {loading ? (
-        <p className="text-muted-foreground text-center py-4">Loading roles...</p>
+        <RoleRowsSkeleton />
       ) : (
         <>
           <div className="space-y-2">
@@ -311,13 +325,13 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                             origPerms.size !== editPerms.size ||
                             [...origPerms].some(p => !editPerms.has(p))
                           return (
-                            <Button size="sm" onClick={() => handleSaveEditRole(role.id)} className="flex-1" disabled={!hasChanges}>
+                            <Button size="sm" onClick={() => handleSaveEditRole(role.id)} className="flex-1" disabled={!hasChanges} loading={savingRoleId === role.id}>
                               <HugeiconsIcon icon={Tick01Icon} size={16} />
                               Save
                             </Button>
                           )
                         })()}
-                        <Button variant="outline" size="sm" onClick={handleCancelEdit} className="flex-1">
+                        <Button variant="outline" size="sm" onClick={handleCancelEdit} className="flex-1" disabled={savingRoleId === role.id}>
                           <HugeiconsIcon icon={Cancel01Icon} size={16} />
                           Cancel
                         </Button>
@@ -354,7 +368,8 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                               size="icon"
                               aria-label={`Move ${role.name} up`}
                               onClick={() => handleMoveRole(role, 'up')}
-                              disabled={roles.filter(r => r.position !== 100 && r.position !== 50).findIndex(r => r.id === role.id) === 0}
+                              loading={movingRole?.id === role.id && movingRole.direction === 'up'}
+                              disabled={(movingRole !== null && movingRole.id !== role.id) || roles.filter(r => r.position !== 100 && r.position !== 50).findIndex(r => r.id === role.id) === 0}
                             >
                               <HugeiconsIcon icon={ArrowUp01Icon} size={16} />
                             </Button>
@@ -363,7 +378,8 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
                               size="icon"
                               aria-label={`Move ${role.name} down`}
                               onClick={() => handleMoveRole(role, 'down')}
-                              disabled={roles.filter(r => r.position !== 100 && r.position !== 50).findIndex(r => r.id === role.id) === roles.filter(r => r.position !== 100 && r.position !== 50).length - 1}
+                              loading={movingRole?.id === role.id && movingRole.direction === 'down'}
+                              disabled={(movingRole !== null && movingRole.id !== role.id) || roles.filter(r => r.position !== 100 && r.position !== 50).findIndex(r => r.id === role.id) === roles.filter(r => r.position !== 100 && r.position !== 50).length - 1}
                             >
                               <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
                             </Button>
@@ -418,12 +434,13 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
               </div>
 
               <div className="flex gap-2">
-                <Button size="sm" onClick={handleAddRole} className="flex-1">
+                <Button size="sm" onClick={handleAddRole} className="flex-1" loading={creatingRole}>
                   Create Role
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={creatingRole}
                   onClick={() => {
                     setIsAddingRole(false)
                     setNewRoleName('')
@@ -446,5 +463,44 @@ export default function RoleManager({ onRolesChanged }: RoleManagerProps) {
 
       {ConfirmDialog}
     </div>
+  )
+}
+
+/**
+ * The role list while it loads: the three default roles plus one custom role,
+ * with the same card padding, role badge and icon buttons as a real row, then
+ * the add button and the count line.
+ */
+function RoleRowsSkeleton() {
+  const rows: { name: string; buttons: number }[] = [
+    { name: 'w-28', buttons: 1 },
+    { name: 'w-16', buttons: 1 },
+    { name: 'w-20', buttons: 3 },
+    { name: 'w-24', buttons: 4 },
+  ]
+  return (
+    <LoadingRegion label="Loading roles" className="space-y-4">
+      <div className="space-y-2">
+        {rows.map((row, i) => (
+          <div key={i} className="p-3 bg-background-subtle border border-border rounded-lg">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Skeleton className="w-8 h-8 rounded-full" />
+                <SkeletonText className={`text-14 ${row.name}`} />
+              </div>
+              <div className="flex items-center gap-2">
+                {Array.from({ length: row.buttons }).map((_, b) => (
+                  <Skeleton key={b} className="h-10 w-10 rounded-full" />
+                ))}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-11 w-full rounded-pill" />
+      <div className="pt-4 border-t border-border">
+        <SkeletonText className="text-11 w-28" />
+      </div>
+    </LoadingRegion>
   )
 }

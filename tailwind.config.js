@@ -272,6 +272,15 @@ module.exports = {
             transform: "translateX(100%)"
           },
         },
+        // Loading: a spinner turn, and the delayed fade every placeholder and
+        // spinner uses so a quick load never flashes one (DESIGN.md Loading)
+        "spinner": {
+          to: { transform: "rotate(360deg)" },
+        },
+        "loading-in": {
+          "0%": { opacity: "0" },
+          "100%": { opacity: "1" },
+        },
         "fade-in": {
           "0%": { opacity: "0" },
           "100%": { opacity: "1" },
@@ -316,6 +325,8 @@ module.exports = {
         "shimmer": "shimmer 2s ease-in-out infinite",
         "bounce-slow": "bounce 1.5s ease-in-out infinite",
         "pulse-fast": "pulse 0.3s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+        "spinner": "spinner 0.75s linear infinite",
+        "loading-in": "loading-in 200ms ease-out 150ms both",
         "fade-in": "fade-in 0.2s ease-out",
         "fade-out": "fade-out 0.2s ease-out",
         "slide-in-top": "slide-in-from-top 0.2s ease-out",

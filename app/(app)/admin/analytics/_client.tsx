@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import { Skeleton } from '@/components/ui/skeletons'
+import { AnalyticsPageSkeleton, AnalyticsSectionSkeleton } from '@/components/ui/skeletons'
+import { ErrorState } from '@/components/ui/error-state'
 import { Heading, Text } from '@/components/ui/typography'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -333,36 +334,41 @@ function featureCount(g: GuildMetric): number {
   return Object.values(g.features_used).filter(Boolean).length
 }
 
-function LoadingSkeleton() {
-  return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
-      <div>
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-5 w-72 mt-1" />
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <Card key={i} className="p-4">
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="h-7 w-10 mt-1" />
-          </Card>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i} className="p-6 space-y-3">
-            <Skeleton className="h-6 w-44" />
-            <Skeleton className="h-16 w-full rounded" />
-          </Card>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 type Tab = 'guilds' | 'blog' | 'funnel' | 'traffic' | 'revenue'
 
 // ─── PostHog-backed section components ──────────────────────
+
+/**
+ * One tab's data. A failed request is `failed`, never an empty section, so
+ * the tab can say so and offer a retry.
+ */
+function useAnalyticsSection<T>(section: 'blog' | 'funnel' | 'traffic' | 'revenue') {
+  const [state, setState] = useState<{ data: T | null; loading: boolean; failed: boolean }>({
+    data: null,
+    loading: true,
+    failed: false,
+  })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    fetch(`/api/admin/analytics?section=${section}`)
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json()
+      })
+      .then((data: T | null) => { if (active) setState({ data, loading: false, failed: !data }) })
+      .catch(() => { if (active) setState({ data: null, loading: false, failed: true }) })
+    return () => { active = false }
+  }, [section, attempt])
+
+  const retry = () => {
+    setState(prev => ({ ...prev, loading: true, failed: false }))
+    setAttempt(n => n + 1)
+  }
+
+  return { ...state, retry }
+}
 
 interface BlogData {
   top_posts: { path: string; views: number; uniques: number }[]
@@ -372,17 +378,10 @@ interface BlogData {
 }
 
 function BlogSection() {
-  const [data, setData] = useState<BlogData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { data, loading, failed, retry } = useAnalyticsSection<BlogData>('blog')
 
-  useEffect(() => {
-    fetch('/api/admin/analytics?section=blog')
-      .then(r => r.json()).then(setData)
-      .catch(() => {}).finally(() => setLoading(false))
-  }, [])
-
-  if (loading) return <div className="py-12 text-center"><Text color="muted">Loading blog data...</Text></div>
-  if (!data) return <div className="py-12 text-center"><Text color="muted">No blog data available</Text></div>
+  if (loading) return <AnalyticsSectionSkeleton label="Loading blog data" cards={3} />
+  if (failed || !data) return <ErrorState message="Couldn't load blog data" onRetry={retry} variant="card" />
 
   return (
     <div className="space-y-6">
@@ -477,17 +476,10 @@ interface FunnelData {
 }
 
 function FunnelSection() {
-  const [data, setData] = useState<FunnelData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { data, loading, failed, retry } = useAnalyticsSection<FunnelData>('funnel')
 
-  useEffect(() => {
-    fetch('/api/admin/analytics?section=funnel')
-      .then(r => r.json()).then(setData)
-      .catch(() => {}).finally(() => setLoading(false))
-  }, [])
-
-  if (loading) return <div className="py-12 text-center"><Text color="muted">Loading funnel data...</Text></div>
-  if (!data) return null
+  if (loading) return <AnalyticsSectionSkeleton label="Loading funnel data" cards={2} />
+  if (failed || !data) return <ErrorState message="Couldn't load funnel data" onRetry={retry} variant="card" />
 
   const steps = data.steps || []
   const topCount = steps[0]?.count || 1
@@ -547,17 +539,10 @@ interface TrafficData {
 }
 
 function TrafficSection() {
-  const [data, setData] = useState<TrafficData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { data, loading, failed, retry } = useAnalyticsSection<TrafficData>('traffic')
 
-  useEffect(() => {
-    fetch('/api/admin/analytics?section=traffic')
-      .then(r => r.json()).then(setData)
-      .catch(() => {}).finally(() => setLoading(false))
-  }, [])
-
-  if (loading) return <div className="py-12 text-center"><Text color="muted">Loading traffic data...</Text></div>
-  if (!data) return null
+  if (loading) return <AnalyticsSectionSkeleton label="Loading traffic data" cards={3} />
+  if (failed || !data) return <ErrorState message="Couldn't load traffic data" onRetry={retry} variant="card" />
 
   return (
     <div className="space-y-6">
@@ -632,17 +617,10 @@ interface RevenueData {
 }
 
 function RevenueSection() {
-  const [data, setData] = useState<RevenueData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { data, loading, failed, retry } = useAnalyticsSection<RevenueData>('revenue')
 
-  useEffect(() => {
-    fetch('/api/admin/analytics?section=revenue')
-      .then(r => r.json()).then(setData)
-      .catch(() => {}).finally(() => setLoading(false))
-  }, [])
-
-  if (loading) return <div className="py-12 text-center"><Text color="muted">Loading revenue data...</Text></div>
-  if (!data) return null
+  if (loading) return <AnalyticsSectionSkeleton label="Loading revenue data" stats={4} cards={1} rows={4} />
+  if (failed || !data) return <ErrorState message="Couldn't load revenue data" onRetry={retry} variant="card" />
 
   const tiers = data.tiers || {}
 
@@ -726,7 +704,7 @@ export default function AnalyticsPage() {
     })
   }, [data, sort])
 
-  if (loading) return <LoadingSkeleton />
+  if (loading) return <AnalyticsPageSkeleton />
 
   if (error) {
     return (

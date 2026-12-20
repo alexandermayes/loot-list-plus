@@ -17,7 +17,15 @@ function sources(dir: string): string[] {
 }
 
 const files = [...sources('app'), ...sources('components'), ...sources('lib')]
-  .filter((path) => !path.endsWith('painted-art.tsx') && !path.endsWith('page-emblem.tsx'))
+  // Page skeletons (components/ui/skeletons.tsx) draw their page's own title,
+  // emblem and title art so nothing moves when the page arrives: the same
+  // moment as the page, not a second use (DESIGN.md, Loading).
+  .filter(
+    (path) =>
+      !path.endsWith('painted-art.tsx') &&
+      !path.endsWith('page-emblem.tsx') &&
+      !path.endsWith('components/ui/skeletons.tsx')
+  )
   .map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }))
 
 /** Screens that show the same moment, so they share its picture on purpose. */

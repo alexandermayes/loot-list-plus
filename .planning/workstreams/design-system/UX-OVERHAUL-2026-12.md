@@ -357,6 +357,24 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Guild settings, back from checkout (finding 71) | (nothing) | Checkout is done. Turning Premium on... |
 | Guild settings, Premium still off after 20 seconds (finding 71) | (nothing) | Checkout went through, but Premium isn't on yet. It can take a minute. Reload this page to check. |
 | Guild settings, Premium is on (finding 71) | (nothing) | Welcome to Premium / Raid teams, reserve runs, the officer activity feed and Discord bot lookups are on for everyone in {guild}. / Got it |
+| Loading copy, app wide (loading pass, 2026-12-20) | "Saving...", "Sending...", "Syncing...", "Exporting...", "Hearthing...", "Opening your guild...", "Checking bot installation...", "Getting your loot lists...", "Checkout is done. Turning Premium on...", "Saving and fetching Discord icon..." | The same words with the ellipsis character (…); "Syncing..." becomes "Syncing gear…" |
+| Busy buttons (loading pass) | "Opening…", "Setting...", "Removing...", "Deleting...", "Capturing...", "Creating...", "Redirecting…", "Reconnecting…", "Connecting…", "Linking WCL…" | The button keeps its own label (Manage billing, Set as Current, Undo, Delete forever, Retake, Create guild, Upgrade yearly · $39, Reconnect, Link WCL) with a spinner over it |
+| Loading text (loading pass) | "Loading members...", "Loading roles...", "Loading expansions...", "Loading awards...", "Loading phases...", "Loading audit log...", "Loading your dashboard...", "Loading available guilds...", "Loading blog/funnel/traffic/revenue data...", "Loading..." | A skeleton of what is coming. Screen readers hear "Loading members", "Loading roles" and so on |
+| Reserve runs, failed read | "No reserve runs yet" | Couldn't load your reserve runs. Check your connection and try again. (with Try again) |
+| Reserve run, failed read | Run not found | Couldn't load this reserve run |
+| Admin analytics, failed read | No blog data available, or nothing | Couldn't load blog data (funnel, traffic, revenue), with Retry |
+| Add results in the addon import | (no words while working) | Adding results… |
+| Raid import and sheet import, Import button while working | (spinner beside Import) | Importing… |
+
+## Loading pass, 2026-12-20
+
+One loading system for the whole app (DESIGN.md, Components > Loading): one `Skeleton` bone with a shared viewport sweep and a 150ms delay so fast loads show nothing; `SkeletonText` sized to the text it stands in for; `LoadingRegion` so screen readers hear what is loading; a busy `Button` that keeps its colour, width and label; a thinner `Spinner` that slows rather than freezes under reduced motion.
+
+- Every page under `app/(app)` has its own `loading.tsx` shaped like the page, and its client loading branch renders the same skeleton, so nothing swaps mid-load. Fixed titles and emblems are real, not bones. Guarded by `__tests__/loading-routes.test.ts`. New: admin addon and analytics, character edit, design system, expansion detail, help article, raid import, sheet import, companion authorize.
+- `animate-pulse`, `animate-spin`, "Loading..." text and "…ing..." button ternaries are gone and guarded by `__tests__/loading-states.test.ts`.
+- Only the button that started an action is busy. Fixed where two buttons spun together: Expansion manager, Reject and Approve, Join guild, Guardian conversion, loot list Submit and resubmit, reserve run actions.
+- Failed is not empty: reserve runs, a reserve run and the admin analytics tabs now show an error with a retry instead of an empty state.
+- Checked in the browser on a temporary public route with placeholder keys: all 27 page skeletons at 320px with no sideways overflow and one loading region each; desktop dark and 390 light screenshots; busy and idle buttons measure the same width (114.9px). The pane emulates reduced motion, so the sweep itself was not seen; the still bones and fade were. Real signed-in pages and the hand-off on a slow network are still to check after merge.
 
 ## Verification
 

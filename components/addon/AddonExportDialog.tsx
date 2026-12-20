@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody, ModalFooter } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/loading-spinner'
 
 interface AddonExportDialogProps {
   open: boolean
@@ -75,7 +76,10 @@ export function AddonExportDialog({ open, onClose, guildId }: AddonExportDialogP
       <ModalBody>
         <div aria-live="polite" className="space-y-4">
           {state.step === 'loading' && (
-            <p className="text-sm text-foreground-secondary">Getting your loot lists...</p>
+            <p className="flex items-center gap-2 text-sm text-foreground-secondary">
+              <Spinner size="sm" />
+              Getting your loot lists…
+            </p>
           )}
           {state.step === 'failed' && (
             <p className="text-sm text-foreground-secondary">
