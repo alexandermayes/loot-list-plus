@@ -7,7 +7,6 @@ import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { verifyPermission } from '@/utils/server-roles'
 import { logAudit } from '@/utils/audit/log'
-import { revalidateCharacterAttendance } from '@/lib/cache/dashboard-attendance'
 import { recomputeBlpForEvents } from '@/utils/blp/recompute'
 
 vi.mock('@/utils/supabase/service-role', () => ({ createServiceRoleClient: vi.fn() }))
@@ -20,7 +19,6 @@ vi.mock('@/utils/server-roles', () => ({
 vi.mock('@/utils/audit/log', () => ({ logAudit: vi.fn() }))
 vi.mock('@/utils/analytics/server', () => ({ trackEvent: vi.fn(), trackApiError: vi.fn() }))
 vi.mock('@/utils/analytics/funnel', () => ({ evaluateGuildFunnel: vi.fn() }))
-vi.mock('@/lib/cache/dashboard-attendance', () => ({ revalidateCharacterAttendance: vi.fn() }))
 vi.mock('@/utils/blp/recompute', () => ({ recomputeBlpForEvents: vi.fn() }))
 
 // Shared mutable state the routing mock pushes onto, so the marker it
@@ -343,7 +341,6 @@ describe('attendance bulk route', () => {
       expect(memberLookupIndex).toBeLessThan(routingIndex)
 
       expect(recomputeBlpForEvents).toHaveBeenCalledWith(expect.anything(), GUILD_A, [EA])
-      expect(revalidateCharacterAttendance).toHaveBeenCalledWith(CA1)
     })
 
     it("P-2: refuses another guild's raid event with C-1 and makes no write", async () => {

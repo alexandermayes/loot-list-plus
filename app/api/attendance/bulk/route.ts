@@ -4,7 +4,6 @@ import { logAudit } from '@/utils/audit/log'
 import { resolveStatus } from '@/domain/scoring'
 import { trackEvent } from '@/utils/analytics/server'
 import { evaluateGuildFunnel } from '@/utils/analytics/funnel'
-import { revalidateCharacterAttendance } from '@/lib/cache/dashboard-attendance'
 import { recomputeBlpForEvents } from '@/utils/blp/recompute'
 import { routeRecordsToTeamEvents } from '@/utils/raid-events/team-routing'
 import { findInvalidRaidEventIds } from '@/lib/loot/guild-award-refs'
@@ -173,14 +172,6 @@ export const POST = withPermission<{
         properties: { guild_id, record_count: count, raid_event_id: raidEventId, action: 'upsert' },
       })
 
-      // Invalidate dashboard attendance for each affected character so the
-      // overview hero card reflects the new attendance immediately.
-      const affectedCharIds = new Set<string>()
-      for (const r of stampedRecords) {
-        if (r.character_id) affectedCharIds.add(r.character_id)
-      }
-      for (const id of affectedCharIds) revalidateCharacterAttendance(id)
-
       // Attendance changed — recompute BLP for the items awarded at each
       // affected raid event so award-before-attendance credits get filled in
       // and benched/absent edits are reflected (GH #98 race).
@@ -218,13 +209,6 @@ export const POST = withPermission<{
         guildId: guild_id,
         properties: { guild_id, record_count: count, raid_event_id: raidEventId, action: 'insert' },
       })
-
-      // Invalidate dashboard attendance for each affected character
-      const affectedCharIds = new Set<string>()
-      for (const r of stampedRecords) {
-        if (r.character_id) affectedCharIds.add(r.character_id)
-      }
-      for (const id of affectedCharIds) revalidateCharacterAttendance(id)
 
       // Attendance changed — recompute BLP for the items awarded at each
       // affected raid event so award-before-attendance credits get filled in
