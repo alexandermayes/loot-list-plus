@@ -31,8 +31,8 @@ import { parseDate, parseDay, toDateString } from '@/utils/date'
 import { usePendingSubmissionCount } from '@/app/hooks/usePendingSubmissionCount'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { onboardingListMode } from '@/lib/onboarding'
 import { DashboardDataSkeleton } from '@/components/ui/skeletons'
-import { ScrollIcon, StarIcon } from '@hugeicons/core-free-icons'
 import { StatusBadge, type SubmissionStatus } from '@/components/ui/status-badge'
 import { getRaidIcon } from '@/utils/raidIcons'
 import { Heading } from '@/components/ui/typography'
@@ -2375,7 +2375,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
               </div>
               {lootPriority.length === 0 ? (
                 <EmptyState
-                  icon={ScrollIcon}
+                  art="scroll"
                   title="No priority items yet"
                   description={`Submit your Loot List and get it approved to see where you rank.${lootListDeadline ? ` Deadline: ${new Date(lootListDeadline).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}.` : ''}`}
                   size="compact"
@@ -2484,7 +2484,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
               </div>
               {receivedItems.length === 0 ? (
                 <EmptyState
-                  icon={StarIcon}
+                  art="empty"
                   title="Nothing in your bags yet"
                   description="Awarded items show up here after raid night"
                   size="compact"
@@ -2604,7 +2604,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         open={showOnboarding}
         onClose={handleCloseOnboarding}
         isOfficer={hasPermission('manage_loot')}
+        canInvite={hasPermission('manage_settings')}
         guildName={activeGuild?.name}
+        listMode={onboardingListMode(raidTiers)}
       />
 
       {/* Guardian Druid conversion prompt for Feral Druid players */}

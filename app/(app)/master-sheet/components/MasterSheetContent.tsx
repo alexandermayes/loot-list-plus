@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { ScrollIcon, ArrowUpRight01Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
 import { HorizontalScroll } from '@/components/ui/horizontal-scroll'
 import { Heading } from '@/components/ui/typography'
 import type { LootListAggregateItem } from '@/app/components/LootListSummaryView'
@@ -2130,7 +2130,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             {/* Loot Table */}
             {sortedRaidTiers.length === 0 ? (
               <EmptyState
-                icon={ScrollIcon}
+                art="scroll"
                 title="No rankings yet"
                 description={canManageLoot
                   ? "Rankings show up once raiders submit their Loot Lists and you approve them."

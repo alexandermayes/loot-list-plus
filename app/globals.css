@@ -102,6 +102,29 @@ img[alt=""] {
   animation: shimmer-purple 0.8s ease-out forwards;
 }
 
+/* The lit stage behind painted art in dialogs (components/ui/painted-art.tsx).
+   Both layers hold still, so there is nothing to switch off for reduced
+   motion. */
+/* Both fade out fully inside the stage, so no edge shows where the text starts. */
+.art-stage-glow {
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    hsl(var(--accent) / 0.36) 0%,
+    hsl(var(--accent) / 0.14) 50%,
+    transparent 100%
+  );
+}
+
+.art-stage-rays {
+  background: repeating-conic-gradient(
+    from -4deg at 50% 50%,
+    hsl(var(--accent) / 0.16) 0deg 8deg,
+    transparent 8deg 20deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, black 30%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, black 30%, transparent 100%);
+}
+
 @keyframes shimmer-purple {
   0% { background-position: 100% 50%; }
   100% { background-position: 0% 50%; }

@@ -1,5 +1,4 @@
 import { EmptyState } from '@/components/ui/empty-state'
-import { Castle01Icon } from '@hugeicons/core-free-icons'
 import type { GameVersion } from '@/domain/expansion/game'
 
 /**
@@ -28,7 +27,7 @@ interface NoRaidsEmptyStateProps {
 export function NoRaidsEmptyState({ size = 'default', className, game = 'classic' }: NoRaidsEmptyStateProps) {
   return (
     <EmptyState
-      icon={Castle01Icon}
+      art="asleep"
       {...COPY[game]}
       variant="card"
       size={size}

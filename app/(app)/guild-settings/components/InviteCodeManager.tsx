@@ -14,7 +14,7 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { EmptyState } from '@/components/ui/empty-state'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Copy01Icon, Cancel01Icon, Add01Icon, SentIcon } from '@hugeicons/core-free-icons'
+import { Copy01Icon, Cancel01Icon, Add01Icon } from '@hugeicons/core-free-icons'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
 
@@ -198,7 +198,7 @@ export default function InviteCodeManager() {
           <div className="py-8 flex justify-center"><LoadingSpinner /></div>
         ) : inviteCodes.filter(c => c.is_active).length === 0 ? (
           <EmptyState
-            icon={SentIcon}
+            art="invite"
             title="No invite codes"
             description="Generate a code to start recruiting guildies."
             size="compact"

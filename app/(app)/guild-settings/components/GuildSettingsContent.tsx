@@ -33,7 +33,7 @@ import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { SecurityLockIcon, RotateClockwiseIcon } from '@hugeicons/core-free-icons'
+import { RotateClockwiseIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { parseWclGuildUrl } from '@/lib/warcraftlogs'
@@ -516,7 +516,7 @@ export default function GuildSettingsContent() {
     return (
       <div className="p-4 sm:p-6 lg:p-8 flex items-center justify-center min-h-[60vh]">
         <EmptyState
-          icon={SecurityLockIcon}
+          art="guard"
           title="Officers only"
           description="Guild settings are only accessible to officers and the guild owner."
           action={{
