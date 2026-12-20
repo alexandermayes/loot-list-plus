@@ -45,7 +45,7 @@ Discovery shows what this team can do; the ranked editor is still the spreadshee
 - **[F1 · P0] The sent-back header pinned about 485px on a phone.** Fixed: pinned only from the `sm` breakpoint up [`a1a53c61`]. Command: `/impeccable adapt`.
 - **[F2, F3 · P1] Light-theme text could not be read.** "Sent back for changes" was pale yellow on a yellow wash (about 1.2:1) and every bracket rule line was near-invisible. Fixed with design tokens [`a1a53c61`]. Command: `/impeccable colorize`.
 - **[F7, F8 · P1] Keyboard and screen-reader faults.** Collapsed brackets could not be opened by keyboard on a phone, and closed warnings were still read aloud. Fixed [`a1a53c61`].
-- **[F4, F5 · P1] Discovery picks are local until sent, and nothing says so.** Open. The marker is copy (sign-off) and the leave guard wants its own tested change.
+- **[F4, F5 · P1] Discovery picks are local until sent, and nothing says so.** Fixed after this critique: LL-04.
 - **[F9 · P1] The ranked editor autosaves and never says so.** Fixed after this critique: LL-02.
 
 ## Persona red flags
@@ -69,7 +69,7 @@ Discovery shows what this team can do; the ranked editor is still the spreadshee
 | F1 | P0 | Fixed [`a1a53c61`] (O) |
 | F2 | P1 | Fixed [`a1a53c61`] (O). The words are unchanged |
 | F3 | P1 | Fixed [`a1a53c61`] (O) |
-| F4, F5 | P1 | Open: copy sign-off and a leave guard |
+| F4, F5 | P1 | Fixed after this critique: LL-04 |
 | F6 | P1 | Open, owner: hide the pool on phones or build it as a sheet. Not removed without a decision |
 | F7 | P1 | Fixed [`a1a53c61`]: the chevron is a real button with its state (O) |
 | F8 | P1 | Fixed [`a1a53c61`]: closed warnings are inert (O) |

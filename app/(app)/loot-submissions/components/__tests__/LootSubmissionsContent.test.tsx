@@ -172,6 +172,13 @@ describe('LootSubmissionsContent failed reads', () => {
     await screen.findByText('Aldra')
     expect(screen.queryByText(/0 items/)).not.toBeInTheDocument()
   })
+
+  it('says 1 item, not 1 items', async () => {
+    hoisted.fetch.mockImplementation(async () => ({ ok: true, json: async () => ({ a: 1, b: 4 }) }))
+    render(<LootSubmissionsContent />)
+    expect(await screen.findByText(/^1 item • Submitted/)).toBeInTheDocument()
+    expect(screen.getByText(/^4 items • Submitted/)).toBeInTheDocument()
+  })
 })
 
 describe('LootSubmissionsContent filters and bulk delete', () => {
