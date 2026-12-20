@@ -29,6 +29,10 @@ const SHARED: Record<string, string[]> = {
     'app/(app)/loot-list/components/NeedPicker.tsx',
     'app/(app)/loot-list/components/SetYourFiveLinkEntry.tsx',
   ],
+  // The app broke, whichever part of it.
+  backfire: ['app/(app)/error.tsx', 'app/error.tsx'],
+  // A reserve run that is not there, for its raiders and for its guild.
+  lostmap: ['app/(app)/reserve/runs/[id]/_client.tsx', 'app/reserve/join/[token]/page.tsx'],
   // The Premium offer, wherever it is made.
   forge: [
     'app/(app)/guild-settings/components/BillingSection.tsx',

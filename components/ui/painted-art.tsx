@@ -105,6 +105,14 @@ export const PAINTED_ART = {
   healer: { src: '/images/app/healer.webp', width: 733, height: 800 },
   /** Gnome building a clockwork chest. Support development. */
   tinkerer: { src: '/images/app/tinkerer.webp', width: 656, height: 800 },
+  /** Sooty gnome in the bits of a machine that just blew up. The app broke. */
+  backfire: { src: '/images/app/backfire.webp', width: 797, height: 800 },
+  /** Four strangers at a dungeon door, waving you over. A reserve run's invite. */
+  meetup: { src: '/images/app/meetup.webp', width: 800, height: 711 },
+  /** Troll tying a name tag to a dagger. Your reserves are in. */
+  nametag: { src: '/images/app/nametag.webp', width: 713, height: 800 },
+  /** Lost tauren with a map. That reserve run is not there. */
+  lostmap: { src: '/images/app/lostmap.webp', width: 575, height: 800 },
 } as const
 
 export type PaintedArtName = keyof typeof PAINTED_ART
