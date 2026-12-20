@@ -16,7 +16,7 @@ import { getWclReportUrl } from '@/lib/warcraftlogs'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { parseDate, toDateString } from '@/utils/date'
 import { isDateScheduled } from '@/domain/raid-team/schedule-history'
-import { countTeamRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
+import { countBusiestTeamRaidDays, countTeamRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { TeamSelector } from '@/app/components/TeamSelector'
@@ -728,8 +728,6 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       // A team's week never counts more raids than its raid days. The guild's
       // weekly minimum is applied by the engine, with or without a team.
       const weeklyCap = activeTeamId ? raidDaysPerWeek : undefined
-      const teamRaidDays = (teamId: string | null) =>
-        teamId ? countTeamRaidDays(guildRaidDays, teams.find(t => t.id === teamId)?.raid_days_override) : undefined
 
       // Types for the two paginated attendance reads
       type AttendanceRow = {
@@ -750,7 +748,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       }
 
       // Build raider list from guild memberships (all active members).
-      const [membersResponse, attendanceRecords, teamMembersResult, allGuildAttendance] = await Promise.all([
+      const [membersResponse, attendanceRecords, teamMembersResult, allGuildAttendance, guildTeamsResult] = await Promise.all([
         // Query 1: Fetch guild members via API (uses service role to see all members)
         fetch(`/api/guild-members?guild_id=${guildId}`).then(r => r.ok ? r.json() : null),
 
@@ -790,6 +788,13 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                 .range(start, end)
             )
           : Promise.resolve(null as FillInRow[] | null),
+
+        // Query 5: Every team's raid days, for raiders on no team. `teams` is
+        // empty in a guild that left Premium, though it keeps its teams.
+        supabase
+          .from('raid_teams')
+          .select('raid_days_override')
+          .eq('guild_id', guildId),
       ])
 
       // Map character → team membership. Drives both roster filtering (when a
@@ -810,7 +815,13 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
       if (!membersResponse?.members) throw new Error('guild members read failed')
       assertRead(teamMembersResult)
+      assertRead(guildTeamsResult)
       if (isStale()) return
+
+      const busiestTeamRaidDays = countBusiestTeamRaidDays(guildRaidDays, guildTeamsResult.data ?? [])
+      const teamRaidDays = (teamId: string | null) => teamId
+        ? countTeamRaidDays(guildRaidDays, teams.find(t => t.id === teamId)?.raid_days_override)
+        : busiestTeamRaidDays
 
       // The personal numbers below are only set when they can be worked out, so
       // start from none instead of the previously chosen team's.

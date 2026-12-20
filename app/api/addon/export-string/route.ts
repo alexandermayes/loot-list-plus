@@ -15,6 +15,8 @@ import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
 import { summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
+import { countBusiestTeamRaidDays } from '@/domain/raid-team/settings'
+import type { RaidDaysOverride } from '@/domain/raid-team/types'
 
 /**
  * GET /api/addon/export-string
@@ -294,7 +296,13 @@ export async function GET(request: NextRequest) {
         .select('character_id, raid_team_id, raid_teams(raid_days_override)')
         .eq('guild_id', guildId),
     )
-    const teams = teamsByCharacterId(teamMembers, pickScheduleSource(expansion, settings as RaidScheduleRow | null))
+    const guildTeams = readRowsOrThrow(
+      'raid_teams',
+      await supabase.from('raid_teams').select('raid_days_override').eq('guild_id', guildId),
+    ) as { raid_days_override: RaidDaysOverride | null }[]
+    const guildRaidDays = pickScheduleSource(expansion, settings as RaidScheduleRow | null)
+    const teams = teamsByCharacterId(teamMembers, guildRaidDays)
+    const noTeam = { id: null, raidDays: guildRaidDays ? countBusiestTeamRaidDays(guildRaidDays, guildTeams) : undefined }
 
     // Pre-build per-character attendance summary using resolveOwnedEvents so
     // the addon's in-game score preview matches the website. Each raider gets
@@ -320,7 +328,7 @@ export async function GET(request: NextRequest) {
       attendanceByCharacter[cid] = summarizeAddonAttendance({
         events: allEvents,
         records: recordsByCharacter.get(cid) ?? [],
-        team: teams.get(cid),
+        team: teams.get(cid) ?? noTeam,
         settings,
       })
     }

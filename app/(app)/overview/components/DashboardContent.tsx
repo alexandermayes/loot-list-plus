@@ -57,7 +57,7 @@ import { ScoreSplit } from '@/app/components/ScoreSplit'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import type { RaidTeam } from '@/domain/raid-team/types'
 import type { Tables } from '@/lib/database.types'
-import { resolveRaidDays } from '@/domain/raid-team/settings'
+import { countBusiestTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
 import { paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
 import { isActiveCompetitor, buildItemCompetition } from '@/domain/loot/item-competition'
@@ -999,15 +999,22 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             .maybeSingle()
         : Promise.resolve({ data: null, error: null })
 
+      // Every team's raid days, for a raider on no team.
+      const guildTeamsPromise = activeTeam
+        ? Promise.resolve({ data: [], error: null })
+        : supabase.from('raid_teams').select('raid_days_override').eq('guild_id', activeGuild.id)
+
       // Await all independent fetches in parallel instead of one after another
-      const [settingsResult, membershipResult, expansionDataResult, raidEventsResult, keptTeamResult] = await Promise.all([
+      const [settingsResult, membershipResult, expansionDataResult, raidEventsResult, keptTeamResult, guildTeamsResult] = await Promise.all([
         guildSettingsPromise,
         membershipPromise,
         expansionDataPromise,
         raidEventsPromise,
-        keptTeamPromise
+        keptTeamPromise,
+        guildTeamsPromise
       ])
       if (keptTeamResult.error) console.error('Error loading the raid team:', keptTeamResult.error)
+      if (guildTeamsResult.error) console.error("Error loading the guild's raid teams:", guildTeamsResult.error)
       const raiderTeamId = activeTeam?.id ?? keptTeamResult.data?.raid_team_id ?? null
 
       // Try to get guild settings and attendance (may not be set up yet)
@@ -1028,6 +1035,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
 
           // Get expansion's raid day configuration
           let raidDays: number[] = []
+          let busiestTeamRaidDays: number | undefined
           const expansionData = expansionDataResult.data
           type RaidDaySource = {
             raid_days_per_week?: number | null
@@ -1052,6 +1060,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             raidDays = activeTeam?.raid_days_override
               ? resolveRaidDays(baseSettings, activeTeam.raid_days_override)
               : resolveRaidDays(baseSettings, null)
+            busiestTeamRaidDays = countBusiestTeamRaidDays(baseSettings, guildTeamsResult.data ?? [])
             if (expansionData) {
               savedTimezone = (expansionData as RaidDaySource).timezone || 'UTC'
             }
@@ -1132,7 +1141,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             weeklyAttendanceCap: weeklyCap,
             weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
             raiderTeamId,
-            teamRaidDays: raiderTeamId ? raidDaysPerWeek : undefined,
+            teamRaidDays: raiderTeamId ? raidDaysPerWeek : busiestTeamRaidDays,
           })
 
           attendanceScore = attendanceResult.score
