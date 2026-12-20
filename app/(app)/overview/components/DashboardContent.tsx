@@ -58,7 +58,7 @@ import { pickLowCompetitionItems } from './low-competition'
 import { countWonListItems } from './won-count'
 import { ScoreSplit } from '@/app/components/ScoreSplit'
 import { hasFeature } from '@/domain/guild/feature-flags'
-import type { RaidTeam } from '@/domain/raid-team/types'
+import type { RaidTeam, TeamSchedule } from '@/domain/raid-team/types'
 import type { Tables } from '@/lib/database.types'
 import { countBusiestTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
@@ -1006,10 +1006,10 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             .maybeSingle()
         : Promise.resolve({ data: null, error: null })
 
-      // Every team's raid days, for a raider on no team.
+      // Every team's raid days, for a raider on no team or on a kept one.
       const guildTeamsPromise = activeTeam
         ? Promise.resolve({ data: [], error: null })
-        : supabase.from('raid_teams').select('raid_days_override').eq('guild_id', activeGuild.id)
+        : supabase.from('raid_teams').select('id, raid_days_override, schedule_history').eq('guild_id', activeGuild.id)
 
       // Await all independent fetches in parallel instead of one after another
       const [settingsResult, membershipResult, expansionDataResult, raidEventsResult, keptTeamResult, guildTeamsResult] = await Promise.all([
@@ -1023,6 +1023,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       if (keptTeamResult.error) console.error('Error loading the raid team:', keptTeamResult.error)
       if (guildTeamsResult.error) console.error("Error loading the guild's raid teams:", guildTeamsResult.error)
       const raiderTeamId = activeTeam?.id ?? keptTeamResult.data?.raid_team_id ?? null
+      const guildTeams: TeamSchedule[] = guildTeamsResult.data ?? []
+      const raiderTeam = activeTeam ?? guildTeams.find(team => team.id === raiderTeamId)
 
       // Try to get guild settings and attendance (may not be set up yet)
       try {
@@ -1064,10 +1066,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
               fifth_raid_day: raidDaySource.fifth_raid_day ?? null,
             }
             // Apply team raid day overrides if character is on a team
-            raidDays = activeTeam?.raid_days_override
-              ? resolveRaidDays(baseSettings, activeTeam.raid_days_override)
-              : resolveRaidDays(baseSettings, null)
-            busiestTeamRaidDays = countBusiestTeamRaidDays(baseSettings, guildTeamsResult.data ?? [])
+            raidDays = resolveRaidDays(baseSettings, raiderTeam?.raid_days_override)
+            busiestTeamRaidDays = countBusiestTeamRaidDays(baseSettings, guildTeams)
             if (expansionData) {
               savedTimezone = (expansionData as RaidDaySource).timezone || 'UTC'
             }
@@ -1090,9 +1090,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           )
 
           // Raids the team held before it changed its nights. They still count.
-          const oldNightRaidIds = activeTeam
+          const oldNightRaidIds = raiderTeam
             ? await readMarkedRaidIds(supabase, findOldNightRaids(raidEventsData, {
-                id: activeTeam.id, raidDays, history: activeTeam.schedule_history,
+                id: raiderTeam.id, raidDays, history: raiderTeam.schedule_history,
               })).catch(error => {
                 console.error("Error loading raids on the team's old nights:", error)
                 return undefined

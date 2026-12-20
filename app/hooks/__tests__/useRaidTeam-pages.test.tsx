@@ -706,6 +706,14 @@ describe('a raider on no team, who backs up both teams', () => {
         expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
       }, 60_000)
 
+      it('counts the raids on its old nights in a Free guild that kept its teams', async () => {
+        state.tier = 'free'
+        setBlueMoved({ before: [0, 2, THIRD_NIGHT], missed: ['0-0', '0-2', '0-3'], over: { attendance_type: 'linear' } })
+        const all = await scores()
+        // 7 of the 10 raids.
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 14])))
+      }, 60_000)
+
       it('counts all three raids of a week from when it raided three nights', async () => {
         setBlueMoved({ before: [0, 2, THIRD_NIGHT] })
         const all = await scoresWithBlue()
@@ -783,20 +791,50 @@ describe('a raider on no team, who backs up both teams', () => {
         ['breakpoint', null, { backup: 20, blue: 10 }],
         ['breakpoint', 2, { backup: 20, blue: 20 }],
       ])('%s, weekly minimum %s', (attendance_type, minimum, points) => {
-        it('gives a raider on no team who makes every Red raid the same score everywhere', async () => {
+        // A guild that leaves Premium keeps its teams, so the score stays the same.
+        it.each(['pro', 'free'] as const)('gives a raider on no team who makes every Red raid the same score everywhere (%s guild)', async tier => {
+          state.tier = tier
           setBlueOutside([0, 2], null, minimum, { attendance_type })
           const all = await scores()
           expect(all).toEqual(everywhere(all, points.backup))
         }, 60_000)
 
-        it('gives a Blue raider who makes two of three raids the same score everywhere', async () => {
+        it.each(['pro', 'free'] as const)('gives a Blue raider who makes two of three raids the same score everywhere (%s guild)', async tier => {
+          state.tier = tier
           setBlueOutside([4, 5], 'blue', minimum, { attendance_type })
           const all = await scores(['blue'])
           expect(all).toEqual(everywhere(all, points.blue))
         }, 60_000)
       })
 
-      it("warns in Attendance about Red's raids there, not about Blue's", async () => {
+      it("counts the guild's weeks in a Free guild, not the kept team's own number", async () => {
+        state.tier = 'free'
+        setBlueOutside([4, 5, 6], 'blue', null, { attendance_type: 'linear' })
+        state.weeks.blue = 2
+        // Aldra made every Blue raid, but only in the last two of the guild's four weeks.
+        const firstCounted = toDateString(dateOf(2, 0))
+        tables.attendance_records = (tables.attendance_records as Row[])
+          .filter(row => row.character_id !== 'char-a' || String(row.raid_event_id).slice(-10) >= firstCounted)
+        const all = await scores()
+        expect(all).toEqual(everywhere(all, 10))
+      }, 60_000)
+
+      it('shows no team picker or team names in a Free guild', async () => {
+        state.tier = 'free'
+        setBlueOutside([4, 5], 'blue', null)
+        for (const [Page, text] of [
+          [DashboardContent, /Standing [\d.]+: attendance/], [MasterSheetContent, /Aldra\d/], [AttendanceContent, /AldraMember\d/],
+        ] as const) {
+          const { container, unmount } = render(<Page />)
+          await waitFor(() => expect(container.textContent).toMatch(text), { timeout: 5000 })
+          expect(screen.queryByRole('combobox', { name: 'Team' })).not.toBeInTheDocument()
+          expect(container.textContent).not.toMatch(/\b(Red|Blue)\b/)
+          unmount()
+        }
+      }, 60_000)
+
+      it.each(['pro', 'free'] as const)("warns in Attendance about Red's raids there, not about Blue's (%s guild)", async tier => {
+        state.tier = tier
         const openAllTeams = async () => {
           openOnTeam('')
           const { container, unmount } = render(<AttendanceContent />)
