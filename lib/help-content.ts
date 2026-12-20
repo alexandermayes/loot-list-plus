@@ -1193,7 +1193,12 @@ That's fine. You don't need to fill every slot. A list with 10-15 items you real
 
 ## Can I rank the same item twice?
 
-No. Each item can only appear once on your list. If you want a specific piece badly, rank it high.
+Usually not. Most items can appear once, even if more than one boss drops them. The exceptions:
+
+- **Rings, trinkets and one-handed weapons** that aren't Unique can appear twice.
+- **Tokens** can appear once for each gear slot they turn into, plus the same again in Off-spec.
+
+If you want a specific piece badly, rank it high.
 
 ## Should I spread my rankings or stack the top?
 
@@ -1539,7 +1544,7 @@ export const glossaryTerms: GlossaryTerm[] = [
   {
     term: 'Loot List',
     definition:
-      'Your ranked list of up to 50 items, submitted for officer review. Higher rank = higher priority when that item drops.',
+      'The items you want, ranked from 50 (most wanted) down to 1, with up to two items per rank. An officer reviews it. Higher rank = higher priority when that item drops.',
     articleSlug: 'submitting-loot-list',
   },
   {

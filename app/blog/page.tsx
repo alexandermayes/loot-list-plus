@@ -6,7 +6,7 @@ import LandingFooter from '@/app/components/landing/LandingFooter'
 import { Card } from '@/components/ui/card'
 
 export const metadata: Metadata = {
-  title: 'Blog',
+  title: 'Blog: WoW Loot and Guild Guides',
   description:
     'Guides and tips for WoW guild management, loot systems, and raid organization.',
   alternates: {

@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion'
 import { fadeIn } from '@/lib/animations'
 import Image from 'next/image'
+import Link from 'next/link'
 import posthog from 'posthog-js'
 
 export default function LandingFooter() {
@@ -44,12 +45,24 @@ export default function LandingFooter() {
             >
               Pricing
             </a>
+            <Link
+              href="/premium"
+              className="text-sm text-[#bababa] hover:text-white transition-colors"
+            >
+              Premium
+            </Link>
             <a
               href="/compare"
               className="text-sm text-[#bababa] hover:text-white transition-colors"
             >
               Compare
             </a>
+            <Link
+              href="/docs"
+              className="text-sm text-[#bababa] hover:text-white transition-colors"
+            >
+              Docs
+            </Link>
             <a
               href="/blog"
               className="text-sm text-[#bababa] hover:text-white transition-colors"

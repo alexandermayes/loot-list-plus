@@ -291,7 +291,7 @@ export default function BlogPost() {
               LootList+ combines ranked loot lists and attendance into one number per raider per item, called a <strong>Loot Score</strong>.
             </p>
             <p>
-              <strong>Raiders submit ranked loot lists</strong> of up to 50 items, in the order they want them. Officers can see what everyone wants before anything drops.
+              <strong>Raiders submit ranked loot lists</strong>, from rank 50 for the item they want most down to rank 1. Officers can see what everyone wants before anything drops.
             </p>
             <p>
               <strong>Attendance is tracked and weighted.</strong> Show up consistently and your Loot Score goes up. Miss raids and it goes down. Everyone can see the attendance numbers, so there&apos;s less to argue about.

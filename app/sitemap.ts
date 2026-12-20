@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next'
 import * as contentDates from '@/lib/content-dates'
+import { getAllArticles } from '@/lib/help-content'
 
 // Every lastModified value below is read from data/content-dates.json via
 // lib/content-dates.ts. See lib/CONTENT-DATES.md for the rule on what
@@ -102,6 +103,18 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.9,
     },
+    {
+      url: 'https://www.getlootlist.com/docs',
+      lastModified: contentDates.latestDocsDate(),
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    },
+    ...getAllArticles().map((article) => ({
+      url: `https://www.getlootlist.com/docs/${article.slug}`,
+      lastModified: contentDates.docDate(article.slug),
+      changeFrequency: 'monthly' as const,
+      priority: 0.6,
+    })),
     {
       url: 'https://www.getlootlist.com/changelog',
       lastModified: contentDates.latestChangelogDate(),

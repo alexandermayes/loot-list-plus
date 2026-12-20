@@ -609,7 +609,7 @@ export default function ReserveRunPage() {
   if (!run) {
     return (
       <div className="p-4 sm:p-6 lg:p-8">
-        <EmptyState title="Run not found" description="This reserve run doesn't exist or you don't have access." size="lg" />
+        <EmptyState art="lostmap" title="Run not found" description="This reserve run doesn't exist or you don't have access." size="lg" />
       </div>
     )
   }

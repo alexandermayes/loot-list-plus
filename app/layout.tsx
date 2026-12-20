@@ -114,6 +114,7 @@ const jsonLd = {
       "@id": "https://www.getlootlist.com/#website",
       "url": "https://www.getlootlist.com",
       "name": "LootList+",
+      "alternateName": ["LootList", "LootList Plus", "Loot List Plus"],
       "description": "LootList+ turns ranked loot lists and attendance into a Loot Score, so World of Warcraft guilds can see who has priority for each item and why.",
       "publisher": {
         "@id": "https://www.getlootlist.com/#organization"
@@ -123,6 +124,7 @@ const jsonLd = {
       "@type": "Organization",
       "@id": "https://www.getlootlist.com/#organization",
       "name": "LootList+",
+      "alternateName": ["LootList", "LootList Plus", "Loot List Plus"],
       "url": "https://www.getlootlist.com",
       "logo": {
         "@type": "ImageObject",

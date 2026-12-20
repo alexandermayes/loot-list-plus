@@ -697,8 +697,8 @@ export default function AuditLogPage() {
       <div className="p-8">
         <EmptyState
           art={!hasPermission('view_audit_log') ? 'sentinel' : 'lockedtome'}
-          title={!hasPermission('view_audit_log') ? 'Officers only' : 'Pro feature'}
-          description={!hasPermission('view_audit_log') ? 'You need officer permissions to view audit logs.' : 'Audit log is available on the Pro plan.'}
+          title={!hasPermission('view_audit_log') ? 'Officers only' : 'Premium feature'}
+          description={!hasPermission('view_audit_log') ? 'You need officer permissions to view audit logs.' : 'The audit log is part of LootList+ Premium.'}
         />
       </div>
     )

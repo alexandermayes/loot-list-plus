@@ -55,5 +55,7 @@ describe('isPublicPathname', () => {
   it('does not let a lookalike prefix slip past the boundary match', () => {
     expect(isPublicPathname('/researchers')).toBe(false)
     expect(isPublicPathname('/customersecret')).toBe(false)
+    expect(isPublicPathname('/docsecret')).toBe(false)
+    expect(isPublicPathname('/help')).toBe(false)
   })
 })

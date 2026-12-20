@@ -5,7 +5,7 @@ import LandingCTA from '@/app/components/landing/LandingCTA'
 import LandingFooter from '@/app/components/landing/LandingFooter'
 
 export const metadata: Metadata = {
-  title: 'LootList+ vs TMB, DKP, EPGP, Suicide Kings and Loot Council',
+  title: { absolute: 'LootList+ vs TMB, DKP, EPGP, Suicide Kings and Loot Council' },
   description:
     'Feature-by-feature comparison of LootList+, That\'s My BiS, DKP, EPGP, Suicide Kings, and loot council: ranked lists, attendance tracking, and computed loot priority.',
   keywords: [
@@ -330,7 +330,7 @@ export default function ComparePage() {
               What&apos;s the bracket system?
             </h3>
             <p>
-              Raiders rank 50 items. The top slots are organized into brackets with allocation point limits. Reserved items (the big ones, weapons, tier tokens) cost more points. Limited items cost less. Raiders have to make real choices instead of putting every weapon in their top 5. A loot council thinks the same way: &quot;You can&apos;t have everything, so tell me what you actually care about.&quot;
+              Raiders get 50 ranks with up to two items on each. The top ranks are organized into brackets with allocation point limits. Reserved items (the big ones, weapons, tier tokens) cost more points. Limited items cost less. Raiders have to make real choices instead of putting every weapon in their top 5. A loot council thinks the same way: &quot;You can&apos;t have everything, so tell me what you actually care about.&quot;
             </p>
 
             {/* Q11 */}

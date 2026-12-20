@@ -6,6 +6,9 @@ import { metadata } from '../research/wow-classic-loot-systems-2026/page'
 import { listPublishedSlugs } from '@/data/case-studies'
 import { listDatedRoutes, latestBlogDate, latestChangelogDate } from '@/lib/content-dates'
 import datesJson from '@/data/content-dates.json'
+import { metadata as docsIndexMetadata } from '../docs/page'
+import { generateMetadata as docsMetadata } from '../docs/[slug]/page'
+import { getAllArticles } from '@/lib/help-content'
 import { metadata as homepageMetadata } from '../(landing)/landing/page'
 import { metadata as aboutMetadata } from '../about/page'
 import { metadata as compareMetadata } from '../compare/page'
@@ -133,15 +136,20 @@ describe('app/sitemap.ts', () => {
 
   it('resolves every URL to a date through the content-dates module', () => {
     const datedRoutes = new Set(listDatedRoutes())
-    const derivedRoutes = new Set(['/blog', '/changelog'])
+    const derivedRoutes = new Set(['/blog', '/docs', '/changelog'])
+    const docSlugs = new Set(Object.keys(datesJson.docs))
     const blogSlugs = new Set(Object.keys(datesJson.blogPosts))
     const origin = 'https://www.getlootlist.com'
     for (const entry of sitemap()) {
       expect(entry.url.startsWith(origin)).toBe(true)
       const route = entry.url.slice(origin.length) || '/'
       const slug = route.startsWith('/blog/') ? route.slice('/blog/'.length) : null
+      const docSlug = route.startsWith('/docs/') ? route.slice('/docs/'.length) : null
       const resolves =
-        datedRoutes.has(route) || derivedRoutes.has(route) || (slug !== null && blogSlugs.has(slug))
+        datedRoutes.has(route) ||
+        derivedRoutes.has(route) ||
+        (slug !== null && blogSlugs.has(slug)) ||
+        (docSlug !== null && docSlugs.has(docSlug))
       expect(resolves, `sitemap URL "${entry.url}" does not resolve through the dates module`).toBe(
         true
       )
@@ -169,7 +177,7 @@ describe('app/sitemap.ts', () => {
     expect(unique.size).toBe(normalized.length)
   })
 
-  it("agrees with every page module's own declared canonical, skipping entries with none by name", () => {
+  it("agrees with every page module's own declared canonical, skipping entries with none by name", async () => {
     // /changelog is a client component exporting no metadata and
     // therefore no canonical; it is the only sitemap URL skipped here,
     // named explicitly rather than silently passing.
@@ -206,6 +214,12 @@ describe('app/sitemap.ts', () => {
       'https://www.getlootlist.com/privacy': privacyMetadata.alternates?.canonical as string | undefined,
     }
 
+    canonicalByUrl['https://www.getlootlist.com/docs'] = docsIndexMetadata.alternates?.canonical as string | undefined
+    for (const { slug } of getAllArticles()) {
+      const docMetadata = await docsMetadata({ params: Promise.resolve({ slug }) })
+      canonicalByUrl[`https://www.getlootlist.com/docs/${slug}`] = docMetadata.alternates?.canonical as string | undefined
+    }
+
     const entries = sitemap()
     let checkedCount = 0
     for (const entry of entries) {
@@ -221,7 +235,7 @@ describe('app/sitemap.ts', () => {
     expect(checkedCount).toBe(entries.length - NO_CANONICAL_URLS.size)
   })
 
-  it('lists exactly 19 entries', () => {
-    expect(sitemap()).toHaveLength(19)
+  it('lists the 19 marketing pages, the docs index and every docs article', () => {
+    expect(sitemap()).toHaveLength(20 + getAllArticles().length)
   })
 })
