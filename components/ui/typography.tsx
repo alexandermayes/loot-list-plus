@@ -60,7 +60,7 @@ const Heading = React.forwardRef<HTMLHeadingElement, HeadingProps>(
         className={cn(headingVariants({ level }), className)}
         {...props}
       >
-        {emblem && <PageEmblem name={emblem} className={level === 1 ? undefined : 'size-11 -my-2 mr-2.5'} />}
+        {emblem && <PageEmblem name={emblem} className={level === 1 ? undefined : 'size-8 mr-2'} />}
         {children}
       </Tag>
     )
@@ -132,4 +132,17 @@ function Text({
 }
 Text.displayName = 'Text'
 
-export { Heading, headingVariants, Text, textVariants }
+// =============================================================================
+// HEADLINE WORD
+// =============================================================================
+
+/**
+ * The one orange word or guild name in a headline, in the game font. It takes the
+ * headline's weight, and runs a tenth larger because Friz Quadrata has shorter
+ * capitals than Poppins. Both match the website.
+ */
+const HeadlineWord = ({ children }: { children: React.ReactNode }) => (
+  <span className="font-wow text-[1.1em] leading-none text-accent">{children}</span>
+)
+
+export { Heading, headingVariants, HeadlineWord, Text, textVariants }

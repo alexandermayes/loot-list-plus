@@ -46,7 +46,7 @@ export const PAGE_EMBLEMS = {
 export type PageEmblemName = keyof typeof PAGE_EMBLEMS
 
 /**
- * Sits inside the title's own line, so it never pushes the page down. Hidden on
+ * As tall as the title text, inside its line, so it never pushes the page down. Hidden on
  * phones, where that space belongs to the title.
  */
 export function PageEmblem({ name, className }: { name: PageEmblemName; className?: string }) {
@@ -57,11 +57,11 @@ export function PageEmblem({ name, className }: { name: PageEmblemName; classNam
       alt=""
       width={width}
       height={height}
-      sizes="56px"
+      sizes="40px"
       loading="eager"
       draggable={false}
       className={cn(
-        '-my-3 mr-3 hidden size-14 select-none object-contain align-middle sm:inline-block',
+        '-my-2 mr-2.5 hidden size-10 select-none object-contain align-middle sm:inline-block',
         className
       )}
     />
