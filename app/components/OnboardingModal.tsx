@@ -82,8 +82,9 @@ export default function OnboardingModal({
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        {/* Every scene is in place from the start, so Next never waits on a picture. */}
-        <ArtStage className="h-[220px] sm:h-[300px]">
+        {/* Every scene is in place from the start, so Next never waits on a picture.
+            The vh cap keeps the words in view on a short screen or at 200% zoom. */}
+        <ArtStage className="h-[min(220px,30vh)] sm:h-[min(300px,34vh)]">
           {slides.map((s, i) => (
             <div
               key={s.art}
@@ -92,7 +93,7 @@ export default function OnboardingModal({
                 i === step ? 'opacity-100' : 'opacity-0 translate-y-3 scale-95'
               )}
             >
-              <PaintedArt name={s.art} priority className="h-[196px] sm:h-[268px] w-auto max-w-full" />
+              <PaintedArt name={s.art} priority className="h-[89%] w-auto max-w-full" />
             </div>
           ))}
         </ArtStage>

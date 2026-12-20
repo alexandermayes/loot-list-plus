@@ -100,13 +100,13 @@ export default function ForeverAnnouncementModal({ delayMs = 800 }: ForeverAnnou
     <Modal open={open} onClose={() => handleClose('dismiss')} size="sm" aria-describedby={bodyId}>
       {/* The art scrolls with the words, so a short screen still shows the text. */}
       <ModalBody className="p-0 sm:p-0 text-center">
-        <ArtStage className="h-[180px] sm:h-[208px]">
+        <ArtStage className="h-[min(180px,30vh)] sm:h-[min(208px,30vh)]">
           <Image
             src="/images/expansions/ForeverLogo.webp"
             alt=""
             width={274}
             height={224}
-            className="h-[144px] w-auto sm:h-[168px]"
+            className="h-[80%] w-auto"
           />
         </ArtStage>
         <div className="px-4 pb-4 sm:px-6 sm:pb-6">
