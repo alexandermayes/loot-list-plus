@@ -3,6 +3,8 @@ import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { verifyPermission } from '@/utils/server-roles'
 import { computeAttendance } from '@/domain/scoring/attendance'
+import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
+import { countBusiestTeamRaidDays } from '@/domain/raid-team/settings'
 import type { RaidDaysOverride } from '@/domain/raid-team/types'
 import { toDateString, parseDate } from '@/utils/date'
 
@@ -97,7 +99,7 @@ export async function GET(request: NextRequest) {
     // Get guild settings
     const { data: settings } = await serviceSupabase
       .from('guild_settings')
-      .select('rolling_attendance_weeks, max_attendance_bonus, max_attendance_threshold, attendance_type, new_member_mode, first_raid_day, second_raid_day, raid_days_per_week, decimal_places, weekly_attendance_minimum')
+      .select('rolling_attendance_weeks, max_attendance_bonus, max_attendance_threshold, attendance_type, new_member_mode, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_days_per_week, decimal_places, weekly_attendance_minimum')
       .eq('guild_id', guildId)
       .single()
 
@@ -108,11 +110,11 @@ export async function GET(request: NextRequest) {
       .eq('id', guildId)
       .single()
 
-    let expansionRaidDays: { first_raid_day: number | null; second_raid_day: number | null; raid_days_per_week: number | null; raid_start_date?: string | null } | null = null
+    let expansionRaidDays: RaidScheduleRow & { raid_start_date?: string | null } | null = null
     if (guild?.active_expansion_id) {
       const { data: exp } = await serviceSupabase
         .from('expansions')
-        .select('first_raid_day, second_raid_day, raid_days_per_week, raid_start_date')
+        .select('first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_days_per_week, raid_start_date')
         .eq('id', guild.active_expansion_id)
         .single()
       expansionRaidDays = exp
@@ -149,6 +151,13 @@ export async function GET(request: NextRequest) {
     const raiderTeamId = charTeam?.raid_team_id ?? null
     const team = Array.isArray(charTeam?.raid_teams) ? charTeam.raid_teams[0] : charTeam?.raid_teams
     const teamDaysOverride = (team as { raid_days_override?: RaidDaysOverride | null } | null | undefined)?.raid_days_override
+
+    // A raider on no team can join any team's raids
+    const { data: guildTeams } = await serviceSupabase
+      .from('raid_teams')
+      .select('raid_days_override')
+      .eq('guild_id', guildId)
+    const guildRaidDays = pickScheduleSource(expansionRaidDays, settings)
 
     // Get attendance records for this character
     const eventIds = raidEvents?.map(e => e.id) || []
@@ -195,7 +204,7 @@ export async function GET(request: NextRequest) {
         raiderTeamId,
         teamRaidDays: raiderTeamId
           ? teamDaysOverride?.raid_days_per_week ?? raidDaysSource?.raid_days_per_week ?? undefined
-          : undefined,
+          : guildRaidDays ? countBusiestTeamRaidDays(guildRaidDays, guildTeams ?? []) : undefined,
       })
     }
 

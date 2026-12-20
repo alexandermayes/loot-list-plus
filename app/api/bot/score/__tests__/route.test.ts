@@ -422,6 +422,28 @@ describe('GET /api/bot/score: counts the raids the Master Sheet counts', () => {
     expect(body.attendance).toMatchObject({ score: 8, raids_attended: 8, raids_in_window: 8 })
   })
 
+  it.each([
+    ['no team raids more than two days', [{ raid_days_per_week: 2 }, { raid_days_per_week: 1 }], 8],
+    ["a team follows the guild's three raid days", [{ raid_days_per_week: 2 }, null], 12],
+    ['the guild has no teams', [], 12],
+  ])('pays a raider on no team for two of three raids a week, when %s', async (_name, overrides, points) => {
+    const teamRaid = (date: string, raid_team_id: string) => ({ ...raid(date), raid_team_id })
+    const { body } = await score({
+      expansions: [expansion({ raid_days_per_week: 3, first_raid_day: 2, second_raid_day: 3, third_raid_day: 4 })],
+      guild_settings: [{ ...baseTables().guild_settings[0], attendance_type: 'points-per-raid', max_attendance_bonus: 12, weekly_attendance_minimum: 2 }],
+      raid_teams: [...overrides.map(raid_days_override => ({ guild_id: GUILD, raid_days_override })), { guild_id: 'other', raid_days_override: { raid_days_per_week: 5 } }],
+      raid_events: [...[...TUESDAYS, ...WEDNESDAYS].map(date => teamRaid(date, TEAM)), ...THURSDAYS.map(date => teamRaid(date, 'blue'))],
+      attendance_records: [...TUESDAYS, ...WEDNESDAYS].map(attendedRaid),
+    })
+    expect(body.attendance.score).toBe(points)
+  })
+
+  it('answers 500 when the raid teams cannot be read, not a score paid for every raid', async () => {
+    const { status, body } = await score({ expansions: [expansion()] }, { fail: [{ table: 'raid_teams' }] })
+    expect(status).toBe(500)
+    expect(body).toEqual({ error: 'Internal server error' })
+  })
+
   it("uses the guild's raid days when it has no expansion", async () => {
     const raids = [...TUESDAYS, ...WEDNESDAYS, ...THURSDAYS]
     const { body } = await score({

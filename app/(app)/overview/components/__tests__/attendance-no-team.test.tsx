@@ -10,11 +10,12 @@ import DashboardContent from '../DashboardContent'
 
 type Row = Record<string, unknown>
 
+const guild = vi.hoisted(() => ({ id: 'guild-1', name: 'Guild', active_expansion_id: 'exp-1', subscription_tier: 'pro', created_at: '2026-01-01' }))
 vi.mock('@/app/contexts/GuildContext', () => {
   const value = {
     user: { id: 'user-a' },
     isOfficer: false,
-    activeGuild: { id: 'guild-1', name: 'Guild', active_expansion_id: 'exp-1', subscription_tier: 'pro', created_at: '2026-01-01' },
+    activeGuild: guild,
     activeCharacter: { id: 'char-a', name: 'Aldra', class: null },
     currentExpansion: { expansion_id: 'exp-1', expansion_name: 'Classic', raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4 },
     loading: false,
@@ -22,9 +23,10 @@ vi.mock('@/app/contexts/GuildContext', () => {
   }
   return { useGuildContext: () => value }
 })
-vi.mock('@/app/contexts/ExpansionContext', () => {
+vi.mock('@/app/contexts/ExpansionContext', async () => {
+  const { createContext } = await import('react')
   const value = { guildExpansions: [] }
-  return { useExpansionData: () => value }
+  return { useExpansionData: () => value, ExpansionDataContext: createContext(undefined) }
 })
 vi.mock('@/app/contexts/NotificationContext', () => {
   const value = { showNotification: vi.fn() }
@@ -68,7 +70,8 @@ vi.mock('@/utils/supabase/client', () => {
     let rows: unknown = tables[table] ?? []
     const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
     const chain: Record<string, unknown> = {}
-    for (const method of ['select', 'neq', 'gte', 'lte', 'is', 'not', 'order', 'range', 'limit', 'single', 'maybeSingle']) chain[method] = () => chain
+    for (const method of ['select', 'neq', 'gte', 'lte', 'is', 'not', 'order', 'range', 'limit', 'single']) chain[method] = () => chain
+    chain.maybeSingle = () => { if (Array.isArray(rows)) rows = rows[0] ?? null; return chain }
     chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
     chain.in = (column: string, values: unknown[]) => { filter(row => !(column in row) || values.includes(row[column])); return chain }
     chain.or = (either: string) => { if (table === 'raid_events') filter(row => either.includes(`raid_team_id.eq.${row.raid_team_id},`)); return chain }
@@ -86,6 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  guild.subscription_tier = 'pro'
 })
 
 describe('Attendance on Overview', () => {
@@ -132,5 +136,51 @@ describe('Attendance on Overview', () => {
     } finally {
       Object.assign(tables, before)
     }
+  }, 10_000)
+
+  // A guild that leaves Premium keeps its raiders' teams, and Loot Rankings and
+  // Attendance still score by them.
+  it.each([
+    ['Premium', 'pro', 2],
+    ['Premium', 'pro', null],
+    ['Free', 'free', 2],
+    ['Free', 'free', null],
+  ])('pays a two-day team for two raids a week in a %s guild (%s), with a weekly minimum of %s', async (_plan, tier, minimum) => {
+    guild.subscription_tier = tier
+    const firstDay = parseDate(getAttendanceWindowStart(undefined, 4))
+    const weeks = [0, 7, 14, 21].map(week => [0, 2, 4].map(offset => {
+      const date = new Date(firstDay)
+      date.setDate(date.getDate() + week + offset)
+      return { id: toDateString(date), raid_date: toDateString(date), is_skipped: false, is_bonus: true, raid_team_id: 'red' }
+    }))
+    const before = { ...tables }
+    Object.assign(tables, {
+      raid_team_members: [{ guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'red', raid_teams: { id: 'red', name: 'Red' } }],
+      guild_settings: { ...tables.guild_settings, attendance_type: 'points-per-raid', max_attendance_bonus: 12, signup_weight: 0, weekly_attendance_minimum: minimum },
+      raid_events: weeks.flat(),
+      attendance_records: weeks.flatMap(week => week.slice(0, 2)).map(event => mark(event.id)),
+      // The score card is only drawn for a raider with a list.
+      loot_submission_items: [{ loot_item_id: 'item-a', rank: 50, slot: 1, submission: { id: 'list-1', character_id: 'char-a', guild_id: 'guild-1', status: 'approved' } }],
+      raid_tiers: [{ id: 'tier-1', name: 'Onyxia', phase: 1, is_active: true, list_mode: 'ranked', master_sheet_visible: true, sort_order: 1 }],
+      loot_items: [{ id: 'item-a', name: 'Item a', wowhead_id: 100, kind: 'item', need_key: null, boss_name: 'Onyxia', classification: 'Unlimited', raid_tier_id: 'tier-1', is_loot_council: false }],
+    })
+    try {
+      render(<DashboardContent />)
+      await screen.findByText(/Standing \d+: attendance/, undefined, { timeout: 5000 })
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+      expect(screen.getByText(/Standing \d+: attendance/).textContent).toContain('attendance 8 of 12')
+    } finally {
+      Object.assign(tables, before)
+    }
+  }, 10_000)
+
+  it('counts only the raids of a team kept from Premium in a Free guild', async () => {
+    guild.subscription_tier = 'free'
+    tables.raid_team_members = [{ guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'red' }]
+    render(<DashboardContent />)
+    await screen.findByText('Missed raids', undefined, { timeout: 5000 })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+    const card = screen.getByText('Missed raids').closest('.p-5')!
+    expect(card.textContent).toContain('50%2 of 4 raids')
   }, 10_000)
 })
