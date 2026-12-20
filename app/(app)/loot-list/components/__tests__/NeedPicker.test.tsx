@@ -984,6 +984,8 @@ describe('NeedPicker first send', () => {
     await user.click(screen.getByRole('button', { name: 'Got it' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByText('Saved. Officers will review your 5.')).toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toHaveTextContent('Saved. Officers will review your 5.')
   })
 
   it('keeps a later send to the status line', async () => {
