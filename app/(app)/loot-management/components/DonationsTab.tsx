@@ -194,7 +194,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
     if (!activeGuild) return
     confirm({
       title: 'Revoke this donation?',
-      description: `This logs an offsetting ${formatPoints(-row.points)} entry, preserving the original in the audit trail.`,
+      description: `This adds a ${formatPoints(-row.points)} entry that cancels it out. The original stays in the audit log.`,
       confirmLabel: 'Revoke donation',
       variant: 'danger',
       onConfirm: async () => {
@@ -262,7 +262,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
       <EmptyState
         art="vault"
         title="Officers only"
-        description="Donations are logged by officers. Ask an officer if you contributed something to the bank."
+        description="Officers log donations. If you gave something to the bank, tell an officer."
         size="default"
         variant="card"
       />
@@ -480,7 +480,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
                             variant="ghost"
                             size="sm"
                             onClick={() => handleRevoke(row)}
-                            title="Revoke (log offsetting entry)"
+                            title="Revoke (adds an entry that cancels it out)"
                           >
                             Revoke
                           </Button>

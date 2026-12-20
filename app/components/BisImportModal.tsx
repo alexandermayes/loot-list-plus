@@ -76,7 +76,7 @@ export function BisImportModal({
     setGearSuccess(false)
 
     if (!jsonInput.trim()) {
-      setGearError('Please paste your WowSims export JSON')
+      setGearError('Paste your WowSims export JSON first')
       return
     }
 
@@ -155,7 +155,7 @@ export function BisImportModal({
       <ModalHeader onClose={handleClose}>
         <ModalTitle>Import BIS items</ModalTitle>
         <ModalDescription>
-          Auto-fill your loot list with Best-in-Slot items for <strong>{characterName}</strong>
+          Fill your loot list with Best-in-Slot items for <strong>{characterName}</strong>
         </ModalDescription>
       </ModalHeader>
 
@@ -179,7 +179,7 @@ export function BisImportModal({
                     Imported {bisResult.count} BIS items
                   </Text>
                   <Text size="xs" color="muted">
-                    Items you already own were automatically excluded
+                    Items you already own were left out
                   </Text>
                   {bisResult.skippedForPrio > 0 && (
                     // DRAFT copy, held for owner sign-off (GH #484 follow-up 2)
@@ -204,15 +204,14 @@ export function BisImportModal({
             {rankedCount > 0 && (
               <div className="p-4 bg-warning/10 border border-warning/30 rounded-xl">
                 <Text size="sm" className="text-warning">
-                  This will replace your current {rankedCount} ranked items with BIS items.
+                  This replaces the {rankedCount} ranked items on your list with BIS items.
                 </Text>
               </div>
             )}
 
             <div className="p-4 bg-background-subtle rounded-xl border border-border">
               <Text size="sm" color="secondary">
-                This will populate your loot list with spec-appropriate BIS items, ranked by priority.
-                Items you already own will be automatically excluded.
+                This fills your loot list with BIS items for your spec, ranked by priority. Items you already own are left out.
               </Text>
             </div>
 
@@ -233,8 +232,8 @@ export function BisImportModal({
                     </Text>
                     <Text size="xs" color="muted">
                       {hasGearImported
-                        ? `${gearItemCount} items tracked - owned items will be excluded`
-                        : 'Optional: Import gear to exclude items you already own'
+                        ? `${gearItemCount} items tracked. Owned items will be left out.`
+                        : 'Optional: import your gear to leave out items you already own'
                       }
                     </Text>
                   </div>
@@ -252,7 +251,7 @@ export function BisImportModal({
                   {gearSuccess && (
                     <div className="flex items-center gap-2 p-3 bg-success/10 border border-success/30 rounded-lg">
                       <HugeiconsIcon icon={CheckmarkCircle02Icon} size={18} className="text-success" />
-                      <Text size="sm" className="text-success">Gear imported successfully.</Text>
+                      <Text size="sm" className="text-success">Gear imported.</Text>
                     </div>
                   )}
 

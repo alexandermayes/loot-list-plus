@@ -14,7 +14,8 @@ Generate an update entry for the Updates page based on recent changes.
    - **Categorize** each item as `feature` (new capability), `improvement` (enhancement to existing), or `fix` (bug fix)
    - **Title** should be short and describe what changed from the user's perspective
    - **Description** should explain what the user gets, not what code changed. Keep it to 1-2 sentences.
-   - Follow the voice guidelines in CLAUDE.md: clear, specific, no em dashes, no marketing hype
+   - Follow `WRITING.md`: clear, specific, no em dashes, no marketing hype
+   - Run the `humanizer` skill over the finished entry
 
 4. Add a new entry at the TOP of the `updates` array in `lib/updates-data.ts` with today's date formatted as "Month DD, YYYY" (e.g., "March 18, 2026").
 

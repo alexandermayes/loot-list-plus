@@ -205,7 +205,7 @@ export default function GuildSettingsContent() {
 
     // Validate required fields
     if (!realm.trim()) {
-      showNotification('error', isForeverGuild ? 'Please select a ruleset' : 'Please select a realm')
+      showNotification('error', isForeverGuild ? 'Pick a ruleset' : 'Pick a realm')
       return
     }
 
@@ -534,7 +534,7 @@ export default function GuildSettingsContent() {
         {/* Header - Always visible */}
         <div>
           <Heading level={1} emblem="guild-crest">Guild settings</Heading>
-          <p className="text-muted-foreground mt-1 text-base">Manage your guild configuration, members and settings</p>
+          <p className="text-muted-foreground mt-1 text-base">Guild details, members, roles and Discord</p>
         </div>
 
         {/* Show skeleton while loading */}
@@ -676,7 +676,7 @@ export default function GuildSettingsContent() {
               <div className="flex items-start justify-between">
                 <div>
                   <Heading level={2}>Current members</Heading>
-                  <p className="text-muted-foreground text-13 mt-1">Manage guild members and roles</p>
+                  <p className="text-muted-foreground text-13 mt-1">See who&apos;s in the guild and change their roles</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setShowRolesModal(true)}>
                   Manage roles
@@ -824,7 +824,7 @@ export default function GuildSettingsContent() {
             <div className="p-6 border-b border-destructive/30">
               <Heading level={2} className="text-destructive">Danger Zone</Heading>
               <p className="text-muted-foreground text-13 mt-1">
-                Irreversible and destructive actions
+                None of these can be undone
               </p>
             </div>
             <div className="p-6 space-y-4">
@@ -872,7 +872,7 @@ export default function GuildSettingsContent() {
                   <div className="flex-1">
                     <h3 className="text-16 font-semibold text-destructive mb-1">Delete this guild</h3>
                     <p className="text-13 text-muted-foreground">
-                      Once you delete a guild, there is no going back. This will permanently delete all guild data including members, loot lists, attendance records and settings.
+                      Permanently deletes the guild and all of its data, including members, loot lists, attendance records and settings.
                     </p>
                   </div>
                   <Button
@@ -892,7 +892,7 @@ export default function GuildSettingsContent() {
             <Modal open={showRolesModal} onClose={() => setShowRolesModal(false)} size="lg">
               <ModalHeader onClose={() => setShowRolesModal(false)}>
                 <ModalTitle>Guild roles</ModalTitle>
-                <ModalDescription>Create and manage custom roles for your guild members</ModalDescription>
+                <ModalDescription>Create roles and choose what each one can do</ModalDescription>
               </ModalHeader>
               <ModalBody className="p-0">
                 <RoleManager onRolesChanged={() => setRoleRefreshKey(k => k + 1)} />

@@ -74,7 +74,7 @@ export default function ManageCharactersPage() {
         <div>
           <Heading level={1} emblem="helmet">My characters</Heading>
           <p className="text-muted-foreground mt-1 text-base">
-            Manage your characters and their guild memberships
+            Your characters and the guilds they&apos;re in
           </p>
         </div>
 
@@ -97,7 +97,7 @@ export default function ManageCharactersPage() {
               No characters yet
             </h3>
             <p className="text-14 text-foreground-muted mb-6">
-              Create your first character to start managing loot lists and joining guilds
+              Create your first character to join a guild and start a loot list
             </p>
             <Button
               variant="primary"

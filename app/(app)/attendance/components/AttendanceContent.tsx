@@ -1054,7 +1054,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         {serverHeading ?? (
           <div>
             <Heading level={1} emblem="bell">Attendance</Heading>
-            <p className="text-muted-foreground mt-1 text-base">Track raid attendance and view attendance scores</p>
+            <p className="text-muted-foreground mt-1 text-base">Who raided, and how much attendance credit they have</p>
           </div>
         )}
         {hasTeams && (
@@ -1131,7 +1131,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               <p className="text-muted-foreground text-xs sm:text-sm mb-1 inline-flex items-center gap-1">
                 <span className="hidden sm:inline">Attendance credit (previous {scoredWeeks} weeks)</span>
                 <span className="sm:hidden">Credit</span>
-                <InfoTooltip content="Points earned from attending raids within the rolling window. Contributes directly to your Loot Score." iconSize={12} />
+                <InfoTooltip content="Points earned from attending raids within the rolling window. Added directly to your Loot Score." iconSize={12} />
               </p>
               <p className={`text-28 sm:text-42 font-bold leading-none tabular-nums ${
                 attendanceScore >= (guildSettings?.max_attendance_bonus || 8) * 0.75 ? 'text-success' :
@@ -1205,7 +1205,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           <div className="p-8 text-center">
             <HugeiconsIcon icon={Calendar01Icon} size={48} className="text-foreground-muted mx-auto mb-3" />
             <p className="text-foreground-muted">No raiders with loot lists</p>
-            <p className="text-foreground-muted text-sm mt-1">Guild members with loot submissions will appear here</p>
+            <p className="text-foreground-muted text-sm mt-1">Raiders show up here once they submit a loot list</p>
           </div>
         ) : (
           <div

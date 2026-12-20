@@ -231,7 +231,7 @@ export default function SheetImportPage() {
       <div>
         <Heading level={1} emblem="abacus">Import from spreadsheet</Heading>
         <Text color="secondary" className="mt-1">
-          Migrate your guild&apos;s loot configuration from the Master Sheet system.
+          Bring your guild&apos;s loot settings over from the Master Sheet spreadsheet.
         </Text>
       </div>
 

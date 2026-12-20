@@ -46,7 +46,7 @@ export async function GET() {
 
       if (discordResponse.status === 429) {
         return NextResponse.json(
-          { error: 'Discord rate limit reached. Please wait a moment and try again.' },
+          { error: 'Discord rate limit reached. Wait a moment and try again.' },
           { status: 429 }
         )
       }

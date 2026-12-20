@@ -714,7 +714,7 @@ export default function AuditLogPage() {
         <div className="flex-shrink-0">
           <Heading level={2} emblem="logbook">Audit log</Heading>
           <Text size="sm" color="muted" className="mt-1">
-            Track every officer action across your guild.
+            Every change officers make in your guild.
           </Text>
         </div>
         <div className="flex flex-wrap items-center gap-3">

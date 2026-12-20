@@ -278,7 +278,7 @@ export default function ImportPage() {
 
     // This would need to match users by Discord ID or email
     // For now, just show a message that this requires manual setup
-    throw new Error('Member import requires user authentication. Please add members through the app interface.')
+    throw new Error('Members can\'t be imported from a CSV. Add them in the app instead.')
   }
 
   return (

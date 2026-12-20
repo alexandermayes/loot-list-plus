@@ -1552,7 +1552,7 @@ export default function LootListContent({
     if (emptyColumn && rankedCount > 0) {
       confirm({
         title: `Missing ${emptyColumn} selections`,
-        description: `Your ${emptyColumn} column is completely empty. Filling both columns gives you a backup option if your first choice is taken.`,
+        description: `Your ${emptyColumn} column is empty. Filling both columns gives you a backup if your first choice is taken.`,
         confirmLabel: 'Submit anyway',
         cancelLabel: 'Keep editing',
         variant: 'default',
@@ -2222,7 +2222,7 @@ export default function LootListContent({
             headerBgClass: 'bg-green-500/10',
             borderColorClass: 'border-l-green-800/60',
             tooltipContent: 'Standard priority list with no allocation point limits. Items here are still main-spec priority.',
-            subtitle: 'Still considered main-spec priority',
+            subtitle: 'Still main-spec priority',
             ranks: noBracket,
             lootItems: noBracketItems,
             disabledItems: mainSpecDisabledItems,
@@ -2231,8 +2231,8 @@ export default function LootListContent({
             name: 'Off-spec (24-1)',
             headerBgClass: 'bg-blue-500/10',
             borderColorClass: 'border-l-blue-800/60',
-            tooltipContent: 'Items for your secondary spec or role. Lower priority than main-spec but helps with guild flexibility.',
-            subtitle: 'Off-spec items to support guild flexibility',
+            tooltipContent: 'Items for your secondary spec or role. Lower priority than main-spec.',
+            subtitle: 'Items for your secondary spec or role',
             ranks: offSpec,
             lootItems: offSpecItems,
             disabledItems: offSpecDisabledItems,
@@ -2289,8 +2289,7 @@ export default function LootListContent({
             <div>
               <Text size="sm" weight="semibold" color="secondary" as="span" className="mb-2 block">Overview</Text>
               <Text size="sm" color="muted">
-                The system uses <Text as="span" size="sm" weight="semibold" color="default">50 desirability levels</Text> (level 50 = most desirable),
-                with each level containing <Text as="span" size="sm" weight="semibold" color="default">2 item slots</Text>, divided into 6 brackets.
+                Your list has <Text as="span" size="sm" weight="semibold" color="default">50 ranks</Text> (rank 50 = the item you want most). Each rank holds <Text as="span" size="sm" weight="semibold" color="default">2 items</Text>, and the ranks are split into 6 brackets.
               </Text>
             </div>
 
@@ -2306,7 +2305,7 @@ export default function LootListContent({
                   { name: 'Bracket 3', levels: '44, 43, 42', color: 'bg-yellow-500', note: null },
                   { name: 'Bracket 4', levels: '41, 40, 39', color: 'bg-yellow-400', note: null },
                   { name: 'No Bracket', levels: '38 – 25', color: 'bg-success', note: 'Main-spec priority' },
-                  { name: 'Off-spec', levels: '24 – 1', color: 'bg-info', note: 'Guild flexibility' },
+                  { name: 'Off-spec', levels: '24 – 1', color: 'bg-info', note: 'Below main-spec' },
                 ].map((bracket) => (
                   <div key={bracket.name} className="flex items-center gap-3 px-4 py-2.5">
                     <span className={`w-2.5 h-2.5 rounded-full ${bracket.color} shrink-0`} />
@@ -2341,10 +2340,10 @@ export default function LootListContent({
                 {[
                   { num: 1, title: 'Allocation point limit', desc: 'Maximum 3 points per bracket. Reserved and Limited items cost 1 point each. Unlimited items cost 0.' },
                   { num: 2, title: 'Type restriction', desc: 'Only 1 item of a given type per bracket. No duplicate weapon types in the same bracket.' },
-                  { num: 3, title: 'Reserved items', desc: 'Must be the sole entry at that desirability level. Cannot share a rank with another item.' },
-                  { num: 4, title: 'Equal priority', desc: 'Both item slots at a level receive equal priority when filled.' },
+                  { num: 3, title: 'Reserved items', desc: 'Must be alone at its rank. It can\'t share the rank with another item.' },
+                  { num: 4, title: 'Equal priority', desc: 'Both items at a rank have the same priority.' },
                   { num: 5, title: 'Listing an item twice', desc: 'Rings, trinkets and one-handed weapons that aren\'t Unique can be listed twice. A token can be listed once for each gear slot it turns into, plus the same again in Off-spec.' },
-                  { num: 6, title: 'Off-spec importance', desc: 'Completing off-spec selections enhances guild flexibility and is encouraged.' },
+                  { num: 6, title: 'Off-spec ranks', desc: 'Filling these in is encouraged. It gives officers more options when an item drops.' },
                 ].map((rule) => (
                   <div key={rule.num} className="flex items-start gap-3 px-4 py-3">
                     <span className="flex items-center justify-center w-5 h-5 rounded-md bg-accent/15 text-accent text-xs font-bold shrink-0 mt-0.5">
@@ -2370,7 +2369,7 @@ export default function LootListContent({
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="mt-0.5 shrink-0">&bull;</span>
-                    <span>Items in &quot;No Bracket&quot; don&apos;t guarantee unavailability. They indicate other classes receive priority.</span>
+                    <span>You can still win items in &quot;No Bracket&quot;. Other classes have priority on them.</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="mt-0.5 shrink-0">&bull;</span>

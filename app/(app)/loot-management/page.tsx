@@ -11,7 +11,7 @@ export default function LootSettingsPage() {
     <div>
       <Heading level={1} emblem="loot-chest">Loot Management</Heading>
       <p className="text-muted-foreground mt-1 text-base">
-        Manage loot items and configure classifications
+        Loot items and how each one is classified
       </p>
     </div>
   )

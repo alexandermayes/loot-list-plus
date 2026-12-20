@@ -96,7 +96,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
       const data = await response.json()
       if (!response.ok) {
         const errorMessage = response.status === 429
-          ? 'Discord rate limit reached. Please wait a moment and try again.'
+          ? 'Discord rate limit reached. Wait a moment and try again.'
           : data.error || "Couldn't load guilds. Check your connection and try again."
         setDiscordError(errorMessage)
         setDiscordLoading(false)
@@ -122,7 +122,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
 
   const handleJoinWithCode = async () => {
     if (!inviteCode.trim()) {
-      onError('Please enter an invite code')
+      onError('Enter an invite code')
       return
     }
     setJoining(true)
@@ -197,7 +197,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                 />
                 <div>
                   <ModalTitle className="text-20 font-bold text-foreground">Join a guild</ModalTitle>
-                  <p className="text-12 text-muted-foreground">Choose how you&apos;d like to join</p>
+                  <p className="text-12 text-muted-foreground">Use your Discord server or an invite code</p>
                 </div>
               </div>
               <Button
@@ -305,7 +305,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                 </Button>
                 <div>
                   <ModalTitle className="text-20 font-bold text-foreground">Select guild</ModalTitle>
-                  <p className="text-12 text-muted-foreground">Automatically join guilds from your Discord servers</p>
+                  <p className="text-12 text-muted-foreground">Guilds linked to your Discord servers</p>
                 </div>
               </div>
               <Button
@@ -363,7 +363,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                 <PaintedArt name="spyglass" sizes="320px" className="mx-auto mb-4 h-[min(160px,24vh)] w-auto max-w-full" />
                 <p className="font-bold text-18 text-foreground mb-2">No guilds found</p>
                 <p className="text-14 text-muted-foreground mb-4">
-                  We didn&apos;t find any LootList+ guilds linked to your Discord servers.
+                  None of your Discord servers are linked to a LootList+ guild.
                 </p>
                 <Card className="border-border-strong p-4 text-left space-y-2">
                   <p className="text-14 text-foreground font-medium">Why this might happen:</p>
@@ -373,7 +373,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                     <li>Discord integration isn&apos;t set up yet</li>
                   </ul>
                   <p className="text-13 text-muted-foreground mt-3">
-                    Use an invite code, or ask a guild officer to enable Discord integration.
+                    Use an invite code, or ask a guild officer to link your Discord server.
                   </p>
                 </Card>
               </div>
@@ -427,7 +427,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                 <path d="M10 6v4M10 14h.01" strokeLinecap="round" />
               </svg>
               <p className="text-12 text-muted-foreground">
-                We check which Discord servers you&apos;re a member of and match them with LootList+ guilds that have Discord integration enabled.
+                We check which Discord servers you&apos;re in and match them with LootList+ guilds.
               </p>
             </div>
           </div>
