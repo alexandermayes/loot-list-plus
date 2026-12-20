@@ -1,7 +1,7 @@
 'use client'
 
 import { createClient } from '@/utils/supabase/client'
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import WelcomeScreen from '@/app/components/WelcomeScreen'
@@ -378,6 +378,10 @@ interface ReceivedItem {
 
 const NO_AWARDS: ReceivedItem[] = []
 
+type CharacterTeam = Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override' | 'schedule_history'>
+// One constant, so a raider on no team does not load the page again on every render.
+const NO_TEAMS: CharacterTeam[] = []
+
 interface DashboardContentProps {
   // Server-rendered heading passed in from page.tsx. Used as the LCP-friendly
   // initial heading until GuildContext loads and the dynamic contextual
@@ -472,10 +476,16 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
   }>>([])
 
   // Team membership for the active character (Pro guilds only)
-  const [characterTeams, setCharacterTeams] = useState<Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override' | 'schedule_history'>[]>([])
+  const [teamsRead, setTeamsRead] = useState<{ key: string; teams: CharacterTeam[]; failed: boolean } | null>(null)
   const [teamCharacterIds, setTeamCharacterIds] = useState<Set<string> | null>(null)
-  // The character and guild whose teams are read, which may be none.
-  const teamsReadFor = useRef<string | null>(null)
+  const teamsKey = activeCharacter?.id && activeGuild?.id && hasFeature(activeGuild, 'raid_teams')
+    ? `${activeGuild.id}:${activeCharacter.id}`
+    : null
+  const currentTeams = teamsRead?.key === teamsKey ? teamsRead : null
+  // False until this character's teams are read. Nothing is scored before that:
+  // it would count as a raider on no team, with the wrong raids.
+  const teamsReady = teamsKey === null || currentTeams !== null
+  const characterTeams = currentTeams?.teams ?? NO_TEAMS
 
   const supabase = createClient()
   const router = useRouter()
@@ -489,28 +499,21 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
 
   // Fetch teams for the active character
   useEffect(() => {
-    if (!activeCharacter?.id || !activeGuild?.id || !hasFeature(activeGuild, 'raid_teams')) {
-      setCharacterTeams([])
-      setTeamCharacterIds(null)
-      return
-    }
+    if (!activeCharacter?.id || !activeGuild?.id || teamsKey === null) return
     let cancelled = false
     supabase
       .from('raid_team_members')
       .select('raid_team_id, raid_teams (id, name, color_hex, raid_days_override, rolling_weeks_override, schedule_history)')
       .eq('character_id', activeCharacter.id)
       .eq('guild_id', activeGuild.id)
-      .then(({ data }: { data: Array<{ raid_teams: unknown }> | null }) => {
-        if (!cancelled && data) {
-          const teams = data
-            .map(m => m.raid_teams)
-            .filter(Boolean) as Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override' | 'schedule_history'>[]
-          teamsReadFor.current = `${activeGuild.id}:${activeCharacter.id}`
-          setCharacterTeams(teams)
-        }
+      .then(({ data, error }: { data: Array<{ raid_teams: unknown }> | null; error: { message: string } | null }) => {
+        if (cancelled) return
+        if (error) console.error("Error loading the raider's teams:", error)
+        const teams = (data ?? []).map(m => m.raid_teams).filter(Boolean) as CharacterTeam[]
+        setTeamsRead({ key: teamsKey, teams, failed: !data })
       })
     return () => { cancelled = true }
-  }, [activeCharacter?.id, activeGuild?.id, activeGuild?.subscription_tier, supabase])
+  }, [activeCharacter?.id, activeGuild?.id, teamsKey, supabase])
 
   // Fetch character IDs of all members on the active character's raid teams
   useEffect(() => {
@@ -686,6 +689,9 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
         return
       }
 
+      // This runs again once the teams are read.
+      if (!teamsReady) return
+
       // Check if guild has active expansion set
       if (!activeGuild.active_expansion_id) {
         setRaidTiers([])
@@ -773,7 +779,7 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
     }
 
     loadData().catch(console.error)
-  }, [user, guildLoading, activeGuild, activeCharacter, currentExpansion, characterTeams])
+  }, [user, guildLoading, activeGuild, activeCharacter, currentExpansion, teamsReady, characterTeams])
 
   // Function to load all dashboard data for current character
   const loadDashboardData = async (userId: string, guildId: string, currentExpansionTiers: RaidTier[], expansionId: string): Promise<{ submissions: Array<{ phase: number | null; status: string }> | null; error: boolean } | undefined> => {
@@ -1161,10 +1167,8 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
           totalRaidCount = attendanceResult.raidsInWindow
 
           // Build missed raids list — only events that count toward this character's attendance
-          // Skip on the initial pass when teams haven't loaded yet (prevents flash)
-          const teamsResolved = !hasFeature(activeGuild, 'raid_teams') || characterTeams.length > 0
-            || teamsReadFor.current === `${activeGuild.id}:${characterId}`
-          if (totalRaidCount > 0 && teamsResolved) {
+          // Skip when the raider's teams could not be read
+          if (totalRaidCount > 0 && !currentTeams?.failed) {
             const recordByEvent = new Map<string, AttRecord>()
             for (const r of teamRecords) recordByEvent.set(r.raid_event_id, r)
 
