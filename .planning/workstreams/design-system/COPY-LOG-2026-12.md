@@ -1848,3 +1848,9 @@ The list has 50 ranks with two slots each, some items can be listed twice, and t
 - `lib/help-content.ts`
   - Before: Your ranked list of up to 50 items, submitted for officer review. Higher rank = higher priority when that item drops.
   - After: The items you want, ranked from 50 (most wanted) down to 1, with up to two items per rank. An officer reviews it. Higher rank = higher priority when that item drops.
+- `app/terms/page.tsx` (owner asked for this one; "Last updated" moved to December 20, 2026)
+  - Before: Submit ranked loot priority lists (up to 50 items across multiple brackets)
+  - After: Submit ranked loot priority lists (50 ranks across multiple brackets, with up to two items per rank)
+- `app/privacy/page.tsx` (owner asked for this one; "Last updated" moved to December 20, 2026)
+  - Before: Loot priority lists and item preferences (up to 50 ranked items)
+  - After: Loot priority lists and item preferences (50 ranks, with up to two items per rank)
