@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Heading, Text } from '@/components/ui/typography'
 import { Card } from '@/components/ui/card'
+import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getGuildGame } from '@/domain/expansion/game'
 
@@ -96,7 +97,7 @@ const TIPS = [
   'Linking your Battle.net account auto-imports your characters.',
   'Reserved items can only be placed alone at a rank.',
   'Attendance points are earned by showing up to raids on time.',
-  'The Master Sheet shows everyone\'s priorities at a glance.',
+  'The Master Sheet shows who wants each item and who is next.',
   'You can export Master Sheet data to clipboard for spreadsheets.',
   'Trial members have a temporary penalty to their Loot Score.',
   'Excused absences don\'t count against your attendance.',
@@ -162,7 +163,7 @@ export default function HelpPage({ tipSeed }: { tipSeed: number }) {
       ? {
           id: 'community',
           title: 'Community Answers',
-          description: 'Answers grown from questions people asked the help bot',
+          description: 'Answers to questions people asked the help bot',
           icon: 'HelpCircleIcon',
           articles: extraArticles,
         }
@@ -172,11 +173,14 @@ export default function HelpPage({ tipSeed }: { tipSeed: number }) {
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
       {/* Header */}
       <div className="text-center mb-10">
+        <ArtStage className="mx-auto mb-2 h-[min(200px,26vh)] max-w-xl">
+          <PaintedArt name="tome" priority className="h-[92%] w-auto max-w-full" />
+        </ArtStage>
         <Heading level={1} className="mb-3">
           How can we help?
         </Heading>
         <Text color="secondary" size="lg" className="max-w-xl mx-auto">
-          Find answers to common questions about LootList+
+          Search the help articles, or start with a popular one
         </Text>
       </div>
 
@@ -267,7 +271,7 @@ export default function HelpPage({ tipSeed }: { tipSeed: number }) {
             Glossary
           </Heading>
           <Text color="secondary" size="sm" className="mb-6">
-            Quick definitions for common terms
+            What the terms in LootList+ mean
           </Text>
           <div className="grid gap-3">
             {glossaryTerms.map((entry) => (
@@ -303,7 +307,7 @@ export default function HelpPage({ tipSeed }: { tipSeed: number }) {
           Can&apos;t find what you&apos;re looking for?
         </Text>
         <Text color="muted" size="sm">
-          Reach out to your guild officers or contact us on Discord
+          Ask your guild officers, or ask us on Discord
         </Text>
       </div>
     </div>

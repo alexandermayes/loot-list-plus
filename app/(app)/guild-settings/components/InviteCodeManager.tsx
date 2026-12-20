@@ -145,7 +145,7 @@ export default function InviteCodeManager() {
         <div className="flex items-center justify-between">
           <div>
             <Heading level={2}>Invite Codes</Heading>
-            <p className="text-muted-foreground text-13 mt-1">Generate and manage invite codes for your guild</p>
+            <p className="text-muted-foreground text-13 mt-1">Create and remove invite codes for your guild</p>
           </div>
           <Button size="sm" onClick={() => setShowGenerateForm(!showGenerateForm)}>
             <HugeiconsIcon icon={Add01Icon} size={16} />
@@ -198,9 +198,9 @@ export default function InviteCodeManager() {
           <div className="py-8 flex justify-center"><LoadingSpinner /></div>
         ) : inviteCodes.filter(c => c.is_active).length === 0 ? (
           <EmptyState
-            art="invite"
+            art="raven"
             title="No invite codes"
-            description="Generate a code to start recruiting guildies."
+            description="Generate a code and share it with your guildies."
             size="compact"
           />
         ) : (

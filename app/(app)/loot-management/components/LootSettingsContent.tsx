@@ -1384,10 +1384,10 @@ export default function LootSettingsContent({
   // so hydration matches.
   const dynamicHeadingBlock = (
     <div>
-      <Heading level={1}>Loot Management</Heading>
+      <Heading level={1} emblem="loot-chest">Loot Management</Heading>
       <p className="text-muted-foreground mt-1 text-base">
         {viewMode === 'items'
-          ? 'Manage loot items and configure classifications'
+          ? 'Loot items and how each one is classified'
           : viewMode === 'donations'
             ? 'Log bank donations and credit raiders'
             : 'Set role, class and individual raider priorities'}
@@ -1698,7 +1698,8 @@ export default function LootSettingsContent({
                       pageNumbers.push(
                         <Button
                           key={1}
-                          variant={currentPage === 1 ? 'accent-subtle' : 'outline'}
+                          variant={currentPage === 1 ? 'selected' : 'outline'}
+                          aria-current={currentPage === 1 ? 'page' : undefined}
                           size="sm"
                           onClick={() => goToPage(1)}
                           className="min-w-[36px]"
@@ -1722,7 +1723,8 @@ export default function LootSettingsContent({
                         pageNumbers.push(
                           <Button
                             key={i}
-                            variant={currentPage === i ? 'accent-subtle' : 'outline'}
+                            variant={currentPage === i ? 'selected' : 'outline'}
+                            aria-current={currentPage === i ? 'page' : undefined}
                             size="sm"
                             onClick={() => goToPage(i)}
                             className="min-w-[36px]"
@@ -1744,7 +1746,8 @@ export default function LootSettingsContent({
                         pageNumbers.push(
                           <Button
                             key={totalPages}
-                            variant={currentPage === totalPages ? 'accent-subtle' : 'outline'}
+                            variant={currentPage === totalPages ? 'selected' : 'outline'}
+                            aria-current={currentPage === totalPages ? 'page' : undefined}
                             size="sm"
                             onClick={() => goToPage(totalPages)}
                             className="min-w-[36px]"
@@ -1798,7 +1801,7 @@ export default function LootSettingsContent({
           <EmptyState
             icon={Search01Icon}
             title="No items found"
-            description="No items match your filters. Try broadening your search."
+            description="No items match your filters. Try a wider search."
             size="default"
           />
         )}

@@ -12,6 +12,7 @@ import {
   ModalFooter,
 } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
+import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select } from '@/components/ui/select'
@@ -370,6 +371,12 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
         </ModalHeader>
 
         <ModalBody className="space-y-5">
+          {required && (
+            <ArtStage className="-mt-2 h-[min(170px,22vh)]">
+              <PaintedArt name="character" priority className="h-[96%] w-auto max-w-full" />
+            </ArtStage>
+          )}
+
           {/* Error Message */}
           {error && (
             <Alert variant="destructive">
@@ -481,7 +488,6 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
             <Label>Character type</Label>
             <SegmentedControl
               size="sm"
-              variant="primary"
               options={[
                 { value: 'main', label: 'Main' },
                 { value: 'alt', label: 'Alt' },

@@ -92,7 +92,7 @@ export default function GuardianConversionModal({
       <ModalHeader onClose={dismissConversion}>
         <ModalTitle>Are you a tank or DPS?</ModalTitle>
         <ModalDescription>
-          Feral Druid has been split into two specs for more accurate loot scoring.
+          Feral Druid is now two specs, so loot scoring can tell tanks from DPS.
         </ModalDescription>
       </ModalHeader>
       <ModalBody>

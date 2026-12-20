@@ -49,6 +49,7 @@ import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { ClassificationBadge } from '@/components/ui/classification-badge'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { Card } from '@/components/ui/card'
+import { ListSentMoment } from '@/app/components/ListSentMoment'
 import { NoRaidsEmptyState } from '@/app/components/NoRaidsEmptyState'
 import { NeedPicker } from '@/app/(app)/loot-list/components/NeedPicker'
 import { SetYourFiveLinkEntry } from '@/app/(app)/loot-list/components/SetYourFiveLinkEntry'
@@ -311,7 +312,7 @@ const RankRow = memo(function RankRow({
               {onRestoreItem && (
                 <button
                   onClick={() => onRestoreItem(removedItem1.id, removedItem1.name, { rank, slot: 1 })}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
+                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-foreground/10 text-foreground shrink-0 hover:bg-foreground/20"
                 >
                   Undo
                 </button>
@@ -393,7 +394,7 @@ const RankRow = memo(function RankRow({
               {onRestoreItem && (
                 <button
                   onClick={() => onRestoreItem(removedItem2.id, removedItem2.name, { rank, slot: 2 })}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
+                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-foreground/10 text-foreground shrink-0 hover:bg-foreground/20"
                 >
                   Undo
                 </button>
@@ -540,7 +541,7 @@ const MobileRankCard = memo(function MobileRankCard({
             {onRestore && (
               <button
                 onClick={() => onRestore(removedItem.id, removedItem.name, { rank, slot: slotNum })}
-                className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
+                className="text-11 font-medium px-1.5 py-0.5 rounded bg-foreground/10 text-foreground shrink-0 hover:bg-foreground/20"
               >
                 Undo
               </button>
@@ -1033,6 +1034,9 @@ export default function LootListContent({
 
   const { confirm, ConfirmDialog } = useConfirm()
   const { showNotification } = useNotification()
+  const [listSentOpen, setListSentOpen] = useState(false)
+  // Lists sent during this visit; the loaded copy can still lack its sent date.
+  const sentThisVisit = useRef(new Set<string>())
 
   // Set page title
   useEffect(() => {
@@ -1530,24 +1534,33 @@ export default function LootListContent({
   // A list can be submitted once it has items and clears the duplicate/bracket checks.
   const canSubmit = rankedCount > 0 && duplicateItems.length === 0 && !hasValidationErrors
 
+  const sendForReview = async () => {
+    const listId = `${activeCharacter?.id}|${selectedPhase}`
+    const firstTime =
+      !submission?.submitted_at &&
+      (!submission?.status || submission.status === 'draft') &&
+      !sentThisVisit.current.has(listId)
+    const result = await saveSubmission(true, { quietSuccess: firstTime })
+    if (!result.ok) return
+    sentThisVisit.current.add(listId)
+    if (firstTime) setListSentOpen(true)
+  }
+
   // Shared submit handler so the header button and the "not submitted" nudge below
   // run the exact same validation and confirm flow.
   const handleSubmitForReview = () => {
     if (emptyColumn && rankedCount > 0) {
       confirm({
         title: `Missing ${emptyColumn} selections`,
-        description: `Your ${emptyColumn} column is completely empty. Filling both columns gives you a backup option if your first choice is taken.`,
+        description: `Your ${emptyColumn} column is empty. Filling both columns gives you a backup if your first choice is taken.`,
         confirmLabel: 'Submit anyway',
         cancelLabel: 'Keep editing',
         variant: 'default',
-        // The confirm hook wants no value back; the editor reads its toasts.
-        onConfirm: async () => {
-          await saveSubmission(true)
-        },
+        onConfirm: sendForReview,
       })
       return
     }
-    saveSubmission(true)
+    void sendForReview()
   }
 
   // True when this list was submitted before but now sits as an unsubmitted draft,
@@ -1693,11 +1706,11 @@ export default function LootListContent({
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div>
               {activeCharacter ? (
-                <Heading level={1}>
+                <Heading level={1} emblem="quill">
                   Loot Lists for <span style={{ color: classTextColor(activeCharacter.class?.color_hex) }}>{activeCharacter.name}</span>
                 </Heading>
               ) : (
-                serverHeading ?? <Heading level={1}>Loot Lists</Heading>
+                serverHeading ?? <Heading level={1} emblem="quill">Loot Lists</Heading>
               )}
               <p className="text-muted-foreground mt-1 text-base">
                 {!hasNoRaidTiers && (isLoading ? 'Loading phases...' : (() => {
@@ -1819,14 +1832,15 @@ export default function LootListContent({
                     return (
                       <Button
                         key={group.canonicalPhase}
-                        variant={selectedPhase === group.canonicalPhase ? 'accent-subtle' : 'outline'}
+                        variant={selectedPhase === group.canonicalPhase ? 'selected' : 'outline'}
+                        aria-pressed={selectedPhase === group.canonicalPhase}
                         onClick={() => setSelectedPhase(group.canonicalPhase)}
                         className="px-4 py-2.5 rounded-[40px] whitespace-nowrap text-13 font-medium"
                       >
                         <div className="flex items-center gap-2">
                           <span className={`px-1.5 py-0.5 rounded text-11 font-bold ${
                             selectedPhase === group.canonicalPhase
-                              ? 'bg-accent/30 text-accent'
+                              ? 'bg-foreground text-background'
                               : 'bg-foreground/10 text-foreground-secondary'
                           }`}>{getPhaseGroupShortLabel(group)}</span>
                           {iconTier && (
@@ -2209,7 +2223,7 @@ export default function LootListContent({
             headerBgClass: 'bg-green-500/10',
             borderColorClass: 'border-l-green-800/60',
             tooltipContent: 'Standard priority list with no allocation point limits. Items here are still main-spec priority.',
-            subtitle: 'Still considered main-spec priority',
+            subtitle: 'Still main-spec priority',
             ranks: noBracket,
             lootItems: noBracketItems,
             disabledItems: mainSpecDisabledItems,
@@ -2218,8 +2232,8 @@ export default function LootListContent({
             name: 'Off-spec (24-1)',
             headerBgClass: 'bg-blue-500/10',
             borderColorClass: 'border-l-blue-800/60',
-            tooltipContent: 'Items for your secondary spec or role. Lower priority than main-spec but helps with guild flexibility.',
-            subtitle: 'Off-spec items to support guild flexibility',
+            tooltipContent: 'Items for your secondary spec or role. Lower priority than main-spec.',
+            subtitle: 'Items for your secondary spec or role',
             ranks: offSpec,
             lootItems: offSpecItems,
             disabledItems: offSpecDisabledItems,
@@ -2276,8 +2290,7 @@ export default function LootListContent({
             <div>
               <Text size="sm" weight="semibold" color="secondary" as="span" className="mb-2 block">Overview</Text>
               <Text size="sm" color="muted">
-                The system uses <Text as="span" size="sm" weight="semibold" color="default">50 desirability levels</Text> (level 50 = most desirable),
-                with each level containing <Text as="span" size="sm" weight="semibold" color="default">2 item slots</Text>, divided into 6 brackets.
+                Your list has <Text as="span" size="sm" weight="semibold" color="default">50 ranks</Text> (rank 50 = the item you want most). Each rank holds <Text as="span" size="sm" weight="semibold" color="default">2 items</Text>, and the ranks are split into 6 brackets.
               </Text>
             </div>
 
@@ -2293,7 +2306,7 @@ export default function LootListContent({
                   { name: 'Bracket 3', levels: '44, 43, 42', color: 'bg-yellow-500', note: null },
                   { name: 'Bracket 4', levels: '41, 40, 39', color: 'bg-yellow-400', note: null },
                   { name: 'No Bracket', levels: '38 – 25', color: 'bg-success', note: 'Main-spec priority' },
-                  { name: 'Off-spec', levels: '24 – 1', color: 'bg-info', note: 'Guild flexibility' },
+                  { name: 'Off-spec', levels: '24 – 1', color: 'bg-info', note: 'Below main-spec' },
                 ].map((bracket) => (
                   <div key={bracket.name} className="flex items-center gap-3 px-4 py-2.5">
                     <span className={`w-2.5 h-2.5 rounded-full ${bracket.color} shrink-0`} />
@@ -2328,10 +2341,10 @@ export default function LootListContent({
                 {[
                   { num: 1, title: 'Allocation point limit', desc: 'Maximum 3 points per bracket. Reserved and Limited items cost 1 point each. Unlimited items cost 0.' },
                   { num: 2, title: 'Type restriction', desc: 'Only 1 item of a given type per bracket. No duplicate weapon types in the same bracket.' },
-                  { num: 3, title: 'Reserved items', desc: 'Must be the sole entry at that desirability level. Cannot share a rank with another item.' },
-                  { num: 4, title: 'Equal priority', desc: 'Both item slots at a level receive equal priority when filled.' },
+                  { num: 3, title: 'Reserved items', desc: 'Must be alone at its rank. It can\'t share the rank with another item.' },
+                  { num: 4, title: 'Equal priority', desc: 'Both items at a rank have the same priority.' },
                   { num: 5, title: 'Listing an item twice', desc: 'Rings, trinkets and one-handed weapons that aren\'t Unique can be listed twice. A token can be listed once for each gear slot it turns into, plus the same again in Off-spec.' },
-                  { num: 6, title: 'Off-spec importance', desc: 'Completing off-spec selections enhances guild flexibility and is encouraged.' },
+                  { num: 6, title: 'Off-spec ranks', desc: 'Filling these in is encouraged. It gives officers more options when an item drops.' },
                 ].map((rule) => (
                   <div key={rule.num} className="flex items-start gap-3 px-4 py-3">
                     <span className="flex items-center justify-center w-5 h-5 rounded-md bg-accent/15 text-accent text-xs font-bold shrink-0 mt-0.5">
@@ -2357,7 +2370,7 @@ export default function LootListContent({
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="mt-0.5 shrink-0">&bull;</span>
-                    <span>Items in &quot;No Bracket&quot; don&apos;t guarantee unavailability. They indicate other classes receive priority.</span>
+                    <span>You can still win items in &quot;No Bracket&quot;. Other classes have priority on them.</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="mt-0.5 shrink-0">&bull;</span>
@@ -2371,6 +2384,8 @@ export default function LootListContent({
 
         {/* Confirm Modal */}
         {ConfirmDialog}
+
+        <ListSentMoment open={listSentOpen} onClose={() => setListSentOpen(false)} mode="ranked" />
 
         {/* BIS Import Modal — only mount once the user opens it, so the
             lazy-loaded chunk doesn't download on initial page load. */}
@@ -2504,7 +2519,7 @@ export default function LootListContent({
                     onClick={() => setUnrankedSpecOnly(v => !v)}
                     className={`w-full px-3 py-1.5 text-11 font-medium rounded-md border transition-colors ${
                       unrankedSpecOnly
-                        ? 'bg-accent/15 border-accent/40 text-accent'
+                        ? 'bg-foreground/10 border-foreground/50 text-foreground'
                         : 'bg-muted/40 border-transparent text-muted-foreground hover:text-foreground'
                     }`}
                     title={`Hide gear with the wrong primary stat (your spec: ${characterPrimaryStat})`}
@@ -2518,7 +2533,7 @@ export default function LootListContent({
                     onClick={() => setUnrankedArmorOnly(v => !v)}
                     className={`w-full px-3 py-1.5 text-11 font-medium rounded-md border transition-colors ${
                       unrankedArmorOnly
-                        ? 'bg-accent/15 border-accent/40 text-accent'
+                        ? 'bg-foreground/10 border-foreground/50 text-foreground'
                         : 'bg-muted/40 border-transparent text-muted-foreground hover:text-foreground'
                     }`}
                     title={`Hide armor of the wrong type (your class wears ${characterArmorType}). Weapons, trinkets and jewelry still show.`}
@@ -2532,7 +2547,7 @@ export default function LootListContent({
                     onClick={() => setUnrankedPrioOnly(v => !v)}
                     className={`w-full px-3 py-1.5 text-11 font-medium rounded-md border transition-colors ${
                       unrankedPrioOnly
-                        ? 'bg-accent/15 border-accent/40 text-accent'
+                        ? 'bg-foreground/10 border-foreground/50 text-foreground'
                         : 'bg-muted/40 border-transparent text-muted-foreground hover:text-foreground'
                     }`}
                     title="Show only items where your spec is the primary or secondary recipient (matches the P / S badges)"

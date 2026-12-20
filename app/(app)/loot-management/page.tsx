@@ -9,9 +9,9 @@ export default function LootSettingsPage() {
   // default viewMode ('items'); the client overrides as the user navigates.
   const serverHeading = (
     <div>
-      <Heading level={1}>Loot Management</Heading>
+      <Heading level={1} emblem="loot-chest">Loot Management</Heading>
       <p className="text-muted-foreground mt-1 text-base">
-        Manage loot items and configure classifications
+        Loot items and how each one is classified
       </p>
     </div>
   )

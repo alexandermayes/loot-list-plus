@@ -217,30 +217,30 @@ function getTip(rows: Map<string, { userValue: number; winnerValue: number }>, u
   }
 
   if (biggestGap.key === 'attendance' && biggestGap.diff > 1) {
-    return "Attendance made the difference here. Staying consistent with raids will help your score over time."
+    return "Attendance made the difference here. The more raids you attend, the higher your score."
   }
 
   if (biggestGap.key === 'itemRank' && biggestGap.diff >= 2) {
-    return "They ranked this item higher than you did. For future tiers, consider how you prioritize your most-wanted items."
+    return "They ranked this item higher than you did. Next tier, put the items you want most nearer the top."
   }
 
   if (biggestGap.key === 'priorityBonus' && biggestGap.diff > 0) {
-    return "This item has priority set for certain roles or specs. The leading raider matched a priority that gave them a boost."
+    return "Officers set a priority on this item for certain roles or specs, and the leading raider matched it."
   }
 
   if (biggestGap.key === 'rankModifier' && biggestGap.diff > 0) {
-    return "Guild rank contributed to their score. This reflects their role and responsibilities in the guild."
+    return "Their guild rank adds to their score."
   }
 
   if (biggestGap.key === 'roleBonus' && biggestGap.diff > 0) {
-    return "Their raid role (Tank, Healer, DPS) has a higher bonus configured. This is set by officers in loot settings."
+    return "Their raid role (Tank, Healer, DPS) has a higher bonus. Officers set this in loot settings."
   }
 
   if (biggestGap.key === 'trialPenalty' && userRanking.is_trial) {
-    return "Your trial status applies a penalty to your score. Once promoted to full member, this penalty will be removed."
+    return "Your trial status takes points off your score. That stops when you're promoted to full member."
   }
 
-  return "Keep showing up consistently and you'll be well-positioned for future drops."
+  return "Keep showing up and you'll be in a better spot for future drops."
 }
 
 export default function ScoreComparisonModal({

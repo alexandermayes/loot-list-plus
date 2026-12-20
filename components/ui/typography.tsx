@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
+import { PageEmblem, type PageEmblemName } from './page-emblem'
 
 /**
  * Typography Components - LootList+ Design System
@@ -45,10 +46,12 @@ export interface HeadingProps
   level?: 1 | 2 | 3 | 4 | 5 | 6
   /** Override the rendered element (useful for SEO when visual style differs from semantic level) */
   as?: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'p' | 'span'
+  /** Painted object in front of a page title. One per page, see page-emblem.tsx. */
+  emblem?: PageEmblemName
 }
 
 const Heading = React.forwardRef<HTMLHeadingElement, HeadingProps>(
-  ({ className, level = 1, as, children, ...props }, ref) => {
+  ({ className, level = 1, as, emblem, children, ...props }, ref) => {
     const Tag = as || (`h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6')
 
     return (
@@ -57,6 +60,7 @@ const Heading = React.forwardRef<HTMLHeadingElement, HeadingProps>(
         className={cn(headingVariants({ level }), className)}
         {...props}
       >
+        {emblem && <PageEmblem name={emblem} className={level === 1 ? undefined : 'size-11 -my-2 mr-2.5'} />}
         {children}
       </Tag>
     )

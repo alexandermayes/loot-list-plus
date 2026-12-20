@@ -219,7 +219,7 @@ export function parseWowSimsExport(jsonString: string): ParseResult {
   } catch {
     return {
       success: false,
-      error: 'Invalid JSON format. Please paste the complete export from WowSims.',
+      error: 'Invalid JSON format. Paste the complete export from WowSims.',
     }
   }
 

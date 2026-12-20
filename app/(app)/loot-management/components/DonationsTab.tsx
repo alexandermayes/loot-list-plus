@@ -73,6 +73,8 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
 
+  const donationsFiltered = Boolean(characterFilter || kindFilter !== 'all' || fromDate || toDate)
+
   // Modal state
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<DonationRecord | null>(null)
@@ -192,7 +194,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
     if (!activeGuild) return
     confirm({
       title: 'Revoke this donation?',
-      description: `This logs an offsetting ${formatPoints(-row.points)} entry, preserving the original in the audit trail.`,
+      description: `This adds a ${formatPoints(-row.points)} entry that cancels it out. The original stays in the audit log.`,
       confirmLabel: 'Revoke donation',
       variant: 'danger',
       onConfirm: async () => {
@@ -258,9 +260,9 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   if (!canManage) {
     return (
       <EmptyState
-        art="guard"
+        art="vault"
         title="Officers only"
-        description="Donations are logged by officers. Ask an officer if you contributed something to the bank."
+        description="Officers log donations. If you gave something to the bank, tell an officer."
         size="default"
         variant="card"
       />
@@ -287,7 +289,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   if (donationsEnabled === false) {
     return (
       <EmptyState
-        icon={GiftIcon}
+        art="donationbox"
         title="Donation bonuses are off"
         description="Turn them on in loot settings to start crediting raiders for bank donations."
         size="default"
@@ -368,7 +370,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
           </div>
         </div>
 
-        {(characterFilter || kindFilter !== 'all' || fromDate || toDate) && (
+        {donationsFiltered && (
           <div className="mt-3 pt-3 border-t border-border">
             <Button variant="ghost" size="sm" onClick={handleClearFilters}>
               Clear filters
@@ -383,10 +385,11 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
       ) : donations.length === 0 ? (
         <EmptyState
           icon={GiftIcon}
-          title="No donations logged yet"
+          art={donationsFiltered ? undefined : 'bank'}
+          title={donationsFiltered ? 'No donations match' : 'No donations logged yet'}
           description={
-            characterFilter || kindFilter !== 'all' || fromDate || toDate
-              ? 'Try adjusting your filters.'
+            donationsFiltered
+              ? 'Donations are hidden by the character, kind or dates you picked.'
               : 'Log your first bank donation to credit a raider.'
           }
           size="default"
@@ -477,7 +480,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
                             variant="ghost"
                             size="sm"
                             onClick={() => handleRevoke(row)}
-                            title="Revoke (log offsetting entry)"
+                            title="Revoke (adds an entry that cancels it out)"
                           >
                             Revoke
                           </Button>

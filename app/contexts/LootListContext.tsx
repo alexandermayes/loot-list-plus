@@ -142,6 +142,8 @@ export interface SaveSubmissionOptions {
    * say it twice.
    */
   quiet?: boolean
+  /** Shows no notification on success only: the caller says it worked, failures still toast. */
+  quietSuccess?: boolean
 }
 
 /**
@@ -1263,7 +1265,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (!options?.quiet) {
+      if (!options?.quiet && !options?.quietSuccess) {
         showNotification(
           'success',
           options?.successMessage ??

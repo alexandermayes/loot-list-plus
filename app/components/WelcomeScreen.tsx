@@ -62,7 +62,7 @@ export default function WelcomeScreen() {
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
-      setDiscordError('Please log in first')
+      setDiscordError('Log in first')
       setDiscordLoading(false)
       return
     }
@@ -159,7 +159,7 @@ export default function WelcomeScreen() {
 
   const handleCodeJoin = async () => {
     if (!inviteCode.trim()) {
-      setError('Please enter an invite code')
+      setError('Enter an invite code')
       return
     }
 
@@ -254,7 +254,7 @@ export default function WelcomeScreen() {
             {/* Join via Discord */}
             <Card className="sm:rounded-[40px] p-4 sm:p-6 flex flex-col items-center">
               <div className="flex flex-col gap-4 items-center w-full flex-1">
-                <PaintedArt name="horn" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
+                <PaintedArt name="portal" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
                 <div className="flex flex-col gap-1 text-center w-full">
                   <h2 className="font-poppins font-bold text-xl text-foreground">
                     Join with Discord
@@ -278,7 +278,7 @@ export default function WelcomeScreen() {
             {/* Join with Code */}
             <Card className="sm:rounded-[40px] p-4 sm:p-6 flex flex-col items-center">
               <div className="flex flex-col gap-4 items-center w-full flex-1">
-                <PaintedArt name="invite" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
+                <PaintedArt name="door" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
                 <div className="flex flex-col gap-1 text-center w-full">
                   <h2 className="font-poppins font-bold text-xl text-foreground">
                     Join with code
@@ -358,7 +358,7 @@ export default function WelcomeScreen() {
               />
               <div>
                 <ModalTitle className="font-bold">Select guild</ModalTitle>
-                <p className="text-12 text-muted-foreground">Automatically join guilds from your Discord servers</p>
+                <p className="text-12 text-muted-foreground">Guilds linked to your Discord servers</p>
               </div>
             </div>
             <Button

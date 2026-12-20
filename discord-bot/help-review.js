@@ -91,7 +91,7 @@ async function handleHelpReviewReaction(reaction, user) {
   // Reflect the decision on the ops message.
   try {
     const decided = approve
-      ? `✅ Published by ${user.tag} — now searchable via /help.`
+      ? `✅ Published by ${user.tag}. Anyone can now find it with /help.`
       : `🗑️ Discarded by ${user.tag}.`;
     const original = message.embeds?.[0]?.data;
     const embed = original

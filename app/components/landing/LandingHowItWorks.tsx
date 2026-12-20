@@ -11,19 +11,19 @@ const steps = [
   {
     number: 1,
     title: 'Connect your guild',
-    description: 'Link your WoW guild with Discord so members can join instantly.',
+    description: 'Link your WoW guild with Discord so members can join.',
     icon: '/images/landing/items/howit-icon-guild.webp',
   },
   {
     number: 2,
     title: 'Submit loot lists',
-    description: 'Raiders rank their most wanted items with a simple 50-level system.',
+    description: 'Raiders put the items they want in order, from 50 down to 1. 50 is the one they want most.',
     icon: '/images/landing/items/item-submit-icon.webp',
   },
   {
     number: 3,
-    title: 'Distribute fairly',
-    description: 'Officers assign loot using transparent, attendance-based priority.',
+    title: 'Award the drop',
+    description: 'Officers see who has priority, based on list rank and attendance, and award the item.',
     icon: '/images/landing/items/howit-icon-distribute.webp',
   },
 ]
@@ -67,9 +67,8 @@ export default function LandingHowItWorks() {
             variants={fadeInUp}
             className="font-poppins font-bold text-28 md:text-40 leading-[1.1] text-white mb-4 max-w-[562px] mx-auto"
           >
-            Set up your guild and start{' '}
-            <span className="font-wow text-shimmer-purple text-32 md:text-44">getting loot</span>
-            {' '}in minutes.
+            Set up your guild in{' '}
+            <span className="font-wow text-shimmer-purple text-32 md:text-44">three steps</span>.
           </motion.h2>
         </motion.div>
 

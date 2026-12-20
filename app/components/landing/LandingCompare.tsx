@@ -10,11 +10,11 @@ import { trackClientEvent } from '@/utils/analytics/client'
 type CellValue = boolean | string
 
 const features: { name: string; tip: string; lootlist: CellValue; tmb: CellValue; dkp: CellValue; epgp: CellValue; council: CellValue }[] = [
-  { name: 'Ranked loot lists', tip: 'Raiders rank up to 50 items by priority. Officers see exactly what everyone wants.', lootlist: true, tmb: true, dkp: false, epgp: false, council: false },
-  { name: 'Automated scoring', tip: 'A 7-component formula computes who should get each item based on rank, attendance, role, and more.', lootlist: true, tmb: false, dkp: true, epgp: true, council: false },
+  { name: 'Ranked loot lists', tip: 'Raiders rank up to 50 items, most wanted first. Officers see what everyone wants.', lootlist: true, tmb: true, dkp: false, epgp: false, council: false },
+  { name: 'Automated scoring', tip: 'A 7-component formula works out who should get each item, using rank, attendance, role, and more.', lootlist: true, tmb: false, dkp: true, epgp: true, council: false },
   { name: 'Attendance feeds the loot score', tip: 'TMB does track attendance (percentages, decay, Warcraft Logs import) but only displays it next to a raider\'s name. In LootList+ it is a weighted component of the score itself.', lootlist: true, tmb: 'shown only', dkp: true, epgp: true, council: false },
-  { name: 'Score breakdown per item', tip: 'Every raider can see exactly why they\'re ranked #1 or #5 for any item, with a full component-by-component explanation.', lootlist: true, tmb: false, dkp: false, epgp: false, council: false },
-  { name: 'Bad luck protection', tip: 'Raiders who keep getting passed on an item get an incremental score boost automatically. Configurable by officers.', lootlist: true, tmb: false, dkp: false, epgp: false, council: false },
+  { name: 'Score breakdown per item', tip: 'Every raider can see why they\'re ranked #1 or #5 for any item, component by component.', lootlist: true, tmb: false, dkp: false, epgp: false, council: false },
+  { name: 'Bad luck protection', tip: 'Raiders who keep getting passed on an item get an automatic score boost for it. Officers can adjust it.', lootlist: true, tmb: false, dkp: false, epgp: false, council: false },
   { name: 'Compiled per-item rankings', tip: 'A compiled view of every raider\'s score for every item, sortable by boss, with a raid-mode view for use during pulls. TMB compiles wishlists and prios per item, but without computed scores.', lootlist: true, tmb: 'wishlists only', dkp: false, epgp: false, council: false },
 ]
 
@@ -114,7 +114,7 @@ export default function LandingCompare() {
             variants={fadeInUp}
             className="font-poppins text-16 text-[#bababa] leading-relaxed max-w-[600px] mx-auto mb-10"
           >
-            LootList+ combines ranked loot lists, attendance-weighted scoring, and transparent priority into one system. No spreadsheets, no guesswork.
+            LootList+ puts ranked loot lists, attendance, and the priority order for every item in one place.
           </motion.p>
 
           {/* Comparison table */}

@@ -309,6 +309,20 @@ divider, no radius; padding passes through via className exactly like every othe
 divider is suppressed when the nested card is the first child of its parent, via
 `first:border-t-0`, so no call site has to remember to turn it off.
 
+**Buttons are never orange.** The main button is white in dark mode and dark in light mode
+(`primary`, also the default), the same button as on getlootlist.com. One per view or dialog; the
+rest are `outline` or `ghost`. Every button gives a little when pressed, unless the reader asked for
+reduced motion.
+
+- **A choice that is on** (a filter, a tab, a day, the current page in the sidebar) uses `selected`:
+  a soft `foreground` fill with a `foreground/50` outline, which clears 3:1 in both themes. Say it
+  to screen readers as well, with `aria-pressed` or `aria-current`. `SegmentedControl` does both.
+- **Orange is for small marks and words:** icons, check marks, radio dots, switches, badges, text
+  links and the highlighted word in a headline. A card you pick one of (a raid type, an item) works
+  like a radio button and keeps its orange outline.
+
+`__tests__/no-orange-buttons.test.ts` fails when a button is filled with orange.
+
 **One label convention.** `Label` for form fields, `Text` for section headings. The former
 `LabelText` and `.section-label` primitives are gone; do not reintroduce them.
 
@@ -343,17 +357,45 @@ precedes changes shape, and needs updating alongside it.
 
 ### Painted art
 
-`PaintedArt` and `ArtStage` (`components/ui/painted-art.tsx`) bring the getlootlist.com look into
-the app: one gnome raider, one orc officer and one dwarf guard, painted in the style of the landing
-hero. They wear the LootList+ emblem, not Horde or Alliance colours. The files are transparent WebP
-in `public/images/app/`, at most 800px on the long side.
+Painted art brings the getlootlist.com look into the app. There are two kinds, and they do not mix:
+**objects mark pages, characters mark moments.** Everything wears the LootList+ emblem or none, never
+Horde or Alliance colours.
 
-- Use them for moments: a welcome, an announcement, a screen that is really empty, or an officers
-  only screen (`EmptyState` takes an `art` name in place of `icon`).
-- Never beside data, on an error, or when a search or filter matched nothing. Those keep the icon.
-- The picture is decoration with an empty `alt`; the heading says what happened.
+**Page emblems** (`components/ui/page-emblem.tsx`). One small painted object in front of a page
+title: a bell for Attendance, a cup for Loot Rankings. Set it with the `emblem` prop on `Heading`.
+
+- It sits inside the title's own line, so it adds no height, and it is hidden below `sm`.
+- Every page has its own. A new page gets a new object, not a borrowed one.
+- Pages with their own picture already (Updates, Help, a profile's avatar, an expansion's logo) take
+  none. Where a page also has a server-rendered heading in `page.tsx`, set the same emblem there.
+
+**Scenes** (`PaintedArt` and `ArtStage`, `components/ui/painted-art.tsx`). All eight original races,
+a few animals and a few objects, acting out what just happened: a troll runs off with a sent list, a
+squire leans on an empty podium.
+
+- Use them for moments: a welcome, an announcement, an award, a screen that is really empty, or an
+  officers only screen (`EmptyState` takes an `art` name in place of `icon`).
+- One scene per moment. `__tests__/painted-art.test.ts` fails when a scene or an emblem is used
+  twice, unless the two screens show the same moment and are listed there.
+- The scene has to fit the words next to it. A picture that reads as a failure (a broken machine, a
+  404) never goes on a success.
 - `ArtStage` puts still light and rays behind the art in a dialog. Only the art moves, and only when
   the step changes.
+- Cap the height by the screen as well (`h-[min(200px,30vh)]`), so a short window keeps the words and
+  the button. Never centre a dialog body that can scroll: its top is cut off and cannot be reached.
+
+Neither kind goes beside data, on an error, or where a search or filter matched nothing. Those keep
+the icon. Both are decoration with an empty `alt`; the heading says what happened. Files are
+transparent WebP in `public/images/app/`: scenes up to 800px on the long side, emblems 224px.
+
+**Setup guide and expansion art** is a set of its own: step items in `public/images/setup/`, and a boss
+and a backdrop for each expansion in `public/images/expansions/art/`, read through
+`getExpansionVisuals`. Backdrops are dark and out of focus, so text stays clear. Bosses face left,
+towards the text, so they go on the right.
+
+**`MomentModal`** (`components/ui/moment-modal.tsx`) is the small dialog for a one-time moment: a
+scene, a headline with one highlighted word, a line or two, and one button that has focus. Use it for
+something that happens once and is worth stopping for. Anything routine keeps its toast.
 
 ### Motion
 
@@ -375,6 +417,8 @@ in `public/images/app/`, at most 800px on the long side.
 - **No purple in the authenticated app.** Marketing purple (`#9940ec`) is a deliberate accent
   reserved for public pages only, a decision the user recorded on 2026-09-15; it has no place
   inside the authenticated app.
+- **No orange buttons.** Use `variant="primary"` for the main action, and never paint a
+  button with `bg-accent` by hand.
 - **Item quality, third-party brand and WoW class colours stay tokenised.** Item quality
   (`quality-epic` `#a335ee`, `quality-uncommon` `#1eff00`) and third-party brand colours
   (Battle.net `#0074e0`, Discord `#5865f2`, Warcraft Logs `#e35e15`) resolve through their own

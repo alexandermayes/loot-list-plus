@@ -965,7 +965,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       <div className="p-4 sm:p-6 lg:p-8 pb-1.5 flex items-start justify-between gap-4">
         {serverHeading ?? (
           <div>
-            <Heading level={1}>Loot Submissions</Heading>
+            <Heading level={1} emblem="sealed-scrolls">Loot Submissions</Heading>
             <p className="text-muted-foreground mt-1 text-base">Review and manage character loot submissions</p>
           </div>
         )}
@@ -996,7 +996,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             <div className="flex gap-2 flex-shrink-0">
               {/* All Phases Button */}
               <Button
-                variant={activePhase === 'all' ? 'accent-subtle' : 'outline'}
+                variant={activePhase === 'all' ? 'selected' : 'outline'}
+                aria-pressed={activePhase === 'all'}
                 size="sm"
                 onClick={() => setActivePhase('all')}
                 className="rounded-[40px] whitespace-nowrap"
@@ -1012,7 +1013,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                 return (
                   <Button
                     key={phase.phase}
-                    variant={activePhase !== 'all' && activePhase?.phase === phase.phase ? 'accent-subtle' : 'outline'}
+                    variant={activePhase !== 'all' && activePhase?.phase === phase.phase ? 'selected' : 'outline'}
+                    aria-pressed={activePhase !== 'all' && activePhase?.phase === phase.phase}
                     size="sm"
                     onClick={() => setActivePhase(phase)}
                     className="rounded-[40px] whitespace-nowrap"
@@ -1072,7 +1074,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               {(['all', 'pending', 'approved', 'rejected'] as const).map((status) => (
                 <Button
                   key={status}
-                  variant={filter === status ? 'accent-subtle' : 'outline'}
+                  variant={filter === status ? 'selected' : 'outline'}
+                  aria-pressed={filter === status}
                   size="sm"
                   onClick={() => setFilter(status)}
                   className="rounded-[40px] whitespace-nowrap flex-shrink-0"
@@ -1321,7 +1324,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                     e.stopPropagation()
                     handleRestoreItem(viewingSubmission!, item.loot_item.id, item.loot_item.name, { rank: item.rank, slot: item.slot })
                   }}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0 hover:bg-accent/20 hover:text-accent transition-colors"
+                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0 hover:bg-foreground/10 hover:text-foreground transition-colors"
                   title="Restore item"
                 >
                   Undo
@@ -1406,7 +1409,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                       e.stopPropagation()
                       handleRestoreItem(viewingSubmission!, item.loot_item.id, item.loot_item.name, { rank: item.rank, slot: item.slot })
                     }}
-                    className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0 hover:bg-accent/20 hover:text-accent transition-colors"
+                    className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0 hover:bg-foreground/10 hover:text-foreground transition-colors"
                     title="Restore item"
                   >
                     Undo

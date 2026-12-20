@@ -278,14 +278,14 @@ export default function ImportPage() {
 
     // This would need to match users by Discord ID or email
     // For now, just show a message that this requires manual setup
-    throw new Error('Member import requires user authentication. Please add members through the app interface.')
+    throw new Error('Members can\'t be imported from a CSV. Add them in the app instead.')
   }
 
   return (
       <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
         {/* Header */}
         <div>
-          <Heading level={1}>Import raid data</Heading>
+          <Heading level={1} emblem="scroll-crate">Import raid data</Heading>
           <p className="text-muted-foreground mt-1 text-base">Import raid tracking data from CSV files</p>
         </div>
 

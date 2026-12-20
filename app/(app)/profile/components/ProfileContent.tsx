@@ -47,6 +47,7 @@ import { GuildIcon } from '@/app/components/GuildIcon'
 import { useTheme } from 'next-themes'
 import { useAccentColor, ACCENT_COLORS, DEFAULT_ACCENT_COLOR } from '@/app/contexts/AccentColorContext'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 type TabId = 'account' | 'preferences' | 'guilds'
 
@@ -527,7 +528,8 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
         {tabs.map((tab) => (
           <Button
             key={tab.id}
-            variant={activeTab === tab.id ? 'accent-subtle' : 'outline'}
+            variant={activeTab === tab.id ? 'selected' : 'outline'}
+            aria-pressed={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className="px-5 py-2.5 rounded-[40px] whitespace-nowrap text-13 font-medium"
           >
@@ -585,7 +587,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
           <Card className="overflow-hidden">
             <div className="px-6 py-4 border-b border-border">
               <Heading level={4}>Discord notifications</Heading>
-              <p className="text-muted-foreground text-13 mt-1">Control what Discord DMs you receive from the LootList+ bot</p>
+              <p className="text-muted-foreground text-13 mt-1">Choose which Discord DMs you get from the LootList+ bot</p>
             </div>
             <div className="p-4 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-4">
@@ -715,7 +717,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
           <div className="bg-background-elevated border border-destructive/30 rounded-xl overflow-hidden">
             <div className="px-6 py-4 border-b border-destructive/30">
               <Heading level={4} className="text-destructive">Danger zone</Heading>
-              <p className="text-muted-foreground text-13 mt-1">Irreversible and destructive actions</p>
+              <p className="text-muted-foreground text-13 mt-1">Disconnect Discord or delete your account</p>
             </div>
             <div className="p-4 sm:p-6 space-y-4">
               {/* Disconnect Discord */}
@@ -774,7 +776,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
           <Card className="overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-border">
               <Heading level={4}>Appearance</Heading>
-              <p className="text-muted-foreground text-13 mt-1">Customize how LootList+ looks</p>
+              <p className="text-muted-foreground text-13 mt-1">Theme and accent color</p>
             </div>
             <div className="p-4 sm:p-6 space-y-6">
               {/* Theme Toggle */}
@@ -785,7 +787,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                   </div>
                   <div>
                     <p className="text-foreground font-medium">Theme</p>
-                    <p className="text-13 text-muted-foreground">Choose your preferred appearance</p>
+                    <p className="text-13 text-muted-foreground">Light, dark, or match your system</p>
                   </div>
                 </div>
                 <div className="relative flex items-center bg-background-subtle border border-border rounded-full p-1">
@@ -858,7 +860,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                   </div>
                   <div className="min-w-0">
                     <p className="text-foreground font-medium">Accent Color</p>
-                    <p className="text-13 text-muted-foreground hidden sm:block">Choose your preferred accent color</p>
+                    <p className="text-13 text-muted-foreground hidden sm:block">Used for buttons, links and highlights</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 sm:gap-1.5">
@@ -973,9 +975,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <div className="mb-4 rounded-full bg-muted p-3">
-                    <HugeiconsIcon icon={Shield01Icon} size={24} className="text-muted-foreground" />
-                  </div>
+                  <PaintedArt name="campfire" sizes="320px" className="mb-4 h-40 w-auto max-w-full" />
                   <h3 className="text-lg font-semibold text-foreground mb-1">No guilds yet</h3>
                   <p className="text-sm text-muted-foreground max-w-sm mb-4">Join a guild to start tracking loot with your team.</p>
                   <Button variant="outline" onClick={() => router.push('/overview')}>

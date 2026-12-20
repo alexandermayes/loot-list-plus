@@ -49,7 +49,7 @@ export function WowSimsImportModal({
     setSuccessInfo(null)
 
     if (!jsonInput.trim()) {
-      setError('Please paste your WowSims export JSON')
+      setError('Paste your WowSims export JSON first')
       return
     }
 
@@ -109,7 +109,7 @@ export function WowSimsImportModal({
       <ModalHeader onClose={handleClose}>
         <ModalTitle>Import gear from WowSims</ModalTitle>
         <ModalDescription>
-          Import your current equipped gear for <strong>{characterName}</strong>
+          Import the gear <strong>{characterName}</strong> has equipped
         </ModalDescription>
       </ModalHeader>
 
@@ -120,7 +120,7 @@ export function WowSimsImportModal({
             <HugeiconsIcon icon={CheckmarkCircle02Icon} size={24} className="text-success flex-shrink-0" />
             <div>
               <Text size="sm" className="font-medium text-success">
-                Successfully imported {successInfo.itemCount} items
+                Imported {successInfo.itemCount} items
               </Text>
               <Text size="xs" color="muted">
                 From character: {successInfo.importedName}

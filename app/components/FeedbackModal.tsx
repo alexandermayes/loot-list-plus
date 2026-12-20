@@ -21,6 +21,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 interface FeedbackModalProps {
   isOpen: boolean
@@ -98,7 +99,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
     setError('')
 
     if (!description.trim()) {
-      setError('Please describe the bug or feedback')
+      setError('Describe the bug first')
       return
     }
 
@@ -150,16 +151,14 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                 </div>
                 <div>
                   <ModalTitle>Report a bug</ModalTitle>
-                  <ModalDescription>Help us improve LootList+</ModalDescription>
+                  <ModalDescription>Tell us what broke</ModalDescription>
                 </div>
               </div>
             </ModalHeader>
-            <ModalBody className="text-center py-8">
-              <div className="w-16 h-16 rounded-full bg-success/20 flex items-center justify-center mx-auto mb-4">
-                <HugeiconsIcon icon={SentIcon} size={32} className="text-success" />
-              </div>
+            <ModalBody className="text-center py-6 sm:py-6">
+              <PaintedArt name="bug" priority className="mx-auto mb-4 h-[min(200px,30vh)] w-auto max-w-full" />
               <h4 className="text-18 font-semibold text-foreground mb-2">Thanks for your feedback!</h4>
-              <p className="text-14 text-muted-foreground">We&apos;ll look into this and get back to you if needed.</p>
+              <p className="text-14 text-muted-foreground">We&apos;ll look into it and get back to you if we need more.</p>
             </ModalBody>
           </>
         ) : (
@@ -171,7 +170,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                 </div>
                 <div>
                   <ModalTitle>Report a bug</ModalTitle>
-                  <ModalDescription>Help us improve LootList+</ModalDescription>
+                  <ModalDescription>Tell us what broke</ModalDescription>
                 </div>
               </div>
             </ModalHeader>
@@ -234,7 +233,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                   onChange={(e) => setDescription(e.target.value)}
                   rows={4}
                   variant="rounded"
-                  placeholder="Describe the bug or issue you encountered..."
+                  placeholder="What were you doing, and what happened?"
                   autoFocus
                 />
               </div>
@@ -251,7 +250,6 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
               </Button>
               <Button
                 type="submit"
-                variant="accent"
                 loading={submitting}
                 disabled={!description.trim()}
               >

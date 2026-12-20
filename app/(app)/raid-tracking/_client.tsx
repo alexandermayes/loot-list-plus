@@ -1587,7 +1587,7 @@ export default function RaidTrackingPage() {
         // come from these maps, and the open editor refills from them.
         await loadRaidAttendance(raidId)
         if (!attendanceFailure && lootCleared) {
-          showNotification('success', 'Raid data cleared successfully')
+          showNotification('success', 'Raid data cleared.')
         }
         setImporting(false)
       }
@@ -2634,7 +2634,7 @@ export default function RaidTrackingPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
-          <Heading level={1}>Raid Tracking</Heading>
+          <Heading level={1} emblem="dragon-trophy">Raid Tracking</Heading>
           <p className="text-muted-foreground mt-1 text-base">
             {activeTab === 'tracking' ? 'Track attendance and record loot for each raid day' : 'View loot distribution history'}
             {currentExpansion && (
@@ -2761,7 +2761,7 @@ export default function RaidTrackingPage() {
               </span>
             </p>
             <p className="text-foreground-muted text-13">
-              Once raids begin, you&apos;ll be able to track attendance, signups, and manage raid days here.
+              Once raids begin, you&apos;ll track attendance, signups and raid days here.
             </p>
           </div>
         </Card>

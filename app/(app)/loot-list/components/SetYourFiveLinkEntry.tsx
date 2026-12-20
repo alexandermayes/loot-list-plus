@@ -17,7 +17,6 @@
 import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
-import { UserAdd01Icon } from '@hugeicons/core-free-icons'
 
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -79,7 +78,7 @@ export function SetYourFiveLinkEntry({ onBlockingChange }: SetYourFiveLinkEntryP
   return (
     <div className="px-4 sm:px-6 lg:px-8 pt-2">
       <EmptyState
-        icon={UserAdd01Icon}
+        art="tailor"
         title={NO_CHARACTER_TITLE}
         description={NO_CHARACTER_BODY}
         action={{ label: NO_CHARACTER_ACTION, onClick: () => void openCreate() }}

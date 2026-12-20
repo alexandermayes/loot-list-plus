@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title:
     'DKP Is Dead: What Classic Guilds Use in 2026',
   description:
-    'DKP had its time, but Classic guilds in 2026 have moved on. Here\'s what replaced it, why, and what the best guilds are running today.',
+    "Most Classic guilds have moved off DKP. Where it breaks down, how loot council, EPGP, soft reserve and priority lists compare, and how to switch.",
   keywords: [
     'wow dkp',
     'dkp alternative',
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'DKP Is Dead: What Classic Guilds Use in 2026',
     description:
-      'DKP had its time, but Classic guilds in 2026 have moved on. Here\'s what replaced it and what the best guilds are running today.',
+      "Most Classic guilds have moved off DKP. Where it breaks down, and how loot council, EPGP, soft reserve and priority lists compare.",
     type: 'article',
     publishedTime: '2026-04-02T00:00:00Z',
     authors: ['LootList+'],
@@ -44,9 +44,9 @@ const jsonLd = {
   '@type': 'Article',
   headline: 'DKP Is Dead: What Classic Guilds Use in 2026',
   description:
-    'DKP had its time, but Classic guilds in 2026 have moved on. Here\'s what replaced it, why, and what the best guilds are running today.',
+    "Most Classic guilds have moved off DKP. Where it breaks down, how loot council, EPGP, soft reserve and priority lists compare, and how to switch.",
   datePublished: '2026-04-02T00:00:00Z',
-  dateModified: '2026-09-08T00:00:00Z',
+  dateModified: '2026-12-20T00:00:00Z',
   author: {
     '@type': 'Person',
     '@id': 'https://www.getlootlist.com/about#creator',
@@ -139,9 +139,7 @@ export default function BlogPost() {
               DKP Is Dead: What Classic Guilds Use in 2026
             </h1>
             <p className="text-lg text-foreground-secondary leading-relaxed">
-              DKP had a good run. It carried guilds through Molten Core, Black
-              Temple, and every expansion in between. But Classic guilds in 2026
-              have largely moved on, and for good reason.
+              DKP had a good run. It carried guilds through Molten Core, Black Temple, and every expansion in between. Classic guilds in 2026 have largely moved on.
             </p>
             <div className="flex items-center gap-4 mt-6 text-sm text-foreground-muted">
               <span>By <a href="/about" className="text-foreground-secondary hover:text-foreground underline underline-offset-2 transition-colors">Zev</a>, creator of LootList+</span>
@@ -155,146 +153,85 @@ export default function BlogPost() {
           {/* Content */}
           <div className="prose prose-invert prose-lg max-w-none [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-12 [&_h2]:mb-4 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-foreground [&_h3]:mt-8 [&_h3]:mb-3 [&_p]:text-foreground-secondary [&_p]:leading-relaxed [&_p]:mb-4 [&_li]:text-foreground-secondary [&_li]:leading-relaxed [&_ul]:mb-4 [&_ol]:mb-4 [&_strong]:text-foreground [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:text-accent/80">
             <p>
-              If you&apos;re starting a Classic guild today and your first
-              instinct is to set up DKP, pause. Not because DKP is a bad idea
-              in theory, but because the problems it was designed to solve have
-              better solutions now. And the problems DKP creates? Those
-              haven&apos;t gone away.
+              If you&apos;re starting a Classic guild today and your first instinct is to set up DKP, look at the alternatives first. The problems it was designed to solve have better solutions now, and the problems it creates are still there.
             </p>
 
             <h2>What DKP Got Right</h2>
             <p>
-              Credit where it&apos;s due. DKP solved a real problem when it was
-              invented: it gave guilds a way to reward consistent raiders over
-              casual ones. Show up, earn points. Spend points on loot. Simple,
-              transparent, and better than anything that came before it.
+              DKP gave guilds a way to reward consistent raiders over casual ones. You showed up, earned points, and spent them on loot. It was simple, everyone could see the numbers, and it beat anything that came before it.
             </p>
             <p>
-              The core insight was correct: attendance and commitment should
-              translate into loot priority. A raider who shows up every Tuesday
-              and Thursday for two months has earned something that a raider who
-              appears for farm night shouldn&apos;t be able to roll over.
+              The idea behind it was right. A raider who shows up every Tuesday and Thursday for two months has earned something that a raider who appears for farm night shouldn&apos;t be able to roll over.
             </p>
             <p>
-              DKP turned that into math, and math feels fair. At least at first.
+              DKP turned that into math, and math feels fair for a while.
             </p>
 
             <h2>Where DKP Falls Apart</h2>
             <p>
-              The longer a guild runs DKP, the more its flaws start to show. And
-              by 2026, Classic guilds have seen these patterns play out enough
-              times to know they&apos;re not edge cases. They&apos;re built into
-              the system.
+              The longer a guild runs DKP, the more its flaws show. By 2026, Classic guilds have seen these four often enough to know they come with the system.
             </p>
 
             <h3>Hoarding</h3>
             <p>
-              The rational DKP strategy is to spend as little as possible.
-              Raiders sit on their points for weeks or months waiting for their
-              one bis item, letting upgrades rot or go to offspecs. This is
-              objectively bad for your raid&apos;s progression, but the system
-              incentivizes it.
+              The rational DKP strategy is to spend as little as possible. Raiders sit on their points for weeks or months waiting for their one bis item, letting upgrades rot or go to offspecs. That hurts your raid&apos;s progression, and the system pays them to do it.
             </p>
 
             <h3>Inflation</h3>
             <p>
-              Points accumulate faster than they drain. Veterans amass pools of
-              DKP that new recruits can never catch up to. Some guilds do
-              periodic resets or decay systems, but those create their own set of
-              complaints. You&apos;re patching the symptom, not the cause.
+              Points accumulate faster than they drain. Veterans build up pools of DKP that new recruits can never catch up to. Some guilds run periodic resets or decay, which create their own set of complaints and leave the cause in place.
             </p>
 
             <h3>The knowledge gap</h3>
             <p>
-              Newer raiders don&apos;t always know what to spend on. They burn
-              DKP on marginal upgrades while a veteran waits and snipes the
-              trophy item. The system punishes inexperience, which is a rough
-              look when you&apos;re trying to build your roster.
+              Newer raiders don&apos;t always know what to spend on. They burn DKP on marginal upgrades while a veteran waits and snipes the trophy item. Punishing inexperience is a rough look when you&apos;re trying to build your roster.
             </p>
 
             <h3>Management overhead</h3>
             <p>
-              Someone has to track all of this. Every raid, every loot event,
-              every point adjustment. DKP bots and addons help, but they break,
-              they lose data, and they still require an officer to babysit.
-              That&apos;s time officers could spend on, you know, actually
-              leading the raid.
+              Someone has to track every raid, every loot event, and every point adjustment. DKP bots and addons help, but they break, they lose data, and they still need an officer to babysit them. That officer could be leading the raid.
             </p>
 
             <h2>What Replaced DKP</h2>
             <p>
-              There isn&apos;t one system that universally replaced DKP. What
-              happened instead is that guilds realized they had a spectrum of
-              options, each trading off transparency against flexibility. Here
-              are the main ones Classic guilds are running in 2026.
+              No single system replaced DKP everywhere. Guilds have several options, and each one trades some transparency for flexibility or the other way around. These are the main ones Classic guilds are running in 2026.
             </p>
 
             <h3>Loot Council</h3>
             <p>
-              The most popular system in competitive guilds. A panel of officers
-              decides who gets each item based on performance, attendance, and
-              upgrade value. It&apos;s flexible and generally produces good loot
-              distribution.
+              This is the most popular system in competitive guilds. A panel of officers decides who gets each item based on performance, attendance, and upgrade value. It&apos;s flexible and generally produces good loot distribution.
             </p>
             <p>
-              The downside: it&apos;s only as good as your officers. Bias creeps
-              in, even unintentionally. And the lack of transparency breeds
-              suspicion. &quot;Why did the GM&apos;s friend get the weapon over
-              me?&quot; is a question that kills guilds, whether or not the
-              answer is legitimate.
+              It&apos;s also only as good as your officers. Bias creeps in, even unintentionally, and raiders who can&apos;t see the reasoning get suspicious. &quot;Why did the GM&apos;s friend get the weapon over me?&quot; is a question that kills guilds, whether or not the answer is legitimate.
             </p>
 
             <h3>EPGP</h3>
             <p>
-              Effort Points / Gear Points. A refinement of DKP that factors in
-              what you&apos;ve received, not just what you&apos;ve earned. Your
-              priority is your EP divided by your GP, so spending on loot
-              actually costs you priority. It fixes the hoarding problem
-              elegantly.
+              Effort Points / Gear Points is a refinement of DKP that counts what you&apos;ve received as well as what you&apos;ve earned. Your priority is your EP divided by your GP, so spending on loot actually costs you priority. That fixes hoarding.
             </p>
             <p>
-              EPGP is better than DKP in most ways, but it still suffers from
-              the management burden and the inflation problem (just slower). And
-              the ratio math confuses some raiders, which works against the
-              transparency that point systems are supposed to provide.
+              EPGP is better than DKP in most ways, but it still has the management burden, and inflation still happens (just slower). The ratio math also confuses some raiders, which makes a point system harder to trust.
             </p>
 
             <h3>Soft Reserve</h3>
             <p>
-              Each raider picks 1-2 items they want per raid. If the item drops,
-              only reservers can roll on it. Simple, low overhead, and popular
-              for pugs and casual guilds.
+              Each raider picks 1-2 items they want per raid. If the item drops, only reservers can roll on it. It takes very little work to run, so it&apos;s popular for pugs and casual guilds.
             </p>
             <p>
-              For serious progression, soft reserve falls short. It
-              doesn&apos;t reward attendance, doesn&apos;t consider upgrade
-              value, and gives the same chance to someone who shows up once a
-              month as someone who&apos;s been there every week.
+              For serious progression, soft reserve falls short. It doesn&apos;t reward attendance, doesn&apos;t consider upgrade value, and gives someone who shows up once a month the same chance as someone who&apos;s been there every week.
             </p>
 
             <h3>Priority lists (ranked loot lists)</h3>
             <p>
-              The approach that&apos;s been gaining the most traction. Each
-              raider submits a ranked list of the items they want, before the
-              raid. When an item drops, the raider who ranked it highest on
-              their list, weighted by attendance and other factors, gets it.
+              This is the approach gaining the most traction. Each raider submits a ranked list of the items they want before the raid. When an item drops, it goes to the raider who ranked it highest on their list, weighted by attendance and other factors.
             </p>
             <p>
-              This solves most of DKP&apos;s problems at once. There&apos;s no
-              hoarding because you declare your priorities in advance. No
-              inflation because there are no points to accumulate. No knowledge
-              gap because every raider has to think about what they actually need
-              before the first pull. And the priority order is visible to
-              everyone, so there&apos;s no &quot;why did they get it&quot;
-              arguments.
+              That covers most of DKP&apos;s problems at once. Nobody hoards, because you declare your priorities in advance. Nothing inflates, because there are no points to accumulate. Newer raiders have to think about what they actually need before the first pull. And everyone can see the priority order, so there are fewer &quot;why did they get it&quot; arguments.
             </p>
 
             <h2>Why Priority Lists Are Winning</h2>
             <p>
-              The shift toward priority lists tracks with a broader change in how
-              Classic guilds operate in 2026. Rosters are smaller, expectations
-              are higher, and raiders have less patience for systems that feel
-              opaque or gameable.
+              Rosters are smaller in 2026, expectations are higher, and raiders have less patience for systems that feel opaque or gameable.
             </p>
             <p>
               Across active guilds,{' '}
@@ -304,75 +241,49 @@ export default function BlogPost() {
               , exactly the kind of pick priority lists are built to protect.
             </p>
             <p>
-              Priority lists work because they align incentives correctly:
+              What changes when a guild runs them:
             </p>
             <ul>
               <li>
-                <strong>Raiders think about gear before raid night.</strong> This
-                means fewer impulse rolls, fewer &quot;wait, that&apos;s
-                actually bis for me&quot; moments, and faster loot distribution
-                during the raid.
+                <strong>Raiders think about gear before raid night.</strong> You get fewer impulse rolls and fewer &quot;wait, that&apos;s actually bis for me&quot; moments, and loot goes out faster during the raid.
               </li>
               <li>
-                <strong>Attendance matters without points.</strong> When your
-                attendance multiplies your list ranking, showing up consistently
-                directly improves your position. No hoarding required.
+                <strong>Attendance matters without points.</strong> When your attendance multiplies your list ranking, showing up consistently improves your position directly, with nothing to hoard.
               </li>
               <li>
-                <strong>The math is visible.</strong> Everyone can see where they
-                stand before the item drops. The decision is already made. This
-                eliminates most loot drama at the source.
+                <strong>The math is visible.</strong> Everyone can see where they stand before the item drops, which heads off most loot drama.
               </li>
               <li>
-                <strong>Officers spend less time on loot.</strong> No points to
-                track per raid, no council deliberation per item. The system runs
-                itself once it&apos;s set up.
+                <strong>Officers spend less time on loot.</strong> There are no points to track per raid and no council debate per item once it&apos;s set up.
               </li>
             </ul>
 
             <h2>What the Best Guilds Get Right</h2>
             <p>
-              Regardless of system, the guilds that don&apos;t have loot
-              problems tend to share a few traits:
+              The guilds that don&apos;t have loot problems tend to share a few traits, whichever system they run:
             </p>
             <ol>
               <li>
-                <strong>Rules are public before they matter.</strong> Every
-                raider knows how loot works before they join, not after
-                they&apos;ve lost a roll.
+                <strong>Rules are public before they matter.</strong> Every raider knows how loot works before they join, so nobody learns the rules by losing a roll.
               </li>
               <li>
-                <strong>Data is transparent.</strong> Attendance records, loot
-                history, priority scores. If a raider can&apos;t check the
-                numbers themselves, the system doesn&apos;t feel fair, no matter
-                how fair it actually is.
+                <strong>Raiders can check the data.</strong> That means attendance records, loot history, and priority scores. If a raider can&apos;t check the numbers themselves, the system doesn&apos;t feel fair, no matter how fair it actually is.
               </li>
               <li>
-                <strong>Attendance is the foundation.</strong> Every good loot
-                system weights attendance heavily. The method of weighting
-                differs, but the principle is universal: show up, get rewarded.
+                <strong>Attendance counts for a lot.</strong> Every good loot system weights it heavily, even though the method differs.
               </li>
               <li>
-                <strong>The system is automated.</strong> Manual tracking breaks
-                down. The officer who was running the spreadsheet quits the game,
-                and suddenly the guild has no loot data from the last three
-                weeks. Tools that handle this automatically don&apos;t take
-                breaks.
+                <strong>The system is automated.</strong> Manual tracking breaks down. The officer who was running the spreadsheet quits the game, and suddenly the guild has no loot data from the last three weeks.
               </li>
             </ol>
 
             <h2>Making the Switch</h2>
             <p>
-              If your guild is still running DKP and you&apos;re seeing the
-              hoarding and inflation problems, you don&apos;t need to blow
-              everything up overnight. Here&apos;s a practical path:
+              If your guild is still running DKP and you&apos;re seeing the hoarding and inflation problems, you don&apos;t need to blow everything up overnight. Here&apos;s the order I&apos;d do it in:
             </p>
             <ol>
               <li>
-                <strong>Acknowledge the problems openly.</strong> If your
-                officers are already talking about DKP issues, bring the
-                conversation to the guild. Raiders respect honesty more than
-                pretending the system is fine.
+                <strong>Say it out loud.</strong> If your officers are already talking about DKP issues, bring the conversation to the guild. Raiders respect that more than pretending the system is fine.
               </li>
               <li>
                 <strong>Trial the new system for one raid tier.</strong> A clean
@@ -381,46 +292,25 @@ export default function BlogPost() {
                 &quot;but I had 500 DKP saved&quot; objections.
               </li>
               <li>
-                <strong>Use a tool, not a spreadsheet.</strong> If you&apos;re
-                switching systems, don&apos;t rebuild the management overhead
-                in a new format. Use something purpose-built.{' '}
-                <a href={APP_URL}>LootList+</a> handles priority lists,
-                attendance tracking, and score calculation in one place, so the
-                switch is simpler than maintaining what you had before.
+                <strong>Use a tool built for it.</strong> If you move to a new system and run it from a spreadsheet, you&apos;ve rebuilt the same overhead. <a href={APP_URL}>LootList+</a> handles priority lists, attendance tracking, and score calculation in one place, so it&apos;s less work than what you had before.
               </li>
               <li>
-                <strong>Give it a full tier before judging.</strong> Any loot
-                system feels weird for the first few weeks. The real test is
-                whether, after 6-8 weeks, your raiders feel the system is fair
-                and your officers aren&apos;t burning out maintaining it.
+                <strong>Give it a full tier before judging.</strong> Any loot system feels weird for the first few weeks. After 6-8 weeks, ask whether your raiders feel the system is fair and whether your officers are burning out maintaining it.
               </li>
             </ol>
 
-            <h2>The Bottom Line</h2>
+            <h2>What I&apos;d Pick Today</h2>
             <p>
-              DKP was a smart solution to a 2004 problem. But the Classic
-              community in 2026 has iterated past it. The core principle
-              still holds: reward the people who show up. The mechanism
-              has evolved.
+              DKP was a smart solution to a 2004 problem, and its main idea still holds: reward the people who show up.
             </p>
             <p>
-              If you&apos;re building or rebuilding a loot system today,
-              start with what you want it to accomplish: transparency,
-              fairness, low officer overhead, and alignment between showing
-              up and getting gear. Then pick the system that delivers those
-              outcomes with the least friction.
+              If you&apos;re building or rebuilding a loot system today, write down what you want from it first. Can raiders see why an item went where it did? Does showing up get you gear? How many officer hours does it cost? Then pick the system that gets you there with the least friction.
             </p>
             <p>
-              For most Classic guilds in 2026, that&apos;s a priority list
-              system backed by automated attendance tracking. Not because
-              it&apos;s trendy, but because it solves the problems that DKP
-              couldn&apos;t.
+              For most Classic guilds in 2026, that&apos;s a priority list system backed by automated attendance tracking, because it solves the problems that DKP couldn&apos;t.
             </p>
             <p>
-              Ready to move on from DKP?{' '}
-              <a href={APP_URL}>LootList+</a> gives your guild priority
-              lists, attendance tracking, and transparent scoring. Set it up
-              before your next raid tier and let the system do the work.
+              <a href={APP_URL}>LootList+</a> gives your guild priority lists, attendance tracking, and scores every raider can check. If you&apos;re moving off DKP, set it up before your next raid tier.
             </p>
           </div>
         </div>

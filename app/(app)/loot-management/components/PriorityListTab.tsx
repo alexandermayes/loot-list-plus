@@ -678,7 +678,8 @@ export default function PriorityListTab() {
                   return (
                     <Button
                       key={phase}
-                      variant={selectedPhase === phase ? 'accent-subtle' : 'outline'}
+                      variant={selectedPhase === phase ? 'selected' : 'outline'}
+                      aria-pressed={selectedPhase === phase}
                       size="sm"
                       onClick={() => setSelectedPhase(phase)}
                       className="rounded-[40px] whitespace-nowrap"

@@ -17,7 +17,7 @@ export async function POST(request: Request) {
 
     if (!isDiscordUser) {
       return NextResponse.json({
-        error: 'Please log in with Discord to verify',
+        error: 'Log in with Discord to verify',
         verified: false
       }, { status: 400 })
     }
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
 
     if (!discordId) {
       return NextResponse.json({
-        error: 'Could not find Discord ID. Please re-login with Discord.',
+        error: 'Could not find Discord ID. Log in with Discord again.',
         verified: false
       }, { status: 400 })
     }

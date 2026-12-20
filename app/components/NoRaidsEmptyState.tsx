@@ -27,7 +27,7 @@ interface NoRaidsEmptyStateProps {
 export function NoRaidsEmptyState({ size = 'default', className, game = 'classic' }: NoRaidsEmptyStateProps) {
   return (
     <EmptyState
-      art="asleep"
+      art="dragon"
       {...COPY[game]}
       variant="card"
       size={size}

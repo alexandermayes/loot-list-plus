@@ -1124,7 +1124,7 @@ export default function ReserveRunPage() {
                                 alreadyAwarded
                                   ? 'bg-success/10 border-success/20 text-success cursor-default'
                                   : canManage
-                                    ? 'bg-background-subtle border-border hover:bg-accent/10 hover:border-accent/30 hover:text-accent cursor-pointer'
+                                    ? 'bg-background-subtle border-border hover:bg-foreground/10 hover:border-foreground/50 hover:text-foreground cursor-pointer'
                                     : 'bg-background-subtle border-border cursor-default'
                               }`}
                               title={canManage && !alreadyAwarded ? `Award to ${sub.character_name}` : undefined}

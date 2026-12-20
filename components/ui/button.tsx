@@ -9,7 +9,8 @@ import { Spinner } from "@/components/ui/loading-spinner"
  * Button Component - LootList+ Design System
  *
  * Variants:
- * - primary: Main CTA - dark in light mode, white in dark mode
+ * - primary: The main button, and the default. White in dark mode, dark in light mode
+ * - selected: A filter, tab or day that is switched on. Pair it with outline or ghost for off
  * - primary-outline: Bordered primary for secondary emphasis
  * - outline: Elevated surface with border (general-purpose secondary button)
  * - destructive: Red for dangerous/delete actions (solid background)
@@ -20,8 +21,9 @@ import { Spinner } from "@/components/ui/loading-spinner"
  * - success-ghost: Green text only for tertiary confirm actions
  * - ghost: No background, subtle hover state
  * - link: Text-only with underline on hover
- * - accent: Orange accent button for special actions (solid)
- * - accent-subtle: Orange accent with subtle background (for selected/active states)
+ *
+ * There is no orange button, on purpose: orange is for small marks and words.
+ * __tests__/no-orange-buttons.test.ts holds that line.
  *
  * Sizes:
  * - sm: Small (36px height, 40px radius)
@@ -30,13 +32,13 @@ import { Spinner } from "@/components/ui/loading-spinner"
  * - icon: Square icon button (40px)
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-fast active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         // Primary: Main CTA button - inverts between light/dark mode
         primary:
-          "bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground",
+          "bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:shadow-md disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none",
 
         // Primary Outline: Bordered primary for secondary emphasis
         "primary-outline":
@@ -76,19 +78,15 @@ const buttonVariants = cva(
 
         // Link: Text only with underline
         link:
-          "text-accent underline-offset-4 hover:underline p-0 h-auto disabled:opacity-50",
+          "text-accent underline-offset-4 hover:underline p-0 h-auto active:scale-100 disabled:opacity-50",
 
-        // Accent: Orange accent button (solid)
-        accent:
-          "bg-accent text-accent-foreground hover:bg-accent/90 disabled:opacity-50",
-
-        // Accent Subtle: Orange accent with subtle background (for selected states)
-        "accent-subtle":
-          "bg-accent/20 text-accent border border-accent/20 hover:bg-accent/30 disabled:opacity-50",
+        // Selected: a filter, tab or day that is on. The outline clears 3:1 in both themes
+        selected:
+          "bg-foreground/10 dark:bg-foreground/20 text-foreground border border-foreground/50 hover:bg-foreground/15 dark:hover:bg-foreground/25 disabled:opacity-50",
 
         // Default (legacy support - maps to primary)
         default:
-          "bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground",
+          "bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:shadow-md disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none",
       },
       size: {
         // Small: Compact buttons, nav items
