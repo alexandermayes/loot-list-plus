@@ -207,6 +207,15 @@ export interface AttendanceInput {
    */
   weeklyAttendanceCap?: number
   /**
+   * How many days a week the raider's team raids, or the busiest team for a
+   * raider on no team. Pass it whatever the page shows, and leave it out only in
+   * a guild with no teams. With points per raid, a week that reaches the guild's
+   * weekly minimum pays for at most this many raids, so every page pays
+   * the same. Unlike weeklyAttendanceCap, it never leaves out a raid the raider
+   * made, and it does nothing when the minimum is blank.
+   */
+  teamRaidDays?: number
+  /**
    * Day of week (0=Sun..6=Sat) that anchors the WoW reset week. Default 2 (Tue, NA).
    * The current reset week is treated as in-progress and excluded from scoring;
    * raids from that week start counting after the next reset. Also anchors the

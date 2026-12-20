@@ -16,6 +16,7 @@ import { getWclReportUrl } from '@/lib/warcraftlogs'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { parseDate, toDateString } from '@/utils/date'
 import { isDateScheduled } from '@/domain/raid-team/schedule-history'
+import { countBusiestTeamRaidDays, countTeamRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { TeamSelector } from '@/app/components/TeamSelector'
@@ -696,7 +697,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         // Load guild-wide attendance data (includes score for all characters)
         // Pass filteredRaidEvents (schedule-filtered) so computeAttendance matches the overview
-        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, raidDays as number[], raidStartDate, weeks, isStale)
+        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, raidDays as number[], raidStartDate, weeks, isStale)
       } catch (error) {
         if (isStale()) return
         console.error('Failed to load attendance data:', error)
@@ -714,7 +715,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     return () => { stale = true }
   }, [user, activeTeamId, teamsLoading, teamsFailed, reloadKey])
 
-  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId?: string, raidDays: number[] = [], raidStartDate: string | null = null, rollingWeeks?: number, isStale: () => boolean = () => false) => {
+  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId: string, guildRaidDays: RaidDaySettings, raidDays: number[], raidStartDate: string | null, rollingWeeks: number, isStale: () => boolean) => {
       const raidEventIds = raidEvents.map(r => r.id)
       const raidDaysPerWeek = raidDays.length || settings?.raid_days_per_week || 2
       // The engine must score the same rolling window this page fetched with.
@@ -747,7 +748,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       }
 
       // Build raider list from guild memberships (all active members).
-      const [membersResponse, attendanceRecords, teamMembersResult, allGuildAttendance] = await Promise.all([
+      const [membersResponse, attendanceRecords, teamMembersResult, allGuildAttendance, guildTeamsResult] = await Promise.all([
         // Query 1: Fetch guild members via API (uses service role to see all members)
         fetch(`/api/guild-members?guild_id=${guildId}`).then(r => r.ok ? r.json() : null),
 
@@ -787,6 +788,13 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                 .range(start, end)
             )
           : Promise.resolve(null as FillInRow[] | null),
+
+        // Query 5: Every team's raid days, for raiders on no team. `teams` is
+        // empty in a guild that left Premium, though it keeps its teams.
+        supabase
+          .from('raid_teams')
+          .select('raid_days_override')
+          .eq('guild_id', guildId),
       ])
 
       // Map character → team membership. Drives both roster filtering (when a
@@ -807,7 +815,13 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
       if (!membersResponse?.members) throw new Error('guild members read failed')
       assertRead(teamMembersResult)
+      assertRead(guildTeamsResult)
       if (isStale()) return
+
+      const busiestTeamRaidDays = countBusiestTeamRaidDays(guildRaidDays, guildTeamsResult.data ?? [])
+      const teamRaidDays = (teamId: string | null) => teamId
+        ? countTeamRaidDays(guildRaidDays, teams.find(t => t.id === teamId)?.raid_days_override)
+        : busiestTeamRaidDays
 
       // The personal numbers below are only set when they can be worked out, so
       // start from none instead of the previously chosen team's.
@@ -939,6 +953,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           weeklyAttendanceCap: weeklyCap,
           weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
           raiderTeamId,
+          teamRaidDays: teamRaidDays(raiderTeamId),
         })
 
         return {
@@ -1005,6 +1020,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               weeklyAttendanceCap: weeklyCap,
               weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
               raiderTeamId,
+              teamRaidDays: teamRaidDays(raiderTeamId),
             })
             setAttendanceScore(result.score)
             setTrackedRaidCount(result.raidsInWindow)
@@ -1038,7 +1054,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         {serverHeading ?? (
           <div>
             <Heading level={1}>Attendance</Heading>
-            <p className="text-muted-foreground mt-1 text-base">Track raid attendance and view attendance scores</p>
+            <p className="text-muted-foreground mt-1 text-base">Who raided, and how much attendance credit they have</p>
           </div>
         )}
         {hasTeams && (
@@ -1115,7 +1131,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               <p className="text-muted-foreground text-xs sm:text-sm mb-1 inline-flex items-center gap-1">
                 <span className="hidden sm:inline">Attendance credit (previous {scoredWeeks} weeks)</span>
                 <span className="sm:hidden">Credit</span>
-                <InfoTooltip content="Points earned from attending raids within the rolling window. Contributes directly to your Loot Score." iconSize={12} />
+                <InfoTooltip content="Points earned from attending raids within the rolling window. Added directly to your Loot Score." iconSize={12} />
               </p>
               <p className={`text-28 sm:text-42 font-bold leading-none tabular-nums ${
                 attendanceScore >= (guildSettings?.max_attendance_bonus || 8) * 0.75 ? 'text-success' :
@@ -1189,7 +1205,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           <div className="p-8 text-center">
             <HugeiconsIcon icon={Calendar01Icon} size={48} className="text-foreground-muted mx-auto mb-3" />
             <p className="text-foreground-muted">No raiders with loot lists</p>
-            <p className="text-foreground-muted text-sm mt-1">Guild members with loot submissions will appear here</p>
+            <p className="text-foreground-muted text-sm mt-1">Raiders show up here once they submit a loot list</p>
           </div>
         ) : (
           <div

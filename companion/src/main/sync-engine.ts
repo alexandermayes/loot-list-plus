@@ -76,6 +76,7 @@ export class SyncEngine extends EventEmitter {
   private config: SyncConfig
   private api: ApiClient
   private watcher: chokidar.FSWatcher | null = null
+  private watchedPath: string | null = null
   private syncTimer: NodeJS.Timeout | null = null
   private stuckStorePath: string | null
   private clearedLogPath: string | null
@@ -128,6 +129,7 @@ export class SyncEngine extends EventEmitter {
     if (this.watcher) {
       this.watcher.close()
       this.watcher = null
+      this.watchedPath = null
     }
     this.updateStatus({ state: 'idle' })
   }
@@ -145,6 +147,11 @@ export class SyncEngine extends EventEmitter {
 
       // Step 1: Read pending data from SavedVariables
       const svPath = this.getSavedVarsPath()
+      // Another WoW version or account was played since the last pass
+      if (this.watcher && svPath !== this.watchedPath) {
+        this.watcher.close()
+        this.startFileWatcher()
+      }
       const saved = this.readSavedVars(svPath)
       const pending: SentPending = saved ? readPendingLists(saved) : { awards: [], attendance: [] }
       // The pending sessions supply each award's raid night when the addon
@@ -300,12 +307,8 @@ export class SyncEngine extends EventEmitter {
       throw new Error('WoW installation not found at: ' + this.config.wowPath)
     }
 
-    // Use the first version that has SavedVariables
-    for (const version of wowInstall.versions) {
-      if (version.savedVarsPath) {
-        return WowFinder.getSavedVarsFile(version.savedVarsPath)
-      }
-    }
+    const syncFile = WowFinder.findSyncFile(wowInstall)
+    if (syncFile) return syncFile
 
     // Fallback: use the first version's expected SavedVariables path
     const firstVersion = wowInstall.versions[0]
@@ -363,6 +366,7 @@ export class SyncEngine extends EventEmitter {
 
       if (!fs.existsSync(dir)) return
 
+      this.watchedPath = svPath
       this.watcher = chokidar.watch(svPath, {
         persistent: true,
         ignoreInitial: true,

@@ -93,8 +93,8 @@ describe('marketing page contextual links to the research report', () => {
 
     it('still renders its existing heading and three candidate rows', () => {
       const { container } = render(<LandingLootDecision />)
-      expect(container.textContent).toContain('When an item drops, the decision is already')
-      expect(container.textContent).toContain('explainable')
+      expect(container.textContent).toContain("When an item drops, everyone can see who's next")
+      expect(container.textContent).toContain('add up to one Loot Score')
       expect(screen.getByText('Thorgrim')).toBeTruthy()
       expect(screen.getByText('Kregor')).toBeTruthy()
       expect(screen.getByText('Sylvara')).toBeTruthy()

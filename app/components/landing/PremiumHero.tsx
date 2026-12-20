@@ -63,12 +63,10 @@ export default function PremiumHero() {
           {/* Headline */}
           <div className="text-center w-full max-w-[760px]">
             <h1 className="font-poppins font-bold text-40 md:text-56 lg:text-72 leading-[0.92] text-white mb-6">
-              <span className="font-wow text-shimmer-gold text-48 md:text-64 lg:text-80 leading-[0.82]">Legendary</span>
-              {' '}tools for serious guilds.
+              <span className="font-wow text-shimmer-gold text-48 md:text-64 lg:text-80 leading-[0.82]">Legendary</span> {' '}tools for bigger guilds.
             </h1>
             <p className="font-poppins font-medium text-16 text-[#bababa] leading-normal max-w-[620px] mx-auto">
-              Everything your guild already uses stays free. Premium adds the tools
-              multi-team guilds ask for, at less than one raider&apos;s consumables budget.
+              Everything your guild already uses stays free. Premium adds raid teams, reserve runs, and an officer activity feed, at less than one raider&apos;s consumables budget.
             </p>
           </div>
         </div>

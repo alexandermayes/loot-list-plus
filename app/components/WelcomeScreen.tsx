@@ -9,6 +9,7 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import {
   Modal,
   ModalHeader,
+  ModalTitle,
   ModalBody,
 } from '@/components/ui/modal'
 import { Input } from '@/components/ui/input'
@@ -18,6 +19,7 @@ import { CreateGuildModal } from '@/app/components/CreateGuildModal'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 interface AvailableGuild {
   id: string
@@ -60,7 +62,7 @@ export default function WelcomeScreen() {
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
-      setDiscordError('Please log in first')
+      setDiscordError('Log in first')
       setDiscordLoading(false)
       return
     }
@@ -157,7 +159,7 @@ export default function WelcomeScreen() {
 
   const handleCodeJoin = async () => {
     if (!inviteCode.trim()) {
-      setError('Please enter an invite code')
+      setError('Enter an invite code')
       return
     }
 
@@ -239,26 +241,20 @@ export default function WelcomeScreen() {
               height={44}
               className="logo-adaptive w-[33px] h-[44px]"
             />
-            <h1 className="font-poppins font-bold text-42 leading-[43px] text-foreground text-balance">
-              Welcome to LootList+
+            <h1 className="font-poppins font-bold text-32 sm:text-42 text-foreground text-balance">
+              Welcome to <span className="font-wow font-normal text-accent">LootList+</span>
             </h1>
             <p className="font-poppins font-normal text-base text-muted-foreground text-pretty">
-              You&apos;re not in any guilds yet. Join an existing guild or start a new one.
+              You&apos;re not in a guild yet. Join yours, or plant a new banner.
             </p>
           </div>
 
           {/* 3 Options Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
             {/* Join via Discord */}
-            <Card className="sm:rounded-[40px] p-4 pt-6 sm:p-6 sm:pt-[43px] pb-4 sm:pb-6 flex flex-col items-center">
-              <div className="flex flex-col gap-6 items-center w-full flex-1">
-                <Image
-                  src="/icons/discord-large.svg"
-                  alt="Discord"
-                  width={44}
-                  height={44}
-                  className="icon-adaptive w-11 h-11"
-                />
+            <Card className="sm:rounded-[40px] p-4 sm:p-6 flex flex-col items-center">
+              <div className="flex flex-col gap-4 items-center w-full flex-1">
+                <PaintedArt name="horn" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
                 <div className="flex flex-col gap-1 text-center w-full">
                   <h2 className="font-poppins font-bold text-xl text-foreground">
                     Join with Discord
@@ -280,15 +276,9 @@ export default function WelcomeScreen() {
             </Card>
 
             {/* Join with Code */}
-            <Card className="sm:rounded-[40px] p-4 pt-6 sm:p-6 sm:pt-[43px] pb-4 sm:pb-6 flex flex-col items-center">
-              <div className="flex flex-col gap-6 items-center w-full flex-1">
-                <Image
-                  src="/icons/password-validation.svg"
-                  alt="Code"
-                  width={44}
-                  height={44}
-                  className="icon-adaptive w-11 h-11"
-                />
+            <Card className="sm:rounded-[40px] p-4 sm:p-6 flex flex-col items-center">
+              <div className="flex flex-col gap-4 items-center w-full flex-1">
+                <PaintedArt name="invite" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
                 <div className="flex flex-col gap-1 text-center w-full">
                   <h2 className="font-poppins font-bold text-xl text-foreground">
                     Join with code
@@ -325,16 +315,9 @@ export default function WelcomeScreen() {
             </Card>
 
             {/* Create a Guild */}
-            <Card className="sm:rounded-[40px] p-4 pt-6 sm:p-6 sm:pt-[43px] pb-4 sm:pb-6 flex flex-col items-center">
-              <div className="flex flex-col gap-6 items-center w-full flex-1">
-                <Image
-                  src="/icons/crown.svg"
-                  alt="Create"
-                  width={44}
-                  height={44}
-                  className="icon-adaptive w-11 h-11"
-                  onError={(e) => { (e.target as HTMLImageElement).src = '/lootlist-icon.svg' }}
-                />
+            <Card className="sm:rounded-[40px] p-4 sm:p-6 flex flex-col items-center">
+              <div className="flex flex-col gap-4 items-center w-full flex-1">
+                <PaintedArt name="banner" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
                 <div className="flex flex-col gap-1 text-center w-full">
                   <h2 className="font-poppins font-bold text-xl text-foreground">
                     Start a guild
@@ -374,14 +357,15 @@ export default function WelcomeScreen() {
                 className="w-10 h-10 rounded-lg border-2 border-border/50 shadow-md"
               />
               <div>
-                <h3 className="text-20 font-bold text-foreground">Select guild</h3>
-                <p className="text-12 text-muted-foreground">Automatically join guilds from your Discord servers</p>
+                <ModalTitle className="font-bold">Select guild</ModalTitle>
+                <p className="text-12 text-muted-foreground">Guilds linked to your Discord servers</p>
               </div>
             </div>
             <Button
               variant="ghost"
               size="icon"
               onClick={handleCloseModal}
+              aria-label="Close"
             >
               <HugeiconsIcon icon={Cancel01Icon} size={24} />
             </Button>

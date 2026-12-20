@@ -123,7 +123,7 @@ async function postDigest(client, { todayCount, channelCount, reactionCount, ope
   }
 
   const lines = [
-    `📋 **Discord feedback digest** — last 24h`,
+    `📋 **Discord feedback digest** (last 24h)`,
     `Filed: **${todayCount}** (${channelCount} from channel, ${reactionCount} from reactions)`,
     openCount !== null ? `Open total: **${openCount}**` : null,
     backfill.filed > 0 ? `Backfill: caught ${backfill.filed} missed message(s) out of ${backfill.scanned} scanned` : null,

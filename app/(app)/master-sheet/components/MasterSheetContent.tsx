@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { ScrollIcon, ArrowUpRight01Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
 import { HorizontalScroll } from '@/components/ui/horizontal-scroll'
 import { Heading } from '@/components/ui/typography'
 import type { LootListAggregateItem } from '@/app/components/LootListSummaryView'
@@ -50,7 +50,7 @@ const ItemCandidateModal = dynamic(() => import('./ItemCandidateModal').then(mod
 import { RaidModeView } from './RaidModeView'
 import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
-import { resolveRaidDays } from '@/domain/raid-team/settings'
+import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
 import { TeamSelector } from '@/app/components/TeamSelector'
 import { TrialMark } from '@/app/components/TrialMark'
 
@@ -337,22 +337,30 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       return {}
     }
 
-    const { data: teamMembers, error: teamError } = await supabase
-      .from('raid_team_members')
-      .select('character_id, raid_team_id')
-      .eq('guild_id', guildId)
-      .in('character_id', characters.map(c => c.id))
+    const [{ data: teamMembers, error: teamError }, { data: guildTeams, error: guildTeamsError }] = await Promise.all([
+      supabase
+        .from('raid_team_members')
+        .select('character_id, raid_team_id')
+        .eq('guild_id', guildId)
+        .in('character_id', characters.map(c => c.id)),
+      // `teams` is empty in a guild that left Premium, though it keeps its teams.
+      supabase
+        .from('raid_teams')
+        .select('raid_days_override')
+        .eq('guild_id', guildId),
+    ])
     if (teamError) throw teamError
+    if (guildTeamsError) throw guildTeamsError
     const teamIdByCharacterId = new Map<string, string>()
     for (const m of teamMembers ?? []) teamIdByCharacterId.set(m.character_id, m.raid_team_id)
 
-    if (!activeTeam) return scoreAttendance(characters, null, teamIdByCharacterId, isStale)
+    if (!activeTeam) return scoreAttendance(characters, null, teamIdByCharacterId, guildTeams ?? [], isStale)
 
     const onTeam = characters.filter(c => teamIdByCharacterId.has(c.id))
     const onNoTeam = characters.filter(c => !teamIdByCharacterId.has(c.id))
     const [teamScores, noTeamScores] = await Promise.all([
-      scoreAttendance(onTeam, activeTeam, teamIdByCharacterId, isStale),
-      onNoTeam.length > 0 ? scoreAttendance(onNoTeam, null, teamIdByCharacterId, isStale) : {},
+      scoreAttendance(onTeam, activeTeam, teamIdByCharacterId, guildTeams ?? [], isStale),
+      onNoTeam.length > 0 ? scoreAttendance(onNoTeam, null, teamIdByCharacterId, guildTeams ?? [], isStale) : {},
     ])
     return { ...teamScores, ...noTeamScores }
   }
@@ -363,6 +371,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     characters: Array<{ id: string; user_id: string }>,
     team: typeof activeTeam,
     teamIdByCharacterId: ReadonlyMap<string, string>,
+    guildTeams: Parameters<typeof countBusiestTeamRaidDays>[1],
     isStale: () => boolean,
   ): Promise<Record<string, AttendanceResult>> => {
     if (!guildId || !guildSettings) return {}
@@ -562,6 +571,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .map(r => fillInEventMap.get(r.raid_event_id))
         .filter(Boolean) as { id: string; raid_date: string }[]
 
+      const raiderTeamId = teamIdByCharacterId.get(character.id) ?? null
+
       const result = computeAttendance({
         records: characterRecords,
         raidEvents: recentRaids,
@@ -575,7 +586,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         fillInRecords: charFillInRecords.length > 0 ? charFillInRecords : undefined,
         weeklyAttendanceCap: weeklyCap,
         weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
-        raiderTeamId: teamIdByCharacterId.get(character.id) ?? null,
+        raiderTeamId,
+        teamRaidDays: raiderTeamId
+          ? countTeamRaidDays(baseSettings, teams.find(t => t.id === raiderTeamId)?.raid_days_override)
+          : countBusiestTeamRaidDays(baseSettings, guildTeams),
       })
 
       results[character.id] = result
@@ -2117,7 +2131,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             {/* Loot Table */}
             {sortedRaidTiers.length === 0 ? (
               <EmptyState
-                icon={ScrollIcon}
+                art="scroll"
                 title="No rankings yet"
                 description={canManageLoot
                   ? "Rankings show up once raiders submit their Loot Lists and you approve them."

@@ -53,9 +53,8 @@ const EM_DASH = '—'
  * Fake service-role client with exactly three tables. expansions supports
  * select, eq, order and range and records each call's arguments so a test can
  * pin the exact query. raid_tiers is stateful: select and eq read, insert
- * appends (and can be followed by select), update succeeds only with exactly
- * { list_mode: 'discovery' } and applies its in/eq filters, delete and upsert
- * throw. loot_items serves the need-key read and a bulk need-row insert that is
+ * appends (and can be followed by select), update, delete and upsert throw.
+ * loot_items serves the need-key read and a bulk need-row insert that is
  * refused for a tier whose stored list_mode is not 'discovery', mirroring
  * enforce_loot_item_need_rules. Any other table throws, which is how the
  * privacy guarantee (no guilds or characters read) is enforced.
@@ -70,7 +69,6 @@ function createFakeClient(options: FakeOptions) {
     options.needs ?? []
   ).map((row, index) => ({ id: `seed-need-${index}`, kind: 'need' as const, ...row }))
   const needInsertCalls: Array<Array<Record<string, unknown>>> = []
-  const flipCalls: unknown[] = []
   const insertedFor = new Set<string>()
   const tierSelectLog: Array<{ cols: string; expansionId: string | null }> = []
   let nextId = 1
@@ -113,16 +111,10 @@ function createFakeClient(options: FakeOptions) {
   function tiersBuilder() {
     let columns: string[] | null = null
     let expansionFilter: string | null = null
-    const eqFilters: Array<[string, unknown]> = []
-    let inFilter: { column: string; values: string[] } | null = null
-    let updating = false
     const forbidden = (method: string) => () => {
       tierCalls.push({ method, args: [] })
       throw new Error(`forbidden write: ${method}`)
     }
-    const matches = (row: TierRow) =>
-      eqFilters.every(([column, value]) => row[column] === value) &&
-      (!inFilter || inFilter.values.includes(row.id))
     const builder = {
       select(cols: string) {
         tierCalls.push({ method: 'select', args: [cols] })
@@ -131,13 +123,7 @@ function createFakeClient(options: FakeOptions) {
       },
       eq(column: string, value: string) {
         tierCalls.push({ method: 'eq', args: [column, value] })
-        if (column === 'expansion_id') expansionFilter = value
-        else eqFilters.push([column, value])
-        return builder
-      },
-      in(column: string, values: string[]) {
-        tierCalls.push({ method: 'in', args: [column, values] })
-        inFilter = { column, values }
+        expansionFilter = value
         return builder
       },
       insert(payload: Array<Record<string, unknown>>) {
@@ -166,28 +152,13 @@ function createFakeClient(options: FakeOptions) {
           },
         }
       },
-      update(body: unknown) {
-        tierCalls.push({ method: 'update', args: [body] })
-        const isFlip =
-          typeof body === 'object' &&
-          body !== null &&
-          Object.keys(body).length === 1 &&
-          (body as { list_mode?: unknown }).list_mode === 'discovery'
-        if (!isFlip) throw new Error('forbidden write: update')
-        flipCalls.push(body)
-        updating = true
-        return builder
-      },
+      update: forbidden('update'),
       delete: forbidden('delete'),
       upsert: forbidden('upsert'),
       then(
         onFulfilled?: (value: { data: unknown; error: unknown }) => unknown,
         onRejected?: (reason: unknown) => unknown
       ) {
-        if (updating) {
-          for (const row of tiers) if (matches(row)) row.list_mode = 'discovery'
-          return Promise.resolve({ data: null, error: null }).then(onFulfilled, onRejected)
-        }
         tierSelectLog.push({ cols: (columns ?? []).join(', '), expansionId: expansionFilter })
         const failing =
           expansionFilter !== null &&
@@ -285,13 +256,12 @@ function createFakeClient(options: FakeOptions) {
     needs,
     inserts: () => tierCalls.filter(call => call.method === 'insert'),
     needInserts: () => needInsertCalls,
-    flips: () => flipCalls,
     tierSelects: () => tierSelectLog,
   }
 }
 
 function tier(id: string, expansionId: string, name: string, listMode = 'discovery'): TierRow {
-  return { id, expansion_id: expansionId, name, list_mode: listMode }
+  return { id, expansion_id: expansionId, name, phase: 1, list_mode: listMode }
 }
 
 const NEEDS_PER_TIER = 145
@@ -464,7 +434,7 @@ describe('runForeverSync apply', () => {
     expect(dry.expansions.every(entry => entry.toInsert.length === 0)).toBe(true)
   })
 
-  it('[D-05] issues no write other than the Discovery flip and the inserts', async () => {
+  it('issues no write other than the inserts', async () => {
     const fake = createFakeClient({
       expansions: TWO_EXPANSIONS,
       tiers: [...THREE_TIERS_E2, tier('t-x', 'e1', 'Officer Made Raid')],
@@ -477,91 +447,70 @@ describe('runForeverSync apply', () => {
   })
 })
 
-describe('runForeverSync Discovery backfill', () => {
+describe('runForeverSync list modes', () => {
   const ONE_FOREVER: ExpansionRow[] = [{ id: 'e2', guild_id: 'g2', name: 'Forever' }]
+  const lineFor = (report: Awaited<ReturnType<typeof runForeverSync>>) =>
+    formatForeverSyncReport(report)
+      .split('\n')
+      .find(line => line.startsWith('e2 '))
 
-  it('[D-05] a dry run over three known tiers with no needs reports 3 to switch and 435 need rows, and writes nothing', async () => {
+  // regression: an apply used to switch every ranked raid without need rows to
+  // gear needs. New guilds start on ranked items, so it would have undone that.
+  it('an apply leaves a guild on ranked items there and adds no gear needs', async () => {
     const fake = createFakeClient({ expansions: ONE_FOREVER, tiers: THREE_KNOWN_E2 })
 
-    const report = await runForeverSync(fake.client, { apply: false })
+    const report = await runForeverSync(fake.client, { apply: true })
 
-    expect(report.expansions).toHaveLength(1)
-    expect(report.expansions[0].tiersToFlip).toBe(3)
-    expect(report.expansions[0].needRowsToInsert).toBe(3 * NEEDS_PER_TIER)
-    expect(fake.flips()).toEqual([])
-    expect(fake.needInserts()).toEqual([])
-    expect(fake.needs).toHaveLength(0)
+    expect(report.failures).toEqual([])
+    expect(report.expansions[0].needRowsToInsert).toBe(0)
     expect(fake.tiers.map(row => row.list_mode)).toEqual(['known', 'known', 'known'])
-
-    const text = formatForeverSyncReport(report)
-    const expansionLine = text.split('\n').find(line => line.startsWith('e2 '))
-    expect(expansionLine?.endsWith(', switch 3 to Discovery, need rows would insert 435, items would insert 0')).toBe(true)
-    const totals = text.split('\n').at(-1) as string
-    expect(totals).toContain('tiers switched to Discovery 3')
-    expect(totals).toContain('need rows would insert 435')
-    expect(text).not.toContain(EM_DASH)
+    expect(fake.needs).toEqual([])
   })
 
-  it('[D-05] apply switches the tiers and seeds the needs, then a dry run reports zero of each', async () => {
-    const fake = createFakeClient({ expansions: ONE_FOREVER, tiers: THREE_KNOWN_E2 })
+  it('a guild on gear needs gets the needs it is missing, counted first by the dry run', async () => {
+    const fake = createFakeClient({ expansions: ONE_FOREVER, tiers: THREE_TIERS_E2 })
+
+    const dry = await runForeverSync(fake.client, { apply: false })
+
+    expect(dry.expansions[0].needRowsToInsert).toBe(3 * NEEDS_PER_TIER)
+    expect(fake.needs).toEqual([])
+    expect(lineFor(dry)?.endsWith(', would insert 0, need rows would insert 435, items would insert 0')).toBe(true)
+    expect(formatForeverSyncReport(dry).split('\n').at(-1)).toContain('need rows would insert 435')
 
     const applied = await runForeverSync(fake.client, { apply: true })
 
     expect(applied.failures).toEqual([])
-    expect(applied.expansions[0].tiersToFlip).toBe(3)
-    expect(applied.expansions[0].needRowsToInsert).toBe(3 * NEEDS_PER_TIER)
-    expect(fake.tiers.map(row => row.list_mode)).toEqual(['discovery', 'discovery', 'discovery'])
     expect(fake.needs).toHaveLength(3 * NEEDS_PER_TIER)
-    const appliedLine = formatForeverSyncReport(applied)
-      .split('\n')
-      .find(line => line.startsWith('e2 '))
-    expect(appliedLine?.endsWith(', switched 3 to Discovery, need rows inserted 435, items inserted 0')).toBe(true)
+    expect(lineFor(applied)?.endsWith(', inserted 0, need rows inserted 435, items inserted 0')).toBe(true)
 
-    const dry = await runForeverSync(fake.client, { apply: false })
+    const again = await runForeverSync(fake.client, { apply: false })
 
-    expect(dry.expansions[0].tiersToFlip).toBe(0)
-    expect(dry.expansions[0].needRowsToInsert).toBe(0)
-    expect(fake.flips()).toHaveLength(1)
-    expect(fake.needInserts()).toHaveLength(1)
-    expect(syncExitCode(dry)).toBe(0)
+    expect(again.expansions[0].needRowsToInsert).toBe(0)
+    expect(syncExitCode(again)).toBe(0)
   })
 
-  it('an empty Forever expansion reports its three tiers and 435 need rows', async () => {
+  it('a Forever expansion with no raids gets three ranked raids and no gear needs', async () => {
     const fake = createFakeClient({ expansions: ONE_FOREVER })
 
-    const report = await runForeverSync(fake.client, { apply: false })
+    const report = await runForeverSync(fake.client, { apply: true })
 
     expect(report.expansions[0].toInsert).toHaveLength(3)
-    expect(report.expansions[0].tiersToFlip).toBe(0)
-    expect(report.expansions[0].needRowsToInsert).toBe(3 * NEEDS_PER_TIER)
+    expect(report.expansions[0].needRowsToInsert).toBe(0)
+    expect(fake.tiers.map(row => row.list_mode)).toEqual(['known', 'known', 'known'])
   })
 
-  it('header lines name the need rows and the Discovery switch for a dry run and an apply', async () => {
+  it('the first line says what was, or would be, inserted', async () => {
     const fake = createFakeClient({ expansions: ONE_FOREVER, tiers: THREE_KNOWN_E2 })
 
     const dry = formatForeverSyncReport(await runForeverSync(fake.client, { apply: false }))
     const applied = formatForeverSyncReport(await runForeverSync(fake.client, { apply: true }))
 
     expect(dry.split('\n')[0]).toBe(
-      'DRY RUN: nothing was written (pass --apply to insert missing tiers, need rows and items and switch Forever tiers to Discovery)'
+      'DRY RUN: nothing was written (pass --apply to insert missing tiers, need rows and items)'
     )
     expect(applied.split('\n')[0]).toBe(
-      'APPLIED: missing tiers, need rows and items were inserted and Forever tiers switched to Discovery (no row was deleted or renamed)'
+      'APPLIED: missing tiers, need rows and items were inserted (no existing row was changed)'
     )
-  })
-
-  it('[D-03] leaves a known tier that holds need rows alone and reports nothing to switch for it', async () => {
-    const fake = createFakeClient({
-      expansions: ONE_FOREVER,
-      tiers: [tier('t-a', 'e2', 'Barrow Deeps', 'known'), ...THREE_TIERS_E2.slice(1)],
-      needs: [{ raid_tier_id: 't-a', need_key: 'trinket.healing' }],
-    })
-
-    const report = await runForeverSync(fake.client, { apply: true })
-
-    expect(report.expansions[0].tiersToFlip).toBe(0)
-    expect(fake.tiers[0].list_mode).toBe('known')
-    expect(report.expansions[0].needRowsToInsert).toBe(2 * NEEDS_PER_TIER)
   })
 
   it('[D-21] never syncs a non-Forever expansion, even with known tiers', async () => {
@@ -573,7 +522,6 @@ describe('runForeverSync Discovery backfill', () => {
     const report = await runForeverSync(fake.client, { apply: true })
 
     expect(report.expansions).toEqual([])
-    expect(fake.flips()).toEqual([])
     expect(fake.needInserts()).toEqual([])
     expect(fake.tiers[0].list_mode).toBe('known')
     expect([...new Set(fake.fromCalls)]).toEqual(['expansions'])
@@ -623,7 +571,7 @@ describe('runForeverSync duplicates', () => {
     // apply adds a second select('id, name') + eq('expansion_id', ...) pair.
     expect(namesFor(fake, 'e1')).toEqual(MANIFEST_NAMES)
     expect(fake.tierSelects()).toEqual([
-      { cols: 'id, name, list_mode', expansionId: 'e1' },
+      { cols: 'id, name, phase, list_mode', expansionId: 'e1' },
       { cols: 'id, name', expansionId: 'e1' },
     ])
   })

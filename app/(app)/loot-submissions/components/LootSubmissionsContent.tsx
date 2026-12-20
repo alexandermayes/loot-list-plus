@@ -1152,7 +1152,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               />
             ) : filteredSubmissions.length === 0 ? (
               <EmptyState
-                icon={ScrollIcon}
+                art="asleep"
                 title="No submissions yet"
                 description="Loot Lists will show up here once your raiders submit them."
                 variant="card"
@@ -1184,7 +1184,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                       </span>
                     )}
                     <span className="text-muted-foreground text-13">
-                      {submission.item_count !== null && `${submission.item_count} items • `}Submitted {submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' }) : 'N/A'}
+                      {submission.item_count !== null && `${submission.item_count} ${submission.item_count === 1 ? 'item' : 'items'} • `}Submitted {submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' }) : 'N/A'}
                     </span>
                   </div>
                   <div className="flex gap-2 flex-shrink-0 flex-wrap sm:flex-nowrap">

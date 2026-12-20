@@ -14,7 +14,12 @@ type Row = Record<string, unknown>
 const THURSDAY = '2026-12-17'
 const THURSDAY_LABEL = 'Thursday, December 17, 2026'
 
-const db = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, teamId: null as string | null }))
+const db = vi.hoisted(() => ({
+  tables: {} as Record<string, Record<string, unknown>[]>,
+  teamId: null as string | null,
+  /** While set, reads of saved attendance wait for it. */
+  attendanceRead: null as Promise<void> | null,
+}))
 
 vi.mock('@/app/contexts/GuildContext', () => {
   const value = {
@@ -79,7 +84,8 @@ vi.mock('@/utils/supabase/client', () => {
       is: (column: string, value: unknown) => keep(row => (row[column] ?? null) === value),
       not: (column: string, _operator: string, value: unknown) => keep(row => (row[column] ?? null) !== value),
       range: (start: number, end: number) => { rows = rows.slice(start, end + 1); return chain },
-      then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(resolve),
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve(table === 'attendance_records' ? db.attendanceRead : null)
+        .then(() => ({ data: rows, error: null })).then(resolve),
     }
     for (const method of ['select', 'order', 'limit']) chain[method] = () => chain
     return chain
@@ -119,6 +125,7 @@ const bulkSaves = () => vi.mocked(fetch).mock.calls
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 18, 12) })
   db.teamId = null
+  db.attendanceRead = null
   db.tables = {
     raid_events: [event('event-red', 'red'), event('event-blue', 'blue')],
     raid_team_members: [
@@ -148,11 +155,15 @@ afterEach(() => {
 })
 
 const thursdays = () => screen.queryAllByRole('button', { name: THURSDAY_LABEL })
-/** The raid card of one team, opened. */
-async function openCard(team: string) {
+/** The raid card of one team, just clicked open. Its saved marks may still be loading. */
+async function clickOpen(team: string) {
   const toggle = await screen.findByRole('button', { name: new RegExp(`(Show|Hide) raiders for ${team}`) })
   if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle)
-  const card = toggle.closest('.overflow-hidden') as HTMLElement
+  return toggle.closest('.overflow-hidden') as HTMLElement
+}
+/** The raid card of one team, open and ready to mark: raiders show once the saved marks are read. */
+async function openCard(team: string) {
+  const card = await clickOpen(team)
   await within(card).findAllByRole('button', { name: /^Actions for/ })
   return card
 }
@@ -212,6 +223,52 @@ describe('two teams raiding on the same night, in the All teams view', () => {
     expect(raidersOn(blue)).toEqual(['Borin', 'Cass'])
     expect(within(blue).getByText(/1 attended/)).toBeInTheDocument()
     expect(thursdays()).toHaveLength(2)
+  })
+})
+
+describe('a card opened before its saved marks have loaded', () => {
+  /** Holds back every attendance read from now on, until the returned function is called. */
+  function holdAttendance() {
+    let release = () => {}
+    db.attendanceRead = new Promise<void>(resolve => { release = resolve })
+    return () => release()
+  }
+  /** Clicks a raider in the moment their row appears, before anything else can run. */
+  const clickOnSight = (card: HTMLElement, raider: string) => new Promise<void>(resolve => {
+    const observer = new MutationObserver(() => {
+      const row = within(card).queryByRole('button', { name: raider })
+      if (!row) return
+      observer.disconnect()
+      fireEvent.click(row)
+      resolve()
+    })
+    observer.observe(card, { childList: true, subtree: true })
+  })
+
+  it('offers nobody to mark until then, instead of dropping the click', async () => {
+    render(<RaidTrackingPage />)
+    await openCard('Red')
+    const release = holdAttendance()
+    const blue = await clickOpen('Blue')
+    expect(within(blue).getByTestId('raid-member-list-skeleton')).toBeInTheDocument()
+    expect(within(blue).queryByRole('button', { name: 'Cass' })).not.toBeInTheDocument()
+    expect(within(blue).queryByRole('button', { name: 'Mark all attended' })).not.toBeInTheDocument()
+
+    release()
+    fireEvent.click(await within(blue).findByRole('button', { name: 'Cass' }))
+    await waitFor(() => expect(bulkSaves()).toEqual(['cass on event-blue']))
+    expect(within(blue).queryByTestId('raid-member-list-skeleton')).not.toBeInTheDocument()
+  })
+
+  it('saves a click made the moment the raiders appear', async () => {
+    render(<RaidTrackingPage />)
+    await openCard('Red')
+    const release = holdAttendance()
+    const blue = await clickOpen('Blue')
+    const clicked = clickOnSight(blue, 'Cass')
+    release()
+    await clicked
+    await waitFor(() => expect(bulkSaves()).toEqual(['cass on event-blue']))
   })
 })
 

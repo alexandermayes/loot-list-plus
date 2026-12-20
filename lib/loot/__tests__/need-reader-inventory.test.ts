@@ -430,7 +430,7 @@ export const NEED_READERS: readonly NeedReader[] = [
     file: 'app/services/need-row-seeder.ts',
     dispositions: ['writer'],
     plan: '03-13',
-    note: 'need rows from NEED_DEFINITIONS; one guarded list_mode flip',
+    note: 'need rows from NEED_DEFINITIONS; inserts only',
   },
   {
     file: 'companion/src/main/addon-format.ts',
@@ -685,6 +685,12 @@ export const NEED_READERS: readonly NeedReader[] = [
     dispositions: ['script'],
     plan: '-',
     note: SCRIPT_NOTES.catalog,
+  },
+  {
+    file: 'scripts/fix-forever-recipe-slots.ts',
+    dispositions: ['script'],
+    plan: '-',
+    note: 'one-time recipe slot fix; item rows only, by Wowhead id',
   },
   {
     file: 'scripts/fix-missing-items.ts',

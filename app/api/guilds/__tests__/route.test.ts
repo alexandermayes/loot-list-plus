@@ -280,8 +280,8 @@ describe('POST /api/guilds Discord server link', () => {
 
   it.each([
     ['not_manager', 403, { error: 'You can only link a Discord server where you have the Manage Server permission.' }],
-    ['token_expired', 403, { error: 'Discord connection expired. Please log in again to reconnect.', code: 'discord_token_expired' }],
-    ['rate_limited', 429, { error: 'Discord rate limit reached. Please wait a moment and try again.' }],
+    ['token_expired', 403, { error: 'Discord connection expired. Log in again to reconnect.', code: 'discord_token_expired' }],
+    ['rate_limited', 429, { error: 'Discord rate limit reached. Wait a moment and try again.' }],
     ['discord_error', 502, { error: "Couldn't check your Discord server permissions. Try again." }],
   ] as const)('returns the %s response with no guild insert', async (reason, status, body) => {
     const { user, service } = setupClients()

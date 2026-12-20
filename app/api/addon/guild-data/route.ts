@@ -10,7 +10,10 @@ import { buildMemberRankedItems, fetchReceivedCounts, inExportExpansion } from '
 import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
-import { summarizeAddonAttendance, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { ADDON_ATTENDANCE_COLUMNS, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
+import { countBusiestTeamRaidDays } from '@/domain/raid-team/settings'
+import type { RaidDaysOverride } from '@/domain/raid-team/types'
 
 /**
  * GET /api/addon/guild-data
@@ -93,7 +96,7 @@ export async function GET(request: NextRequest) {
     ] = await Promise.all([
       supabase.from('guild_settings').select('*').eq('guild_id', guildId).maybeSingle(),
       activeExpansionId
-        ? supabase.from('expansions').select('id, name, current_phase').eq('id', activeExpansionId).maybeSingle()
+        ? supabase.from('expansions').select('id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day').eq('id', activeExpansionId).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       activeExpansionId
         ? supabase.from('raid_tiers').select('id, name, phase').eq('expansion_id', activeExpansionId).order('phase')
@@ -174,7 +177,7 @@ export async function GET(request: NextRequest) {
       // preview matches the web. `computeAttendance` already enforces this
       // on the web side; the addon consumes a pre-summarized payload, so the
       // filter has to happen here before we count and emit records.
-      supabase.from('raid_events').select('id, raid_date, raid_team_id, is_bonus').eq('guild_id', guildId)
+      supabase.from('raid_events').select('id, raid_date, raid_team_id, is_bonus').eq('guild_id', guildId).eq('is_skipped', false)
         .lte('raid_date', getAttendanceWindowEnd(toDateString(new Date()), settings?.week_reset_day))
         .order('raid_date', { ascending: false }).limit(settings?.rolling_attendance_weeks ? settings.rolling_attendance_weeks * 7 : 28),
     ])
@@ -189,7 +192,7 @@ export async function GET(request: NextRequest) {
       : await selectAllPagesOrThrow('attendance_records', (start, end) =>
           supabase
             .from('attendance_records')
-            .select('character_id, raid_event_id, attended, signed_up, status')
+            .select(ADDON_ATTENDANCE_COLUMNS)
             .in('raid_event_id', raidEventIds)
             .order('id', { ascending: true })
             .range(start, end))
@@ -199,11 +202,16 @@ export async function GET(request: NextRequest) {
       'raid_team_members',
       await supabase
         .from('raid_team_members')
-        .select('character_id, raid_team_id')
+        .select('character_id, raid_team_id, raid_teams(raid_days_override)')
         .eq('guild_id', guildId),
     )
-    const teamIdByCharacterId = new Map<string, string>()
-    for (const m of teamMembers) teamIdByCharacterId.set(m.character_id, m.raid_team_id)
+    const guildTeams = readRowsOrThrow(
+      'raid_teams',
+      await supabase.from('raid_teams').select('raid_days_override').eq('guild_id', guildId),
+    ) as { raid_days_override: RaidDaysOverride | null }[]
+    const guildRaidDays = pickScheduleSource(expansion, settings as RaidScheduleRow | null)
+    const teams = teamsByCharacterId(teamMembers, guildRaidDays)
+    const noTeam = { id: null, raidDays: guildRaidDays ? countBusiestTeamRaidDays(guildRaidDays, guildTeams) : undefined }
 
     // Build raid name lookup
     const raidNameMap: Record<string, string> = {}
@@ -319,7 +327,7 @@ export async function GET(request: NextRequest) {
       attendance[cid] = summarizeAddonAttendance({
         events: allEvents,
         records: recordsByCharacter.get(cid) ?? [],
-        raiderTeamId: teamIdByCharacterId.get(cid) ?? null,
+        team: teams.get(cid) ?? noTeam,
         settings,
       })
     }

@@ -1,361 +1,174 @@
 'use client'
 
-import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import Image from 'next/image'
-import {
-  Modal,
-  ModalTitle,
-  ModalBody,
-  ModalFooter,
-} from '@/components/ui/modal'
-import { Button } from '@/components/ui/button'
+import { useRef, useState, type TouchEvent } from 'react'
+import { useRouter } from 'next/navigation'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { CrownIcon, CheckListIcon, SparklesIcon, Cancel01Icon, Shield01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon, Cancel01Icon } from '@hugeicons/core-free-icons'
+import { Modal, ModalTitle, ModalBody, ModalFooter } from '@/components/ui/modal'
+import { Button } from '@/components/ui/button'
+import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
+import { onboardingSlides, type OnboardingListMode } from '@/lib/onboarding'
+import { cn } from '@/lib/utils'
 
 interface OnboardingModalProps {
   open: boolean
   onClose: () => void
+  /** Can award loot. Sees the officer version. */
   isOfficer?: boolean
+  /** Can open Guild Settings, where the invite codes are. */
+  canInvite?: boolean
   guildName?: string
+  listMode?: OnboardingListMode
 }
 
-const TOTAL_STEPS = 3
+const SWIPE_PX = 50
 
-const slideVariants = {
-  enter: (direction: number) => ({
-    x: direction > 0 ? 100 : -100,
-    opacity: 0
-  }),
-  center: {
-    x: 0,
-    opacity: 1
-  },
-  exit: (direction: number) => ({
-    x: direction < 0 ? 100 : -100,
-    opacity: 0
-  })
-}
-
-// Icon bounce animation when step becomes active
-const iconVariants = {
-  initial: { scale: 0.8, opacity: 0 },
-  animate: {
-    scale: 1,
-    opacity: 1,
-    transition: {
-      type: "spring" as const,
-      stiffness: 400,
-      damping: 15
-    }
-  }
-}
-
-// Epic glow animation for highlighted boxes
-const epicGlowVariants = {
-  initial: { opacity: 0, scale: 0.95 },
-  animate: {
-    opacity: 1,
-    scale: 1,
-    transition: { delay: 0.2, duration: 0.3 }
-  }
-}
-
-export default function OnboardingModal({ open, onClose, isOfficer, guildName }: OnboardingModalProps) {
+export default function OnboardingModal({
+  open,
+  onClose,
+  isOfficer = false,
+  canInvite = false,
+  guildName,
+  listMode = 'ranked',
+}: OnboardingModalProps) {
+  const router = useRouter()
   const [step, setStep] = useState(0)
-  const [direction, setDirection] = useState(0)
+  const nextRef = useRef<HTMLButtonElement>(null)
+  const touchStart = useRef<{ x: number; y: number } | null>(null)
 
-  const nextStep = () => {
-    if (step < TOTAL_STEPS - 1) {
-      setDirection(1)
-      setStep(step + 1)
-    }
+  const slides = onboardingSlides({ isOfficer, guildName, listMode })
+  const isLast = step === slides.length - 1
+
+  const finish = isOfficer
+    ? canInvite
+      ? { label: 'Invite my raiders', href: '/guild-settings' }
+      : { label: 'Open the Master Sheet', href: '/master-sheet' }
+    : { label: listMode === 'needs' ? 'Pick my five' : 'Make my list', href: '/loot-list' }
+
+  const goTo = (target: number) => {
+    if (target < 0 || target >= slides.length) return
+    setStep(target)
+    // Back disappears on the first slide; keep the keyboard on a real control.
+    if (target === 0) nextRef.current?.focus()
   }
 
-  const prevStep = () => {
-    if (step > 0) {
-      setDirection(-1)
-      setStep(step - 1)
-    }
+  const handleTouchStart = (e: TouchEvent) => {
+    const { clientX, clientY } = e.touches[0]
+    touchStart.current = { x: clientX, y: clientY }
   }
 
-  const handleClose = () => {
-    setStep(0)
+  const handleTouchEnd = (e: TouchEvent) => {
+    if (!touchStart.current) return
+    const dx = e.changedTouches[0].clientX - touchStart.current.x
+    const dy = e.changedTouches[0].clientY - touchStart.current.y
+    touchStart.current = null
+    // A mostly vertical move is a scroll on a short screen, not a swipe.
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) goTo(step + (dx < 0 ? 1 : -1))
+  }
+
+  const handleNext = () => {
+    if (!isLast) {
+      goTo(step + 1)
+      return
+    }
     onClose()
+    router.push(finish.href)
   }
 
   return (
-    <AnimatePresence>
-      {open && (
-        <Modal open={open} onClose={handleClose} size="xl">
-          {/* Custom branded header with gradient */}
-          <div className="relative overflow-hidden rounded-t-xl">
-            {/* Animated gradient background - subtle color shift */}
-            <motion.div
-              className="absolute inset-0 pointer-events-none bg-gradient-to-br from-accent/20 via-accent/10 to-accent/20 bg-[length:200%_200%]"
-              animate={{
-                backgroundPosition: ['0% 0%', '100% 100%', '0% 0%'],
-              }}
-              transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-            />
-            {/* Fade to background at bottom */}
-            <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-background-elevated to-transparent" />
-
-            {/* Glow effect behind logo */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 bg-accent/30 rounded-full blur-3xl pointer-events-none" />
-
-            {/* Close button */}
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={handleClose}
-              className="absolute top-4 right-4 z-20 w-8 h-8 min-h-0 rounded-full bg-background/50 hover:bg-background/80 text-foreground-secondary hover:text-foreground"
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={18} />
-            </Button>
-
-            {/* Header content */}
-            <div className="relative z-10 flex flex-col items-center pt-8 pb-6 px-6">
-              {/* Logo with glow animation */}
-              <div className="relative mb-4">
-                <motion.div
-                  className="absolute inset-0 bg-accent/40 rounded-full blur-xl"
-                  animate={{
-                    scale: [1, 1.2, 1],
-                    opacity: [0.4, 0.6, 0.4]
-                  }}
-                  transition={{
-                    duration: 3,
-                    repeat: Infinity,
-                    ease: "easeInOut"
-                  }}
-                />
-                <Image
-                  src="/lootlist-icon.svg"
-                  alt="LootList+"
-                  width={48}
-                  height={56}
-                  className="relative z-10 drop-shadow-lg"
-                />
-              </div>
-
-              <ModalTitle className="text-xl font-semibold text-foreground mb-1">
-                {isOfficer ? `Welcome to LootList+` : `Welcome${guildName ? ` to ${guildName}` : ''}`}
-              </ModalTitle>
-              <p className="text-foreground-secondary text-14">
-                {isOfficer ? 'Here\'s a quick overview of how loot works' : 'Here\'s how the loot system works'}
-              </p>
-            </div>
-          </div>
-
-          <ModalBody className="py-6 px-4 sm:px-8">
-            <div className="relative h-[300px] sm:h-[240px] overflow-hidden">
-              <AnimatePresence mode="wait" custom={direction}>
-                <motion.div
-                  key={step}
-                  custom={direction}
-                  variants={slideVariants}
-                  initial="enter"
-                  animate="center"
-                  exit="exit"
-                  transition={{ duration: 0.25, ease: "easeInOut" }}
-                  drag="x"
-                  dragConstraints={{ left: 0, right: 0 }}
-                  dragElastic={0.15}
-                  dragDirectionLock
-                  onDragEnd={(_, { offset }) => {
-                    if (offset.x < -50) nextStep()
-                    else if (offset.x > 50) prevStep()
-                  }}
-                  className="absolute inset-0 overflow-y-auto"
-                >
-                {step === 0 && (
-                  <div className="space-y-6">
-                    {/* What is this */}
-                    <div className="flex gap-5">
-                      <motion.div
-                        variants={iconVariants}
-                        initial="initial"
-                        animate="animate"
-                        className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center flex-shrink-0"
-                      >
-                        <HugeiconsIcon icon={CrownIcon} size={24} className="text-accent" />
-                      </motion.div>
-                      <div>
-                        <h3 className="text-foreground font-semibold text-16 mb-2">What is this?</h3>
-                        <p className="text-foreground-secondary text-14 leading-relaxed">
-                          A loot priority system that speeds up raid loot distribution, sets clear expectations, and removes drama.
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Getting started */}
-                    <div className="flex gap-5">
-                      <motion.div
-                        variants={iconVariants}
-                        initial="initial"
-                        animate="animate"
-                        transition={{ delay: 0.1 }}
-                        className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center flex-shrink-0"
-                      >
-                        <HugeiconsIcon icon={CheckListIcon} size={24} className="text-accent" />
-                      </motion.div>
-                      <div>
-                        <h3 className="text-foreground font-semibold text-16 mb-2">
-                          {isOfficer ? 'Your setup checklist' : 'Getting started'}
-                        </h3>
-                        <ol className="text-foreground-secondary text-14 space-y-1.5 list-decimal list-inside">
-                          {isOfficer ? (
-                            <>
-                              <li>Share your <span className="text-foreground font-medium">invite code</span> with guildies</li>
-                              <li>Set your <span className="text-foreground font-medium">raid schedule</span> in guild settings</li>
-                              <li>Review and approve <span className="text-foreground font-medium">loot lists</span> as they come in</li>
-                              <li>Log your first raid and <span className="text-foreground font-medium">track attendance</span></li>
-                            </>
-                          ) : (
-                            <>
-                              <li>Go to <span className="text-foreground font-medium">Loot List</span> and rank the items you want</li>
-                              <li>Hit <span className="text-foreground font-medium">Submit</span> to send your list for officer approval</li>
-                              <li>Your score builds from <span className="text-foreground font-medium">attendance + ranking</span></li>
-                              <li>When loot drops, the highest score wins</li>
-                            </>
-                          )}
-                        </ol>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {step === 1 && (
-                  <div className="space-y-6">
-                    <div className="flex gap-5">
-                      <motion.div
-                        variants={iconVariants}
-                        initial="initial"
-                        animate="animate"
-                        className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center flex-shrink-0"
-                      >
-                        <HugeiconsIcon icon={Shield01Icon} size={24} className="text-accent" />
-                      </motion.div>
-                      <div>
-                        <h3 className="text-foreground font-semibold text-16 mb-2">How ranking works</h3>
-                        <div className="text-foreground-secondary text-14 leading-relaxed space-y-3">
-                          <p>
-                            Rank items from <span className="text-foreground font-medium">50 to 1</span> based on how much you want them.
-                          </p>
-                          <p>
-                            When loot drops, the highest priority player gets it. Ties are broken by /roll.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Epic glow highlight box */}
-                    <motion.div
-                      variants={epicGlowVariants}
-                      initial="initial"
-                      animate="animate"
-                      className="relative rounded-lg p-4 text-center overflow-hidden"
-                    >
-                      {/* Animated gradient border */}
-                      <div className="absolute inset-0 rounded-lg bg-gradient-to-r from-accent/30 via-accent/70 to-accent/30 animate-gradient-x" />
-                      <div className="absolute inset-[1px] rounded-lg bg-background-subtle" />
-                      <p className="relative text-foreground font-medium text-14">
-                        Higher number = High priority
-                      </p>
-                    </motion.div>
-                  </div>
-                )}
-
-                {step === 2 && (
-                  <div className="space-y-6">
-                    <div className="flex gap-5">
-                      <motion.div
-                        variants={iconVariants}
-                        initial="initial"
-                        animate="animate"
-                        className="w-12 h-12 rounded-full bg-success/20 flex items-center justify-center flex-shrink-0"
-                      >
-                        <HugeiconsIcon icon={SparklesIcon} size={24} className="text-success" />
-                      </motion.div>
-                      <div>
-                        <h3 className="text-foreground font-semibold text-16 mb-2">Why use it?</h3>
-                        <ul className="text-foreground-secondary text-14 space-y-2">
-                          <li><span className="text-foreground font-medium">Faster loot distribution</span> = more raid time</li>
-                          <li><span className="text-foreground font-medium">Clear expectations</span> = no surprises</li>
-                          <li><span className="text-foreground font-medium">Export to in-game addons</span> = easy reference during raids</li>
-                        </ul>
-                      </div>
-                    </div>
-
-                    {/* Epic glow CTA box */}
-                    <motion.div
-                      variants={epicGlowVariants}
-                      initial="initial"
-                      animate="animate"
-                      className="relative rounded-lg p-4 text-center overflow-hidden"
-                    >
-                      {/* Animated gradient border */}
-                      <div className="absolute inset-0 rounded-lg bg-gradient-to-r from-accent/50 via-yellow-500/50 to-accent/50 animate-gradient-x" />
-                      <div className="absolute inset-[1px] rounded-lg bg-background-subtle" />
-                      <p className="relative text-foreground-secondary text-14">
-                        Ready to get started? Head to your <span className="text-accent font-medium">Loot List</span> and rank the items you want.
-                      </p>
-                    </motion.div>
-                  </div>
-                )}
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </ModalBody>
-
-          <ModalFooter className="flex-col gap-4">
-            {/* Step indicators */}
-            <div className="flex justify-center gap-2">
-              {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
-                <Button
-                  key={i}
-                  variant="ghost"
-                  onClick={() => {
-                    setDirection(i > step ? 1 : -1)
-                    setStep(i)
-                  }}
-                  className={`p-0 min-h-0 h-2 rounded-full transition-all duration-200 ${
-                    i === step
-                      ? 'bg-accent w-6'
-                      : 'bg-foreground/20 hover:bg-foreground/40 w-2'
-                  }`}
-                />
-              ))}
-            </div>
-
-            {/* Navigation buttons */}
-            <div className="flex gap-3 w-full">
-              <Button
-                variant="outline"
-                onClick={prevStep}
-                disabled={step === 0}
-                className="flex-1"
-              >
-                Back
-              </Button>
-
-              {step < TOTAL_STEPS - 1 ? (
-                <Button onClick={nextStep} className="flex-1 gap-2">
-                  Next
-                  <HugeiconsIcon icon={ArrowRight01Icon} size={18} />
-                </Button>
-              ) : (
-                <Button onClick={handleClose} className="flex-1 relative overflow-hidden group">
-                  <span className="relative z-10">Get started</span>
-                  {/* Shine effect */}
-                  <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
-                </Button>
+    <Modal open={open} onClose={onClose} size="default" className="relative">
+      <ModalBody
+        className="p-0 sm:p-0 overflow-x-hidden"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
+        {/* Every scene is in place from the start, so Next never waits on a picture.
+            The vh cap keeps the words in view on a short screen or at 200% zoom. */}
+        <ArtStage className="h-[min(220px,30vh)] sm:h-[min(300px,34vh)]">
+          {slides.map((s, i) => (
+            <div
+              key={s.art}
+              className={cn(
+                'absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-slow ease-out motion-reduce:transition-none',
+                i === step ? 'opacity-100' : 'opacity-0 translate-y-3 scale-95'
               )}
+            >
+              <PaintedArt name={s.art} priority className="h-[89%] w-auto max-w-full" />
             </div>
-          </ModalFooter>
-        </Modal>
-      )}
-    </AnimatePresence>
+          ))}
+        </ArtStage>
+
+        {/* The other slides stay in the grid, unseen, so the dialog is as tall as the longest one
+            and does not jump between steps. */}
+        <div aria-live="polite" className="grid px-5 pb-5 pt-2 text-center sm:px-10 sm:pb-6">
+          {slides.map((s, i) => {
+            const isCurrent = i === step
+            const title = (
+              <>
+                {s.title} <span className="font-wow font-normal text-accent">{s.highlight}</span>
+              </>
+            )
+            const titleClass = 'text-24 sm:text-28 font-bold [overflow-wrap:anywhere]'
+            return (
+              <div
+                key={`${s.art}-${isCurrent}`}
+                aria-hidden={!isCurrent}
+                className={cn(
+                  '[grid-area:1/1]',
+                  isCurrent ? 'animate-fade-in motion-reduce:animate-none' : 'invisible'
+                )}
+              >
+                {isCurrent ? (
+                  <>
+                    <p className="sr-only">
+                      Step {step + 1} of {slides.length}
+                    </p>
+                    <ModalTitle className={titleClass}>{title}</ModalTitle>
+                  </>
+                ) : (
+                  <p className={titleClass}>{title}</p>
+                )}
+                <p className="mt-3 text-14 text-foreground-secondary text-pretty">{s.body}</p>
+              </div>
+            )
+          })}
+        </div>
+      </ModalBody>
+
+      <ModalFooter className="justify-between gap-4 py-4 sm:py-4">
+        <div aria-hidden="true" className="flex items-center gap-2">
+          {slides.map((s, i) => (
+            <span
+              key={s.art}
+              className={cn(
+                'h-2 rounded-full transition-[width,background-color] duration-normal motion-reduce:transition-none',
+                i === step ? 'w-6 bg-accent' : 'w-2 bg-foreground/20'
+              )}
+            />
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          {step > 0 && (
+            <Button variant="ghost" onClick={() => goTo(step - 1)}>
+              Back
+            </Button>
+          )}
+          <Button ref={nextRef} onClick={handleNext}>
+            {isLast ? finish.label : 'Next'}
+            {!isLast && <HugeiconsIcon icon={ArrowRight01Icon} size={18} />}
+          </Button>
+        </div>
+      </ModalFooter>
+
+      {/* Last in the dialog so opening it puts the keyboard on Next, not on Close. */}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close"
+        className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full text-foreground-secondary transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <HugeiconsIcon icon={Cancel01Icon} size={20} />
+      </button>
+    </Modal>
   )
 }

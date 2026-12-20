@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { inflateRawSync } from 'zlib'
 import type { ReactNode } from 'react'
 
+import { GET as getAddonExport } from '@/app/api/addon/export-string/route'
+import { GET as getAddonGuildData } from '@/app/api/addon/guild-data/route'
+import { GET as getBotScore } from '@/app/api/bot/score/route'
+import type { RaidDaysOverride } from '@/domain/raid-team/types'
 import { getAttendanceWindowStart } from '@/domain/scoring'
 import { parseDate, toDateString } from '@/utils/date'
 import AttendanceContent from '../../(app)/attendance/components/AttendanceContent'
 import LootSubmissionsContent from '../../(app)/loot-submissions/components/LootSubmissionsContent'
 import MasterSheetContent from '../../(app)/master-sheet/components/MasterSheetContent'
+import DashboardContent from '../../(app)/overview/components/DashboardContent'
 import RaidTrackingPage from '../../(app)/raid-tracking/_client'
 
 // The pages that scope by raid team, with the real hook. When the teams could
@@ -18,8 +24,10 @@ type Row = Record<string, unknown>
 
 const state = vi.hoisted(() => ({
   teams: 'ok' as 'ok' | 'failed' | 'none',
-  /** Red's own raid days; null follows the guild's Tuesday and Thursday. */
-  redDays: null as { raid_days_per_week: number; first_raid_day: number; second_raid_day: null } | null,
+  tier: 'pro' as 'pro' | 'free',
+  /** Each team's own raid days; null follows the guild's Tuesday and Thursday. */
+  redDays: null as RaidDaysOverride | null,
+  blueDays: null as RaidDaysOverride | null,
   /** Each team's own number of attendance weeks; null follows the guild's 4. */
   weeks: { red: null, blue: null } as Record<'red' | 'blue', number | null>,
   query: '',
@@ -32,7 +40,10 @@ vi.mock('@/app/contexts/GuildContext', () => {
   const value = {
     user: { id: 'user-a' },
     isOfficer: true,
-    activeGuild: { id: 'guild-1', name: 'Guild', active_expansion_id: 'exp-1', subscription_tier: 'pro', created_at: '2026-01-01' },
+    activeGuild: {
+      id: 'guild-1', name: 'Guild', active_expansion_id: 'exp-1', created_at: '2026-01-01',
+      get subscription_tier() { return state.tier },
+    },
     activeCharacter: { id: 'char-a', name: 'Aldra', class: null },
     currentExpansion: {
       expansion_id: 'exp-1', expansion_name: 'Classic', raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4,
@@ -43,10 +54,12 @@ vi.mock('@/app/contexts/GuildContext', () => {
   }
   return { useGuildContext: () => value }
 })
-vi.mock('@/app/contexts/ExpansionContext', () => {
+vi.mock('@/app/contexts/ExpansionContext', async () => {
+  const { createContext } = await import('react')
   const value = { guildExpansions: [] }
-  return { useExpansionData: () => value }
+  return { useExpansionData: () => value, ExpansionDataContext: createContext(undefined) }
 })
+vi.mock('@/app/components/CreateCharacterModal', () => ({ CreateCharacterModal: () => null, default: () => null }))
 vi.mock('@/app/contexts/NotificationContext', () => {
   const value = { showNotification: vi.fn() }
   return { useNotification: () => value }
@@ -93,6 +106,18 @@ vi.mock('next/navigation', async () => {
   }
 })
 
+// The bot and the addon read the same made-up guild.
+vi.mock('next/server', () => ({
+  NextResponse: { json: (body: unknown, init?: { status?: number }) => ({ status: init?.status ?? 200, json: async () => body }) },
+}))
+vi.mock('@/utils/supabase/service-role', async () => {
+  const { createClient } = await import('@/utils/supabase/client')
+  return { createServiceRoleClient: createClient }
+})
+vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: async () => ({ user: { id: 'user-a' }, error: null }) }))
+vi.mock('@/utils/server-roles', () => ({ verifyOfficerPermissions: async () => ({ hasPermission: true }) }))
+vi.mock('@/utils/analytics/server', () => ({ trackEvent: vi.fn(), trackApiError: vi.fn() }))
+
 const WEDNESDAY = 3
 const today = toDateString(new Date())
 const mage = { name: 'Mage', color_hex: '#3FC7EB' }
@@ -129,12 +154,13 @@ vi.mock('@/utils/supabase/client', () => {
     const read = () => {
       if (table !== 'raid_teams') return { data: rows, error: null }
       if (state.teams === 'failed') return { data: null, error: { message: 'boom' } }
-      return { data: state.teams === 'none' ? [] : [{ id: 'red', name: 'Red', is_default: true, raid_days_override: state.redDays, rolling_weeks_override: state.weeks.red }, { id: 'blue', name: 'Blue', is_default: false, rolling_weeks_override: state.weeks.blue }], error: null }
+      return { data: state.teams === 'none' ? [] : [{ id: 'red', name: 'Red', is_default: true, raid_days_override: state.redDays, rolling_weeks_override: state.weeks.red }, { id: 'blue', name: 'Blue', is_default: false, raid_days_override: state.blueDays, rolling_weeks_override: state.weeks.blue }], error: null }
     }
     rows = tables[table] ?? []
     const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
     const chain: Record<string, unknown> = {}
-    for (const method of ['select', 'neq', 'gte', 'lte', 'lt', 'is', 'not', 'or', 'order', 'range', 'limit', 'single', 'maybeSingle']) chain[method] = () => chain
+    for (const method of ['select', 'neq', 'gte', 'lte', 'lt', 'is', 'not', 'or', 'order', 'range', 'limit']) chain[method] = () => chain
+    chain.single = chain.maybeSingle = () => { if (Array.isArray(rows)) rows = rows[0] ?? null; return chain }
     if (table === 'raid_events') chain.gte = (_column: string, value: unknown) => { state.raidsFrom.push(value); return chain }
     chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
     // The one `or` that decides which raids are scored: one team's, and those with no team.
@@ -147,7 +173,7 @@ vi.mock('@/utils/supabase/client', () => {
     chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(read()).then(resolve)
     return chain
   }
-  const client = { from }
+  const client = { from, rpc: async () => ({ data: [], error: null }) }
   return { createClient: () => client }
 })
 
@@ -172,7 +198,9 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   localStorage.clear()
   state.teams = 'ok'
+  state.tier = 'pro'
   state.redDays = null
+  state.blueDays = null
   state.weeks = { red: null, blue: null }
   tables.raid_events = events
   tables.expansions = expansion
@@ -474,6 +502,33 @@ describe('a raider on no team, who backs up both teams', () => {
       expect(within(row).getByText('4.00')).toBeInTheDocument()
     })
 
+    // Red raids two days a week, so the third raid is a bonus Cass did not need. Both score 12 if it is paid.
+    const twoDays = { raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4 }
+    const pointsPerRaid = () => {
+      const row = { ...(tables.guild_settings as Row), attendance_type: 'points-per-raid', max_attendance_bonus: 12, signup_weight: 0 }
+      tables.guild_settings = row
+      api['/api/guild-settings'] = { settings: row }
+      tables.expansions = { ...expansion, ...twoDays, raid_days_per_week: 3, third_raid_day: 6 }
+      state.redDays = twoDays
+      // Cass is on Red here, not a backup for both teams.
+      tables.raid_team_members = [...(tables.raid_team_members as Row[]), { character_id: 'char-c', raid_team_id: 'red' }]
+    }
+
+    it.each(places.slice(0, 2))('gives a raider the same points on the Master Sheet %s', async (_name, teams, team) => {
+      set(2, teams)
+      pointsPerRaid()
+      await open(MasterSheetContent, team)
+      await waitFor(() => expect(document.body.textContent).toMatch(/Cass58\.00/), { timeout: 5000 })
+    }, 15_000)
+
+    it.each(places.slice(0, 2))('gives a raider the same points on Attendance %s', async (_name, teams, team) => {
+      set(2, teams)
+      pointsPerRaid()
+      await open(AttendanceContent, team)
+      const row = (await screen.findByRole('rowheader', { name: 'Cass' })).closest('tr')!
+      await waitFor(() => expect(within(row).getByText('8.00')).toBeInTheDocument())
+    }, 15_000)
+
     it('gives two of three raids two thirds of the credit when the setting is blank', async () => {
       set(null, 'none')
       await open(MasterSheetContent, null)
@@ -482,5 +537,126 @@ describe('a raider on no team, who backs up both teams', () => {
         expect(document.body.textContent).toMatch(/Cass52\.67/)
       }, { timeout: 5000 })
     }, 15_000)
+  })
+
+  // Red raids on the first and third day of each week, Blue on the fifth and
+  // sixth. Aldra is on neither team here, so a week holds four raids they could
+  // join, but no team asks for more than two.
+  describe('when the teams raid on different nights', () => {
+    const NIGHTS = [0, 2, 4, 5]
+    const firstDay = parseDate(getAttendanceWindowStart(undefined, 4))
+    const dateOf = (week: number, night: number) => {
+      const date = new Date(firstDay)
+      date.setDate(date.getDate() + week * 7 + night)
+      return date
+    }
+    const [redOne, redTwo, blueOne, blueTwo] = NIGHTS.map(night => dateOf(0, night).getDay())
+    const redNights = { raid_days_per_week: 2, first_raid_day: redOne, second_raid_day: redTwo }
+    const blueNights = { raid_days_per_week: 2, first_raid_day: blueOne, second_raid_day: blueTwo }
+    const raidId = (week: number, night: number) => `${night < 4 ? 'red' : 'blue'}-${toDateString(dateOf(week, night))}`
+    const WEEKS = [0, 1, 2, 3]
+
+    /** Aldra makes these nights of every week. */
+    const set = (made: number[], minimum: number | null, over: Row = {}) => {
+      const row = {
+        ...scoring, attendance_type: 'points-per-raid', max_attendance_bonus: 20, signup_weight: 0, weekly_attendance_minimum: minimum, ...over,
+      }
+      state.redDays = redNights
+      state.blueDays = blueNights
+      tables.guild_settings = row
+      api['/api/guild-settings'] = { settings: row }
+      tables.expansions = {
+        ...expansion, raid_days_per_week: 4, first_raid_day: redOne, second_raid_day: redTwo, third_raid_day: blueOne, fourth_raid_day: blueTwo,
+      }
+      tables.raid_events = WEEKS.flatMap(week => NIGHTS.map(night => ({
+        id: raidId(week, night), guild_id: 'guild-1', raid_date: toDateString(dateOf(week, night)),
+        is_skipped: false, is_bonus: false, raid_team_id: night < 4 ? 'red' : 'blue',
+      })))
+      tables.attendance_records = WEEKS.flatMap(week => made.map(night => mark('a', raidId(week, night), { status: 'attended' })))
+      tables.raid_team_members = [
+        { guild_id: 'guild-1', character_id: 'char-b', raid_team_id: 'blue', raid_teams: { raid_days_override: blueNights } },
+        { guild_id: 'guild-1', character_id: 'char-c', raid_team_id: 'red', raid_teams: { raid_days_override: redNights } },
+      ]
+      // What the bot and the addon read on top of that.
+      tables.guilds = [{
+        id: 'guild-1', name: 'Guild', active_expansion_id: 'exp-1', subscription_tier: state.tier, discord_server_id: 'discord-1', is_active: true,
+      }]
+      tables.characters = [{ id: 'char-a', name: 'Aldra', user_id: 'user-a', class: mage }]
+      tables.character_guild_memberships = [{
+        guild_id: 'guild-1', character_id: 'char-a', role: 'Member', is_active: true, joined_at: null,
+        characters: { id: 'char-a', name: 'Aldra', wow_classes: mage, spec: null },
+      }]
+      tables.loot_submissions = [{ ...list('a', 'Aldra'), guild_id: 'guild-1', loot_submission_items: [] }]
+      // Overview draws the score only for a raider with a list.
+      tables.loot_submission_items = [{
+        loot_item_id: 'item-1', rank: 50, slot: 1, submission: { id: 'list-a', character_id: 'char-a', guild_id: 'guild-1', status: 'approved' },
+      }]
+    }
+
+    const request = (url: string, authorization = '') => ({
+      url: `http://localhost${url}`, nextUrl: new URL(`http://localhost${url}`), headers: new Headers(authorization ? { authorization } : {}),
+    }) as never
+    /** One point for each raid the addon is told the raider made. */
+    const addonPoints = (attendance: Record<string, { records: { attended: boolean }[] }>) => attendance['char-a'].records.filter(record => record.attended).length
+    const readPage = async (Page: () => ReactNode, text: RegExp, team: string | null = null) => {
+      const { container, unmount } = render(<Page />)
+      if (team !== null) {
+        await waitFor(() => expect(screen.getByRole('combobox', { name: 'Team' })).toBeInTheDocument(), { timeout: 5000 })
+        fireEvent.change(screen.getByRole('combobox', { name: 'Team' }), { target: { value: team } })
+      }
+      await waitFor(() => expect(container.textContent).toMatch(text), { timeout: 5000 })
+      // The first answer can be replaced when the teams arrive.
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+      const points = Number(container.textContent!.match(text)?.[1])
+      unmount()
+      return points
+    }
+    const scores = async () => {
+      vi.stubEnv('BOT_API_KEY', 'key')
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      const pro = state.tier === 'pro'
+      const bot = pro && await (await getBotScore(request('/api/bot/score?discord_guild_id=discord-1&character_name=Aldra', 'Bot key'))).json()
+      const guildData = await (await getAddonGuildData(request('/api/addon/guild-data?guild_id=guild-1'))).json()
+      const { exportString } = await (await getAddonExport(request('/api/addon/export-string?guild_id=guild-1'))).json()
+      const exported = JSON.parse(inflateRawSync(Buffer.from(exportString.replace('LLP1:1:', ''), 'base64')).toString())
+      return {
+        overview: await readPage(DashboardContent, /Standing \d+: attendance (\d+) of 20/),
+        ...Object.fromEntries(await (pro ? ['', 'red', 'blue'] : [null]).reduce<Promise<[string, number][]>>(async (read, team) => [
+          ...await read,
+          // List rank 50 plus attendance.
+          [`loot rankings ${team ?? ''}`.trim(), await readPage(MasterSheetContent, /Aldra(\d+)\.00/, team) - 50],
+        ], Promise.resolve([]))),
+        attendance: await readPage(AttendanceContent, /AldraMember(\d+)\.00/, pro ? '' : null),
+        ...(pro && { bot: bot.attendance.score }),
+        'addon sync': addonPoints(guildData.attendance),
+        'addon string': addonPoints(exported.attendance),
+      }
+    }
+
+    it.each([
+      ['every Red raid', [0, 2], 2, 8],
+      ['a raid from each team', [0, 4], 2, 8],
+      ['three raids a week', [0, 2, 4], 2, 12],
+      ['one raid a week', [0], 2, 4],
+      ['every Red raid, with the setting blank', [0, 2], null, 8],
+    ])('gives the same points everywhere for %s', async (_name, made, minimum, points) => {
+      set(made, minimum)
+      const all = await scores()
+      expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+    }, 60_000)
+
+    it('gives the same points everywhere in a Free guild that kept its teams', async () => {
+      state.tier = 'free'
+      set([0, 2], 2)
+      const all = await scores()
+      expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 8])))
+    }, 60_000)
+
+    it("goes by the busiest team's own raid days", async () => {
+      set([0, 2], 2)
+      state.blueDays = { raid_days_per_week: 3, first_raid_day: blueOne, second_raid_day: blueTwo, third_raid_day: redOne }
+      const all = await scores()
+      expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 12])))
+    }, 60_000)
   })
 })

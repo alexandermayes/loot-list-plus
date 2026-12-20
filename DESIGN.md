@@ -204,7 +204,8 @@ which `token-contrast.test.ts` measures on the status tints they sit on.
 
 Poppins (`--font-poppins`) carries every weight of UI text, from body copy through the display
 headings. Friz Quadrata (`--font-wow`) is loaded by `localFont` from `public/fonts/FrizQuadrata.woff`
-and reserved for class and faction identity moments through the `font-wow` utility. Figtree
+and reserved, through the `font-wow` utility, for class and faction identity moments and for the one
+highlighted word or guild name in the headline beside painted art (see Painted art). Figtree
 (`--font-tabular`) is applied only by the `.tabular-nums` rule, chosen for zero glyph-advance
 jitter across weights so tabular figures line up; a bare `td`/`th` gets tabular alignment but
 not the Figtree face, since the shared tabular-numerals rule carries no `font-family` on those
@@ -345,6 +346,24 @@ under 4.5:1.
 **Skeleton counts are coupled, not independent.** `components/ui/skeletons.tsx`'s placeholder
 counts track the real layouts they stand in for; a skeleton's count drifts when the screen it
 precedes changes shape, and needs updating alongside it.
+
+### Painted art
+
+`PaintedArt` and `ArtStage` (`components/ui/painted-art.tsx`) bring the getlootlist.com look into
+the app: one gnome raider, one orc officer and one dwarf guard, painted in the style of the landing
+hero. They wear the LootList+ emblem, not Horde or Alliance colours. The files are transparent WebP
+in `public/images/app/`, at most 800px on the long side.
+
+- Use them for moments: a welcome, an announcement, a screen that is really empty, or an officers
+  only screen (`EmptyState` takes an `art` name in place of `icon`).
+- Never beside data, on an error, or when a search or filter matched nothing. Those keep the icon.
+- The setup guide and the expansion screens have their own set: step items in `public/images/setup/`,
+  and a boss and a backdrop for each expansion in `public/images/expansions/art/`, read through
+  `getExpansionVisuals`. Backdrops are dark and out of focus, so text stays clear. Bosses face left,
+  towards the text, so they go on the right.
+- The picture is decoration with an empty `alt`; the heading says what happened.
+- `ArtStage` puts still light and rays behind the art in a dialog. Only the art moves, and only when
+  the step changes.
 
 ### Motion
 

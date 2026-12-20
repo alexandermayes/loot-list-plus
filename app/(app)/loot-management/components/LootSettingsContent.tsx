@@ -1387,7 +1387,7 @@ export default function LootSettingsContent({
       <Heading level={1}>Loot Management</Heading>
       <p className="text-muted-foreground mt-1 text-base">
         {viewMode === 'items'
-          ? 'Manage loot items and configure classifications'
+          ? 'Loot items and how each one is classified'
           : viewMode === 'donations'
             ? 'Log bank donations and credit raiders'
             : 'Set role, class and individual raider priorities'}
@@ -1798,7 +1798,7 @@ export default function LootSettingsContent({
           <EmptyState
             icon={Search01Icon}
             title="No items found"
-            description="No items match your filters. Try broadening your search."
+            description="No items match your filters. Try a wider search."
             size="default"
           />
         )}

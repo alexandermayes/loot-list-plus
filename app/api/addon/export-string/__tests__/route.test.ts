@@ -80,13 +80,13 @@ interface LootSubmissionRow {
 interface Fixture {
   guilds: Array<{ id: string; name: string; active_expansion_id: string | null }>
   guild_settings: Array<{ guild_id: string; [column: string]: unknown }>
-  expansions: Array<{ id: string; name: string; current_phase: number }>
+  expansions: Array<{ id: string; name: string; current_phase: number; [scheduleColumn: string]: unknown }>
   raid_tiers: RaidTierRow[]
   character_guild_memberships: MembershipRow[]
   loot_items: LootItemRow[]
   loot_submissions: LootSubmissionRow[]
   blp_tracking: Array<{ guild_id: string; character_id: string; loot_item_id: string; times_passed: number }>
-  raid_events: Array<{ guild_id: string; id: string; raid_date: string; raid_team_id: string | null; is_bonus: boolean }>
+  raid_events: Array<{ guild_id: string; id: string; raid_date: string; raid_team_id: string | null; is_bonus: boolean; is_skipped?: boolean }>
   guild_item_priorities: Array<{
     guild_id: string
     raid_tier_id: string
@@ -97,7 +97,8 @@ interface Fixture {
     priority_bonuses?: unknown
   }>
   attendance_records: Array<{ raid_event_id: string; character_id: string }>
-  raid_team_members: Array<{ guild_id: string; character_id: string; raid_team_id: string }>
+  raid_team_members: Array<{ guild_id: string; character_id: string; raid_team_id: string; raid_teams?: { raid_days_override: object | null } }>
+  raid_teams: Array<{ guild_id: string; raid_days_override: object | null }>
   /** FU-C of 261001-tv5: awards read for the receive skip. */
   loot_history?: Array<{ guild_id: string; character_id: string | null; loot_item: { wowhead_id: number } | null }>
   lootHistoryError?: boolean
@@ -119,6 +120,7 @@ const ALLOWED_TABLES = [
   'raid_events',
   'attendance_records',
   'raid_team_members',
+  'raid_teams',
   'loot_history',
 ]
 
@@ -136,6 +138,7 @@ function emptyFixture(): Fixture {
     guild_item_priorities: [],
     attendance_records: [],
     raid_team_members: [],
+    raid_teams: [],
   }
 }
 
@@ -176,7 +179,8 @@ function resolveRows(table: string, filters: Filter[], fixture: Fixture): unknow
           loot_items: { kind: fixture.loot_items.find(i => i.id === r.loot_item_id)?.kind ?? 'item' },
         }))
     case 'raid_events':
-      return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
+      return rows.filter((r: { guild_id: string; is_skipped?: boolean }) =>
+        r.guild_id === find('guild_id') && (find('is_skipped') === undefined || (r.is_skipped ?? false) === find('is_skipped')))
     case 'guild_item_priorities': {
       const tierIds = (find('raid_tier_id') as string[]) ?? []
       // The route embeds loot_items (kind); resolve it from the loot_items fixture.
@@ -194,6 +198,7 @@ function resolveRows(table: string, filters: Filter[], fixture: Fixture): unknow
       return rows.filter((r: { raid_event_id: string }) => ids.includes(r.raid_event_id))
     }
     case 'raid_team_members':
+    case 'raid_teams':
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
     case 'loot_history':
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
@@ -1042,6 +1047,53 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
     expect(attendance.three).toEqual({ totalRaids: 6, records: Array(6).fill(record) })
   })
 
+  it.each([
+    ['points-per-raid', 2], ['points-per-raid', null], ['linear', 2], ['linear', null],
+  ])('leaves out a raid the officers cancelled (%s, weekly minimum %s)', async (attendance_type, minimum) => {
+    const fixture = baseFixture()
+    fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, attendance_type, weekly_attendance_minimum: minimum }]
+    fixture.raid_events = [0, 1, 2, 5, 6, 7].map(day => ({ guild_id: GUILD_ID, id: `ev${day}`, raid_date: raidDate(day), raid_team_id: null, is_bonus: false, is_skipped: day === 2 || day === 7 }))
+    fixture.attendance_records = [0, 1, 5, 6].map(day => ({ raid_event_id: `ev${day}`, character_id: 'two', attended: true, signed_up: true, status: 'attended' }))
+    use(fixture)
+    const res = await GET(request())
+    const { attendance } = decodePayload((await res.json()).exportString)
+    expect(attendance.two).toEqual({ totalRaids: 4, records: Array(4).fill({ signed_up: true, attended: true, no_call_no_show: false }) })
+  })
+
+  it.each([
+    ["the team's own two raid days", { raid_days_per_week: 2, first_raid_day: 4, second_raid_day: 5 }, 'red', 4],
+    ["the guild's three raid days", null, 'red', 6],
+    ['three raids in a guild with no teams', null, null, 6],
+  ])('sends a full week as %s', async (_name, raid_days_override, team, raids) => {
+    const fixture = baseFixture()
+    fixture.expansions = fixture.expansions.map(row => ({ ...row, raid_days_per_week: 3, first_raid_day: 4, second_raid_day: 5, third_raid_day: 6 }))
+    fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, attendance_type: 'points-per-raid', weekly_attendance_minimum: 2, raid_days_per_week: 1, first_raid_day: 1 }]
+    if (team) fixture.raid_team_members = [{ guild_id: GUILD_ID, character_id: 'two', raid_team_id: team, raid_teams: { raid_days_override } }]
+    fixture.raid_events = [0, 1, 2, 5, 6, 7].map(day => ({ guild_id: GUILD_ID, id: `ev${day}`, raid_date: raidDate(day), raid_team_id: team, is_bonus: day === 2 || day === 7 }))
+    fixture.attendance_records = [0, 1, 5, 6].map(day => ({ raid_event_id: `ev${day}`, character_id: 'two', attended: true, signed_up: true, status: 'attended' }))
+    use(fixture)
+    const res = await GET(request())
+    const { attendance } = decodePayload((await res.json()).exportString)
+    expect(attendance.two.records).toHaveLength(raids)
+  })
+
+  it.each([
+    ['two raids, when no team raids more', [{ raid_days_per_week: 1 }, { raid_days_per_week: 2 }], 4],
+    ["three raids, when a team follows the guild's three raid days", [{ raid_days_per_week: 2 }, null], 6],
+  ])('sends a full week for a raider on no team as %s', async (_name, overrides, raids) => {
+    const fixture = baseFixture()
+    fixture.expansions = fixture.expansions.map(row => ({ ...row, raid_days_per_week: 3, first_raid_day: 4, second_raid_day: 5, third_raid_day: 6 }))
+    fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, attendance_type: 'points-per-raid', weekly_attendance_minimum: 2 }]
+    // Teams nobody is on, and another guild's, which must not count.
+    fixture.raid_teams = [...overrides.map(raid_days_override => ({ guild_id: GUILD_ID, raid_days_override })), { guild_id: 'g2', raid_days_override: { raid_days_per_week: 5 } }]
+    fixture.raid_events = [0, 1, 2, 5, 6, 7].map(day => ({ guild_id: GUILD_ID, id: `ev${day}`, raid_date: raidDate(day), raid_team_id: day === 2 || day === 7 ? 'blue' : 'red', is_bonus: false }))
+    fixture.attendance_records = [0, 1, 5, 6].map(day => ({ raid_event_id: `ev${day}`, character_id: 'two', attended: true, signed_up: true, status: 'attended' }))
+    use(fixture)
+    const res = await GET(request())
+    const { attendance } = decodePayload((await res.json()).exportString)
+    expect(attendance.two.records).toHaveLength(raids)
+  })
+
   it('P3 builds members[].items from all 1001 approved loot_submissions', async () => {
     const fixture = baseFixture()
     // 1000 active raiders (the bounded membership read is one guild's registered
@@ -1241,6 +1293,7 @@ describe('FIX-02: every read that fails answers 500 (owner decisions 7 and 8)', 
     'raid_events',
     'attendance_records',
     'raid_team_members',
+    'raid_teams',
     'loot_history',
   ]
 

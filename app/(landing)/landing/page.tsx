@@ -22,13 +22,13 @@ function getRecentFeatures(): string {
 
 export const metadata: Metadata = {
   title: { absolute: 'Loot Lists, Attendance & Loot Score Tracking | LootList+' },
-  description: 'Rank loot lists, track attendance, and calculate transparent item priority for your World of Warcraft guild. Create your guild free with Discord.',
+  description: 'Rank loot lists, track attendance, and see who has priority on each item for your World of Warcraft guild. Create your guild free with Discord.',
   alternates: {
     canonical: 'https://www.getlootlist.com',
   },
   openGraph: {
     title: 'LootList+ - Loot Management for World of Warcraft Guilds',
-    description: 'LootList+ is a transparent loot management system for World of Warcraft guilds. Track attendance, manage priority lists, and streamline loot distribution.',
+    description: 'LootList+ is loot management for World of Warcraft guilds. Raiders rank what they want, attendance counts, and everyone can see who is next for each item.',
     url: 'https://www.getlootlist.com',
     siteName: 'LootList+',
     locale: 'en_US',
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'LootList+ - Loot Management for World of Warcraft Guilds',
-    description: 'A transparent loot management system for World of Warcraft guilds.',
+    description: 'Loot management for World of Warcraft guilds. Raiders rank what they want, and everyone can see who is next for each item.',
     images: ['https://www.getlootlist.com/og-image.jpg'],
   },
 }

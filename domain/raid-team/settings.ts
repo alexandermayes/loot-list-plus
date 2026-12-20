@@ -91,6 +91,28 @@ export function resolveRaidDays(
     .filter((d): d is number => d != null)
 }
 
+/** How many days a week a team raids: its own raid days over the guild's. */
+export function countTeamRaidDays(
+  guildSettings: RaidDaySettings,
+  teamOverride: RaidDaysOverride | null | undefined
+): number {
+  return resolveRaidDays(guildSettings, teamOverride).length || guildSettings.raid_days_per_week
+}
+
+/**
+ * How many days a week the busiest of the guild's teams raids. A raider on no
+ * team can join any team's raids, but a full week is never more of them than
+ * one team runs. Undefined when the guild has no teams, which sets no limit.
+ * Pass every team the guild has, whichever one a page shows.
+ */
+export function countBusiestTeamRaidDays(
+  guildSettings: RaidDaySettings,
+  teams: ReadonlyArray<{ raid_days_override?: RaidDaysOverride | null }>
+): number | undefined {
+  if (teams.length === 0) return undefined
+  return Math.max(...teams.map(team => countTeamRaidDays(guildSettings, team.raid_days_override)))
+}
+
 /**
  * Resolve the full raid day settings object (for UI display).
  */

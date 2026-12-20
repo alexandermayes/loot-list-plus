@@ -102,6 +102,65 @@ describe('a weekly minimum of 2, with 3 raids a week', () => {
   })
 })
 
+describe('an excused raid', () => {
+  const excused = { attended: false, signed_up: false, is_excused: true }
+  const places = [0, 1, 2]
+
+  // One raid made, one excused and one skipped, with the excused raid on each night of the week in turn.
+  it.each(['linear', 'breakpoint'] as const)('does not make up for a skipped one (%s)', attendance_type => {
+    for (const place of places) {
+      for (const over of [{}, { weeklyAttendanceCap: 3 }]) {
+        const records = WEEKS.flatMap(week => [mark(week[place], excused), mark(week[(place + 1) % 3])])
+        expect(scored(records, { attendance_type, weekly_attendance_minimum: 2 }, over)).toMatchObject({ score: 6, raidsAttended: 4, raidsInWindow: 8 })
+      }
+    }
+  })
+
+  it('leaves a week with skipped raids in the total', () => {
+    const records = [mark(WEEKS[0][2], excused), ...WEEKS.slice(1).flat().map(date => mark(date))]
+    expect(scored(records, { attendance_type: 'linear', weekly_attendance_minimum: 1 })).toMatchObject({ score: 9.818181818181818 })
+  })
+
+  it('lowers what the week asks for when too few raids are left', () => {
+    const records = WEEKS.flatMap(([first, ...rest]) => [mark(first), ...rest.map(date => mark(date, excused))])
+    expect(scored(records, { attendance_type: 'linear', weekly_attendance_minimum: 2 }).score).toBe(12)
+  })
+})
+
+describe('points per raid', () => {
+  const points = { attendance_type: 'points-per-raid', weekly_attendance_minimum: 2 } as const
+
+  it('shows every raid the raider made, and leaves out only the ones a full week did not need', () => {
+    const made = [WEEKS[0], WEEKS[1], WEEKS[2].slice(0, 2), WEEKS[3].slice(0, 1)].flat()
+    const result = scored(made.map(date => mark(date)), points)
+    // Three full weeks and 1 of 3 raids.
+    expect(result).toMatchObject({ score: 10, raidsAttended: 9, raidsInWindow: 11 })
+    expect(result.countedEventIds?.slice().sort()).toEqual([...WEEKS[0], ...WEEKS[1], ...WEEKS[2].slice(0, 2), ...WEEKS[3]])
+  })
+
+  it('never pays a week less than the raids made in it, fill-ins included', () => {
+    const [[own, ...others], busy] = WEEKS
+    const result = scored([own, busy[0], busy[1]].map(date => mark(date)), { ...points, signup_weight: 0 }, {
+      raidEvents: [own, ...busy].map(raid),
+      weeklyAttendanceCap: 3,
+      fillInEvents: others.map(date => ({ id: `other-${date}`, raid_date: date })),
+      fillInRecords: others.map(date => ({ raid_event_id: `other-${date}`, attended: true })),
+    })
+    // 1 raid and 2 fill-ins, then 2 of 3 raids.
+    expect(result.score).toBe(6)
+  })
+
+  it("pays a full week for the team's raid days, not for a bonus raid the raider missed", () => {
+    for (const over of [{ teamRaidDays: 2 }, { teamRaidDays: 2, weeklyAttendanceCap: 2 }]) {
+      expect(scored(attended(2), points, over).score).toBe(8)
+    }
+    expect(scored(attended(2), points, { teamRaidDays: 3 }).score).toBe(12)
+    // A bonus raid the raider made still counts where it did without the setting.
+    expect(scored(attended(3), points, { teamRaidDays: 2 }).score).toBe(12)
+    expect(scored(attended(3), { ...points, weekly_attendance_minimum: null }, { teamRaidDays: 2 }).score).toBe(12)
+  })
+})
+
 describe('a weekly minimum never costs a raider', () => {
   it('credit for raiding more than the minimum', () => {
     const config = { attendance_type: 'points-per-raid', weekly_attendance_minimum: 1, max_attendance_bonus: 20 } as const
@@ -160,6 +219,7 @@ describe('a weekly minimum never costs a raider', () => {
         raidEvents: dates.map(raid),
         weekResetDay: pick([0, 1, 2, 3, 4, 5, 6]),
         newMemberMode: 'minimum_gate',
+        teamRaidDays: pick([undefined, 1, 2, 3, 4]),
         ...(random() < 0.5 && {
           weeklyAttendanceCap: pick([1, 2, 3, 4]),
           fillInEvents: fillIns.map(date => ({ id: `other-${date}`, raid_date: date })),
@@ -180,6 +240,11 @@ describe('a weekly minimum never costs a raider', () => {
       expect(withMinimum.score).toBeGreaterThanOrEqual(blank.score)
       expect(withMinimum.score).toBeLessThanOrEqual(config.max_attendance_bonus!)
       if (blank.isEligible) expect(withMinimum.isEligible).toBe(true)
+      expect(withMinimum.raidsInWindow).toBe(withMinimum.countedEventIds?.length)
+      // Points never hide a raid that was made, up to the raids shown.
+      if (config.attendance_type === 'points-per-raid') {
+        expect(withMinimum.raidsAttended).toBe(Math.min(blank.raidsAttended, withMinimum.raidsInWindow || Infinity))
+      }
       if (withMinimum.score > blank.score) higher++
     }
     expect(higher).toBeGreaterThan(500)

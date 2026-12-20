@@ -98,7 +98,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
     setError('')
 
     if (!description.trim()) {
-      setError('Please describe the bug or feedback')
+      setError('Describe the bug first')
       return
     }
 
@@ -150,7 +150,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                 </div>
                 <div>
                   <ModalTitle>Report a bug</ModalTitle>
-                  <ModalDescription>Help us improve LootList+</ModalDescription>
+                  <ModalDescription>Tell us what broke</ModalDescription>
                 </div>
               </div>
             </ModalHeader>
@@ -159,7 +159,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                 <HugeiconsIcon icon={SentIcon} size={32} className="text-success" />
               </div>
               <h4 className="text-18 font-semibold text-foreground mb-2">Thanks for your feedback!</h4>
-              <p className="text-14 text-muted-foreground">We&apos;ll look into this and get back to you if needed.</p>
+              <p className="text-14 text-muted-foreground">We&apos;ll look into it and get back to you if we need more.</p>
             </ModalBody>
           </>
         ) : (
@@ -171,7 +171,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                 </div>
                 <div>
                   <ModalTitle>Report a bug</ModalTitle>
-                  <ModalDescription>Help us improve LootList+</ModalDescription>
+                  <ModalDescription>Tell us what broke</ModalDescription>
                 </div>
               </div>
             </ModalHeader>
@@ -234,7 +234,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                   onChange={(e) => setDescription(e.target.value)}
                   rows={4}
                   variant="rounded"
-                  placeholder="Describe the bug or issue you encountered..."
+                  placeholder="What were you doing, and what happened?"
                   autoFocus
                 />
               </div>

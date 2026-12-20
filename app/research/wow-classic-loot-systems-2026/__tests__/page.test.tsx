@@ -267,7 +267,7 @@ describe('ResearchReportPage', () => {
       const { container } = render(<ResearchReportPage />)
       // Scoped to <article>: the generic bottom LandingCTA marketing
       // section (outside the article, unrelated to this report) carries
-      // its own H2 ("A better way to run loot.") that this count must not
+      // its own H2 ("Sort out your guild's loot.") that this count must not
       // include.
       const article = container.querySelector('article') as HTMLElement
       const h2s = within(article).getAllByRole('heading', { level: 2 })
