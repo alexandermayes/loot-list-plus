@@ -258,7 +258,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   if (!canManage) {
     return (
       <EmptyState
-        icon={GiftIcon}
+        art="guard"
         title="Officers only"
         description="Donations are logged by officers. Ask an officer if you contributed something to the bank."
         size="default"

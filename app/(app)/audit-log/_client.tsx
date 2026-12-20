@@ -664,6 +664,14 @@ export default function AuditLogPage() {
     setOffset(0)
   }, [tableFilter, actionFilter, debouncedSearch])
 
+  const isFiltered = Boolean(tableFilter || actionFilter || debouncedSearch)
+  const clearFilters = () => {
+    setTableFilter('')
+    setActionFilter('')
+    setSearch('')
+    setDebouncedSearch('')
+  }
+
   // Group logs by date
   const groupedLogs = useMemo(() => {
     const groups: { label: string; logs: AuditLog[] }[] = []
@@ -689,6 +697,7 @@ export default function AuditLogPage() {
       <div className="p-8">
         <EmptyState
           icon={Search01Icon}
+          art={!hasPermission('view_audit_log') ? 'guard' : undefined}
           title={!hasPermission('view_audit_log') ? 'Officers only' : 'Pro feature'}
           description={!hasPermission('view_audit_log') ? 'You need officer permissions to view audit logs.' : 'Audit log is available on the Pro plan.'}
         />
@@ -758,12 +767,24 @@ export default function AuditLogPage() {
       ) : loadFailed ? (
         <ErrorState message={AUDIT_LOAD_ERROR} onRetry={fetchLogs} size="lg" />
       ) : logs.length === 0 ? (
-        <EmptyState
-          icon={Search01Icon}
-          title="All quiet on the logs"
-          description={debouncedSearch ? 'No results matched your search.' : 'Activity shows up here when officers make changes.'}
-          size="lg"
-        />
+        isFiltered ? (
+          <EmptyState
+            icon={Search01Icon}
+            title="No changes match"
+            description={searchExhausted
+              ? 'Nothing in the log fits your search and filters.'
+              : 'Search covers recent entries only, and nothing there fits.'}
+            size="lg"
+            action={{ label: 'Clear filters', onClick: clearFilters }}
+          />
+        ) : (
+          <EmptyState
+            art="asleep"
+            title="All quiet on the logs"
+            description="Activity shows up here when officers make changes."
+            size="lg"
+          />
+        )
       ) : (
         <>
           {/* Stats bar */}
