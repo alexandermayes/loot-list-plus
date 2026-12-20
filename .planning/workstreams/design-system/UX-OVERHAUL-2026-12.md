@@ -366,6 +366,8 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Admin analytics, failed read | No blog data available, or nothing | Couldn't load blog data (funnel, traffic, revenue), with Retry |
 | Add results in the addon import | (no words while working) | Adding results… |
 | Raid import and sheet import, Import button while working | (spinner beside Import) | Importing… |
+| Loot Lists item picker, an item already on the list as often as it may be (GH #594) | (greyed out, cannot be picked) | On list (and it can be picked) |
+| Loot Lists, under each copy of an item listed too many times (GH #594) | (row tinted red, no words at the copy) | Listed too many times. Remove one copy |
 
 ## Loading pass, 2026-12-20
 
@@ -376,6 +378,12 @@ One loading system for the whole app (DESIGN.md, Components > Loading): one `Ske
 - Only the button that started an action is busy. Fixed where two buttons spun together: Expansion manager, Reject and Approve, Join guild, Guardian conversion, loot list Submit and resubmit, reserve run actions.
 - Failed is not empty: reserve runs, a reserve run and the admin analytics tabs now show an error with a retry instead of an empty state.
 - Checked in the browser on a temporary public route with placeholder keys: all 27 page skeletons at 320px with no sideways overflow and one loading region each; desktop dark and 390 light screenshots; busy and idle buttons measure the same width (114.9px). The pane emulates reduced motion, so the sweep itself was not seen; the still bones and fade were. Real signed-in pages and the hand-off on a slow network are still to check after merge.
+
+## Pick a listed item, 2026-12-20 (GH #594)
+
+A raider asked to pick an item that is already on their list instead of removing it first. The picker no longer greys it out: it shows "On list" and can be picked. The list then marks every copy of the duplicate the way the bracket errors mark theirs (red field, red row, a line under the field), and the existing "On your list too many times" banner names it. Copies are counted per spec group for tokens, so only the copies in the group that is over get marked (`copyLimitState().overLimitPositions`). Drafts still autosave, as with bracket errors; Submit stays off and the submit route still refuses the list (`validateItemCopyLimits`). Dragging from the unranked panel is unchanged: items at their limit stay out of it.
+
+Checked: focused Vitest (copy positions, picker, list marks), `npm run typecheck`, `npm run lint`, `npm test`. Not checked in the browser, since the dev server talks to production: the widths, themes, keyboard and zoom pass of the checklist is still to do after merge.
 
 ## Verification
 
