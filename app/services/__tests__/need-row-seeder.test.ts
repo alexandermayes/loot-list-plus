@@ -3,8 +3,6 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  flipTiersToDiscovery,
-  planDiscoveryFlip,
   planNeedRows,
   readNeedKeysByTier,
   seedNeedRows,
@@ -25,13 +23,11 @@ interface FakeOptions {
   existing?: StoredNeed[]
   readError?: string
   insertError?: string
-  updateError?: string
 }
 
 /**
- * Recording fake for loot_items (need-key read, bulk insert) and raid_tiers
- * (the one guarded update). Any delete or upsert throws, so a stray write fails
- * the scenario.
+ * Recording fake for loot_items (need-key read, bulk insert). Any update, delete
+ * or upsert throws, so a stray write fails the scenario.
  */
 function createFake(options: FakeOptions = {}) {
   const stored: StoredNeed[] = (options.existing ?? []).map(row => ({ ...row }))
@@ -40,7 +36,6 @@ function createFake(options: FakeOptions = {}) {
   function builder(table: string) {
     const filters: Array<[string, unknown]> = []
     let inFilter: { column: string; values: string[] } | null = null
-    let updateBody: unknown = null
     const b = {
       select(...args: unknown[]) {
         calls.push({ table, method: 'select', args })
@@ -81,8 +76,7 @@ function createFake(options: FakeOptions = {}) {
       },
       update(body: unknown) {
         calls.push({ table, method: 'update', args: [body] })
-        updateBody = body
-        return b
+        throw new Error('forbidden write: update')
       },
       delete() {
         calls.push({ table, method: 'delete', args: [] })
@@ -91,16 +85,6 @@ function createFake(options: FakeOptions = {}) {
       upsert() {
         calls.push({ table, method: 'upsert', args: [] })
         throw new Error('forbidden write: upsert')
-      },
-      then(
-        onFulfilled?: (value: { data: unknown; error: unknown }) => unknown,
-        onRejected?: (reason: unknown) => unknown
-      ) {
-        const result =
-          updateBody !== null && options.updateError
-            ? { data: null, error: { message: options.updateError } }
-            : { data: null, error: null }
-        return Promise.resolve(result).then(onFulfilled, onRejected)
       },
     }
     return b
@@ -283,47 +267,6 @@ describe('seedNeedRows', () => {
   })
 })
 
-describe('planDiscoveryFlip', () => {
-  it('[D-03] flips only Known tiers that hold no need rows', () => {
-    const flip = planDiscoveryFlip(
-      [
-        { id: 'known-empty', list_mode: 'known' },
-        { id: 'known-with-needs', list_mode: 'known' },
-        { id: 'already-discovery', list_mode: 'discovery' },
-      ],
-      new Map([['known-with-needs', new Set(['trinket.healing'])]])
-    )
-    expect(flip).toEqual(['known-empty'])
-  })
-})
-
-describe('flipTiersToDiscovery', () => {
-  it('does nothing for no tiers', async () => {
-    const fake = createFake()
-    await flipTiersToDiscovery(fake.supabase, [])
-    expect(fake.calls).toEqual([])
-  })
-
-  it('[D-05] updates list_mode to discovery filtered by id and current mode known', async () => {
-    const fake = createFake()
-
-    await flipTiersToDiscovery(fake.supabase, ['t1', 't2'])
-
-    expect(fake.calls).toEqual([
-      { table: 'raid_tiers', method: 'update', args: [{ list_mode: 'discovery' }] },
-      { table: 'raid_tiers', method: 'in', args: ['id', ['t1', 't2']] },
-      { table: 'raid_tiers', method: 'eq', args: ['list_mode', 'known'] },
-    ])
-  })
-
-  it('throws with context when the update fails', async () => {
-    const fake = createFake({ updateError: 'denied' })
-    await expect(flipTiersToDiscovery(fake.supabase, ['t1'])).rejects.toThrow(
-      'Failed to switch raid tiers to Discovery: denied'
-    )
-  })
-})
-
 describe('need-row-seeder source', () => {
   const source = readFileSync(join(process.cwd(), 'app/services/need-row-seeder.ts'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -333,9 +276,7 @@ describe('need-row-seeder source', () => {
     expect(source).toContain('needRowColumns(')
   })
 
-  it('[D-05] has exactly one update, which only sets list_mode to discovery, and no delete or upsert', () => {
-    expect(source.match(/\.update\(/g) ?? []).toHaveLength(1)
-    expect(source).toContain(".update({ list_mode: 'discovery' })")
-    expect(/\.(delete|upsert)\(/.test(source)).toBe(false)
+  it('only inserts: no update, delete or upsert', () => {
+    expect(/\.(update|delete|upsert)\(/.test(source)).toBe(false)
   })
 })
