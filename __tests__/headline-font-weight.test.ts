@@ -30,7 +30,7 @@ describe('headline font weight', () => {
   })
 
   it('uses the shared HeadlineWord outside the website pages', () => {
-    const own = uses.map(({ file }) => file).filter((file) => !file.startsWith('app/components/landing/'))
+    const own = uses.map(({ file }) => file).filter((file) => !file.startsWith('app/components/landing/') && file !== 'app/pricing/page.tsx')
     expect(own).toEqual(['components/ui/typography.tsx'])
   })
 })

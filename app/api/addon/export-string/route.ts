@@ -13,10 +13,8 @@ import type { Json } from '@/lib/database.types'
 import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
-import { ADDON_ATTENDANCE_COLUMNS, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { ADDON_ATTENDANCE_COLUMNS, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
-import { countBusiestTeamRaidDays } from '@/domain/raid-team/settings'
-import type { RaidDaysOverride } from '@/domain/raid-team/types'
 
 /**
  * GET /api/addon/export-string
@@ -293,16 +291,16 @@ export async function GET(request: NextRequest) {
       'raid_team_members',
       await supabase
         .from('raid_team_members')
-        .select('character_id, raid_team_id, raid_teams(raid_days_override)')
+        .select('character_id, raid_team_id, raid_teams(raid_days_override, schedule_history)')
         .eq('guild_id', guildId),
     )
     const guildTeams = readRowsOrThrow(
       'raid_teams',
       await supabase.from('raid_teams').select('raid_days_override').eq('guild_id', guildId),
-    ) as { raid_days_override: RaidDaysOverride | null }[]
+    )
     const guildRaidDays = pickScheduleSource(expansion, settings as RaidScheduleRow | null)
     const teams = teamsByCharacterId(teamMembers, guildRaidDays)
-    const noTeam = { id: null, raidDays: guildRaidDays ? countBusiestTeamRaidDays(guildRaidDays, guildTeams) : undefined }
+    const noTeam = raiderOnNoTeam(guildTeams, guildRaidDays)
 
     // Pre-build per-character attendance summary using resolveOwnedEvents so
     // the addon's in-game score preview matches the website. Each raider gets
@@ -324,9 +322,11 @@ export async function GET(request: NextRequest) {
     ])
     const allEvents = (raidEvents || []) as Array<{ id: string; raid_date: string; raid_team_id: string | null; is_bonus: boolean }>
     const attendanceByCharacter: Record<string, AddonAttendance> = {}
+    const markedRaidIds = new Set(attendanceRecords.flatMap(rec => rec.raid_event_id ?? []))
     for (const cid of characterIds) {
       attendanceByCharacter[cid] = summarizeAddonAttendance({
         events: allEvents,
+        markedRaidIds,
         records: recordsByCharacter.get(cid) ?? [],
         team: teams.get(cid) ?? noTeam,
         settings,

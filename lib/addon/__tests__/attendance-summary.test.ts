@@ -12,6 +12,7 @@ describe('summarizeAddonAttendance', () => {
     const plain = { signed_up: true, attended: true, status: 'attended', was_late: false, was_benched: false, is_excused: false, points_override: null }
     const summary = summarizeAddonAttendance({
       events,
+      markedRaidIds: new Set(events.map(event => event.id)),
       team: undefined,
       settings,
       records: [

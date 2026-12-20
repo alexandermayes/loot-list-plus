@@ -232,6 +232,12 @@ export interface AttendanceInput {
    *    whichever team ran it, preferring the one they are marked on.
    */
   raiderTeamId?: string | null
+  /**
+   * Raids held on nights the raider's team has since moved away from
+   * (findOldNightRaids, only those someone is marked on). They count although
+   * they are off the team's raid days now.
+   */
+  oldNightRaidIds?: ReadonlySet<string>
 }
 
 /** Result from computeAttendance() */

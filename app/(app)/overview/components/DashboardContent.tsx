@@ -61,6 +61,8 @@ import { hasFeature } from '@/domain/guild/feature-flags'
 import type { RaidTeam } from '@/domain/raid-team/types'
 import type { Tables } from '@/lib/database.types'
 import { countBusiestTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
+import { findOldNightRaids } from '@/domain/raid-team/old-nights'
+import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
 import { paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
 import { isActiveCompetitor, buildItemCompetition } from '@/domain/loot/item-competition'
@@ -476,7 +478,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
   }>>([])
 
   // Team membership for the active character (Pro guilds only)
-  const [characterTeams, setCharacterTeams] = useState<Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override'>[]>([])
+  const [characterTeams, setCharacterTeams] = useState<Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override' | 'schedule_history'>[]>([])
   const [teamCharacterIds, setTeamCharacterIds] = useState<Set<string> | null>(null)
   // The character and guild whose teams are read, which may be none.
   const teamsReadFor = useRef<string | null>(null)
@@ -501,14 +503,14 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
     let cancelled = false
     supabase
       .from('raid_team_members')
-      .select('raid_team_id, raid_teams (id, name, color_hex, raid_days_override, rolling_weeks_override)')
+      .select('raid_team_id, raid_teams (id, name, color_hex, raid_days_override, rolling_weeks_override, schedule_history)')
       .eq('character_id', activeCharacter.id)
       .eq('guild_id', activeGuild.id)
       .then(({ data }: { data: Array<{ raid_teams: unknown }> | null }) => {
         if (!cancelled && data) {
           const teams = data
             .map(m => m.raid_teams)
-            .filter(Boolean) as Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override'>[]
+            .filter(Boolean) as Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override' | 'schedule_history'>[]
           teamsReadFor.current = `${activeGuild.id}:${activeCharacter.id}`
           setCharacterTeams(teams)
         }
@@ -1087,6 +1089,16 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             (e: { raid_date: string }) => e.raid_date >= actualPeriodStartStr
           )
 
+          // Raids the team held before it changed its nights. They still count.
+          const oldNightRaidIds = activeTeam
+            ? await readMarkedRaidIds(supabase, findOldNightRaids(raidEventsData, {
+                id: activeTeam.id, raidDays, history: activeTeam.schedule_history,
+              })).catch(error => {
+                console.error("Error loading raids on the team's old nights:", error)
+                return undefined
+              })
+            : undefined
+
           // Fetch ALL character attendance records (guild-wide, not just team
           // events) so we can detect fill-in attendance on other teams'.
           // Paginated — a 3-year+ raider attending all raids crosses 1000 rows,
@@ -1147,6 +1159,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
             raiderTeamId,
             teamRaidDays: raiderTeamId ? raidDaysPerWeek : busiestTeamRaidDays,
+            oldNightRaidIds,
           })
 
           attendanceScore = attendanceResult.score
@@ -1162,7 +1175,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             for (const r of teamRecords) recordByEvent.set(r.raid_event_id, r)
 
             // The same raids the score picks from: the right raid days, one per night.
-            const onRaidDays = filterByRaidDay(raidEventsData as RaidEvent[], raidDays, teamRecords, raiderTeamId)
+            const onRaidDays = filterByRaidDay(raidEventsData as RaidEvent[], raidDays, teamRecords, raiderTeamId, oldNightRaidIds)
 
             missedRaids = resolveOwnedEvents(onRaidDays, teamRecords, raiderTeamId)
               .filter(e => {

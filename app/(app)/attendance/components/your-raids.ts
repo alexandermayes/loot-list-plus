@@ -35,17 +35,22 @@ interface Raid {
 
 /**
  * The raids one raider is expected at. On a team: that team's raids and raids
- * with no team. On no team: one raid a night, whichever team ran it. Another
- * team's raid outside the guild's raid days only counts if they are marked on it.
+ * with no team, on the team's raid days. On no team: one raid a night, whichever
+ * team ran it. Another team's raid outside the guild's raid days only counts if
+ * they are marked on it.
+ *
+ * `raidDays` are the team's, or the guild's for a raider on no team. Empty keeps every day.
+ * `oldNightRaidIds` are raids the team held before it changed its nights.
  */
 export function raidsOwed<R extends Raid>(
   raids: R[],
   records: Parameters<typeof resolveOwnedEvents>[1],
   raidTeamId: string | null,
   raidDays: number[],
+  oldNightRaidIds?: ReadonlySet<string>,
 ): R[] {
-  if (raidTeamId) return raids.filter(raid => raid.raid_team_id == null || raid.raid_team_id === raidTeamId)
-  const onRaidDay = new Set(filterByRaidDay(raids, raidDays, records, null))
+  const onRaidDay = new Set(filterByRaidDay(raids, raidDays, records, raidTeamId, oldNightRaidIds))
+  if (raidTeamId) return raids.filter(raid => onRaidDay.has(raid) && (raid.raid_team_id == null || raid.raid_team_id === raidTeamId))
   return resolveOwnedEvents(raids.filter(raid => raid.raid_team_id == null || onRaidDay.has(raid)), records, null)
 }
 
