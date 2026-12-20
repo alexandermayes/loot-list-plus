@@ -1,136 +1,61 @@
 'use client'
 
 import { useState, useEffect, useCallback, useId } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { useGuildContext } from '@/app/contexts/GuildContext'
-import { getGuildGame, type RaidTierStatus } from '@/domain/expansion/game'
+import { FOREVER_EXPANSION_NAME, getGuildGame, type RaidTierStatus } from '@/domain/expansion/game'
+import { getExpansionVisuals } from '@/utils/expansionVisuals'
 import { GuildIcon } from '@/app/components/GuildIcon'
+import { Scene } from '@/app/components/Scene'
 import { Button } from '@/components/ui/button'
 import { HugeiconsIcon } from '@hugeicons/react'
-import type { IconSvgElement } from '@hugeicons/react'
 import {
   Tick02Icon,
   Clock01Icon,
-  UserGroupIcon,
-  Calendar03Icon,
-  Task01Icon,
-  Award01Icon,
   ArrowRight01Icon,
   Cancel01Icon,
-  UserIcon,
-  Globe02Icon,
-  SparklesIcon,
 } from '@hugeicons/core-free-icons'
 import { Card } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { foreverRaidsForTierNames } from '@/data/expansions/forever/lookup'
+import { cn } from '@/lib/utils'
 
-// D-04: the only new visible string this plan adds. A Forever guild's
-// "submissions" and "raid" steps show this instead of becoming clickable
-// until the guild has a raid turned on.
+// D-04: a Forever guild's "submissions" and "raid" steps show this instead of
+// an action until the guild has a raid turned on.
 const FOREVER_WAITING_NOTE = 'Needs a raid turned on'
 
-// D-03, Hard Constraint 2: PROPOSED copy for the Forever raid list, awaiting
-// owner sign-off before the PR merges. No em dashes. If the owner changes a
-// string, only these constants and their test assertions change.
-const FOREVER_RAIDS_HEADING = 'Your raids'
-const FOREVER_UNCONFIRMED_BADGE = 'Unconfirmed'
-const FOREVER_PROVISIONAL_NOTE = 'Boss names are confirmed when the raid opens.'
-const FOREVER_NO_BOSSES_NOTE = 'Bosses to be announced'
-const FOREVER_SHARED_OPENS_PREFIX = 'Raids open'
-const FOREVER_RAID_OPENS_PREFIX = 'Opens'
-const raidSizeLabel = (size: number) => `${size}-player`
-
-// D-06: the manifest stores a plain calendar date, so it is parsed as
-// midnight UTC and formatted in UTC. A local-time format would show the
-// previous day west of UTC.
-function formatOpensOn(isoDate: string): string {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${isoDate}T00:00:00Z`))
+// Each step is a piece of gear: grey until the step is done, in colour after.
+// The art was painted for this guide in the landing page's style. It is
+// decoration, so it is always hidden from screen readers and the step's title
+// carries the meaning. The "raid" step shows a boss from the guild's own game.
+const SETUP_ART = '/images/setup'
+const STEP_ART: Record<string, string> = {
+  character: `${SETUP_ART}/helm.webp`,
+  expansion: `${SETUP_ART}/portal.webp`,
+  invite: `${SETUP_ART}/horn.webp`,
+  schedule: `${SETUP_ART}/hourglass.webp`,
+  submissions: `${SETUP_ART}/loot-list.webp`,
 }
+const CELEBRATION_ART = `${SETUP_ART}/raid-party.webp`
 
-// An opening date is only news until it passes: "Raids open Dec 9" reads as
-// wrong from Dec 10 on. ISO dates compare correctly as strings.
-function upcomingOpensOn(isoDate: string | null): string | null {
-  const todayUtc = new Date().toISOString().slice(0, 10)
-  return isoDate !== null && isoDate >= todayUtc ? isoDate : null
-}
+// Until a guild has an expansion: a guild hall, and the dragon every raider knows.
+const NEUTRAL_SCENE = `${SETUP_ART}/guild-hall.webp`
+const NEUTRAL_BOSS = getExpansionVisuals('Cataclysm').bossUrl!
 
-// D-01, D-02, D-07: bosses are manifest-only, so each guild tier name is
-// resolved to its manifest raid here. Only manifest strings are rendered; the
-// tier names are used for matching and never displayed.
-function ForeverRaidList({ tierNames }: { tierNames: readonly string[] }) {
-  const headingId = useId()
-  const matches = foreverRaidsForTierNames(tierNames)
-  if (matches.length === 0) return null
-
-  const firstOpensOn = matches[0].raid.opens_on
-  const allOpenTogether = matches.every(({ raid }) => raid.opens_on === firstOpensOn)
-  const sharedOpensOn = allOpenTogether ? upcomingOpensOn(firstOpensOn) : null
-
+function StepArt({ src, sizes, className, eager }: { src: string; sizes: string; className?: string; eager?: boolean }) {
   return (
-    <section aria-labelledby={headingId} className="border-t border-border px-5 pt-4 pb-5">
-      <h3 id={headingId} className="text-13 font-semibold text-foreground">
-        {FOREVER_RAIDS_HEADING}
-      </h3>
-      {sharedOpensOn && (
-        <p className="text-12 text-muted-foreground mt-0.5">
-          {`${FOREVER_SHARED_OPENS_PREFIX} ${formatOpensOn(sharedOpensOn)}`}
-        </p>
-      )}
-      <ul className="mt-3 space-y-4">
-        {matches.map(({ raid, index }) => {
-          const hasProvisional = raid.bosses.some(boss => boss.verification === 'provisional')
-          const ownOpensOn = allOpenTogether ? null : upcomingOpensOn(raid.opens_on)
-          return (
-            <li key={index}>
-              <div className="flex items-baseline gap-2">
-                <span className="text-13 font-medium text-foreground">{raid.name}</span>
-                <span className="text-11 text-muted-foreground">{raidSizeLabel(raid.size)}</span>
-              </div>
-              {ownOpensOn && (
-                <p className="text-11 text-muted-foreground">
-                  {`${FOREVER_RAID_OPENS_PREFIX} ${formatOpensOn(ownOpensOn)}`}
-                </p>
-              )}
-              {raid.bosses.length === 0 ? (
-                <p className="text-11 text-muted-foreground mt-1">{FOREVER_NO_BOSSES_NOTE}</p>
-              ) : (
-                <>
-                  <ul className="mt-1 space-y-1">
-                    {raid.bosses.map(boss => (
-                      <li key={boss.key} className="flex items-center gap-2">
-                        <span className="text-12 text-foreground-secondary">{boss.name}</span>
-                        {boss.verification === 'provisional' && (
-                          <Badge variant="outline" className="px-1.5 py-0 text-11 font-medium">
-                            {FOREVER_UNCONFIRMED_BADGE}
-                          </Badge>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                  {hasProvisional && (
-                    <p className="text-11 text-muted-foreground mt-1.5">{FOREVER_PROVISIONAL_NOTE}</p>
-                  )}
-                </>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </section>
+    <span aria-hidden="true" className={cn('relative block', className)}>
+      <Image src={src} alt="" fill sizes={sizes} loading={eager ? 'eager' : undefined} className="object-contain" />
+    </span>
   )
 }
+
+const SCENE_SIZES = '(min-width: 1024px) 1000px, 100vw'
 
 interface SetupStep {
   id: string
   title: string
   description: string
-  icon: IconSvgElement
   complete: boolean
   href: string
   cta: string
@@ -144,23 +69,23 @@ interface SetupGuideProps {
   guildIconUrl?: string | null
   hasExpansion: boolean
   raidTierStatus?: RaidTierStatus
-  // Names of the guild's active raid tiers, from DashboardContent's existing
-  // raid_tiers query. Used only by the Forever raid list.
-  raidTierNames?: string[]
 }
 
-export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, raidTierStatus = 'available', raidTierNames = [] }: SetupGuideProps) {
+export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, raidTierStatus = 'available' }: SetupGuideProps) {
   const router = useRouter()
   const supabase = createClient()
-  const { activeCharacter, activeGuild } = useGuildContext()
+  const { activeCharacter, activeGuild, currentExpansion } = useGuildContext()
   const isForeverGuild = getGuildGame(activeGuild) === 'forever'
+  const expansionName = isForeverGuild ? FOREVER_EXPANSION_NAME : currentExpansion?.expansion_name
+  const visuals = expansionName ? getExpansionVisuals(expansionName) : null
+  const sceneSrc = visuals?.sceneUrl ?? NEUTRAL_SCENE
+  const artFor = (stepId: string) => STEP_ART[stepId] ?? visuals?.bossUrl ?? NEUTRAL_BOSS
   const [dismissed, setDismissed] = useState(false)
   const [steps, setSteps] = useState<SetupStep[]>([])
   const [loading, setLoading] = useState(true)
   const [celebrating, setCelebrating] = useState(false)
-  // undefined means "follow the current step"; a string or null means the
-  // user explicitly expanded or collapsed a row.
-  const [expandedStep, setExpandedStep] = useState<string | null | undefined>(undefined)
+  // null means "follow the current step".
+  const [pickedStepId, setPickedStepId] = useState<string | null>(null)
   const headingId = useId()
 
   // D-03: while a Forever guild's raid tiers are still loading, the early
@@ -216,7 +141,6 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           id: 'character',
           title: 'Create your character',
           description: 'Add your main so your guild knows who you are.',
-          icon: UserIcon,
           complete: hasCharacter,
           href: '/characters/manage',
           cta: 'Add character',
@@ -225,7 +149,6 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           id: 'expansion',
           title: 'Choose your expansion',
           description: 'Pick which expansion your guild is raiding so loot tables load.',
-          icon: Globe02Icon,
           complete: hasExpansion,
           href: '/guild-settings',
           cta: 'Set expansion',
@@ -236,7 +159,6 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           description: hasInviteCode && !hasMembers
             ? 'Invite code created. Share it to get your guildies in.'
             : 'Create an invite link so your raiders can join.',
-          icon: UserGroupIcon,
           complete: hasMembers,
           href: '/guild-settings',
           cta: hasInviteCode ? 'Share invite' : 'Create invite',
@@ -245,7 +167,6 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           id: 'schedule',
           title: 'Set your raid schedule',
           description: 'Tell us which days you raid so attendance tracks automatically.',
-          icon: Calendar03Icon,
           complete: hasRaidSchedule,
           href: '/guild-settings',
           cta: 'Set raid days',
@@ -254,7 +175,6 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           id: 'submissions',
           title: 'Get your first loot lists',
           description: 'Once raiders join, they rank items and submit for your review.',
-          icon: Task01Icon,
           complete: hasSubmissions,
           href: '/loot-submissions',
           cta: 'View submissions',
@@ -263,7 +183,6 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           id: 'raid',
           title: 'Log your first raid',
           description: 'After raid night, log attendance to start building scores.',
-          icon: Award01Icon,
           complete: hasRaids,
           href: '/raid-tracking',
           cta: 'Log a raid',
@@ -329,7 +248,8 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
 
   const currentStep = steps.find(s => !s.complete && !isWaitingStep(s))
   const currentStepId = currentStep?.id ?? null
-  const expandedId = expandedStep === undefined ? currentStepId : expandedStep
+  // With nothing left but waiting steps, the first of those is shown.
+  const shownStep = steps.find(s => s.id === pickedStepId) ?? currentStep ?? steps.find(s => !s.complete) ?? steps[0]
 
   const getStepStatus = (step: SetupStep): StepStatus => {
     if (step.complete) return 'done'
@@ -357,44 +277,51 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
   // Celebration state
   if (celebrating || allComplete) {
     return (
-      <div className="relative bg-background-elevated border border-accent/20 rounded-xl overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-accent/[0.04] to-transparent pointer-events-none" />
-        <div className="relative px-6 py-8 flex flex-col items-center text-center">
-          <GuildIcon
-            guildId={guildId}
-            src={guildIconUrl}
-            alt=""
-            size={56}
-            className="w-14 h-14 rounded-xl mb-4 outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-            fallback={
-              <div className="w-14 h-14 rounded-xl bg-accent/15 flex items-center justify-center mb-4">
-                <HugeiconsIcon icon={SparklesIcon} size={28} className="text-accent" />
-              </div>
-            }
+      <Card className="dark relative overflow-hidden bg-background-subtle border-accent/30">
+        <Scene src={sceneSrc} sizes={SCENE_SIZES} eager className="object-right" />
+        <div aria-hidden="true" className="absolute inset-0 pointer-events-none bg-gradient-to-t from-background-subtle from-35% via-background-subtle/75 via-60% to-background-subtle/10" />
+        <div className="relative px-6 pt-6 pb-8 flex flex-col items-center text-center">
+          <StepArt
+            src={CELEBRATION_ART}
+            sizes="(min-width: 640px) 288px, 224px"
+            eager
+            className="w-56 h-56 sm:w-72 sm:h-72 animate-slide-in-bottom motion-reduce:animate-none"
           />
-          <h2 className="text-20 font-bold text-foreground">
+          <h2 className="mt-4 text-24 font-bold text-foreground text-balance break-words max-w-full">
             {guildName} is ready for loot
           </h2>
-          <p className="text-muted-foreground text-13 mt-1.5 max-w-sm">
+          <p className="text-foreground-secondary text-14 mt-2 max-w-sm">
             All {steps.length} steps complete. Your guild is set up for fair, transparent loot distribution.
           </p>
+          <div aria-hidden="true" className="mt-5 flex flex-wrap justify-center gap-2">
+            {steps.map(step => (
+              <span
+                key={step.id}
+                className="flex w-12 h-12 items-center justify-center rounded-lg border-2 border-success bg-background-subtle"
+              >
+                <StepArt src={artFor(step.id)} sizes="40px" className="w-10 h-10" />
+              </span>
+            ))}
+          </div>
           <Button
             variant="ghost"
             size="sm"
             onClick={handleDismissCelebration}
-            className="mt-4 text-muted-foreground text-12"
+            className="mt-5 text-muted-foreground"
           >
             Dismiss
           </Button>
         </div>
-      </div>
+      </Card>
     )
   }
+
+  const shownStatus = getStepStatus(shownStep)
 
   return (
     <Card className="overflow-hidden">
       {/* Header with guild identity */}
-      <div className="px-5 pt-5 pb-4">
+      <div className="px-5 pt-5 pb-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 flex-1 min-w-0">
             {guildAvatar}
@@ -408,8 +335,9 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
             </div>
           </div>
           <button
+            type="button"
             onClick={handleDismiss}
-            className="text-muted-foreground hover:text-foreground transition-colors p-1 -mr-1 -mt-1"
+            className="flex w-11 h-11 -mr-3 -mt-3 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             aria-label="Dismiss setup guide"
           >
             <HugeiconsIcon icon={Cancel01Icon} size={16} />
@@ -418,7 +346,7 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
 
         {/* Progress: one continuous track, one accent fill by count (D-01) */}
         <div
-          className="mt-4 h-1.5 rounded-full bg-muted overflow-hidden"
+          className="mt-4 h-2 rounded-full bg-muted overflow-hidden"
           role="progressbar"
           aria-labelledby={headingId}
           aria-valuemin={0}
@@ -427,130 +355,116 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           aria-valuetext={`${completedCount} of ${steps.length} steps done`}
         >
           <div
-            className="h-full rounded-full bg-accent transition-[width] duration-500"
+            className="h-full rounded-full bg-accent transition-[width] duration-slow motion-reduce:transition-none"
             style={{ width: `${progress}%` }}
           />
         </div>
       </div>
 
-      {/* Steps: one row anatomy for every state (D-01) */}
-      <ol aria-labelledby={headingId} className="px-2 pb-3">
+      {/* Spotlight: the picked step, or the next one to do. The painting is
+          dark in both themes, so the panel uses the dark tokens in both. */}
+      <div className="dark relative overflow-hidden bg-background-subtle">
+        <Scene src={sceneSrc} sizes={SCENE_SIZES} eager className="object-right" />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none bg-gradient-to-t from-background-subtle from-40% to-transparent sm:bg-gradient-to-r sm:from-background-subtle sm:from-25% sm:via-background-subtle/70 sm:via-60% sm:to-background-subtle/10"
+        />
+        <div className="relative flex flex-col-reverse sm:flex-row items-center gap-4 sm:gap-8 px-5 py-6 sm:px-8 sm:min-h-72">
+          <div aria-live="polite" className="w-full min-w-0 flex-1 text-center sm:text-left">
+            <h3 className="text-24 sm:text-28 font-bold text-foreground text-balance">{shownStep.title}</h3>
+            {shownStatus === 'done' ? (
+              <p className="mt-2 flex items-center justify-center sm:justify-start gap-1.5 text-14 font-medium text-success">
+                <HugeiconsIcon icon={Tick02Icon} size={16} strokeWidth={2.5} aria-hidden="true" />
+                Done
+              </p>
+            ) : (
+              <p className="mt-2 max-w-md mx-auto sm:mx-0 text-14 text-foreground-secondary">{shownStep.description}</p>
+            )}
+            {shownStatus === 'waiting' && (
+              <p className="mt-3 flex items-center justify-center sm:justify-start gap-1.5 text-13 font-medium text-foreground">
+                <HugeiconsIcon icon={Clock01Icon} size={16} aria-hidden="true" />
+                {FOREVER_WAITING_NOTE}
+              </p>
+            )}
+            {(shownStatus === 'current' || shownStatus === 'upcoming') && (
+              <Button variant="primary" onClick={() => router.push(shownStep.href)} className="mt-5">
+                {shownStep.cta}
+                <HugeiconsIcon icon={ArrowRight01Icon} size={16} className="ml-1.5" />
+              </Button>
+            )}
+          </div>
+          <StepArt
+            key={shownStep.id}
+            src={artFor(shownStep.id)}
+            sizes="(min-width: 640px) 224px, 160px"
+            eager
+            className="w-40 h-40 sm:w-56 sm:h-56 shrink-0 animate-slide-in-bottom motion-reduce:animate-none"
+          />
+        </div>
+      </div>
+
+      {/* Steps: one gear slot each, in order */}
+      <ol aria-labelledby={headingId} className="flex px-2 sm:px-4 py-4">
         {steps.map((step, index) => {
           const status = getStepStatus(step)
-          const position = index + 1
-          const isExpandable = status === 'current' || status === 'upcoming'
-          const expanded = isExpandable && expandedId === step.id
-          const rowClasses = 'flex items-center gap-3 min-h-11 pl-3 pr-2 py-2 w-full text-left'
-
-          const statusSlot = status === 'done' ? (
-            <div
-              className="w-6 h-6 shrink-0 flex items-center justify-center rounded-full bg-success text-success-foreground"
-              aria-hidden="true"
-            >
-              <HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2.5} />
-            </div>
-          ) : status === 'waiting' ? (
-            <div className="w-6 h-6 shrink-0 flex items-center justify-center" aria-hidden="true">
-              <HugeiconsIcon icon={Clock01Icon} size={16} className="text-muted-foreground" />
-            </div>
-          ) : status === 'current' ? (
-            <div
-              className="w-6 h-6 shrink-0 flex items-center justify-center rounded-full bg-accent text-success-foreground text-11 font-semibold tabular-nums"
-              aria-hidden="true"
-            >
-              {position}
-            </div>
-          ) : (
-            <div
-              className="w-6 h-6 shrink-0 flex items-center justify-center rounded-full bg-muted text-muted-foreground text-11 font-semibold tabular-nums"
-              aria-hidden="true"
-            >
-              {position}
-            </div>
-          )
+          const shown = step.id === shownStep.id
 
           return (
-            <li key={step.id} className="relative">
-              {status === 'current' && (
+            <li key={step.id} className="flex-1 min-w-0">
+              <button
+                type="button"
+                onClick={() => setPickedStepId(step.id)}
+                aria-pressed={shown}
+                aria-current={status === 'current' ? 'step' : undefined}
+                className="group flex w-full flex-col items-center gap-2 rounded-lg px-1 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
                 <span
                   aria-hidden="true"
-                  className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-accent"
-                />
-              )}
-
-              {status === 'done' && (
-                <div className={rowClasses}>
-                  {statusSlot}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-13 font-medium leading-5 text-foreground-secondary">
-                      {step.title}
-                      <span className="sr-only">, done</span>
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {status === 'waiting' && (
-                <div className={rowClasses}>
-                  {statusSlot}
-                  <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                    <p className="text-13 font-medium leading-5 text-muted-foreground">
-                      {step.title}
-                    </p>
-                    <span className="text-11 text-muted-foreground">{FOREVER_WAITING_NOTE}</span>
-                  </div>
-                </div>
-              )}
-
-              {isExpandable && (
-                <button
-                  type="button"
-                  onClick={() => setExpandedStep(expandedId === step.id ? null : step.id)}
-                  aria-expanded={expanded}
-                  aria-current={status === 'current' ? 'step' : undefined}
-                  className={`${rowClasses} rounded-lg hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+                  className={cn(
+                    'relative flex w-9 h-9 sm:w-16 sm:h-16 items-center justify-center rounded-lg border-2 bg-background-subtle transition-colors',
+                    shown ? 'border-accent' : 'border-border group-hover:border-border-strong',
+                    status === 'current' && 'shadow-glow-accent'
+                  )}
                 >
-                  {statusSlot}
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-13 font-medium leading-5 ${
-                      status === 'current' ? 'text-foreground' : 'text-foreground-secondary'
-                    }`}>
-                      {step.title}
-                    </p>
-                  </div>
-                  <svg
-                    aria-hidden="true"
-                    className={`w-4 h-4 text-muted-foreground transition-transform shrink-0 ${expanded ? 'rotate-90' : ''}`}
-                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  <StepArt
+                    src={artFor(step.id)}
+                    sizes="56px"
+                    className={cn('w-7 h-7 sm:w-14 sm:h-14', status !== 'done' && status !== 'current' && 'grayscale opacity-80')}
+                  />
+                  <span
+                    className={cn(
+                      'absolute -bottom-1.5 -right-1 sm:-right-1.5 flex w-5 h-5 items-center justify-center rounded-full text-11 font-semibold tabular-nums ring-2 ring-card',
+                      status === 'done' && 'bg-success text-success-foreground',
+                      // Dark text on the accent: white fails WCAG AA at 11px.
+                      status === 'current' && 'bg-accent text-success-foreground',
+                      (status === 'upcoming' || status === 'waiting') && 'bg-muted text-muted-foreground'
+                    )}
                   >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-              )}
-
-              {expanded && (
-                <div className="pl-12 pr-2 pb-3">
-                  <p className="text-12 text-muted-foreground mb-3">
-                    {step.description}
-                  </p>
-                  <Button
-                    variant="accent"
-                    size="sm"
-                    onClick={() => router.push(step.href)}
-                  >
-                    {step.cta}
-                    <HugeiconsIcon icon={ArrowRight01Icon} size={14} className="ml-1.5" />
-                  </Button>
-                </div>
-              )}
+                    {status === 'done' ? (
+                      <HugeiconsIcon icon={Tick02Icon} size={12} strokeWidth={2.5} />
+                    ) : status === 'waiting' ? (
+                      <HugeiconsIcon icon={Clock01Icon} size={12} />
+                    ) : (
+                      index + 1
+                    )}
+                  </span>
+                </span>
+                {/* Phones have no room for six labels; the spotlight names the picked step. */}
+                <span
+                  className={cn(
+                    'sr-only sm:not-sr-only text-12 font-medium text-center text-balance',
+                    shown ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'
+                  )}
+                >
+                  {step.title}
+                </span>
+                {status === 'done' && <span className="sr-only">, done</span>}
+                {status === 'waiting' && <span className="sr-only">, {FOREVER_WAITING_NOTE.toLowerCase()}</span>}
+              </button>
             </li>
           )
         })}
       </ol>
-
-      {isForeverGuild && raidTierStatus === 'available' && (
-        <ForeverRaidList tierNames={raidTierNames} />
-      )}
     </Card>
   )
 }

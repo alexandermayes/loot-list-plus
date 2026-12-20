@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useSWRConfig } from 'swr'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
+import Image from 'next/image'
 import { Heading } from '@/components/ui/typography'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
@@ -843,7 +844,7 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
 
       {/* Expansion Header */}
       <div
-        className="relative overflow-hidden rounded-xl border p-6"
+        className="relative overflow-hidden rounded-xl border p-6 lg:py-12"
         style={{
           background: visuals.bgColor,
           borderColor: expansion.is_current ? visuals.accentColor : visuals.borderColor
@@ -853,6 +854,11 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
           className="absolute inset-0 opacity-20"
           style={{ background: visuals.gradient }}
         />
+        {visuals.bossUrl && (
+          <span aria-hidden="true" className="absolute inset-y-2 right-6 hidden w-40 pointer-events-none lg:block">
+            <Image src={visuals.bossUrl} alt="" fill sizes="160px" className="object-contain" />
+          </span>
+        )}
 
         <div className="relative flex items-start gap-4">
           <div

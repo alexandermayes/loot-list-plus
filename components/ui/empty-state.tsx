@@ -29,7 +29,7 @@ interface EmptyStateProps {
   action?: {
     label: string
     onClick: () => void
-    variant?: 'primary' | 'outline' | 'accent'
+    variant?: 'primary' | 'outline'
   }
   /** Size variant */
   size?: 'compact' | 'default' | 'lg'

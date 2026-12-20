@@ -308,6 +308,12 @@ divider, no radius; padding passes through via className exactly like every othe
 divider is suppressed when the nested card is the first child of its parent, via
 `first:border-t-0`, so no call site has to remember to turn it off.
 
+**Buttons are never solid orange.** An action is `primary` (white in dark mode, near-black in
+light mode), `outline` or `ghost`, with red and green kept for destructive and approve actions.
+There is no solid accent variant to reach for. Orange marks state, not an action: a selected
+filter, tab or page (`accent-subtle`), the current step, progress, badges and links. The owner
+decided this on 2026-12-19 because solid orange buttons were hard on the eyes.
+
 **One label convention.** `Label` for form fields, `Text` for section headings. The former
 `LabelText` and `.section-label` primitives are gone; do not reintroduce them.
 
@@ -360,6 +366,8 @@ precedes changes shape, and needs updating alongside it.
 - **No purple in the authenticated app.** Marketing purple (`#9940ec`) is a deliberate accent
   reserved for public pages only, a decision the user recorded on 2026-09-15; it has no place
   inside the authenticated app.
+- **No solid orange buttons.** Use `variant="primary"` for the main action, and never paint a
+  button with `bg-accent` by hand.
 - **Item quality, third-party brand and WoW class colours stay tokenised.** Item quality
   (`quality-epic` `#a335ee`, `quality-uncommon` `#1eff00`) and third-party brand colours
   (Battle.net `#0074e0`, Discord `#5865f2`, Warcraft Logs `#e35e15`) resolve through their own

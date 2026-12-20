@@ -251,7 +251,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
               </Button>
               <Button
                 type="submit"
-                variant="accent"
+                variant="primary"
                 loading={submitting}
                 disabled={!description.trim()}
               >

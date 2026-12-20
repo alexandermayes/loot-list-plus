@@ -239,7 +239,7 @@ export function ContextualCta({
     <Card className="my-12 p-8 flex flex-col items-start gap-4">
       <div className="text-2xl font-bold text-foreground">{heading}</div>
       <p className="text-lg text-foreground-secondary">{body}</p>
-      <Button asChild variant="accent" size="lg" className="font-bold">
+      <Button asChild variant="primary" size="lg" className="font-bold">
         <a href={href}>{buttonLabel}</a>
       </Button>
     </Card>

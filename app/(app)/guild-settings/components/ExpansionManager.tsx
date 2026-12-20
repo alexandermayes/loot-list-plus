@@ -540,7 +540,7 @@ export default function ExpansionManager() {
                             onClick={() => toggleExpanded(exp.expansion_id)}
                             className="w-full text-left p-4 rounded-xl transition-colors hover:bg-white/5 h-auto"
                           >
-                            <div className="flex items-center justify-between">
+                            <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2">
                               <div className="flex items-center gap-2">
                                 <HugeiconsIcon
                                   icon={Settings01Icon}

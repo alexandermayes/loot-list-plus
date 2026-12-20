@@ -779,8 +779,7 @@ export default function DesignSystemPage() {
                         <Button variant="primary-outline">Primary Outline</Button>
                         <Button variant="outline">Outline</Button>
                         <Button variant="ghost">Ghost</Button>
-                        <Button variant="accent">Accent</Button>
-                        <Button variant="accent-subtle">Accent Subtle</Button>
+                        <Button variant="accent-subtle">Selected (Accent Subtle)</Button>
                         <Button variant="link">Link</Button>
                       </div>
                     </div>
@@ -1712,7 +1711,7 @@ export default function DesignSystemPage() {
                     <Button variant="outline" size="sm" onClick={() => showNotification('warning', 'Session expiring soon')}>
                       Warning
                     </Button>
-                    <Button variant="accent" size="sm" onClick={() => showNotification('info', 'New features available')}>
+                    <Button variant="primary" size="sm" onClick={() => showNotification('info', 'New features available')}>
                       Info
                     </Button>
                   </div>

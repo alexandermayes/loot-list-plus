@@ -1785,7 +1785,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                   disabled={contentLoading || teamsLoading || teamsFailed || raidTiers.length === 0 || isExporting}
                   loading={isExporting}
                   loadingText="Exporting..."
-                  className="flex-1 sm:flex-none bg-accent hover:bg-accent/90 text-accent-foreground border-0 shadow-lg"
+                  variant="primary"
+                  className="flex-1 sm:flex-none"
                 >
                   <Image src="/icons/gargul.png" alt="Gargul" width={20} height={20} priority />
                   <span className="hidden sm:inline">Export to Gargul</span>

@@ -20,8 +20,10 @@ import { Spinner } from "@/components/ui/loading-spinner"
  * - success-ghost: Green text only for tertiary confirm actions
  * - ghost: No background, subtle hover state
  * - link: Text-only with underline on hover
- * - accent: Orange accent button for special actions (solid)
- * - accent-subtle: Orange accent with subtle background (for selected/active states)
+ * - accent-subtle: Orange wash for a selected filter, tab or page. Never for an action
+ *
+ * There is no solid orange button. An action is primary (white on dark, dark on
+ * light) or outline. Orange marks state: selected, progress, badges and links.
  *
  * Sizes:
  * - sm: Small (36px height, 40px radius)
@@ -78,11 +80,7 @@ const buttonVariants = cva(
         link:
           "text-accent underline-offset-4 hover:underline p-0 h-auto disabled:opacity-50",
 
-        // Accent: Orange accent button (solid)
-        accent:
-          "bg-accent text-accent-foreground hover:bg-accent/90 disabled:opacity-50",
-
-        // Accent Subtle: Orange accent with subtle background (for selected states)
+        // Accent Subtle: Orange wash for a selected filter, tab or page, never an action
         "accent-subtle":
           "bg-accent/20 text-accent border border-accent/20 hover:bg-accent/30 disabled:opacity-50",
 
