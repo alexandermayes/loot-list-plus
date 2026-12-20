@@ -87,7 +87,7 @@ export function SettingsModal({
     <>
       {/* Loot System Settings Modal */}
       <Modal open={open} onClose={() => onClose()} size="xl">
-        <ModalHeader onClose={() => onClose()}>
+        <ModalHeader emblem="levers" onClose={() => onClose()}>
           <div className="flex items-center gap-3">
             <ModalTitle>Loot system settings</ModalTitle>
             {saveStatus === 'saving' && <span className="text-12 text-muted-foreground">Saving...</span>}

@@ -890,7 +890,7 @@ export default function GuildSettingsContent() {
 
             {/* Roles Management Modal */}
             <Modal open={showRolesModal} onClose={() => setShowRolesModal(false)} size="lg">
-              <ModalHeader onClose={() => setShowRolesModal(false)}>
+              <ModalHeader emblem="game-pieces" onClose={() => setShowRolesModal(false)}>
                 <ModalTitle>Guild roles</ModalTitle>
                 <ModalDescription>Create roles and choose what each one can do</ModalDescription>
               </ModalHeader>
@@ -1020,7 +1020,7 @@ export default function GuildSettingsContent() {
 
             {/* Transfer Ownership Modal */}
             <Modal open={showTransferModal} onClose={() => { setShowTransferModal(false); setSelectedNewOwner(''); }} size="default">
-              <ModalHeader onClose={() => { setShowTransferModal(false); setSelectedNewOwner(''); }}>
+              <ModalHeader emblem="crown" onClose={() => { setShowTransferModal(false); setSelectedNewOwner(''); }}>
                 <ModalTitle>Transfer guild ownership</ModalTitle>
                 <ModalDescription>
                   Select the member who will become the new guild owner. This action cannot be undone.

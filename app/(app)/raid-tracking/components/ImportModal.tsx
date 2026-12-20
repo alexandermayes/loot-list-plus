@@ -75,7 +75,7 @@ export function ImportModal({
 
   return (
     <Modal open={!!target} onClose={onClose} size="xl">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="clipboard" onClose={onClose}>
         <ModalTitle>{isEdit ? 'Edit raid data' : 'Import raid data'}</ModalTitle>
         {target && (
           <ModalDescription>

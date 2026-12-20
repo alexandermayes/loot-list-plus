@@ -15,6 +15,7 @@ import { moveToTeam } from './team-move'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { ROLE_POSITIONS } from '@/domain/guild/roles'
 import { classTextColor } from '@/lib/class-text-color'
+import { countOf } from '@/lib/count-of'
 
 interface Character {
   id: string
@@ -811,7 +812,7 @@ export default function MemberManager() {
 
       <div className="pt-2 border-t border-border">
         <p className="text-11 text-muted-foreground">
-          {members.length} members • {officerCount} officers • {trialCount} trials
+          {countOf(members.length, 'member')} • {countOf(officerCount, 'officer')} • {countOf(trialCount, 'trial')}
         </p>
       </div>
       </div>

@@ -167,7 +167,7 @@ export default function ManageCharactersPage() {
             <li>• Each character can join multiple guilds</li>
             <li>• Each character has separate loot lists per raid tier</li>
             <li>• Main characters are prioritized in character selection</li>
-            <li>• Battle.net integration for automatic character import coming soon</li>
+            <li>• Connect Battle.net in your profile to import characters and gear</li>
           </ul>
         </Card>
       )}

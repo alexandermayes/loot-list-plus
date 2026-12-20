@@ -363,7 +363,7 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
     <>
     <Modal open={isOpen && !showBattlenetPicker} onClose={required ? () => {} : onClose} size="default">
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-        <ModalHeader onClose={required ? undefined : onClose}>
+        <ModalHeader emblem={required ? undefined : 'carving'} onClose={required ? undefined : onClose}>
           <ModalTitle>{required ? 'Create your character' : 'Create character'}</ModalTitle>
           {required && (
             <p className="text-12 text-muted-foreground mt-1">You need a character to use LootList+.</p>

@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Cancel01Icon } from "@hugeicons/core-free-icons"
 
 import { cn } from "@/lib/utils"
+import { DialogEmblem, type DialogEmblemName } from "@/components/ui/dialog-emblem"
 
 /**
  * Modal Component - LootList+ Design System
@@ -162,10 +163,12 @@ ModalContainer.displayName = "ModalContainer"
 interface ModalHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
   onClose?: () => void
   showCloseButton?: boolean
+  /** The painted object beside the title. Each dialog has its own. */
+  emblem?: DialogEmblemName
 }
 
 const ModalHeader = React.forwardRef<HTMLDivElement, ModalHeaderProps>(
-  ({ className, children, onClose, showCloseButton = true, ...props }, ref) => (
+  ({ className, children, onClose, showCloseButton = true, emblem, ...props }, ref) => (
     <div
       ref={ref}
       className={cn(
@@ -174,7 +177,14 @@ const ModalHeader = React.forwardRef<HTMLDivElement, ModalHeaderProps>(
       )}
       {...props}
     >
-      <div className="flex-1 min-w-0">{children}</div>
+      {emblem ? (
+        <div className="flex flex-1 min-w-0 items-center gap-3">
+          <DialogEmblem name={emblem} />
+          <div className="flex-1 min-w-0">{children}</div>
+        </div>
+      ) : (
+        <div className="flex-1 min-w-0">{children}</div>
+      )}
       {showCloseButton && onClose && (
         <button
           type="button"

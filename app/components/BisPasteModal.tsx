@@ -87,7 +87,7 @@ export function BisPasteModal({ onClose, items, rankedCount, onPreview, onApply 
 
   return (
     <Modal open onClose={onClose} size="lg">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="paste-pot" onClose={onClose}>
         <ModalTitle>Paste your BiS list</ModalTitle>
         <ModalDescription>
           Put your best item first. We rank your items in that order, within your guild&apos;s bracket rules.

@@ -16,6 +16,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { CheckmarkCircle02Icon, LinkSquare01Icon } from '@hugeicons/core-free-icons'
 import { parseWowSimsExport, type ParsedGear } from '@/lib/wowsims-parser'
+import { countOf } from '@/lib/count-of'
 
 interface WowSimsImportModalProps {
   isOpen: boolean
@@ -106,7 +107,7 @@ export function WowSimsImportModal({
 
   return (
     <Modal open={isOpen} onClose={handleClose} size="lg">
-      <ModalHeader onClose={handleClose}>
+      <ModalHeader emblem="training-dummy" onClose={handleClose}>
         <ModalTitle>Import gear from WowSims</ModalTitle>
         <ModalDescription>
           Import the gear <strong>{characterName}</strong> has equipped
@@ -120,7 +121,7 @@ export function WowSimsImportModal({
             <HugeiconsIcon icon={CheckmarkCircle02Icon} size={24} className="text-success flex-shrink-0" />
             <div>
               <Text size="sm" className="font-medium text-success">
-                Imported {successInfo.itemCount} items
+                Imported {countOf(successInfo.itemCount, 'item')}
               </Text>
               <Text size="xs" color="muted">
                 From character: {successInfo.importedName}

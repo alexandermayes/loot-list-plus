@@ -5,7 +5,7 @@ import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { useGuildContext } from '../contexts/GuildContext'
-import { Modal, ModalHeader, ModalTitle, ModalBody } from '@/components/ui/modal'
+import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
@@ -183,35 +183,9 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
     >
       {modalView === 'main' ? (
         <>
-          <ModalHeader
-            onClose={handleClose}
-            showCloseButton={false}
-            className="bg-background-elevated"
-          >
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-3">
-                <img
-                  src="https://wow.zamimg.com/images/wow/icons/large/inv_shirt_guildtabard_01.jpg"
-                  alt="Guild Tabard"
-                  className="w-10 h-10 rounded-lg shadow-md outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-                />
-                <div>
-                  <ModalTitle className="text-20 font-bold text-foreground">Join a guild</ModalTitle>
-                  <p className="text-12 text-muted-foreground">Use your Discord server or an invite code</p>
-                </div>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleClose}
-                className="text-muted-foreground hover:text-foreground"
-                aria-label="Close"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </Button>
-            </div>
+          <ModalHeader emblem="handshake" onClose={handleClose} className="bg-background-elevated">
+            <ModalTitle>Join a guild</ModalTitle>
+            <ModalDescription>Use your Discord server or an invite code</ModalDescription>
           </ModalHeader>
 
           <ModalBody className="flex-1">
@@ -285,40 +259,23 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
         </>
       ) : (
         <>
-          <ModalHeader
-            onClose={handleClose}
-            showCloseButton={false}
-            className="bg-background-elevated"
-          >
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-3">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setModalView('main')}
-                  className="text-muted-foreground hover:text-foreground"
-                  aria-label="Go back"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                  </svg>
-                </Button>
-                <div>
-                  <ModalTitle className="text-20 font-bold text-foreground">Select guild</ModalTitle>
-                  <p className="text-12 text-muted-foreground">Guilds linked to your Discord servers</p>
-                </div>
-              </div>
+          <ModalHeader onClose={handleClose} className="bg-background-elevated">
+            <div className="flex items-center gap-3">
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={handleClose}
+                onClick={() => setModalView('main')}
                 className="text-muted-foreground hover:text-foreground"
-                aria-label="Close"
+                aria-label="Go back"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                 </svg>
               </Button>
+              <div>
+                <ModalTitle>Select guild</ModalTitle>
+                <ModalDescription>Guilds linked to your Discord servers</ModalDescription>
+              </div>
             </div>
           </ModalHeader>
 
