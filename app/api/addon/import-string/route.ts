@@ -6,7 +6,7 @@ import { verifyOfficerPermissions } from '@/utils/server-roles'
 import { trackApiError, trackEvent } from '@/utils/analytics/server'
 import { notifyLootAward, type LootAward } from '@/lib/discord-loot-announcements'
 import { recomputeBlpForEvents, recomputeBlpForItems } from '@/utils/blp/recompute'
-import { importAttendanceByTeam, toRaidNightDate } from '@/utils/raid-events/team-routing'
+import { importAttendanceByTeam, parseAttendanceMarks, toRaidNightDate } from '@/utils/raid-events/team-routing'
 import { linkUnlinkedAddonAwards } from '@/utils/raid-events/link-unlinked-awards'
 import { findRaidNightForAward, guildRaidTimeZone, raidNightDate } from '@/lib/addon/raid-night'
 import {
@@ -19,6 +19,7 @@ import { buildImportStringAwardRow, type LootItemScope } from '@/lib/loot/loot-h
 import { addonAwardKeys, insertAddonAward } from '@/lib/loot/addon-award-insert'
 import { lockAwardedSlots, type SlotLockAward } from '@/lib/loot/slot-locks'
 import { matchAwardSession } from '@/lib/addon/award-session'
+import { importReserveAwards, isReserveAward, type ImportedReserveAward } from '@/lib/addon/reserve-award-import'
 import { inflateRawSync } from 'zlib'
 
 interface AddonAward {
@@ -38,6 +39,11 @@ interface AddonAward {
    * export contains the award. */
   sessionDate?: string
   manual?: boolean
+  /** Addon 2.1: the soft reserve run the award was made from. Such an award
+   * goes to reserve_awards, never to loot_history. */
+  reserveRunId?: string
+  /** Addon 2.1: the run's sign-up the award was made for, optional. */
+  submissionId?: string
 }
 
 interface AddonAttendanceRecord {
@@ -51,6 +57,9 @@ interface AddonAttendanceRecord {
     roster: string[]
   }>
   attended: string[]
+  /** Addon 2.1: character name -> 'late' | 'benched' | 'excused' |
+   * 'left_early', optional. Names match like attended (case-insensitive). */
+  marks?: Record<string, string>
 }
 
 interface ImportPayload {
@@ -124,6 +133,12 @@ interface ImportPayload {
  * the awardedAt date, so an award made after midnight UTC still finds the
  * night the session started on; a malformed sessionDate falls back to
  * awardedAt.
+ *
+ * Addon 2.1: an award that carries reserveRunId is a soft reserve award. It
+ * skips the loot item pre-check and loot_history and goes to reserve_awards
+ * (lib/addon/reserve-award-import.ts), counted in results.reserveAwards. An
+ * attendance record's optional marks set late, left early, benched and
+ * excused the way Raid Tracking stores them (importAttendanceByTeam).
  */
 export async function POST(request: NextRequest) {
   try {
@@ -183,7 +198,11 @@ export async function POST(request: NextRequest) {
     // alias-aware guild-scoped lookup the wowheadId-only path already uses;
     // only ids that fail BOTH are rejected, and any such id sinks the whole
     // import (nothing processed) rather than a partial write.
-    const awards = payload.awards || []
+    // Reserve awards are checked against their run's raid tier, which is
+    // often another guild's, so they stay out of this guild-scoped pre-check.
+    const allAwards = payload.awards || []
+    const awards = allAwards.filter(award => !isReserveAward(award))
+    const reserveAwards = allAwards.filter(isReserveAward) as ImportedReserveAward[]
     const awardScopes = await resolveImportAwardScopes(supabase, payload.guildId, awards)
     if (awardScopes.invalidLootItemIds.length > 0) {
       return NextResponse.json(
@@ -198,6 +217,7 @@ export async function POST(request: NextRequest) {
     const results = {
       awards: { processed: 0, errors: 0, already_recorded: 0 },
       attendance: { processed: 0, errors: 0 },
+      reserveAwards: { processed: 0, errors: 0, already_recorded: 0 },
     }
     const announceQueue: LootAward[] = []
     const attendance = payload.attendance || []
@@ -274,6 +294,14 @@ export async function POST(request: NextRequest) {
         results.awards.errors++
       }
     }
+
+    // Addon 2.1: soft reserve awards, after attendance like the loot awards.
+    results.reserveAwards = await importReserveAwards(
+      supabase,
+      payload.guildId,
+      { id: user.id, email: user.email ?? null },
+      reserveAwards,
+    )
 
     // Awaited in input order so two copies of one item lock copy 1 first;
     // lockAwardedSlots never rejects, so the import result is unaffected.
@@ -540,7 +568,8 @@ async function processAttendance(
   // GH #355: the night from the session's start time in the guild's raid
   // time zone; a missing or malformed startTime keeps the UTC raidDate.
   const raidNight = (raidTimeZone !== null ? raidNightDate(record.startTime, raidTimeZone) : null) ?? record.raidDate
-  const { eventIds } = await importAttendanceByTeam(supabase, guildId, raidNight, members, attendedSet)
+  const marks = parseAttendanceMarks(record.marks)
+  const { eventIds } = await importAttendanceByTeam(supabase, guildId, raidNight, members, attendedSet, marks)
   // The night is returned too, so the route can link the awards saved
   // before it existed (GH #321).
   return { eventIds, raidNight }

@@ -68,7 +68,7 @@ interface LootSubmissionRow {
 }
 
 interface Fixture {
-  guilds: Array<{ id: string; name: string; active_expansion_id: string | null }>
+  guilds: Array<{ id: string; name: string; active_expansion_id: string | null; subscription_tier?: string | null }>
   guild_settings: Array<{ guild_id: string; [column: string]: unknown }>
   expansions: Array<{ id: string; name: string; current_phase: number; [scheduleColumn: string]: unknown }>
   raid_tiers: Array<{ id: string; name: string; phase: number; expansion_id: string }>
@@ -90,8 +90,18 @@ interface Fixture {
   raid_team_members: Array<{ guild_id: string; character_id: string; raid_team_id: string; raid_teams?: { raid_days_override: object | null } }>
   raid_teams: Array<{ guild_id: string; raid_days_override: object | null }>
   /** FU-C of 261001-tv5: awards read for the receive skip. */
-  loot_history?: Array<{ guild_id: string; character_id: string | null; loot_item: { wowhead_id: number } | null }>
+  /** Addon 2.1: rows may also carry the history read's columns and embeds. */
+  loot_history?: Array<{ guild_id: string; character_id: string | null; loot_item: { wowhead_id: number } | null; [column: string]: unknown }>
   lootHistoryError?: boolean
+  /** Addon 2.1: soft reserve runs (reserveRuns) and their sign-ups. */
+  reserve_runs?: Array<{
+    id: string; guild_id: string; title: string; raid_at: string; status: string; created_at: string
+    max_reserves: number; allow_duplicates: boolean; hard_reserves: unknown; raid_tier_id: string
+  }>
+  reserve_submissions?: Array<{
+    id: string; reserve_run_id: string; status: string; character_name: string
+    character_class: string; character_spec: string | null; items: string[]
+  }>
 }
 
 /** Every table guild-data may read. The fake throws for anything else, so a misspelled or nonexistent table fails the tests. */
@@ -110,6 +120,8 @@ const ALLOWED_TABLES = [
   'raid_team_members',
   'raid_teams',
   'loot_history',
+  'reserve_runs',
+  'reserve_submissions',
 ]
 
 function emptyFixture(): Fixture {
@@ -141,8 +153,12 @@ function resolveRows(table: string, filters: Filter[], fixture: Fixture): unknow
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
     case 'expansions':
       return rows.filter((r: { id: string }) => r.id === find('id'))
-    case 'raid_tiers':
+    case 'raid_tiers': {
+      // The reserve runs export reads tiers by id (addon 2.1).
+      const ids = find('id')
+      if (Array.isArray(ids)) return rows.filter((r: { id: string }) => ids.includes(r.id))
       return rows.filter((r: { expansion_id: string }) => r.expansion_id === find('expansion_id'))
+    }
     case 'character_guild_memberships':
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
     case 'loot_items': {
@@ -187,6 +203,27 @@ function resolveRows(table: string, filters: Filter[], fixture: Fixture): unknow
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
     case 'loot_history':
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
+    case 'reserve_runs': {
+      // Both reads: the grandfathering check (lt created_at) and the export
+      // window (status, gte raid_at, lte raid_at), newest raid_at first.
+      const statuses = find('status') as string[] | undefined
+      const createdBefore = find('lt:created_at') as string | undefined
+      const from = find('gte:raid_at') as string | undefined
+      const to = find('raid_at') as string | undefined
+      return rows
+        .filter((r: { guild_id: string; status: string; created_at: string; raid_at: string }) =>
+          r.guild_id === find('guild_id') &&
+          (statuses === undefined || statuses.includes(r.status)) &&
+          (createdBefore === undefined || r.created_at < createdBefore) &&
+          (from === undefined || r.raid_at >= from) &&
+          (to === undefined || r.raid_at <= to))
+        .sort((a: { raid_at: string }, b: { raid_at: string }) => (a.raid_at < b.raid_at ? 1 : -1))
+    }
+    case 'reserve_submissions': {
+      const runIds = (find('reserve_run_id') as string[]) ?? []
+      return rows.filter((r: { reserve_run_id: string; status: string }) =>
+        runIds.includes(r.reserve_run_id) && r.status === find('status'))
+    }
     default:
       throw new Error(`fake client: unknown table ${table}`)
   }
@@ -216,6 +253,8 @@ function makeClient(fixture: Fixture, options?: { fail?: string[] }) {
           return builder
         },
         lte: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
+        gte: (col: string, val: unknown) => { call.filters.push([`gte:${col}`, val]); return builder },
+        lt: (col: string, val: unknown) => { call.filters.push([`lt:${col}`, val]); return builder },
         limit: () => builder,
         range: (from: number, to: number) => {
           call.range = [from, to]
@@ -320,6 +359,23 @@ function addListsAcrossExpansions(fixture: Fixture) {
       loot_submission_items: [{ loot_item_id: 'li-legacy', rank: 2, loot_items: { wowhead_id: 21000 } }],
     },
   )
+}
+
+/** Addon 2.1: an open reserve run of the guild, raiding tomorrow, on the BWL tier. */
+function reserveRunRow(overrides: Partial<NonNullable<Fixture['reserve_runs']>[number]> = {}): NonNullable<Fixture['reserve_runs']>[number] {
+  return {
+    id: 'run-1',
+    guild_id: GUILD_ID,
+    title: 'Friday BWL',
+    raid_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    status: 'open',
+    created_at: '2026-12-01T00:00:00.000Z',
+    max_reserves: 2,
+    allow_duplicates: false,
+    hard_reserves: [{ loot_item_id: 'li-unrelated', reserved_for: 'Thrall' }],
+    raid_tier_id: 'tier-bwl',
+    ...overrides,
+  }
 }
 
 function request(query = `guild_id=${GUILD_ID}`) {
@@ -478,7 +534,8 @@ describe('FU-3 of #331, #293 and FU-C of 261001-tv5: member items', () => {
     // Another guild's award of the same item to a character with the same id is ignored.
     fixture.loot_history = [{ guild_id: 'other-guild', character_id: 'c1', loot_item: { wowhead_id: 20928 } }]
     const { items, calls } = await memberItems(fixture)
-    const historyCalls = calls.filter(c => c.table === 'loot_history')
+    // The receive skip's read (paged); the addon 2.1 history read is the other one.
+    const historyCalls = calls.filter(c => c.table === 'loot_history' && c.range !== undefined)
     expect(historyCalls).toHaveLength(1)
     expect(historyCalls[0].filters).toEqual([['guild_id', GUILD_ID]])
     expect(historyCalls[0].range).toEqual([0, 999])
@@ -647,7 +704,7 @@ describe('D-14 and DISC-06: need rows never reach the companion payload', () => 
     const withUnranked = await bodyOf(withNeed)
     expect(withUnranked).toEqual(without)
     expect(Object.keys(without).sort()).toEqual(
-      ['attendance', 'blp', 'expansionId', 'guildId', 'guildName', 'items', 'members', 'phase', 'priorities', 'settings'],
+      ['attendance', 'blp', 'expansionId', 'guildId', 'guildName', 'history', 'items', 'members', 'phase', 'priorities', 'settings'],
     )
     expect(warn).not.toHaveBeenCalled()
   })
@@ -1129,6 +1186,8 @@ describe('FIX-02: empty and expansion-less guilds still answer 200', () => {
     expect(res.status).toBe(200)
     expect(Object.keys(body)).toEqual([
       'guildId', 'guildName', 'expansionId', 'phase', 'settings', 'items', 'members', 'priorities', 'blp', 'attendance',
+      // Addon 2.1. reserveRuns is left out: this guild has no reserve access.
+      'history',
     ])
   })
 })
@@ -1151,6 +1210,10 @@ describe('FIX-02: every read that fails answers 500 (owner decision 7)', () => {
     const fixture = baseFixture()
     fixture.raid_events = [{ guild_id: GUILD_ID, id: 'ev0', raid_date: raidDate(0), raid_team_id: null, is_bonus: false }]
     fixture.attendance_records = [{ raid_event_id: 'ev0', character_id: 'c1' }]
+    // Addon 2.1: a Premium guild with a reserve run in the window, so the
+    // reserve run and sign-up reads happen too.
+    fixture.guilds[0].subscription_tier = 'pro'
+    fixture.reserve_runs = [reserveRunRow()]
     return fixture
   }
 
@@ -1229,5 +1292,106 @@ describe('D-30: the companion settings payload leaves loot_style out', () => {
 
     expect(after).not.toHaveProperty('loot_style')
     expect(after.rolling_attendance_weeks).toBe(8)
+  })
+})
+
+describe('Addon 2.1: reserveRuns and history', () => {
+  beforeEach(() => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: 'u1' }, error: null } as never)
+    vi.mocked(verifyOfficerPermissions).mockResolvedValue({ hasPermission: true } as never)
+    vi.mocked(trackApiError).mockClear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  async function exported(fixture: Fixture, options?: { fail?: string[] }) {
+    const made = makeClient(fixture, options)
+    vi.mocked(createServiceRoleClient).mockReturnValue(made.client as never)
+    const res = await GET(request())
+    return { res, calls: made.calls, payload: res.status === 200 ? await res.json() : null }
+  }
+
+  function premiumFixture() {
+    const fixture = baseFixture()
+    fixture.guilds[0].subscription_tier = 'pro'
+    fixture.reserve_runs = [
+      reserveRunRow(),
+      reserveRunRow({ id: 'run-done', status: 'completed' }),
+      reserveRunRow({ id: 'run-old', raid_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() }),
+      reserveRunRow({ id: 'run-other-guild', guild_id: 'other-guild' }),
+    ]
+    fixture.reserve_submissions = [
+      { id: 'rs-1', reserve_run_id: 'run-1', status: 'submitted', character_name: 'Thrall', character_class: 'Shaman', character_spec: 'Enhancement', items: ['li-nef', 'li-ony'] },
+      { id: 'rs-2', reserve_run_id: 'run-1', status: 'withdrawn', character_name: 'Jaina', character_class: 'Mage', character_spec: null, items: ['li-nef'] },
+    ]
+    return fixture
+  }
+
+  it('R1 a Premium guild gets its open and locked runs near today, with sign-ups, items and hard reserves', async () => {
+    const { res, payload } = await exported(premiumFixture())
+    expect(res.status).toBe(200)
+    expect(payload.reserveRuns).toEqual([{
+      id: 'run-1',
+      title: 'Friday BWL',
+      raidAt: expect.any(String),
+      status: 'open',
+      maxReserves: 2,
+      allowDuplicates: false,
+      items: {
+        '19003': { lootItemId: 'li-nef', name: 'Head of Nefarian', bossName: 'Nefarian', raidName: 'Blackwing Lair' },
+        '16921': { lootItemId: 'li-unrelated', name: 'Unrelated Item', bossName: 'Some Boss', raidName: 'Blackwing Lair' },
+      },
+      // li-ony is in another tier than the run's, so it does not resolve.
+      reserves: [{ submissionId: 'rs-1', name: 'Thrall', class: 'SHAMAN', spec: 'Enhancement', items: [19003] }],
+      hardReserves: [{ wowheadId: 16921, note: 'Thrall' }],
+    }])
+  })
+
+  it('R2 a guild without reserve access gets no reserveRuns field and no run read past the access check', async () => {
+    const fixture = premiumFixture()
+    fixture.guilds[0].subscription_tier = 'free'
+    const { res, payload, calls } = await exported(fixture)
+    expect(res.status).toBe(200)
+    expect(payload).not.toHaveProperty('reserveRuns')
+    expect(calls.some(c => c.table === 'reserve_submissions')).toBe(false)
+  })
+
+  it('R3 a free guild grandfathered by a run from before 2026-08-27 gets its runs', async () => {
+    const fixture = premiumFixture()
+    fixture.guilds[0].subscription_tier = 'free'
+    fixture.reserve_runs!.push(reserveRunRow({ id: 'run-2025', status: 'completed', created_at: '2026-08-01T00:00:00.000Z' }))
+    const { payload } = await exported(fixture)
+    expect(payload.reserveRuns.map((r: { id: string }) => r.id)).toEqual(['run-1'])
+  })
+
+  it.each(['reserve_runs', 'reserve_submissions'])('R4 a failed %s read answers 500 rather than leave the runs out', async table => {
+    const { res } = await exported(premiumFixture(), { fail: [table] })
+    expect(res.status).toBe(500)
+    expect(trackApiError).toHaveBeenCalledTimes(1)
+  })
+
+  it('R5 history lists this guild\'s recent awards, newest first', async () => {
+    const fixture = baseFixture()
+    const today = new Date().toISOString().slice(0, 10)
+    fixture.loot_history = [
+      { guild_id: GUILD_ID, character_id: 'c1', loot_item: { wowhead_id: 16921 }, awarded_date: today, created_at: `${today}T00:30:00.000Z`, character_name: 'Thrall', characters: { name: 'Thrall' }, loot_items: { name: 'Unrelated Item', wowhead_id: 16921, boss_name: 'Some Boss', kind: 'item' } },
+      { guild_id: 'other-guild', character_id: 'c9', loot_item: { wowhead_id: 16921 }, awarded_date: today, created_at: `${today}T00:30:00.000Z`, character_name: 'Elsewhere', characters: { name: 'Elsewhere' }, loot_items: { name: 'Unrelated Item', wowhead_id: 16921, boss_name: 'Some Boss', kind: 'item' } },
+    ]
+    const { res, payload, calls } = await exported(fixture)
+    expect(res.status).toBe(200)
+    expect(payload.history).toEqual([
+      { name: 'Thrall', wowheadId: 16921, itemName: 'Unrelated Item', awardedAt: `${today}T00:30:00.000Z`, bossName: 'Some Boss' },
+    ])
+    const historyRead = calls.find(c => c.table === 'loot_history' && c.range === undefined)
+    expect(historyRead?.filters[0]).toEqual(['guild_id', GUILD_ID])
+  })
+
+  it('R6 a guild with no awards gets an empty history', async () => {
+    const { payload } = await exported(baseFixture())
+    expect(payload.history).toEqual([])
   })
 })

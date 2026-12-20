@@ -12,6 +12,8 @@ import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
 import { ADDON_ATTENDANCE_COLUMNS, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
+import { buildAddonReserveRuns } from '@/lib/addon/reserve-runs-export'
+import { buildAddonHistory } from '@/lib/addon/loot-history-export'
 
 /**
  * GET /api/addon/guild-data
@@ -38,6 +40,10 @@ import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pic
  * decision 7). A missing guild_settings row, an absent BLP or priority row, or
  * a guild with no active expansion is not an error: those answer 200 with
  * empty values.
+ *
+ * Addon 2.1 adds reserveRuns (only with reserve access) and history, built
+ * by the same helpers as GET /api/addon/export-string, so the companion and
+ * the paste string carry the same values.
  */
 
 /** Unwraps a PostgREST result, throwing into the route's catch (500 plus trackApiError) on error. */
@@ -345,6 +351,10 @@ export async function GET(request: NextRequest) {
         }
       : {}
 
+    // Addon 2.1: soft reserve runs (reserve access only) and recent awards.
+    const reserveRuns = await buildAddonReserveRuns(supabase, guildId)
+    const history = await buildAddonHistory(supabase, guildId)
+
     return NextResponse.json({
       guildId: guild.id,
       guildName: guild.name,
@@ -356,6 +366,8 @@ export async function GET(request: NextRequest) {
       priorities,
       blp,
       attendance,
+      ...(reserveRuns ? { reserveRuns } : {}),
+      history,
     })
   } catch (error) {
     console.error('Error in GET /api/addon/guild-data:', error)
