@@ -13,12 +13,14 @@ import { updates } from '@/lib/updates-data'
 export interface ContentDates {
   routes: Record<string, string>
   blogPosts: Record<string, string>
+  docs: Record<string, string>
 }
 
 const DATES = dates as ContentDates
 
 const DERIVED_ROUTE_HELPERS: Record<string, string> = {
   '/blog': 'latestBlogDate()',
+  '/docs': 'latestDocsDate()',
   '/changelog': 'latestChangelogDate()',
 }
 
@@ -27,7 +29,7 @@ const DERIVED_ROUTE_HELPERS: Record<string, string> = {
  *
  * Throws rather than falling back to a current-time value: a missing
  * route is a data gap the build should fail loudly on, not something
- * this function should paper over. '/blog' and '/changelog' are derived
+ * this function should paper over. '/blog', '/docs' and '/changelog' are derived
  * from their newest item and always throw here, naming the helper to
  * call instead.
  *
@@ -57,6 +59,20 @@ export function blogPostDate(slug: string): Date {
   const iso = DATES.blogPosts[slug]
   if (!iso) {
     throw new Error(`No content-dates entry for blog post slug "${slug}"`)
+  }
+  return new Date(iso)
+}
+
+/**
+ * Returns the last-content-change date for a single public docs article.
+ *
+ * @param slug - a help article slug, a key in the `docs` map
+ * @returns the parsed content-change date
+ */
+export function docDate(slug: string): Date {
+  const iso = DATES.docs[slug]
+  if (!iso) {
+    throw new Error(`No content-dates entry for docs slug "${slug}"`)
   }
   return new Date(iso)
 }
@@ -113,6 +129,14 @@ export function maxEntryDate(entries: { date: string }[]): Date {
  */
 export function latestBlogDate(): Date {
   return maxIsoDate(DATES.blogPosts)
+}
+
+/**
+ * The `/docs` entry's lastmod: the newest date across every entry in
+ * `docs`. Never hand-maintained.
+ */
+export function latestDocsDate(): Date {
+  return maxIsoDate(DATES.docs)
 }
 
 /**
