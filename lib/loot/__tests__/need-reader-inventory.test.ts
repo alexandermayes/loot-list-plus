@@ -430,7 +430,7 @@ export const NEED_READERS: readonly NeedReader[] = [
     file: 'app/services/need-row-seeder.ts',
     dispositions: ['writer'],
     plan: '03-13',
-    note: 'need rows from NEED_DEFINITIONS; one guarded list_mode flip',
+    note: 'need rows from NEED_DEFINITIONS; inserts only',
   },
   {
     file: 'companion/src/main/addon-format.ts',
