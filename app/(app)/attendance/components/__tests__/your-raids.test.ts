@@ -69,12 +69,18 @@ describe('raidsOwed', () => {
     { id: 'b-fri', raid_date: '2026-12-11', raid_team_id: 'team-b' },
     { id: 'none', raid_date: '2026-12-10', raid_team_id: null },
   ]
-  const owed = (team: string | null, records: Parameters<typeof raidsOwed>[1] = []) =>
-    raidsOwed(shared, records, team, [2]).map(r => r.id)
+  const owed = (team: string | null, records: Parameters<typeof raidsOwed>[1] = [], raidDays = [2]) =>
+    raidsOwed(shared, records, team, raidDays).map(r => r.id)
 
   it('is the team\'s raids and raids with no team, for a raider on a team', () => {
-    expect(owed('team-a')).toEqual(['a-tue', 'none'])
-    expect(owed('team-b')).toEqual(['b-tue', 'b-fri', 'none'])
+    expect(owed('team-a', [], [])).toEqual(['a-tue', 'none'])
+    expect(owed('team-b', [], [])).toEqual(['b-tue', 'b-fri', 'none'])
+  })
+
+  it('is only what is on the team\'s raid days, for a raider on a team', () => {
+    expect(owed('team-a')).toEqual(['a-tue'])
+    expect(owed('team-b', [], [2, 5])).toEqual(['b-tue', 'b-fri'])
+    expect(owed('team-b', [], [4, 5])).toEqual(['b-fri', 'none'])
   })
 
   it('is one raid a night for a raider on no team, the one they are marked on', () => {

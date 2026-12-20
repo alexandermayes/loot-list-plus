@@ -51,6 +51,8 @@ import { RaidModeView } from './RaidModeView'
 import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
+import { findOldNightRaids } from '@/domain/raid-team/old-nights'
+import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
 import { TeamSelector } from '@/app/components/TeamSelector'
 import { TrialMark } from '@/app/components/TrialMark'
 
@@ -516,6 +518,17 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       attendanceByCharacter.get(record.character_id)!.push(record)
     }
 
+    // Raids each team held before it changed its nights. They still count.
+    const teamIds = new Set(characters.map(c => teamIdByCharacterId.get(c.id)))
+    const oldNightsByTeam = teams.filter(t => teamIds.has(t.id)).map(t => ({
+      teamId: t.id,
+      raidIds: findOldNightRaids(recentRaids, {
+        id: t.id, raidDays: resolveRaidDays(baseSettings, t.raid_days_override), history: t.schedule_history,
+      }),
+    }))
+    const markedRaidIds = await readMarkedRaidIds(supabase, [...new Set(oldNightsByTeam.flatMap(t => t.raidIds))])
+    const oldNightRaidIds = new Map(oldNightsByTeam.map(t => [t.teamId, new Set(t.raidIds.filter(id => markedRaidIds.has(id)))]))
+
     // Fill-in credit: fetch all guild attendance for fill-in detection (team only)
     const fillInEventMap = new Map<string, { id: string; raid_date: string }>()
     const fillInRecordsByChar: Record<string, { raid_event_id: string; attended: boolean }[]> = {}
@@ -572,12 +585,14 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .filter(Boolean) as { id: string; raid_date: string }[]
 
       const raiderTeamId = teamIdByCharacterId.get(character.id) ?? null
+      const raiderTeamDays = teams.find(t => t.id === raiderTeamId)?.raid_days_override
 
       const result = computeAttendance({
         records: characterRecords,
         raidEvents: recentRaids,
         config: { ...guildSettings, rolling_attendance_weeks: weeks },
-        raidDays,
+        // In All teams, each raider is scored on their own team's raid days.
+        raidDays: team ? raidDays : resolveRaidDays(baseSettings, raiderTeamDays),
         memberJoinedAt: membership?.joined_at ? toDateString(new Date(membership.joined_at)) : undefined,
         newMemberMode,
         asOfDate: todayStr,
@@ -588,8 +603,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
         raiderTeamId,
         teamRaidDays: raiderTeamId
-          ? countTeamRaidDays(baseSettings, teams.find(t => t.id === raiderTeamId)?.raid_days_override)
+          ? countTeamRaidDays(baseSettings, raiderTeamDays)
           : countBusiestTeamRaidDays(baseSettings, guildTeams),
+        oldNightRaidIds: raiderTeamId ? oldNightRaidIds.get(raiderTeamId) : undefined,
       })
 
       results[character.id] = result

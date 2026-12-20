@@ -893,8 +893,9 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
     fixture.expansions = fixture.expansions.map(row => ({ ...row, raid_days_per_week: 3, first_raid_day: 4, second_raid_day: 5, third_raid_day: 6 }))
     fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, attendance_type: 'points-per-raid', weekly_attendance_minimum: 2, raid_days_per_week: 1, first_raid_day: 1 }]
     if (team) fixture.raid_team_members = [{ guild_id: GUILD_ID, character_id: 'two', raid_team_id: team, raid_teams: { raid_days_override } }]
-    fixture.raid_events = [0, 1, 2, 5, 6, 7].map(day => ({ guild_id: GUILD_ID, id: `ev${day}`, raid_date: raidDate(day), raid_team_id: team, is_bonus: day === 2 || day === 7 }))
-    fixture.attendance_records = [0, 1, 5, 6].map(day => ({ raid_event_id: `ev${day}`, character_id: 'two', attended: true, signed_up: true, status: 'attended' }))
+    // Thursday to Saturday in two weeks, with Saturday as an extra raid.
+    fixture.raid_events = [0, 1, 2, 7, 8, 9].map(day => ({ guild_id: GUILD_ID, id: `ev${day}`, raid_date: raidDate(day), raid_team_id: team, is_bonus: day === 2 || day === 9 }))
+    fixture.attendance_records = [0, 1, 7, 8].map(day => ({ raid_event_id: `ev${day}`, character_id: 'two', attended: true, signed_up: true, status: 'attended' }))
     use(fixture)
     const res = await GET(request())
     const { attendance } = await res.json()
@@ -916,6 +917,33 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
     const res = await GET(request())
     const { attendance } = await res.json()
     expect(attendance.two.records).toHaveLength(raids)
+  })
+
+  it.each([
+    ['points-per-raid', 2], ['points-per-raid', null], ['linear', 2], ['linear', null], ['breakpoint', 2], ['breakpoint', null],
+  ])("counts only the raids on a raider's own raid days (%s, weekly minimum %s)", async (attendance_type, minimum) => {
+    const fixture = baseFixture()
+    // The guild and Red raid on Thursday and Friday, Blue on Saturday, Sunday and Monday.
+    fixture.expansions = fixture.expansions.map(row => ({ ...row, raid_days_per_week: 2, first_raid_day: 4, second_raid_day: 5 }))
+    fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, attendance_type, weekly_attendance_minimum: minimum }]
+    const blueDays = { raid_days_per_week: 3, first_raid_day: 6, second_raid_day: 0, third_raid_day: 1 }
+    fixture.raid_teams = [{ guild_id: GUILD_ID, raid_days_override: null }, { guild_id: GUILD_ID, raid_days_override: blueDays }]
+    fixture.raid_team_members = [{ guild_id: GUILD_ID, character_id: 'blue', raid_team_id: 'blue', raid_teams: { raid_days_override: blueDays } }]
+    const raid = (team: string | null, day: number) => ({ guild_id: GUILD_ID, id: `${team}${day}`, raid_date: raidDate(day), raid_team_id: team, is_bonus: false })
+    const red = [0, 1, 7, 8].map(day => raid('red', day))
+    const blue = [2, 3, 4, 9, 10, 11].map(day => raid('blue', day))
+    fixture.raid_events = [...red, ...blue, raid(null, 1), raid(null, 8)]
+    const marks = (character_id: string, raids: { id: string }[]) => raids.map(({ id }) => ({ raid_event_id: id, character_id, attended: true, signed_up: true, status: 'attended' }))
+    fixture.attendance_records = [...marks('backup', red), ...marks('joinsBlueOnce', [...red, blue[0]]), ...marks('blue', blue)]
+    use(fixture)
+    const res = await GET(request())
+    const { attendance } = await res.json()
+    const everyRaid = (count: number) => ({ totalRaids: count, records: Array(count).fill({ signed_up: true, attended: true, no_call_no_show: false }) })
+    // On no team: Blue's raids are only theirs when they are marked on one.
+    expect(attendance.backup).toEqual(everyRaid(4))
+    expect(attendance.joinsBlueOnce).toEqual(everyRaid(5))
+    // On Blue: the raids that belong to no team were on nights Blue is off.
+    expect(attendance.blue).toEqual(everyRaid(6))
   })
 
   it('P3 [E-05] builds members[].items from all 1001 approved loot_submissions', async () => {
