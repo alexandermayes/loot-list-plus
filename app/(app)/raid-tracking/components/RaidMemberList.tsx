@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ErrorState } from '@/components/ui/error-state'
+import { RaidMemberListSkeleton } from '@/components/ui/skeletons'
 import ItemLink from '@/app/components/ItemLink'
 import { getCellState, getCellStyle, type CellState } from './cell-state'
 import type {
@@ -43,6 +44,7 @@ interface RaidMemberListProps {
   members: Member[]
   /** Raiders from outside the raid's team who can be marked here, such as backups. */
   otherMembers?: Member[]
+  /** The marks saved for this raid. Undefined until they have been read. */
   attendanceMap: Record<string, AttendanceStatus> | undefined
   attendanceFailed?: boolean
   onRetryAttendance?: (raidId: string) => void
@@ -160,6 +162,11 @@ export function RaidMemberList({
     )
   }
 
+  // Raiders would look unmarked here, and a click on one could not be saved yet.
+  if (!attendanceMap) {
+    return <RaidMemberListSkeleton raiders={members.length} others={otherMembers.length} />
+  }
+
   if (noMembers && noUnlinked) {
     return (
       <div className="border-t border-border px-4 sm:px-6 py-4">
@@ -192,7 +199,7 @@ export function RaidMemberList({
   }
 
   const anyEmpty = members.some(
-    (m) => getCellState(attendanceMap?.[m.character_id]) === 'empty'
+    (m) => getCellState(attendanceMap[m.character_id]) === 'empty'
   )
 
   const listedNames = new Set(
@@ -203,7 +210,7 @@ export function RaidMemberList({
   )
 
   const renderMember = (member: Member) => {
-    const status = attendanceMap?.[member.character_id]
+    const status = attendanceMap[member.character_id]
     const state = getCellState(status)
     const isSignedUp = status?.signed_up || false
     const memberLoot = (loot ?? []).filter((l) =>
