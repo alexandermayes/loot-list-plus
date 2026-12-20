@@ -52,6 +52,7 @@ import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
+import type { TeamSchedule } from '@/domain/raid-team/types'
 import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
 import { TeamSelector } from '@/app/components/TeamSelector'
 import { TrialMark } from '@/app/components/TrialMark'
@@ -348,7 +349,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       // `teams` is empty in a guild that left Premium, though it keeps its teams.
       supabase
         .from('raid_teams')
-        .select('raid_days_override')
+        .select('id, raid_days_override, schedule_history')
         .eq('guild_id', guildId),
     ])
     if (teamError) throw teamError
@@ -373,7 +374,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     characters: Array<{ id: string; user_id: string }>,
     team: typeof activeTeam,
     teamIdByCharacterId: ReadonlyMap<string, string>,
-    guildTeams: Parameters<typeof countBusiestTeamRaidDays>[1],
+    guildTeams: readonly TeamSchedule[],
     isStale: () => boolean,
   ): Promise<Record<string, AttendanceResult>> => {
     if (!guildId || !guildSettings) return {}
@@ -520,7 +521,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
     // Raids each team held before it changed its nights. They still count.
     const teamIds = new Set(characters.map(c => teamIdByCharacterId.get(c.id)))
-    const oldNightsByTeam = teams.filter(t => teamIds.has(t.id)).map(t => ({
+    const oldNightsByTeam = guildTeams.filter(t => teamIds.has(t.id)).map(t => ({
       teamId: t.id,
       raidIds: findOldNightRaids(recentRaids, {
         id: t.id, raidDays: resolveRaidDays(baseSettings, t.raid_days_override), history: t.schedule_history,
@@ -585,7 +586,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .filter(Boolean) as { id: string; raid_date: string }[]
 
       const raiderTeamId = teamIdByCharacterId.get(character.id) ?? null
-      const raiderTeamDays = teams.find(t => t.id === raiderTeamId)?.raid_days_override
+      const raiderTeamDays = guildTeams.find(t => t.id === raiderTeamId)?.raid_days_override
 
       const result = computeAttendance({
         records: characterRecords,
