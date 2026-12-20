@@ -69,6 +69,8 @@ TESTING_MULTI_EXPANSION.md
 UI-COMPONENTS.md
 WARP.md
 docs/
+# the public /docs pages are app code, not internal docs
+!app/docs/
 migrations/*.md
 scripts/*.md
 loadtest/*.md
