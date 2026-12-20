@@ -1819,3 +1819,32 @@ Customer quotes, the research report, privacy and terms, boss quotes and item fl
   After: 'Log in with Discord to verify'
 - Before: 'Could not find Discord ID. Please re-login with Discord.'
   After: 'Could not find Discord ID. Log in with Discord again.'
+
+## Follow-up: facts corrected against the app
+
+The list has 50 ranks with two slots each, some items can be listed twice, and the paid plan is called Premium.
+
+- `app/(app)/help/_client.tsx`
+  - Before: You can rank up to 50 items on your Loot List.
+  - After: Your Loot List has 50 ranks, and each rank holds up to two items.
+- `app/(app)/audit-log/_client.tsx`
+  - Before: Pro feature
+  - After: Premium feature
+- `app/(app)/audit-log/_client.tsx`
+  - Before: Audit log is available on the Pro plan.
+  - After: The audit log is part of LootList+ Premium.
+- `app/compare/page.tsx`
+  - Before: Raiders rank 50 items. The top slots are
+  - After: Raiders get 50 ranks with up to two items on each. The top ranks are
+- `app/components/landing/LandingCompare.tsx`
+  - Before: Raiders rank up to 50 items, most wanted first. Officers see what everyone wants.
+  - After: Raiders rank the items they want from 50 down to 1. Officers see what everyone wants.
+- `app/blog/how-to-set-up-a-fair-loot-system-for-your-wow-guild/page.tsx`
+  - Before: Raiders submit ranked loot lists of up to 50 items, in the order they want them.
+  - After: Raiders submit ranked loot lists, from rank 50 for the item they want most down to rank 1.
+- `lib/help-content.ts`
+  - Before: No. Each item can only appear once on your list. If you want a specific piece badly, rank it high.
+  - After: Usually not. Most items can appear once, even if more than one boss drops them. The exceptions: - **Rings, trinkets and one-handed weapons** that aren't Unique can appear twice. - **Tokens** can appear once for each gear slot they turn into, plus the same again in Off-spec. If you want a specific piece badly, rank it high.
+- `lib/help-content.ts`
+  - Before: Your ranked list of up to 50 items, submitted for officer review. Higher rank = higher priority when that item drops.
+  - After: The items you want, ranked from 50 (most wanted) down to 1, with up to two items per rank. An officer reviews it. Higher rank = higher priority when that item drops.

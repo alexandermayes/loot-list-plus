@@ -91,7 +91,7 @@ const FOREVER_PHASE_TIP = 'Each phase has its own Loot List.'
 
 const TIPS = [
   'Raiders who submit their Loot Lists early get reviewed first.',
-  'You can rank up to 50 items on your Loot List.',
+  'Your Loot List has 50 ranks, and each rank holds up to two items.',
   'Your Loot Score combines ranking, attendance and modifiers.',
   'Officers can set per-item priority rules from loot settings.',
   'Linking your Battle.net account auto-imports your characters.',
