@@ -123,12 +123,12 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Out of beta',
-        description: 'The beta tag is gone. LootList+ has been running real raids for months, and now it says so.',
+        description: 'The beta tag is gone. LootList+ has been running real raids for months.',
       },
       {
         category: 'fix',
         title: 'Raid days that refused to be skipped',
-        description: 'A rare bug could create two copies of the same raid day, so skipping one left the other showing as active. Existing duplicates are merged, new ones are impossible, and the skip button now reports a failure instead of pretending it worked.',
+        description: 'A rare bug could create two copies of the same raid day, so skipping one left the other showing as active. Existing duplicates are merged, new ones can\'t be created, and the skip button now tells you when it fails.',
       },
       {
         category: 'fix',
@@ -143,7 +143,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Reset bad luck protection',
-        description: 'Clear the BLP your raiders banked while testing the loot system. A hard reset sets an anchor date, so raids before it stop counting and everyone starts from zero. It is non-destructive and reversible: your loot and attendance history stay intact, and clearing the anchor brings the old values back. Officers set it under bad luck prevention in loot settings.',
+        description: 'Clear the BLP your raiders banked while testing the loot system. A hard reset sets an anchor date, so raids before it stop counting and everyone starts from zero. Your loot and attendance history stay intact, and clearing the anchor brings the old values back. Officers set it under bad luck prevention in loot settings.',
       },
       {
         category: 'feature',
@@ -228,7 +228,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Drag-and-drop loot list reordering',
-        description: 'Rearrange ranked items by dragging them. No more deleting and re-adding to fix a slot.',
+        description: 'Rearrange ranked items by dragging them. You no longer have to delete and re-add an item to fix a slot.',
       },
       {
         category: 'feature',
@@ -263,7 +263,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Big performance pass',
-        description: 'Server-rendered page headers, code-split modals and tabs, cached layout prefetch, and PostHog deferred so it no longer blocks LCP. Noticeably faster overview, loot list, master sheet, loot management, attendance, profile, and submissions pages.',
+        description: 'The overview, loot list, master sheet, loot management, attendance, profile and submissions pages all load noticeably faster.',
       },
       {
         category: 'improvement',
@@ -277,23 +277,23 @@ export const updates: UpdateEntry[] = [
       },
       {
         category: 'improvement',
-        title: 'Raid tracking polish',
-        description: 'Week headers show a date range plus a "This week"/"Last week" tag and an inline raid/attended/loot summary, top 2 weeks auto-expand, and per-raid actions tuck into an overflow menu. Plus a spinner on the Import button while it prepares.',
+        title: 'Raid tracking week headers',
+        description: 'Week headers show a date range, a "This week" or "Last week" tag, and a raid, attendance and loot summary. The top 2 weeks open by default, and actions for each raid moved into a menu. The Import button shows a spinner while it prepares.',
       },
       {
         category: 'improvement',
         title: 'Number-key shortcuts in attendance grid',
-        description: 'Hover any cell and press 1-5 to cycle status. Two-handed officer workflow.',
+        description: 'Hover any cell and press 1-5 to set the status.',
       },
       {
         category: 'improvement',
         title: 'Alts always visible in member manager',
-        description: 'Alts now render as their own rows instead of being tucked under a main. Toolbar pins to the top and alts collapse by default.',
+        description: 'Alts now have their own rows instead of being tucked under a main. The toolbar stays at the top and alts are collapsed by default.',
       },
       {
         category: 'improvement',
-        title: 'Pagination past 1000 rows everywhere',
-        description: 'Attendance, master sheet, overview, dashboard, loot management, and admin analytics now paginate past the Supabase 1000-row default. Large guilds finally see complete data.',
+        title: 'Complete data for large guilds',
+        description: 'Attendance, master sheet, overview, dashboard and loot management stopped reading after 1000 rows, so large guilds were missing data. They now load everything.',
       },
       {
         category: 'improvement',
@@ -303,7 +303,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Item dropdown stays on screen',
-        description: 'Item search dropdowns near the bottom of the page now flip upward and clamp to the viewport instead of getting cut off.',
+        description: 'Item search dropdowns near the bottom of the page now open upward instead of getting cut off.',
       },
       {
         category: 'improvement',
@@ -338,7 +338,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Discord connection status',
-        description: 'The guild Discord link now reflects connection state accurately and offers a reconnect path when the OAuth round-trip drops.',
+        description: 'The guild Discord link now shows whether it is connected, and lets you reconnect if the sign-in drops partway through.',
       },
     ],
   },
@@ -348,12 +348,12 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Guild recruitment blog post',
-        description: '"How to Recruit for Your WoW Guild" is live on the blog with full SEO and sitemap coverage.',
+        description: '"How to Recruit for Your WoW Guild" is live on the blog.',
       },
       {
         category: 'improvement',
         title: 'Class-colored submission DMs',
-        description: 'Discord submission notifications now use rich embeds colored by the submitter\'s class, both for the submitter\'s receipt and the officer alert. Spot who submitted what at a glance.',
+        description: 'Discord submission notifications are now colored by the submitter\'s class, for both the raider\'s receipt and the officer alert.',
       },
       {
         category: 'improvement',
@@ -373,12 +373,12 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Award decisions in the audit log',
-        description: 'Each loot award now writes a structured decision receipt to the audit log so you can review exactly what was awarded.',
+        description: 'Each loot award is now recorded in the audit log with the details behind the decision, so you can review exactly what was awarded.',
       },
       {
         category: 'fix',
         title: 'Stable pagination',
-        description: 'Tables no longer shuffle rows when you change pages. Every paginated query now uses a deterministic sort.',
+        description: 'Tables no longer shuffle rows when you change pages.',
       },
       {
         category: 'fix',
@@ -428,42 +428,42 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Auto-save loot settings',
-        description: 'Phase deadlines, raid tier toggles, and loot rules now save automatically as you change them. Save status moved into the modal header so you always know your changes persisted.',
+        description: 'Phase deadlines, raid tier toggles, and loot rules now save as you change them. The save status moved into the modal header.',
       },
       {
         category: 'improvement',
         title: 'Audit log redesigned',
-        description: 'The audit log is now an activity feed with clearer event grouping and faster scanning.',
+        description: 'The audit log is now an activity feed, with related events grouped together.',
       },
       {
         category: 'improvement',
-        title: 'Onboarding flow polish',
-        description: 'Welcome screen redesigned to reduce drop-off between signup and guild creation. Setup guide steps are clearer, and the first-character modal handles dismissal correctly.',
+        title: 'Onboarding updates',
+        description: 'The welcome screen is redesigned, the setup guide steps are clearer, and closing the first-character window now works correctly.',
       },
       {
         category: 'improvement',
         title: 'Smoother loading states',
-        description: 'Replaced the logo spinner with skeleton loaders tailored to each page. Routes now show structure instantly while data fetches in the background.',
+        description: 'Pages now show their layout while data loads, instead of a logo spinner.',
       },
       {
         category: 'improvement',
-        title: 'Granular submission permissions',
+        title: 'Separate submission permission',
         description: 'Manage submissions is now a separate permission from manage loot. Officers can review submissions without getting access to settings and roster management.',
       },
       {
         category: 'improvement',
         title: 'Sidebar updates',
-        description: 'Give feedback moved from a floating button to the sidebar nav. A subtle fade gradient at the bottom hints at scrollable content.',
+        description: 'Give feedback moved from a floating button to the sidebar. The sidebar also fades at the bottom when there is more to scroll to.',
       },
       {
         category: 'improvement',
         title: 'Faster page loads',
-        description: 'Eliminated redundant auth network calls and added optimistic updates for team and role changes.',
+        description: 'Pages make fewer sign-in checks, and team and role changes show up right away.',
       },
       {
         category: 'fix',
         title: 'Trial penalty missing on master sheet',
-        description: 'Trial penalties were silently dropped due to an RLS issue, so trial members showed inflated scores. Now applied correctly across all views.',
+        description: 'Trial penalties were being left out because of a permissions bug, so trial members showed inflated scores. They are now applied everywhere.',
       },
       {
         category: 'fix',
@@ -473,7 +473,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Submission item counts',
-        description: 'Loot submissions occasionally showed 0 items due to a 1000-row default limit from Supabase. Counts now load reliably regardless of submission size.',
+        description: 'Loot submissions occasionally showed 0 items in large guilds. Counts now load correctly whatever the size.',
       },
       {
         category: 'fix',
@@ -483,7 +483,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Custom role permissions',
-        description: 'Renaming a custom role now propagates everywhere it appears, and a missing default role no longer locks members out.',
+        description: 'Renaming a custom role now updates it everywhere it appears, and a missing default role no longer locks members out.',
       },
       {
         category: 'fix',
@@ -492,8 +492,8 @@ export const updates: UpdateEntry[] = [
       },
       {
         category: 'fix',
-        title: 'Modal layout polish',
-        description: 'Modal backdrops cover the full viewport even when content scrolls, and the submission detail modal now has a properly sticky table header.',
+        title: 'Modal layout fixes',
+        description: 'Modal backdrops cover the whole screen even when content scrolls, and the table header in the submission detail modal stays in place.',
       },
     ],
   },
@@ -507,7 +507,7 @@ export const updates: UpdateEntry[] = [
       },
       {
         category: 'feature',
-        title: 'Granular officer permissions',
+        title: 'Permissions per officer',
         description: 'Guild Masters can now assign specific permissions to officers (manage loot, attendance, roster, settings) instead of all-or-nothing access.',
       },
       {
@@ -533,12 +533,12 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Reserve join page auto-refreshes',
-        description: 'The reserve join page now polls for new submissions every 15 seconds, so you see updates without manually refreshing.',
+        description: 'The reserve join page now checks for new submissions every 15 seconds, so you see updates without refreshing.',
       },
       {
         category: 'improvement',
-        title: 'UI polish pass',
-        description: 'Smoother modal animations, balanced text wrapping on headings, tabular number alignment on scores, and subtle icon outlines across the app.',
+        title: 'Small visual fixes',
+        description: 'Smoother modal animations, headings that wrap evenly, and score digits that line up in columns.',
       },
     ],
   },
@@ -563,17 +563,17 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Faster page loads across the app',
-        description: 'Server-side data prefetching, code-split settings pages, parallelized dashboard queries, and collapsed API waterfalls on loot list and loot settings pages.',
+        description: 'Pages across the app load faster, especially the loot list, loot settings and dashboard.',
       },
       {
         category: 'improvement',
-        title: 'Smaller landing page',
-        description: 'Converted landing images from PNG to WebP (21MB down to 3.7MB), optimized fonts, and improved caching for faster first load.',
+        title: 'Faster landing page',
+        description: 'Landing page images went from 21MB to 3.7MB, so the first load is much quicker.',
       },
       {
         category: 'improvement',
         title: 'Reserve run creation wizard',
-        description: 'Creating a reserve run now uses a step-by-step wizard with smart defaults instead of a single long form.',
+        description: 'Creating a reserve run is now a step-by-step wizard with defaults filled in, instead of a single long form.',
       },
       {
         category: 'improvement',
@@ -583,12 +583,12 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Auth redirect loop resolved',
-        description: 'Fixed an issue where stale auth cookies could cause a login redirect loop. Sessions now clean up correctly across devices.',
+        description: 'Old sign-in cookies could cause a login redirect loop. Sessions now clean up correctly across devices.',
       },
       {
         category: 'fix',
         title: 'Reserve submission reliability',
-        description: 'Fixed reserve submissions failing for some users due to a database index conflict.',
+        description: 'Reserve submissions were failing for some users. They now save.',
       },
       {
         category: 'fix',
@@ -623,7 +623,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Locked reserve board',
-        description: 'When a run locks, the public page pivots to a reserve board grouped by item and sorted by most contested, with awards rendered inline. A "By player" toggle keeps the old view, and your own submission is highlighted in both.',
+        description: 'When a run locks, the public page switches to a reserve board grouped by item, most contested first, with awards shown in place. A "By player" toggle keeps the old view, and your own submission is highlighted in both.',
       },
       {
         category: 'improvement',
@@ -638,27 +638,27 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Overview page redesign',
-        description: 'The overview now leads with the info a raider actually cares about: their next-in-line item, current Loot Score, and upcoming raid night, with a tighter meta line.',
+        description: 'The overview now leads with your next-in-line item, current Loot Score, and upcoming raid night.',
       },
       {
         category: 'improvement',
         title: 'Item priorities now add points directly',
-        description: 'Guild item priorities are treated as direct point bonuses on Loot Score instead of a separate tiebreaker, so officers can see the weight they\'re applying in real numbers.',
+        description: 'Guild item priorities now add points straight to the Loot Score instead of acting as a separate tiebreaker, so officers can see how much weight they are applying.',
       },
       {
         category: 'improvement',
         title: 'Faster landing page on mobile',
-        description: 'Landing page LCP is down significantly on mobile. Static rewrite via middleware, WebP poster, lazy-loaded below-fold sections, and CSS animations in place of framer-motion on the hero.',
+        description: 'The landing page loads much faster on phones.',
       },
       {
         category: 'improvement',
-        title: 'Next.js 16 and security hardening',
-        description: 'Upgraded to Next.js 16.1.7, closed 12 CodeQL alerts, added a responsible disclosure policy, and fixed all dependency vulnerabilities.',
+        title: 'Security updates',
+        description: 'We updated the framework LootList+ runs on, closed 12 code-scanning alerts, fixed every known dependency vulnerability, and added a responsible disclosure policy.',
       },
       {
         category: 'fix',
         title: 'Attendance correctness fixes',
-        description: 'Capped attendance at 100% so fill-ins can\'t push a player over the denominator, fixed timezone drift on raid event dates, and corrected the tracked raids count so it matches the overview.',
+        description: 'Attendance is capped at 100% so fill-ins can\'t go over it, raid event dates no longer drift between timezones, and the tracked raids count matches the overview.',
       },
     ],
   },
@@ -667,13 +667,13 @@ export const updates: UpdateEntry[] = [
     items: [
       {
         category: 'improvement',
-        title: 'Landing page polish',
+        title: 'Landing page items',
         description: 'Floating items now react to your mouse, click to interact with them, and stay contained on ultra-wide monitors. Items updated to iconic WoW legendaries.',
       },
       {
         category: 'feature',
         title: 'New blog post: DKP Is Dead',
-        description: 'A guide to what Classic guilds are running instead of DKP in 2026, and why priority lists are winning.',
+        description: 'What Classic guilds are running instead of DKP in 2026, and why more of them are moving to priority lists.',
       },
     ],
   },
@@ -693,7 +693,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Loot award glow',
-        description: 'Newly awarded items in loot history now briefly glow when they first appear, so you can spot fresh awards at a glance.',
+        description: 'Newly awarded items in loot history now glow briefly when they first appear.',
       },
       {
         category: 'feature',
@@ -708,7 +708,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Dynamic overview subtitle',
-        description: 'The overview subtitle now shows contextual info like upcoming raid nights, Loot List deadlines, pending reviews, or your #1 priority item.',
+        description: 'The overview subtitle now shows upcoming raid nights, Loot List deadlines, pending reviews, or your #1 priority item.',
       },
       {
         category: 'improvement',
@@ -718,22 +718,22 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Better empty states and toast messages',
-        description: 'Empty states and success notifications across the app now use clearer, more helpful copy that guides you to the next action.',
+        description: 'Empty states and success notifications across the app now tell you what to do next.',
       },
       {
         category: 'improvement',
         title: 'Landing page redesign',
-        description: 'Completely redesigned landing page with new layout, animations, and interactive feature previews.',
+        description: 'The landing page has a new layout, animations, and feature previews you can click through.',
       },
       {
         category: 'improvement',
         title: 'Faster page loading',
-        description: 'Replaced the fullscreen loading spinner with a skeleton app shell that renders instantly while data loads in the background.',
+        description: 'The app layout now appears right away while your data loads, instead of a fullscreen spinner.',
       },
       {
         category: 'feature',
         title: 'Hidden surprises',
-        description: 'We hid a few things around the app for you to find. Keep your eyes open.',
+        description: 'We hid a few things around the app for you to find.',
       },
       {
         category: 'fix',
@@ -743,7 +743,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Character switching fully reloads page data',
-        description: 'Switching characters now triggers a full page remount so all data refreshes correctly, matching guild switch behavior.',
+        description: 'Switching characters now reloads all the data on the page, the same way switching guilds does.',
       },
     ],
   },
@@ -753,12 +753,12 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Candidate comparison shows correct recent awards',
-        description: 'The "Recent awards" section in the item comparison modal was showing random recent loot instead of awards for the specific item. Now correctly filtered.',
+        description: 'The "Recent awards" section in the item comparison modal was showing random recent loot. It now shows awards for the item you opened.',
       },
       {
         category: 'fix',
         title: 'Navigation stays fresh after updates',
-        description: 'Clicking between pages after a site update no longer shows stale or broken content. The app now detects new deployments and refreshes automatically.',
+        description: 'Clicking between pages after a site update no longer shows old or broken content. The app spots the new version and refreshes itself.',
       },
     ],
   },
@@ -768,12 +768,12 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Bad luck protection now works',
-        description: 'BLP was only updating from one of seven loot award paths. Now handled server-side so every loot award correctly increments BLP for non-winners and resets for winners.',
+        description: 'BLP was only updating from one of the seven ways to award loot. Now every loot award raises BLP for non-winners and resets it for the winner.',
       },
       {
         category: 'improvement',
         title: 'BLP display clarified',
-        description: 'BLP is no longer shown as a confusing global modifier in the score breakdown. It now appears per item in your "Next in line" section where it makes sense.',
+        description: 'BLP no longer appears as one number in the score breakdown, because it is tracked per item. It now shows on each item in your "Next in line" section.',
       },
       {
         category: 'improvement',
@@ -863,7 +863,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Officer diagnostic tool',
-        description: 'Officers can now check a raider\'s data integrity via /api/admin/diagnose. Returns character info, submission status, attendance records, and computed score to help troubleshoot issues.',
+        description: 'Officers can now check a raider\'s data to troubleshoot a score: character info, submission status, attendance records, and the computed score.',
       },
       {
         category: 'feature',
@@ -878,7 +878,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Attendance score showing 0 for some raiders',
-        description: 'Personal attendance score could show 0 even when the guild table showed the correct value. Now uses the same computation path as the guild table.',
+        description: 'Your own attendance score could show 0 even when the guild table showed the correct value. Both now use the same calculation.',
       },
       {
         category: 'fix',
@@ -903,7 +903,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Excused absences',
-        description: 'Officers can now mark raiders as excused for a raid. Excused raids are excluded from your attendance score denominator, so they won\'t hurt your Loot Score.',
+        description: 'Officers can now mark raiders as excused for a raid. That raid is left out of their attendance, so it won\'t hurt their Loot Score.',
       },
       {
         category: 'feature',
@@ -918,7 +918,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'First-time loot list guidance',
-        description: 'Raiders who haven\'t ranked any items yet see a helpful banner explaining how to get started with their loot list.',
+        description: 'Raiders who haven\'t ranked any items yet see a banner explaining how to start their loot list.',
       },
       {
         category: 'improvement',
@@ -933,7 +933,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Faster page loads',
-        description: 'Reduced Largest Contentful Paint and layout shift across the app for snappier navigation.',
+        description: 'Pages load faster, and move around less while they do.',
       },
       {
         category: 'fix',
@@ -1003,7 +1003,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Faster page loads',
-        description: 'Optimized Largest Contentful Paint and reduced layout shift across the app.',
+        description: 'Pages load faster, and move around less while they do.',
       },
       {
         category: 'improvement',
@@ -1033,7 +1033,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Role-based score modifiers',
-        description: 'Officers can assign score bonuses or penalties by role (tank, healer, physical DPS, caster DPS). Useful for incentivizing underrepresented roles.',
+        description: 'Officers can assign score bonuses or penalties by role (tank, healer, physical DPS, caster DPS), for example to attract a role you\'re short on.',
       },
       {
         category: 'feature',
@@ -1048,7 +1048,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Faster page loads',
-        description: 'Lazy-loaded item icon data and memoized expensive computations on the raid tracking page.',
+        description: 'The raid tracking page and item icons load faster.',
       },
       {
         category: 'improvement',
@@ -1088,7 +1088,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Character aliases',
-        description: 'Map alternate names (alts, name changes) so imported attendance and loot auto-resolves to the right member. Unmatched names trigger a step-through picker during import.',
+        description: 'Map alternate names (alts, name changes) so imported attendance and loot go to the right member. If a name doesn\'t match, the import asks you who it is.',
       },
       {
         category: 'improvement',
@@ -1102,7 +1102,7 @@ export const updates: UpdateEntry[] = [
       },
       {
         category: 'fix',
-        title: 'Date handling overhaul',
+        title: 'Date fixes',
         description: 'Fixed 12 timezone bugs that caused dates to shift by a day in US timezones.',
       },
       {
@@ -1113,7 +1113,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Officer data writes',
-        description: 'Fixed attendance, signups and loot imports failing silently for officers.',
+        description: 'Attendance, signups and loot imports were failing for officers without an error. They now save.',
       },
       {
         category: 'fix',
@@ -1258,7 +1258,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Dashboard insight widgets',
-        description: 'New overview widgets for score breakdown, attendance snapshot, trial progress, upcoming raids and competition indicators.',
+        description: 'New overview widgets for score breakdown, attendance, trial progress, upcoming raids and competition on your items.',
       },
       {
         category: 'feature',
@@ -1273,7 +1273,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Low-competition callout',
-        description: 'Spot items on your list with little or no competition for easy wins.',
+        description: 'See which items on your list have little or no competition.',
       },
       {
         category: 'improvement',
@@ -1313,7 +1313,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Officer notification reliability',
-        description: 'Fixed an issue where officer notifications would silently fail for non-officer submissions.',
+        description: 'Officer notifications were sometimes not sent for submissions from non-officers. They now go out.',
       },
     ],
   },
@@ -1323,7 +1323,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Accent color customization',
-        description: 'Personalize your interface with WoW item quality colors (Legendary, Epic, Rare and more).',
+        description: 'Pick an accent color from the WoW item quality colors (Legendary, Epic, Rare and more).',
       },
       {
         category: 'feature',
@@ -1333,7 +1333,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Loot history tracking',
-        description: 'Record who received loot and when for better transparency.',
+        description: 'Record who received loot and when.',
       },
       {
         category: 'improvement',
@@ -1348,7 +1348,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Simplified admin navigation',
-        description: 'Consolidated admin menu from 7 items to 3 for easier access.',
+        description: 'The admin menu went from 7 items to 3.',
       },
     ],
   },
@@ -1358,7 +1358,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: 'Audit log for officers',
-        description: 'View a complete history of loot awards and administrative actions.',
+        description: 'See every loot award and admin action in your guild.',
       },
     ],
   },
@@ -1378,7 +1378,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'fix',
         title: 'Security audit fixes',
-        description: 'Addressed issues identified in our Supabase security audit.',
+        description: 'Fixed the issues found in our database security audit.',
       },
     ],
   },
@@ -1403,12 +1403,12 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'API performance',
-        description: 'Faster page loads with caching and parallel queries.',
+        description: 'Pages load faster.',
       },
       {
         category: 'improvement',
         title: 'Privacy improvements',
-        description: 'Reduced Discord OAuth scopes to minimum required permissions.',
+        description: 'We ask Discord for fewer permissions when you sign in.',
       },
     ],
   },
@@ -1418,7 +1418,7 @@ export const updates: UpdateEntry[] = [
       {
         category: 'feature',
         title: '"Why didn\'t I get this item?" comparison',
-        description: 'Compare your score against the winner to understand loot decisions.',
+        description: 'Compare your score against the winner\'s to see why they got the item.',
       },
       {
         category: 'feature',
@@ -1443,12 +1443,12 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Onboarding wizard',
-        description: 'Multi-step wizard with animations to guide new users.',
+        description: 'A step-by-step guide for new users.',
       },
       {
         category: 'fix',
         title: 'Security fix',
-        description: 'Prevented a privilege escalation vulnerability in member promotion.',
+        description: 'Fixed a bug that could let a member promote themselves further than they should.',
       },
     ],
   },
@@ -1478,17 +1478,17 @@ export const updates: UpdateEntry[] = [
       {
         category: 'improvement',
         title: 'Smart item classification defaults',
-        description: 'Items now have sensible default classifications based on their type.',
+        description: 'Items now get a default classification based on their type.',
       },
       {
         category: 'improvement',
         title: 'Toast notifications',
-        description: 'Replaced browser alerts with styled toast notifications.',
+        description: 'Browser alerts are now in-app notifications.',
       },
       {
         category: 'improvement',
         title: 'Performance optimizations',
-        description: 'Fixed bottlenecks identified in load testing.',
+        description: 'Fixed slow spots found in load testing.',
       },
     ],
   },

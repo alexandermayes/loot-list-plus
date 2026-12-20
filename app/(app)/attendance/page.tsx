@@ -8,7 +8,7 @@ export default function AttendancePage() {
     <div>
       <Heading level={1}>Attendance</Heading>
       <p className="text-muted-foreground mt-1 text-base">
-        Track raid attendance and view attendance scores
+        Who raided, and how much attendance credit they have
       </p>
     </div>
   )

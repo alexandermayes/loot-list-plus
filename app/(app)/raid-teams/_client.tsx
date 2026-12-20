@@ -459,7 +459,7 @@ export default function RaidTeamsPage() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <Heading level={1}>Raid Teams</Heading>
-          <Text color="muted" className="mt-1">Create and manage raid teams, assign roster members</Text>
+          <Text color="muted" className="mt-1">Create teams and choose who raids on each one</Text>
         </div>
         <Button variant="primary" onClick={() => setShowCreateModal(true)}>
           Create team
@@ -631,7 +631,7 @@ export default function RaidTeamsPage() {
       <Modal open={!!editingTeam} onClose={() => setEditingTeam(null)} size="default">
         <ModalHeader onClose={() => setEditingTeam(null)}>
           <ModalTitle>Edit team</ModalTitle>
-          <ModalDescription>Configure team name, color, and optional schedule overrides</ModalDescription>
+          <ModalDescription>Change the name, color, or raid days for this team</ModalDescription>
         </ModalHeader>
         <ModalBody>
           <div className="space-y-5">

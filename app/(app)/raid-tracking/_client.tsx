@@ -1587,7 +1587,7 @@ export default function RaidTrackingPage() {
         // come from these maps, and the open editor refills from them.
         await loadRaidAttendance(raidId)
         if (!attendanceFailure && lootCleared) {
-          showNotification('success', 'Raid data cleared successfully')
+          showNotification('success', 'Raid data cleared.')
         }
         setImporting(false)
       }
@@ -2761,7 +2761,7 @@ export default function RaidTrackingPage() {
               </span>
             </p>
             <p className="text-foreground-muted text-13">
-              Once raids begin, you&apos;ll be able to track attendance, signups, and manage raid days here.
+              Once raids begin, you&apos;ll track attendance, signups and raid days here.
             </p>
           </div>
         </Card>

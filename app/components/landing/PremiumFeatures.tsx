@@ -15,7 +15,7 @@ const FEATURES = [
     icon: '/images/landing/icons/sword-01.svg',
     title: 'Multiple raid teams',
     description:
-      'Split your roster into separate raid groups, each with its own schedule, attendance tracking, and loot views. Built for guilds running more than one raid night.',
+      'Split your roster into separate raid groups, each with its own schedule, attendance tracking, and loot views. For guilds running more than one raid night.',
     highlight: true,
   },
   {
@@ -36,7 +36,7 @@ const FEATURES = [
     icon: '/images/landing/icons/body-armor.svg',
     title: 'Support development',
     description:
-      'LootList+ is built by one person. Premium keeps the servers running and the features coming for every guild, free tier included.',
+      'LootList+ is built by one person. Premium pays for the servers and for new features, which every guild gets, free tier included.',
     highlight: false,
   },
 ]

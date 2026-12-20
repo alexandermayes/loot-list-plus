@@ -109,4 +109,4 @@ When working on LootList+, consider:
 1. Does this feature address a critical/high severity pain point?
 2. Are we maintaining our competitive advantages (web-based, transparent)?
 3. Could this feature introduce a new failure mode?
-4. Does it align with our voice (knowledgeable, direct, fair)?
+4. Does it follow `WRITING.md` (knowledgeable, direct, fair) and pass the `humanizer` skill?

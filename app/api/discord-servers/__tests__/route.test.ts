@@ -6,7 +6,7 @@ import { createClient } from '@/utils/supabase/server'
 import { GET } from '../route'
 
 const EXPIRED = {
-  error: 'Discord connection expired. Please log in again to reconnect.',
+  error: 'Discord connection expired. Log in again to reconnect.',
   code: 'discord_token_expired',
 }
 

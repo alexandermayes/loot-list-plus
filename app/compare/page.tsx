@@ -141,14 +141,14 @@ export default function ComparePage() {
               LootList+ vs TMB, DKP, EPGP, Suicide Kings and Loot Council
             </h1>
             <p className="text-lg text-foreground-secondary leading-relaxed">
-              Every system solves a different part of the loot problem. Here is where each one works, where it creates officer work, and when LootList+ is the better fit.
+              Every system solves a different part of the loot problem. This page covers where each one works, where it creates officer work, and when LootList+ is the better fit.
             </p>
             <div className="mt-6 rounded-xl border border-border bg-background-subtle p-5 space-y-3">
               <p className="text-foreground leading-relaxed">
                 <span className="font-semibold">Choose LootList+</span> if your guild wants ranked wishlists, attendance-weighted item priority, and visible score breakdowns in one system.
               </p>
               <p className="text-foreground-secondary leading-relaxed">
-                <span className="font-semibold text-foreground">Keep your current system</span> if it creates no officer overhead, raiders understand every decision, and the guild genuinely trusts it. Switching tools for sport is how officers invent new chores.
+                <span className="font-semibold text-foreground">Keep your current system</span> if it creates no officer overhead, raiders understand every decision, and the guild trusts it. Switching tools is work, and you&apos;d be doing it for nothing.
               </p>
             </div>
           </header>
@@ -156,7 +156,7 @@ export default function ComparePage() {
           {/* Comparison Chart */}
           <div className="mb-20">
             <h2 className="text-2xl font-bold text-foreground mb-2">Feature comparison</h2>
-            <p className="text-foreground-secondary mb-8">How LootList+ stacks up against the most common loot systems in Classic.</p>
+            <p className="text-foreground-secondary mb-8">What each of the common Classic loot systems does, feature by feature.</p>
 
             <div className="overflow-x-auto rounded-xl border border-border">
               <table className="w-full text-sm">
@@ -199,10 +199,10 @@ export default function ComparePage() {
                 <Link href="/pricing" className="text-foreground-secondary underline hover:text-foreground transition-colors">pricing</Link> for the full breakdown.
               </p>
               <p>
-                A few notes, because we&apos;d rather be accurate than flattering: <strong className="text-foreground-secondary">TMB does track raid attendance.</strong> It has raid groups, attendance percentages, a configurable decay window, per-raid remarks (late, benched, no-show, gave notice), and it can pull attendees straight from Warcraft Logs. What it doesn&apos;t do is turn any of that into loot priority. The percentage is shown next to a raider&apos;s name while officers assign prios; the officers still do the math.
+                <strong className="text-foreground-secondary">TMB does track raid attendance.</strong> It has raid groups, attendance percentages, a configurable decay window, per-raid remarks (late, benched, no-show, gave notice), and it can pull attendees straight from Warcraft Logs. It doesn&apos;t turn any of that into loot priority. The percentage is shown next to a raider&apos;s name while officers assign prios; the officers still do the math.
               </p>
               <p>
-                TMB also caps how many items a raider can wishlist and supports multiple lists, so it isn&apos;t a free-for-all, it just doesn&apos;t use per-item point costs the way brackets do. And its loot page compiles every raider&apos;s wishlists and prios per item, which is the closest thing to a Master Sheet outside LootList+, minus the computed scores.
+                TMB also caps how many items a raider can wishlist and supports multiple lists. It doesn&apos;t use per-item point costs the way brackets do. Its loot page compiles every raider&apos;s wishlists and prios per item, which is the closest thing to a Master Sheet outside LootList+, minus the computed scores.
               </p>
               <p>
                 &quot;Via points&quot; for DKP and EPGP means attendance is tracked as points earned per raid rather than as a separate attendance record. Something wrong here? <a href="https://discord.gg/JNJewThYAB" target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2 hover:text-accent/80">Tell us on Discord</a> and we&apos;ll fix it.
@@ -216,7 +216,7 @@ export default function ComparePage() {
             <h2>Q&A with Zev, creator of LootList+</h2>
 
             <p className="!text-foreground-muted !text-base !italic">
-              Zev is a guild officer and raid lead who built LootList+ after years of managing loot across spreadsheets, Discord channels, and broken addon configs. Here&apos;s a straight conversation about why LootList+ exists and how it stacks up.
+              Zev is a guild officer and raid lead who built LootList+ after years of managing loot across spreadsheets, Discord channels, and broken addon configs. These are the questions guilds ask most.
             </p>
 
             {/* Q1 */}
@@ -224,10 +224,10 @@ export default function ComparePage() {
               Let&apos;s start with the obvious question. What&apos;s wrong with the loot systems guilds already use?
             </h3>
             <p>
-              Nothing&apos;s &quot;wrong&quot; with them, they just solve part of the problem. DKP tracks attendance but creates hoarding. EPGP fixes hoarding but ignores what raiders actually want. Suicide Kings keeps it to one simple rotation, but the list can&apos;t tell who needs a drop most. Loot council gives officers total control but zero transparency. TMB lets raiders rank items but doesn&apos;t help you decide who gets what.
+              Nothing&apos;s &quot;wrong&quot; with them, they just solve part of the problem. DKP tracks attendance but creates hoarding. EPGP fixes hoarding but ignores what raiders actually want. Suicide Kings keeps it to one simple rotation, but the list can&apos;t tell who needs a drop most. Loot council gives officers total control, and raiders can&apos;t see how they decided. TMB lets raiders rank items but doesn&apos;t help you decide who gets what.
             </p>
             <p>
-              Every guild I&apos;ve been in ended up duct-taping 2 or 3 of these together. TMB for wishlists and attendance, a spreadsheet to weigh it all up, Discord for the loot council argument. It works until it doesn&apos;t, and it usually stops working when someone feels like they got screwed.
+              Every guild I&apos;ve been in ended up duct-taping 2 or 3 of these together. TMB for wishlists and attendance, a spreadsheet to weigh it all up, Discord for the loot council argument. It usually stops working when someone feels like they got screwed.
             </p>
 
             {/* Q2 */}
@@ -235,10 +235,10 @@ export default function ComparePage() {
               So where does LootList+ fit?
             </h3>
             <p>
-              LootList+ is the system I wished existed. Raiders rank the items they want, just like TMB. But then the system actually computes who should get each item based on their rank, attendance, guild rank, role, and other factors. Every raider can see their score, see how it&apos;s calculated, and understand exactly why they&apos;re #1 or #5 for a given item.
+              LootList+ is the system I wished existed. Raiders rank the items they want, just like TMB. Then it computes who should get each item based on their rank, attendance, guild rank, role, and other factors. Every raider can see their score, how it&apos;s calculated, and why they&apos;re #1 or #5 for a given item.
             </p>
             <p>
-              It&apos;s the transparency of DKP, the wishlist functionality of TMB, and the flexibility of loot council, without the drama of any of them.
+              So you can see the numbers like you can in DKP, raiders rank what they want like they do in TMB, and officers can still make the call like a loot council.
             </p>
 
             {/* Q3 */}
@@ -246,10 +246,10 @@ export default function ComparePage() {
               What about TMB specifically? A lot of guilds use it and it works fine.
             </h3>
             <p>
-              TMB is solid for what it does. If all you need is &quot;who wants this item,&quot; TMB answers that. But it stops there. When Thunderfury binding drops and 4 people have it ranked #1, TMB just shows you a list. Your officers still have to figure out who gets it, and that conversation happens in a Discord channel or someone&apos;s head.
+              TMB is solid for what it does. If all you need is &quot;who wants this item,&quot; TMB answers that. When Thunderfury binding drops and 4 people have it ranked #1, TMB just shows you a list. Your officers still have to figure out who gets it, and that conversation happens in a Discord channel or someone&apos;s head.
             </p>
             <p>
-              LootList+ shows you a score for each of those 4 people with a full breakdown. &quot;Player A has it ranked higher, has 95% attendance, and has been passed twice before. Player B ranked it lower and missed 3 raids last month.&quot; The decision still belongs to your officers, but now there&apos;s a framework backing it up. And when the raider who didn&apos;t get it asks why, you have an answer that isn&apos;t &quot;the officers decided.&quot;
+              LootList+ shows you a score for each of those 4 people with a full breakdown. &quot;Player A has it ranked higher, has 95% attendance, and has been passed twice before. Player B ranked it lower and missed 3 raids last month.&quot; The decision still belongs to your officers, and they have numbers to back it up. When the raider who didn&apos;t get it asks why, you can tell them something better than &quot;the officers decided.&quot;
             </p>
 
             {/* Q4 */}
@@ -257,10 +257,10 @@ export default function ComparePage() {
               TMB doesn&apos;t track attendance at all?
             </h3>
             <p>
-              It does, and I want to be careful here because people repeat that it doesn&apos;t. TMB has raid groups, attendance percentages, a decay window so old raids stop counting, remarks like late, benched, and no-show, and it can pull the attendee list straight out of a Warcraft Logs report. That&apos;s a real attendance system, and it&apos;s better than the spreadsheet most guilds were using before it.
+              It does, and I want to be careful here because people repeat that it doesn&apos;t. TMB has raid groups, attendance percentages, a decay window so old raids stop counting, remarks like late, benched, and no-show, and it can pull the attendee list straight out of a Warcraft Logs report. It&apos;s better than the spreadsheet most guilds were using before it.
             </p>
             <p>
-              The difference is what happens to that number. In TMB, attendance is a number displayed next to a raider&apos;s name while your officers assign prios. It informs the decision, but a human still has to weigh it against everyone else&apos;s attendance, their list position, and what they&apos;ve already received. In LootList+, attendance is a weighted component of the score itself, so a raider at 95% and a raider at 60% are already separated before anyone opens Discord, and both of them can see exactly how many points that gap was worth.
+              What differs is where that number goes. In TMB, it sits next to a raider&apos;s name while your officers assign prios, and a human still has to weigh it against everyone else&apos;s attendance, their list position, and what they&apos;ve already received. In LootList+, attendance is a weighted component of the score itself, so a raider at 95% and a raider at 60% are already separated before anyone opens Discord, and both of them can see exactly how many points that gap was worth.
             </p>
             <p>
               See the data:{' '}
@@ -275,10 +275,10 @@ export default function ComparePage() {
               What about DKP? Some guilds still swear by it.
             </h3>
             <p>
-              DKP solved attendance back in 2005 and that part still works. The problem is the bidding and hoarding. Raiders sit on their points for months waiting for one specific item, then blow their whole stack. Meanwhile, upgrades that would&apos;ve helped the raid rot because nobody wants to &quot;waste&quot; DKP on them.
+              DKP solved attendance back in 2005 and that part still works. The bidding and hoarding is where it goes wrong. Raiders sit on their points for months waiting for one specific item, then blow their whole stack. Meanwhile, upgrades that would&apos;ve helped the raid rot because nobody wants to &quot;waste&quot; DKP on them.
             </p>
             <p>
-              LootList+ gives you the attendance tracking that makes DKP good without the point economy that makes it weird. Your score is computed, not spent. Getting an item doesn&apos;t drain a bank. It just updates your history and bad luck protection adjusts naturally.
+              LootList+ keeps the attendance tracking that makes DKP good and drops the point economy that makes it weird. You never spend your score. Getting an item updates your history, and bad luck protection adjusts from there.
             </p>
 
             {/* Q6 */}
@@ -286,10 +286,10 @@ export default function ComparePage() {
               And EPGP?
             </h3>
             <p>
-              EPGP fixed the hoarding problem by decaying points over time. Smart. But it still doesn&apos;t account for what raiders actually want. Two people with the same EP/GP ratio could both &quot;deserve&quot; an item equally, but one of them has it as their #1 priority and the other has it at #30. EPGP can&apos;t see that.
+              EPGP fixed the hoarding problem by decaying points over time. It still doesn&apos;t account for what raiders actually want. Two people with the same EP/GP ratio could both &quot;deserve&quot; an item equally, but one of them has it as their #1 priority and the other has it at #30. EPGP can&apos;t see that.
             </p>
             <p>
-              LootList+ combines the decay concept (rolling attendance windows) with item-level priority (ranked lists). You get the fairness of EPGP with the specificity of wishlists.
+              LootList+ has something like decay, because attendance is counted over a rolling window, and it knows where each raider ranked the item.
             </p>
 
             {/* Q7 */}
@@ -297,7 +297,7 @@ export default function ComparePage() {
               How does LootList+ compare to the Suicide Kings loot system?
             </h3>
             <p>
-              Suicide Kings is the simplest of the bunch, and that&apos;s the whole appeal. Everyone sits on one ordered list. The highest person who wants the drop gets it, then &quot;suicides&quot; to the bottom. No points, no bidding, no spreadsheets. For a small guild that just wants a fair rotation, it genuinely works.
+              Suicide Kings is the simplest of the bunch, and that&apos;s the whole appeal. Everyone sits on one ordered list. The highest person who wants the drop gets it, then &quot;suicides&quot; to the bottom. There are no points and no bidding. For a small guild that just wants a fair rotation, it works.
             </p>
             <p>
               The weak spot is that the list only knows whose turn it is. It can&apos;t see that a drop is a small upgrade for the person on top and the #1 item for the person in third. So raiders near the top pass on useful gear to protect their spot for a big weapon, which is DKP hoarding with fewer numbers.
@@ -311,10 +311,10 @@ export default function ComparePage() {
               Some people just want pure loot council with no formulas. Isn&apos;t LootList+ too rigid for that?
             </h3>
             <p>
-              Not really. The score is a recommendation, not a mandate. Officers still make the final call. But having a computed score means your loot council starts from data, not vibes. And every setting is configurable. You can adjust attendance weight, rank modifiers, role bonuses, bad luck protection, trial penalties. If you want a lighter touch, dial things down. The system adapts to how your guild runs, not the other way around.
+              Not really. The score is a recommendation and officers still make the final call. Your loot council just starts with the numbers in front of them. Every setting is configurable: attendance weight, rank modifiers, role bonuses, bad luck protection, trial penalties. If you want a lighter touch, dial things down.
             </p>
             <p>
-              The guilds that tell me they don&apos;t need a formula are usually the same guilds that have loot drama in Discord after every raid night. A score doesn&apos;t remove officer judgment. It gives it a foundation.
+              The guilds that tell me they don&apos;t need a formula are usually the same guilds that have loot drama in Discord after every raid night.
             </p>
 
             {/* Q9 */}
@@ -322,7 +322,7 @@ export default function ComparePage() {
               What about bad luck protection? That seems unique.
             </h3>
             <p>
-              It is. If a raider has been passed on an item multiple times, their score for that item goes up automatically. It&apos;s a small incremental bonus, configurable, that prevents the &quot;I&apos;ve been waiting 3 months&quot; frustration. No other loot system I&apos;ve seen does this.
+              It is. If a raider has been passed on an item multiple times, their score for that item goes up automatically. It&apos;s a small bonus you can configure, and it&apos;s there for the raider who&apos;s been waiting 3 months on one drop. No other loot system I&apos;ve seen does this.
             </p>
 
             {/* Q10 */}
@@ -330,7 +330,7 @@ export default function ComparePage() {
               What&apos;s the bracket system?
             </h3>
             <p>
-              Raiders rank 50 items. The top slots are organized into brackets with allocation point limits. Reserved items (the big ones, weapons, tier tokens) cost more points. Limited items cost less. This forces raiders to make real choices instead of putting every weapon in their top 5. It mirrors how loot council officers think. &quot;You can&apos;t have everything, so tell me what you actually care about.&quot;
+              Raiders rank 50 items. The top slots are organized into brackets with allocation point limits. Reserved items (the big ones, weapons, tier tokens) cost more points. Limited items cost less. Raiders have to make real choices instead of putting every weapon in their top 5. A loot council thinks the same way: &quot;You can&apos;t have everything, so tell me what you actually care about.&quot;
             </p>
 
             {/* Q11 */}
@@ -338,17 +338,17 @@ export default function ComparePage() {
               What would you say to someone who&apos;s happy with their current system?
             </h3>
             <p>
-              If your guild has zero loot drama, your officers aren&apos;t burned out, and nobody questions how decisions are made, keep doing what you&apos;re doing. But if you&apos;ve ever had a raider quit because they felt the system was unfair, or an officer spend an hour after raid explaining a loot decision, or you&apos;ve got 3 tabs of spreadsheets open during raid night, LootList+ is built for exactly that.
+              If your guild has zero loot drama, your officers aren&apos;t burned out, and nobody questions how decisions are made, keep doing what you&apos;re doing. I built LootList+ for the guild where a raider quit because they felt the system was unfair, or an officer spends an hour after raid explaining a loot decision, or someone has 3 tabs of spreadsheets open during raid night.
             </p>
             <p>
-              It&apos;s free to try. Set up your guild, import your roster, and see what it looks like with real data. That&apos;s usually when it clicks.
+              It&apos;s free to try. Set up your guild, import your roster, and see what it looks like with real data.
             </p>
           </div>
 
           {/* CTA */}
           <div className="mt-16 text-center">
             <p className="text-foreground-secondary mb-6">
-              See it for yourself. Set up your guild in under 5 minutes.
+              Set up your guild in under 5 minutes.
             </p>
             <a
               href={APP_URL}

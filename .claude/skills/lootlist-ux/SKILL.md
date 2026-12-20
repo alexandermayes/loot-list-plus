@@ -28,7 +28,7 @@ A boss just died. Can an officer find the item, say who is next and why, see whe
 
 ## Voice and motion
 
-Answer like a raid lead between pulls: specific verb, object, consequence. No em dashes. The owner signs off user-facing copy, so log each change as before/after. Motion uses the 150/200/300ms tokens, only to show cause and effect, and respects reduced motion.
+Read `WRITING.md` before writing or changing any user-facing text, then run the `humanizer` skill over it. Answer like a raid lead between pulls: specific verb, object, consequence. No em dashes. The owner signs off user-facing copy, so log each change as before/after. Motion uses the 150/200/300ms tokens, only to show cause and effect, and respects reduced motion.
 
 ## Before calling it done
 

@@ -8,7 +8,7 @@ const APP_URL = 'https://www.lootlistplus.com'
 export const metadata: Metadata = {
   title: 'About LootList+: Built by a World of Warcraft Guild',
   description:
-    'LootList+ was built by a World of Warcraft guild to replace fragile loot spreadsheets with ranked lists, attendance, and transparent priority scores.',
+    'LootList+ was built by a World of Warcraft guild to replace its loot spreadsheets. Raiders rank what they want, attendance counts, and everyone can see the scores.',
   alternates: {
     canonical: 'https://www.getlootlist.com/about',
   },
@@ -64,34 +64,19 @@ export default function AboutPage() {
 
         <Section>
           <Body>
-            LootList+ started inside Big Yikes after years of running DFT-style loot lists
-            through spreadsheets, Discord channels, and addon exports. The underlying idea
-            worked: raiders told us what they wanted, attendance mattered, and everyone could
-            understand the rules. The administration was the problem.
+            LootList+ started inside Big Yikes after years of running DFT-style loot lists through spreadsheets, Discord channels, and addon exports. The lists themselves worked: raiders told us what they wanted, attendance mattered, and everyone could understand the rules. Keeping the spreadsheet running was the hard part.
           </Body>
           <Body>
-            One broken formula, one stale attendance tab, or one officer stepping away could
-            make the entire system feel unreliable. LootList+ keeps the fairness of ranked
-            lists and replaces the fragile parts with a product the whole guild can inspect.
+            One broken formula, one stale attendance tab, or one officer stepping away, and nobody trusted the numbers. LootList+ keeps the ranked lists and replaces the spreadsheet with something the whole guild can check.
           </Body>
         </Section>
 
         <Section heading="What LootList+ does">
           <Body>
-            Raiders submit ranked loot lists. Officers track attendance and configure the
-            rules their guild actually uses. LootList+ combines those inputs into an
-            item-specific Loot Score, so every drop has a visible priority order and every
-            score can be explained.
+            Raiders submit ranked loot lists. Officers track attendance and set the rules their guild uses. LootList+ turns those into a Loot Score for each raider on each item, so every drop has a priority order the guild can see, and every score opens to show how it was calculated.
           </Body>
           <Body>
-            Across active guilds,{' '}
-            <a
-              href="/research/wow-classic-loot-systems-2026"
-              className="text-accent underline underline-offset-2 hover:text-accent/80"
-            >
-              29.5% of awarded items went to a top-priority-bracket pick
-            </a>
-            , the kind of number a spreadsheet never surfaces.
+            Across active guilds, <a href="/research/wow-classic-loot-systems-2026" className="text-accent underline underline-offset-2 hover:text-accent/80">29.5% of awarded items went to a top-priority-bracket pick</a>.
           </Body>
           <Body>
             It supports WoW Forever and WoW Classic (Classic Era, The Burning Crusade, Wrath
@@ -103,11 +88,11 @@ export default function AboutPage() {
         <Section heading="What we believe">
           <ul className="space-y-3">
             {[
-              'Raiders should have agency over the items they care about.',
-              'Attendance should matter in a way everyone can verify.',
-              'Officers should keep judgment without relying on private math.',
-              'A loot system should reduce drama and administration, not create more of both.',
-              'Comparisons should be honest. If another system fits a guild better, we will say so.',
+              'Raiders should have a say in the items they care about.',
+              'Attendance should count, and everyone should be able to check it.',
+              'Officers should make the final call, and show the numbers behind it.',
+              'A loot system should leave officers with less work and fewer arguments than they had before.',
+              'If another system fits your guild better, we will say so.',
             ].map((belief) => (
               <li key={belief} className="flex items-start gap-3 font-poppins text-15 text-[#bababa] leading-relaxed">
                 <span className="text-[#9940ec] shrink-0 mt-0.5">✦</span>
@@ -119,22 +104,13 @@ export default function AboutPage() {
 
         <Section heading="Who built it">
           <Body>
-            LootList+ was created by Zev, a product designer, guild officer, and raid lead
-            who spent six years using and maintaining loot-list systems in active WoW guilds.
-            It is developed in public view through its{' '}
-            <Link href="/changelog" className="text-white underline hover:text-[#9940ec] transition-colors">changelog</Link>,
-            community feedback, and{' '}
-            <a href="https://github.com/alexandermayes/loot-list-plus" className="text-white underline hover:text-[#9940ec] transition-colors">GitHub repository</a>,
-            and it continues to run real raid nights.
+            LootList+ was created by Zev, a product designer, guild officer, and raid lead who spent six years using and maintaining loot-list systems in active WoW guilds. You can follow the work in the <Link href="/changelog" className="text-white underline hover:text-[#9940ec] transition-colors">changelog</Link> and the <a href="https://github.com/alexandermayes/loot-list-plus" className="text-white underline hover:text-[#9940ec] transition-colors">GitHub repository</a>, and a lot of it comes from guild feedback.
           </Body>
         </Section>
 
         <Section heading="Free core plan, optional Premium">
           <Body>
-            Core LootList+ features are free. Premium is for guilds that run multiple raid
-            teams, host reserve runs, or need a complete officer activity feed. One subscription covers the whole
-            guild for $4.99 per month or $39 per year. See the full breakdown on the{' '}
-            <Link href="/pricing" className="text-white underline hover:text-[#9940ec] transition-colors">pricing page</Link>.
+            Core LootList+ features are free. Premium is for guilds that run multiple raid teams, host reserve runs, or need a complete officer activity feed. One subscription covers the whole guild for $4.99 per month or $39 per year. The <Link href="/pricing" className="text-white underline hover:text-[#9940ec] transition-colors">pricing page</Link> has the full breakdown.
           </Body>
         </Section>
 
@@ -143,8 +119,7 @@ export default function AboutPage() {
             Try it with your own roster.
           </h2>
           <p className="font-poppins text-15 text-[#bababa] leading-relaxed mb-6 max-w-md mx-auto">
-            Create a guild, configure the rules, and see what the priority order looks like
-            with real data.
+            Create a guild, set your rules, and see the priority order your own raiders would get.
           </p>
           <a
             href={APP_URL}
