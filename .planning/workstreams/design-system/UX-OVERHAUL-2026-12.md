@@ -208,7 +208,7 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 
 ## Copy, signed off
 
-The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 was decided separately the same day and is the four "Score dialog" rows about "Winner". The dialog title was approved the same day too. The MS-09 rows at the end were approved the same day as part of the five tie changes. The three MS-23 rows at the end were approved on 2026-12-17, when the owner asked for the MS-23 fix to be merged; the last of them cannot show yet, because "Why?" never pairs an eligible raider with one who is not, and it stays as a safeguard. Add new wording under a new heading, so it is clear what has not been approved. The four MS-17 rows, the five finding 48 rows after them, the three finding 49 rows and the three finding 50 rows were approved on 2026-12-18. The three finding 55 rows, the two finding 57 rows, the six finding 59 rows and the finding 60 row were approved on 2026-12-19. The twelve finding 63 rows (welcome dialog, no guild screen, audit log), now last in the table, were approved the same day.
+The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 was decided separately the same day and is the four "Score dialog" rows about "Winner". The dialog title was approved the same day too. The MS-09 rows at the end were approved the same day as part of the five tie changes. The three MS-23 rows at the end were approved on 2026-12-17, when the owner asked for the MS-23 fix to be merged; the last of them cannot show yet, because "Why?" never pairs an eligible raider with one who is not, and it stays as a safeguard. Add new wording under a new heading, so it is clear what has not been approved. The four MS-17 rows, the five finding 48 rows after them, the three finding 49 rows and the three finding 50 rows were approved on 2026-12-18. The three finding 55 rows, the two finding 57 rows, the six finding 59 rows and the finding 60 row were approved on 2026-12-19. The twelve finding 63 rows (welcome dialog, no guild screen, audit log) were approved the same day, and so were the fourteen finding 66 rows (WoW Addon page and its dialogs), now last in the table.
 
 | Where | Before | Approved |
 |---|---|---|
@@ -305,6 +305,20 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | No guild screen, line under the heading (finding 63) | You're not in any guilds yet. Join an existing guild or start a new one. | You're not in a guild yet. Join yours, or plant a new banner. |
 | Audit log, nothing matches the filters (finding 63) | All quiet on the logs. No results matched your search. (or: Activity shows up here when officers make changes.) | No changes match. Nothing in the log fits your search and filters. Button: Clear filters |
 | Audit log, nothing found while search covers recent entries only (finding 63) | (the same words) | No changes match. Search covers recent entries only, and nothing there fits. |
+| WoW Addon page, under the title (finding 66) | Sync data between LootList+ and the in-game addon. | The addon shows who should get each drop and records loot and attendance while you raid. |
+| WoW Addon page, first card (finding 66) | Export to Addon. Send guild data to the in-game addon. Includes items, submissions, scores, attendance, and settings. | Before the raid. Put your guild's current loot lists in the addon. |
+| WoW Addon page, first button (finding 66) | Export for Addon | Copy loot lists |
+| WoW Addon page, first steps (finding 66) | Click "Generate export string" below / Copy the generated string / In WoW, type /llp import / Paste the string and click Import | Click Copy loot lists. / In WoW, type /llp and click Paste loot lists. / Press Ctrl+V. |
+| WoW Addon page, second card (finding 66) | Import from Addon. Import loot awards and attendance records captured during a raid. | After the raid. Add the loot and attendance the addon recorded. |
+| WoW Addon page, second button (finding 66) | Import from Addon | Add raid results |
+| WoW Addon page, second steps (finding 66) | In WoW after a raid, type /llp export / Copy the generated string / Click "Import from addon" below / Paste the string and click Import | In WoW, type /llp and click Send to website. / Press Ctrl+C. / Click Add raid results and press Ctrl+V. |
+| WoW Addon page, bottom (finding 66) | Addon Commands, a list of eight | To try the addon without a raid, type /llp test. It shows practice loot from your own lists and records nothing. |
+| Copy loot lists dialog, copied (finding 66) | In WoW, type /llp import and paste this string. | Copied. In WoW, type /llp, click Paste loot lists and press Ctrl+V. |
+| Copy loot lists dialog, copy blocked (finding 66) | Select all and copy manually | Your browser blocked the copy. Click Copy, or select the text below and press Ctrl+C. |
+| Copy loot lists dialog, failed read (finding 66) | Failed to generate export string | Couldn't get your loot lists. Check your connection and try again. |
+| Add raid results dialog, under the title (finding 66) | Paste the export string from the LootList+ WoW addon. This will import loot awards and attendance records. | Adds the loot and attendance the addon recorded. Pasting the same text twice does not add anything twice. |
+| Add raid results dialog, some failed (finding 66) | (nothing) | Click Try again for the ones that failed. If they fail again, add them by hand in Raid Tracking. |
+| Add raid results dialog, message after adding (finding 66) | Imported 16 records with 1 errors | Raid results added / Some raid results could not be added |
 
 ## Copy waiting for sign-off
 
@@ -321,20 +335,6 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Raid Tracking, All teams view, heading above raiders from outside the team (finding 52) | (nothing) | Not on this team |
 | Raid Tracking, All teams view, date line in the skip, import and record loot dialogs (finding 52) | Thursday, December 17, 2026 | Thursday, December 17, 2026, {team} |
 | Raid Tracking, All teams view, read aloud only, the button that opens a raid (finding 52) | Show raiders / Hide raiders | Show raiders for {team} / Hide raiders for {team} |
-| WoW Addon page, under the title (finding 66) | Sync data between LootList+ and the in-game addon. | The addon shows who should get each drop and records loot and attendance while you raid. |
-| WoW Addon page, first card (finding 66) | Export to Addon. Send guild data to the in-game addon. Includes items, submissions, scores, attendance, and settings. | Before the raid. Put your guild's current loot lists in the addon. |
-| WoW Addon page, first button (finding 66) | Export for Addon | Copy loot lists |
-| WoW Addon page, first steps (finding 66) | Click "Generate export string" below / Copy the generated string / In WoW, type /llp import / Paste the string and click Import | Click Copy loot lists. / In WoW, type /llp and click Paste loot lists. / Press Ctrl+V. |
-| WoW Addon page, second card (finding 66) | Import from Addon. Import loot awards and attendance records captured during a raid. | After the raid. Add the loot and attendance the addon recorded. |
-| WoW Addon page, second button (finding 66) | Import from Addon | Add raid results |
-| WoW Addon page, second steps (finding 66) | In WoW after a raid, type /llp export / Copy the generated string / Click "Import from addon" below / Paste the string and click Import | In WoW, type /llp and click Send to website. / Press Ctrl+C. / Click Add raid results and press Ctrl+V. |
-| WoW Addon page, bottom (finding 66) | Addon Commands, a list of eight | To try the addon without a raid, type /llp test. It shows practice loot from your own lists and records nothing. |
-| Copy loot lists dialog, copied (finding 66) | In WoW, type /llp import and paste this string. | Copied. In WoW, type /llp, click Paste loot lists and press Ctrl+V. |
-| Copy loot lists dialog, copy blocked (finding 66) | Select all and copy manually | Your browser blocked the copy. Click Copy, or select the text below and press Ctrl+C. |
-| Copy loot lists dialog, failed read (finding 66) | Failed to generate export string | Couldn't get your loot lists. Check your connection and try again. |
-| Add raid results dialog, under the title (finding 66) | Paste the export string from the LootList+ WoW addon. This will import loot awards and attendance records. | Adds the loot and attendance the addon recorded. Pasting the same text twice does not add anything twice. |
-| Add raid results dialog, some failed (finding 66) | (nothing) | Click Try again for the ones that failed. If they fail again, add them by hand in Raid Tracking. |
-| Add raid results dialog, message after adding (finding 66) | Imported 16 records with 1 errors | Raid results added / Some raid results could not be added |
 
 ## Verification
 
