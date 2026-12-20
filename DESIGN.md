@@ -309,11 +309,19 @@ divider, no radius; padding passes through via className exactly like every othe
 divider is suppressed when the nested card is the first child of its parent, via
 `first:border-t-0`, so no call site has to remember to turn it off.
 
-**Buttons are never solid orange.** An action is `primary` (white in dark mode, near-black in
-light mode), `outline` or `ghost`, with red and green kept for destructive and approve actions.
-There is no solid accent variant to reach for. Orange marks state, not an action: a selected
-filter, tab or page (`accent-subtle`), the current step, progress, badges and links. The owner
-decided this on 2026-12-19 because solid orange buttons were hard on the eyes.
+**Buttons are never orange.** The main button is white in dark mode and dark in light mode
+(`primary`, also the default), the same button as on getlootlist.com. One per view or dialog; the
+rest are `outline` or `ghost`. Every button gives a little when pressed, unless the reader asked for
+reduced motion.
+
+- **A choice that is on** (a filter, a tab, a day, the current page in the sidebar) uses `selected`:
+  a soft `foreground` fill with a `foreground/50` outline, which clears 3:1 in both themes. Say it
+  to screen readers as well, with `aria-pressed` or `aria-current`. `SegmentedControl` does both.
+- **Orange is for small marks and words:** icons, check marks, radio dots, switches, badges, text
+  links and the highlighted word in a headline. A card you pick one of (a raid type, an item) works
+  like a radio button and keeps its orange outline.
+
+`__tests__/no-orange-buttons.test.ts` fails when a button is filled with orange.
 
 **One label convention.** `Label` for form fields, `Text` for section headings. The former
 `LabelText` and `.section-label` primitives are gone; do not reintroduce them.
@@ -409,7 +417,7 @@ something that happens once and is worth stopping for. Anything routine keeps it
 - **No purple in the authenticated app.** Marketing purple (`#9940ec`) is a deliberate accent
   reserved for public pages only, a decision the user recorded on 2026-09-15; it has no place
   inside the authenticated app.
-- **No solid orange buttons.** Use `variant="primary"` for the main action, and never paint a
+- **No orange buttons.** Use `variant="primary"` for the main action, and never paint a
   button with `bg-accent` by hand.
 - **Item quality, third-party brand and WoW class colours stay tokenised.** Item quality
   (`quality-epic` `#a335ee`, `quality-uncommon` `#1eff00`) and third-party brand colours

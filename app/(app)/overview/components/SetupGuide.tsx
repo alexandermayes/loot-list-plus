@@ -387,7 +387,7 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
               </p>
             )}
             {(shownStatus === 'current' || shownStatus === 'upcoming') && (
-              <Button variant="primary" onClick={() => router.push(shownStep.href)} className="mt-5">
+              <Button onClick={() => router.push(shownStep.href)} className="mt-5">
                 {shownStep.cta}
                 <HugeiconsIcon icon={ArrowRight01Icon} size={16} className="ml-1.5" />
               </Button>

@@ -1174,7 +1174,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-12 text-foreground-muted">Sort:</span>
             <Button
-              variant={sortBy === 'score' ? 'accent-subtle' : 'ghost'}
+              variant={sortBy === 'score' ? 'selected' : 'ghost'}
               size="sm"
               onClick={() => toggleSort('score')}
               aria-pressed={sortBy === 'score'}
@@ -1184,7 +1184,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               {sortBy === 'score' && (sortDirection === 'desc' ? <HugeiconsIcon icon={ArrowDown01Icon} size={12} /> : <HugeiconsIcon icon={ArrowUp01Icon} size={12} />)}
             </Button>
             <Button
-              variant={sortBy === 'name' ? 'accent-subtle' : 'ghost'}
+              variant={sortBy === 'name' ? 'selected' : 'ghost'}
               size="sm"
               onClick={() => toggleSort('name')}
               aria-pressed={sortBy === 'name'}

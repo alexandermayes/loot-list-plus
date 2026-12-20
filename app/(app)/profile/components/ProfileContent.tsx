@@ -528,7 +528,8 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
         {tabs.map((tab) => (
           <Button
             key={tab.id}
-            variant={activeTab === tab.id ? 'accent-subtle' : 'outline'}
+            variant={activeTab === tab.id ? 'selected' : 'outline'}
+            aria-pressed={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className="px-5 py-2.5 rounded-[40px] whitespace-nowrap text-13 font-medium"
           >

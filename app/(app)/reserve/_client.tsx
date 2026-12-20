@@ -126,7 +126,8 @@ export default function ReservePage() {
         {(['all', 'open', 'locked', 'completed'] as StatusFilter[]).map((s) => (
           <Button
             key={s}
-            variant={filter === s ? 'accent-subtle' : 'outline'}
+            variant={filter === s ? 'selected' : 'outline'}
+            aria-pressed={filter === s}
             size="sm"
             onClick={() => setFilter(s)}
             className="capitalize"

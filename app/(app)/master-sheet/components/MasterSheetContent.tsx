@@ -1799,7 +1799,6 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                   disabled={contentLoading || teamsLoading || teamsFailed || raidTiers.length === 0 || isExporting}
                   loading={isExporting}
                   loadingText="Exporting..."
-                  variant="primary"
                   className="flex-1 sm:flex-none"
                 >
                   <Image src="/icons/gargul.png" alt="Gargul" width={20} height={20} priority />
@@ -1861,11 +1860,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                         key={group.canonicalPhase}
                         variant="ghost"
                         onClick={() => setSelectedPhase(group.canonicalPhase)}
+                        aria-pressed={isSelected}
                         className={`px-5 py-2.5 rounded-[40px] whitespace-nowrap text-13 font-medium transition-all border ${
                           isSelected
                             ? allDisabled
                               ? 'bg-muted/50 border-border text-muted-foreground'
-                              : 'bg-accent/20 border-accent/20 text-accent hover:bg-accent/30'
+                              : 'bg-foreground/10 dark:bg-foreground/20 border-foreground/50 text-foreground hover:bg-foreground/15 dark:hover:bg-foreground/25'
                             : allDisabled
                               ? 'bg-background-elevated/50 border-border/50 text-muted-foreground hover:bg-muted/50 opacity-60'
                               : 'bg-background-elevated border-border text-foreground hover:bg-muted'
@@ -1876,7 +1876,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                             isSelected
                               ? allDisabled
                                 ? 'bg-muted text-muted-foreground'
-                                : 'bg-accent/30 text-accent'
+                                : 'bg-foreground text-background'
                               : allDisabled
                                 ? 'bg-foreground/5 text-muted-foreground'
                                 : 'bg-foreground/10 text-foreground-secondary'

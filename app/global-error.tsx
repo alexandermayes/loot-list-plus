@@ -64,7 +64,7 @@ export default function GlobalError({
               <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
                 <button
                   onClick={reset}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#ffffff] text-[#09090b] font-medium hover:bg-[#e4e4e7] transition-colors"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#ffffff] text-[#0a0a0a] font-semibold hover:bg-[#e6e6e6] transition-colors"
                 >
                   Try again
                 </button>

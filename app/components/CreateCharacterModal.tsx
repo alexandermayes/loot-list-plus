@@ -488,7 +488,6 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
             <Label>Character type</Label>
             <SegmentedControl
               size="sm"
-              variant="primary"
               options={[
                 { value: 'main', label: 'Main' },
                 { value: 'alt', label: 'Alt' },
