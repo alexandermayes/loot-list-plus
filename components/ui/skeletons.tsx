@@ -840,6 +840,30 @@ export function RaidTrackingPageSkeleton() {
 }
 
 /**
+ * An opened raid card whose saved attendance is still loading. It takes the
+ * card's own raider counts, so the card keeps its height when the marks arrive.
+ */
+export function RaidMemberListSkeleton({ raiders, others = 0 }: { raiders: number; others?: number }) {
+  const rows = (count: number) => Array.from({ length: count }).map((_, i) => (
+    <Skeleton key={i} className="h-[38px] w-full rounded-lg" />
+  ))
+  return (
+    <div data-testid="raid-member-list-skeleton" aria-hidden="true" className="border-t border-border px-4 sm:px-6 py-4">
+      {raiders > 0 && <Skeleton className="mb-2 ml-auto h-9 w-36 rounded-[40px]" />}
+      <div className="space-y-1">
+        {rows(raiders + others > 0 ? raiders : 3)}
+        {others > 0 && (
+          <>
+            <div className="px-3 pt-4 pb-1"><Skeleton className="h-4 w-28" /></div>
+            {rows(others)}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
  * Loot settings page skeleton
  * Matches the Items tab (default) layout of AdminLootItems
  */
