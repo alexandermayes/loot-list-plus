@@ -444,8 +444,12 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
     setEdited(null)
   }
 
+  // The rows stay usable while a save runs, so this holds a change made during one.
+  const editedWhileSaving = useRef<NeedPositions | null>(null)
+
   const edit = (next: NeedPositions) => {
     setEdited(next)
+    editedWhileSaving.current = next
     // An edit that lands back on the saved list leaves nothing to send.
     if (sameNeedPositions(next, base)) {
       forgetUnsentNeeds(unsentKey)
@@ -581,10 +585,18 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
   const send = async (payload: Record<string, string>) => {
     clearOutcome()
     setRefusedNeeds([])
+    const sent = positions
+    editedWhileSaving.current = null
     const result = await saveSubmission(true, { rankings: payload, quiet: true })
     if (result.ok) {
       // The saved list is pending now; the next approval starts locked again.
       setUnlocked(false)
+      const newer = editedWhileSaving.current
+      if (newer !== null && !sameNeedPositions(newer, sent)) {
+        // Changed again during the save: still unsent, now on top of what went out.
+        notKept.current = !keepUnsentNeeds(unsentKey, { positions: newer, base: sent })
+        return
+      }
       forgetEdits()
       setJustSaved(true)
       return

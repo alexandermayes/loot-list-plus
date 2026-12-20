@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { NeedPicker } from '@/app/(app)/loot-list/components/NeedPicker'
@@ -169,8 +169,40 @@ describe('NeedPicker unsent picks (LL-04)', () => {
     expect(window.localStorage).toHaveLength(0)
     page.unmount()
 
+    // The list that was sent comes back as sent, with nothing left over.
+    setList('pending', [SECOND, FIRST, SENT[2], SENT[3], SENT[4]])
     render(<NeedPicker />)
-    expect(rows()[0]).toContain(nameOf(FIRST))
+    expect(rows()[0]).toContain(nameOf(SECOND))
+    expect(statusRegion()).toHaveTextContent('Waiting for an officer to review your 5.')
+    expect(screen.queryByRole('button', { name: 'Undo my changes' })).toBeNull()
+  })
+
+  it('keeps a change made while the save was still running', async () => {
+    let finishSave = () => {}
+    const saveSubmission = vi.fn(
+      () => new Promise((resolve) => { finishSave = () => resolve({ ok: true }) }),
+    )
+    setList('pending', SENT, { saveSubmission })
+    const user = userEvent.setup()
+    const page = render(<NeedPicker />)
+    await moveSecondUp(user)
+    await user.click(screen.getByRole('button', { name: 'Save my 5' }))
+
+    // Sent: second, first, third. Changed during the save: second, third, first.
+    await user.click(screen.getByRole('button', { name: `Move ${nameOf(SENT[2])} up to number 2` }))
+    const sentList = [SECOND, FIRST, SENT[2], SENT[3], SENT[4]]
+    setList('pending', sentList)
+    await act(async () => finishSave())
+    page.rerender(<NeedPicker />)
+
+    expect(rows()[1]).toContain(nameOf(SENT[2]))
+    expect(statusRegion()).toHaveTextContent('You changed your 5. Save to send it to officers.')
+    expect(statusRegion()).not.toHaveTextContent('Saved.')
+    page.unmount()
+
+    render(<NeedPicker />)
+    expect(rows()[0]).toContain(nameOf(SECOND))
+    expect(rows()[1]).toContain(nameOf(SENT[2]))
   })
 
   it('keeps them when the save fails', async () => {
