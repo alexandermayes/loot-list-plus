@@ -965,7 +965,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       <div className="p-4 sm:p-6 lg:p-8 pb-1.5 flex items-start justify-between gap-4">
         {serverHeading ?? (
           <div>
-            <Heading level={1}>Loot Submissions</Heading>
+            <Heading level={1} emblem="sealed-scrolls">Loot Submissions</Heading>
             <p className="text-muted-foreground mt-1 text-base">Review and manage character loot submissions</p>
           </div>
         )}

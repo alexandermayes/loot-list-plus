@@ -370,7 +370,7 @@ export default function EditCharacterPage() {
             <span className="text-14">Back to characters</span>
           </Button>
 
-          <Heading level={1}>Edit character</Heading>
+          <Heading level={1} emblem="anvil">Edit character</Heading>
           <p className="text-muted-foreground mt-1 text-base">
             Update character details and settings
           </p>

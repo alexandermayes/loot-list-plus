@@ -255,6 +255,20 @@ describe('LootListContext save result (D-27, D-07, D-10)', () => {
     expect(result).toEqual({ ok: true })
   })
 
+  it('quietSuccess keeps the failure message', async () => {
+    const getApi = await mountProvider()
+    await act(async () => {
+      await getApi().saveSubmission(true, { rankings: { '50-1': 'need-a' }, quietSuccess: true })
+    })
+    expect(hoisted.showNotification).not.toHaveBeenCalled()
+
+    refuseSubmit(422, { error: 'Bracket full' })
+    await act(async () => {
+      await getApi().saveSubmission(true, { rankings: { '50-1': 'need-a' }, quietSuccess: true })
+    })
+    expect(hoisted.showNotification).toHaveBeenCalledWith('error', 'Bracket full')
+  })
+
   it('quiet shows no notification on success', async () => {
     const getApi = await mountProvider()
     await act(async () => {

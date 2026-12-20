@@ -2,12 +2,14 @@ import Image from 'next/image'
 import { cn } from '@/lib/utils'
 
 /**
- * The painted cast: one gnome raider, one orc officer, one dwarf guard, in the
- * same style as the getlootlist.com hero. They wear the LootList+ emblem, not
- * Horde or Alliance colours, so every guild can see them.
+ * The painted cast, in the same style as the getlootlist.com hero: people of all
+ * eight original races, a few animals and a few objects. They wear the LootList+
+ * emblem, not Horde or Alliance colours, so every guild can see them.
  *
  * Use them for moments (a welcome, a genuine empty screen, an announcement),
- * never beside data, errors or a filter that matched nothing.
+ * never beside data, errors or a filter that matched nothing. Each scene belongs
+ * to one moment, so a new screen gets a new picture. Page titles have their own
+ * small objects, see page-emblem.tsx.
  *
  * Every picture is decoration: the heading next to it says what happened, so
  * the image has an empty alt.
@@ -33,6 +35,64 @@ export const PAINTED_ART = {
   asleep: { src: '/images/app/asleep.webp', width: 800, height: 714 },
   /** Guard holding up a hand. Officers only. */
   guard: { src: '/images/app/guard.webp', width: 751, height: 800 },
+  /** Raider trying on a helmet. Creating a character. */
+  character: { src: '/images/app/character.webp', width: 716, height: 800 },
+  /** Guard sitting on a chained chest with the key. Needs Premium. */
+  locked: { src: '/images/app/locked.webp', width: 758, height: 800 },
+  /** Guild banker checking a coin. Donations. */
+  bank: { src: '/images/app/bank.webp', width: 800, height: 728 },
+  /** Tauren swinging the winning hammer, gnome cheering on the shoulder. Loot is yours. */
+  award: { src: '/images/app/award.webp', width: 800, height: 784 },
+  /** Troll running with a scroll. A ranked list is on its way to the officers. */
+  courier: { src: '/images/app/courier.webp', width: 739, height: 800 },
+  /** Night elf sending an owl with a list tied in five ribbons. Five needs are sent. */
+  owl: { src: '/images/app/owl.webp', width: 626, height: 743 },
+  /** Undead apothecary studying a beetle. Thanks for the feedback. */
+  bug: { src: '/images/app/bug.webp', width: 800, height: 598 },
+  /** Mage waving at an orc through a portal. Join with Discord. */
+  portal: { src: '/images/app/portal.webp', width: 800, height: 682 },
+  /** A door with a key in it, light behind. Join with an invite code. */
+  door: { src: '/images/app/door.webp', width: 562, height: 800 },
+  /** Six races around a table, mugs up. You joined the guild. */
+  mugs: { src: '/images/app/mugs.webp', width: 800, height: 574 },
+  /** Scout with a spyglass. No guilds in sight. */
+  spyglass: { src: '/images/app/spyglass.webp', width: 800, height: 734 },
+  /** Tauren alone at a campfire. Not in a guild yet. */
+  campfire: { src: '/images/app/campfire.webp', width: 800, height: 580 },
+  /** Raven on a pile of letters. No invite codes yet. */
+  raven: { src: '/images/app/raven.webp', width: 688, height: 800 },
+  /** Undead raider being measured by a gnome. A list needs a character first. */
+  tailor: { src: '/images/app/tailor.webp', width: 757, height: 800 },
+  /** Armour on a stand, nobody in it. No characters yet. */
+  armorstand: { src: '/images/app/armorstand.webp', width: 511, height: 800 },
+  /** Squire beside an empty podium. No rankings yet. */
+  podium: { src: '/images/app/podium.webp', width: 800, height: 630 },
+  /** Orc drawing wishes in crayon. No priority items yet. */
+  crayons: { src: '/images/app/crayons.webp', width: 800, height: 542 },
+  /** Troll shaking out an empty pack. No loot of your own yet. */
+  bags: { src: '/images/app/bags.webp', width: 800, height: 770 },
+  /** A bare weapon rack. The guild has no loot history yet. */
+  rack: { src: '/images/app/rack.webp', width: 800, height: 758 },
+  /** Night elf sentinel with a finger to the lips. The audit log is for officers. */
+  sentinel: { src: '/images/app/sentinel.webp', width: 677, height: 800 },
+  /** A chained book. The audit log needs a plan. */
+  lockedtome: { src: '/images/app/lockedtome.webp', width: 800, height: 691 },
+  /** Night guard yawning, owl asleep on the helmet. Nothing in the audit log. */
+  nightwatch: { src: '/images/app/nightwatch.webp', width: 502, height: 800 },
+  /** Bank vault door. Donations are for officers. */
+  vault: { src: '/images/app/vault.webp', width: 734, height: 800 },
+  /** Donation box with a cat asleep on the lid. Donation bonuses are off. */
+  donationbox: { src: '/images/app/donationbox.webp', width: 800, height: 743 },
+  /** Tauren and gnome planning over a map. No raid teams yet. */
+  wartable: { src: '/images/app/wartable.webp', width: 800, height: 585 },
+  /** Dragon asleep on its gold. No raids to show yet. */
+  dragon: { src: '/images/app/dragon.webp', width: 800, height: 655 },
+  /** Orc hugging a tagged sword. No reserve runs yet. */
+  reserve: { src: '/images/app/reserve.webp', width: 796, height: 800 },
+  /** A signpost with blank boards. No guild to connect. */
+  signpost: { src: '/images/app/signpost.webp', width: 586, height: 800 },
+  /** Officer showing the raider a book. Help. */
+  tome: { src: '/images/app/tome.webp', width: 800, height: 626 },
 } as const
 
 export type PaintedArtName = keyof typeof PAINTED_ART

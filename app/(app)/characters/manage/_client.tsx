@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeletons'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 // Lazy load modals to reduce initial bundle size
 const CreateCharacterModal = dynamic(() => import('@/app/components/CreateCharacterModal').then(mod => ({ default: mod.CreateCharacterModal })), {
@@ -71,7 +72,7 @@ export default function ManageCharactersPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <Heading level={1}>My characters</Heading>
+          <Heading level={1} emblem="helmet">My characters</Heading>
           <p className="text-muted-foreground mt-1 text-base">
             Your characters and the guilds they&apos;re in
           </p>
@@ -91,9 +92,7 @@ export default function ManageCharactersPage() {
       {userCharacters.length === 0 ? (
         <Card className="p-12 text-center">
           <div className="max-w-md mx-auto">
-            <div className="w-16 h-16 bg-background-elevated rounded-full flex items-center justify-center mx-auto mb-4">
-              <HugeiconsIcon icon={Add01Icon} size={32} className="text-foreground-muted" />
-            </div>
+            <PaintedArt name="armorstand" sizes="320px" className="mx-auto mb-4 h-48 w-auto max-w-full" />
             <h3 className="text-24 font-bold text-foreground mb-2">
               No characters yet
             </h3>

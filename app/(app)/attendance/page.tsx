@@ -6,7 +6,7 @@ export default function AttendancePage() {
   // for the 1188-line client bundle + raid-events waterfall.
   const serverHeading = (
     <div>
-      <Heading level={1}>Attendance</Heading>
+      <Heading level={1} emblem="bell">Attendance</Heading>
       <p className="text-muted-foreground mt-1 text-base">
         Who raided, and how much attendance credit they have
       </p>

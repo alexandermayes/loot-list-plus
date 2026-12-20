@@ -968,3 +968,37 @@ describe('NeedPicker load error (UI-SPEC E1 error)', () => {
   })
 })
 
+
+describe('NeedPicker first send', () => {
+  const sendDefault = async () => {
+    const user = userEvent.setup()
+    render(<NeedPicker />)
+    await user.click(screen.getByRole('button', { name: 'Looks right' }))
+    return user
+  }
+
+  it('marks the first list a raider sends, then hands the keyboard back to the status line', async () => {
+    setContexts()
+    const user = await sendDefault()
+    expect(await screen.findByRole('dialog', { name: 'Your five are sent' })).toHaveTextContent('An officer reviews it next.')
+    await user.click(screen.getByRole('button', { name: 'Got it' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByText('Saved. Officers will review your 5.')).toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toHaveTextContent('Saved. Officers will review your 5.')
+  })
+
+  it('keeps a later send to the status line', async () => {
+    setContexts({ submission: { id: 's1', status: 'draft', submitted_at: '2026-12-01T00:00:00Z' } })
+    await sendDefault()
+    expect(await screen.findByText('Saved. Officers will review your 5.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('never says the list is in when the save failed', async () => {
+    setContexts({ saveSubmission: vi.fn().mockResolvedValue({ ok: false, message: 'offline' }) })
+    await sendDefault()
+    expect(await screen.findByText("Couldn't save your 5. Try again.")).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
