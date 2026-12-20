@@ -93,6 +93,18 @@ export const PAINTED_ART = {
   signpost: { src: '/images/app/signpost.webp', width: 586, height: 800 },
   /** Officer showing the raider a book. Help. */
   tome: { src: '/images/app/tome.webp', width: 800, height: 626 },
+  /** Dwarf smith lifting a legendary hammer off the anvil. The Premium offer. */
+  forge: { src: '/images/app/forge.webp', width: 545, height: 800 },
+  /** Gryphon delivering a ribboned chest. Premium is on. */
+  gryphon: { src: '/images/app/gryphon.webp', width: 519, height: 585 },
+  /** Human and orc captains, each with a banner. More than one raid team. */
+  captains: { src: '/images/app/captains.webp', width: 800, height: 761 },
+  /** Undead scribe and a very long scroll. The officer activity feed. */
+  scribe: { src: '/images/app/scribe.webp', width: 668, height: 800 },
+  /** Troll healer running with a lantern. Priority support. */
+  healer: { src: '/images/app/healer.webp', width: 733, height: 800 },
+  /** Gnome building a clockwork chest. Support development. */
+  tinkerer: { src: '/images/app/tinkerer.webp', width: 656, height: 800 },
 } as const
 
 export type PaintedArtName = keyof typeof PAINTED_ART
