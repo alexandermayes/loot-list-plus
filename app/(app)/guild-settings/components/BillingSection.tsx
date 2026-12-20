@@ -8,6 +8,8 @@ import { Heading } from '@/components/ui/typography'
 import { Button } from '@/components/ui/button'
 import { isPro } from '@/domain/guild/feature-flags'
 import UpgradeModal from '@/app/components/UpgradeModal'
+import { PremiumMoment } from '@/app/components/PremiumMoment'
+import { PaintedArt } from '@/components/ui/painted-art'
 import { Card } from '@/components/ui/card'
 import { billingViewState, trialEligible } from '@/lib/billing/subscription-view'
 
@@ -20,12 +22,32 @@ interface SubscriptionRow {
   stripe_subscription_id: string | null
 }
 
+// Awaiting owner sign-off, see finding 71 in UX-OVERHAUL-2026-12.md.
+const TURNING_ON = 'Checkout is done. Turning Premium on...'
+const STILL_OFF = "Checkout went through, but Premium isn't on yet. It can take a minute. Reload this page to check."
+
+/** Stripe tells the server about a checkout on its own time, usually within seconds. */
+const TIER_CHECKS = 10
+const TIER_CHECK_MS = 2000
+
+/** Drops ?billing= so a reload doesn't repeat the news. */
+function dropBillingParam() {
+  const params = new URLSearchParams(window.location.search)
+  params.delete('billing')
+  const remaining = params.toString()
+  window.history.replaceState(
+    null,
+    '',
+    `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`
+  )
+}
+
 /**
  * LootList+ Premium card in guild settings. Officers see the guild's tier,
  * can upgrade (Stripe Checkout) or manage/cancel (Stripe customer portal).
  */
 export function BillingSection() {
-  const { activeGuild, hasPermission } = useGuildContext()
+  const { activeGuild, hasPermission, refreshGuilds } = useGuildContext()
   const { showNotification } = useNotification()
   const supabase = createClient()
   // undefined = the guild_subscriptions lookup has not resolved yet; null =
@@ -36,6 +58,8 @@ export function BillingSection() {
   const [subscription, setSubscription] = useState<SubscriptionRow | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
+  const [turningOn, setTurningOn] = useState(false)
+  const [momentOpen, setMomentOpen] = useState(false)
 
   const guildIsPro = isPro(activeGuild)
   const canManage = hasPermission('manage_settings')
@@ -48,7 +72,8 @@ export function BillingSection() {
       .eq('guild_id', activeGuild.id)
       .maybeSingle()
       .then(({ data }: { data: SubscriptionRow | null }) => setSubscription(data ?? null))
-  }, [activeGuild?.id, canManage, supabase])
+    // guildIsPro: a checkout that just landed has a subscription row now.
+  }, [activeGuild?.id, canManage, guildIsPro, supabase])
 
   // Stripe sends a cancelled checkout back here with ?billing=cancelled.
   // Say so once, then drop the param so a reload doesn't repeat it.
@@ -56,14 +81,47 @@ export function BillingSection() {
     const params = new URLSearchParams(window.location.search)
     if (params.get('billing') !== 'cancelled') return
     showNotification('info', "Checkout cancelled. You weren't charged.")
-    params.delete('billing')
-    const remaining = params.toString()
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`
-    )
+    dropBillingParam()
   }, [showNotification])
+
+  // A finished checkout comes back with ?billing=success, often before Stripe
+  // has told the server. Wait for the guild's own tier, so nothing here says
+  // Premium is on before it is. The param stays until then, because loading the
+  // guild again can remount this card.
+  const guildId = activeGuild?.id
+  useEffect(() => {
+    if (!guildId || !canManage) return
+    if (new URLSearchParams(window.location.search).get('billing') !== 'success') return
+    let timer: ReturnType<typeof setTimeout>
+    let stopped = false
+    let checks = 0
+    const check = async () => {
+      if (guildIsPro) {
+        setTurningOn(false)
+        setMomentOpen(true)
+        dropBillingParam()
+        return
+      }
+      setTurningOn(true)
+      const { data } = await supabase.from('guilds').select('subscription_tier').eq('id', guildId).maybeSingle()
+      if (stopped) return
+      // Once this lands, guildIsPro flips and the effect starts over above.
+      if (isPro(data)) await refreshGuilds()
+      if (stopped) return
+      if (++checks >= TIER_CHECKS) {
+        setTurningOn(false)
+        dropBillingParam()
+        showNotification('info', STILL_OFF)
+        return
+      }
+      timer = setTimeout(check, TIER_CHECK_MS)
+    }
+    timer = setTimeout(check, 0)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [guildId, canManage, guildIsPro, refreshGuilds, showNotification, supabase])
 
   const openPortal = useCallback(async () => {
     if (!activeGuild || busy) return
@@ -89,7 +147,7 @@ export function BillingSection() {
 
   if (!activeGuild || !canManage) return null
 
-  const viewState = billingViewState(guildIsPro, subscription)
+  const viewState = turningOn && !guildIsPro ? 'turning-on' : billingViewState(guildIsPro, subscription)
 
   const renewalDate = subscription?.current_period_end
     ? new Date(subscription.current_period_end).toLocaleDateString(undefined, {
@@ -118,6 +176,9 @@ export function BillingSection() {
         </p>
       </div>
       <div className="p-6 space-y-4">
+        {viewState === 'turning-on' && (
+          <p role="status" className="text-13 text-muted-foreground">{TURNING_ON}</p>
+        )}
         {viewState === 'pro' && (
           <>
             <p className="text-13 text-muted-foreground">
@@ -150,25 +211,29 @@ export function BillingSection() {
           </>
         )}
         {viewState === 'free' && (
-          <>
-            <p className="text-13 text-muted-foreground">
-              Your guild is on the free tier. Premium is $4.99/month or $39/year
-              for the whole guild.{' '}
-              {trialEligible(subscription)
-                ? 'It starts with a 14-day free trial, and no credit card is required.'
-                : 'Premium starts as soon as you subscribe.'}
-            </p>
-            <Button variant="primary" onClick={() => setShowUpgradeModal(true)}>
-              See what&apos;s in Premium
-            </Button>
+          <div className="flex items-center justify-between gap-6">
+            <div className="space-y-4">
+              <p className="text-13 text-muted-foreground">
+                Your guild is on the free tier. Premium is $4.99/month or $39/year
+                for the whole guild.{' '}
+                {trialEligible(subscription)
+                  ? 'It starts with a 14-day free trial, and no credit card is required.'
+                  : 'Premium starts as soon as you subscribe.'}
+              </p>
+              <Button variant="primary" onClick={() => setShowUpgradeModal(true)}>
+                See what&apos;s in Premium
+              </Button>
+            </div>
+            <PaintedArt name="forge" sizes="140px" className="-my-3 hidden h-[130px] w-auto shrink-0 sm:block" />
             <UpgradeModal
               open={showUpgradeModal}
               onClose={() => setShowUpgradeModal(false)}
               source="guild_settings"
             />
-          </>
+          </div>
         )}
       </div>
+      <PremiumMoment open={momentOpen} onClose={() => setMomentOpen(false)} guildName={activeGuild.name} />
     </Card>
   )
 }

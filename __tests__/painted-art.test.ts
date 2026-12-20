@@ -29,6 +29,12 @@ const SHARED: Record<string, string[]> = {
     'app/(app)/loot-list/components/NeedPicker.tsx',
     'app/(app)/loot-list/components/SetYourFiveLinkEntry.tsx',
   ],
+  // The Premium offer, wherever it is made.
+  forge: [
+    'app/(app)/guild-settings/components/BillingSection.tsx',
+    'app/components/UpgradeModal.tsx',
+    'app/pricing/page.tsx',
+  ],
 }
 
 function usersOf(name: string) {

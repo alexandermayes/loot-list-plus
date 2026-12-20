@@ -2,7 +2,7 @@
 
 import { useRef, useEffect } from 'react'
 import { motion, useInView } from 'framer-motion'
-import Image from 'next/image'
+import { PaintedArt } from '@/components/ui/painted-art'
 import { fadeInUp, staggerContainer } from '@/lib/animations'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { TiltCard } from './LandingValueProps'
@@ -12,34 +12,34 @@ const highlightGradient = 'linear-gradient(200deg, rgb(46, 42, 53) 15%, rgb(80, 
 
 const FEATURES = [
   {
-    icon: '/images/landing/icons/sword-01.svg',
+    art: 'captains',
     title: 'Multiple raid teams',
     description:
       'Split your roster into separate raid groups, each with its own schedule, attendance tracking, and loot views. For guilds running more than one raid night.',
     highlight: true,
   },
   {
-    icon: '/images/landing/icons/list-view.svg',
+    art: 'scribe',
     title: 'Officer activity feed',
     description:
       'A full audit log of everything that changes in your guild: loot awards, roster moves, and setting changes, with who did it and when.',
     highlight: false,
   },
   {
-    icon: '/images/landing/icons/ranking.svg',
+    art: 'healer',
     title: 'Priority support',
     description:
       'A dedicated supporter role in Discord and first-in-line help when something goes wrong on raid night.',
     highlight: false,
   },
   {
-    icon: '/images/landing/icons/body-armor.svg',
+    art: 'tinkerer',
     title: 'Support development',
     description:
       'LootList+ is built by one person. Premium pays for the servers and for new features, which every guild gets, free tier included.',
     highlight: false,
   },
-]
+] as const
 
 export default function PremiumFeatures() {
   const ref = useRef(null)
@@ -79,9 +79,7 @@ export default function PremiumFeatures() {
               className="flex flex-col gap-4 overflow-hidden rounded-[20px] md:rounded-[28px] p-8 md:p-10"
               style={{ backgroundImage: feature.highlight ? highlightGradient : cardGradient }}
             >
-              <div className="flex items-center justify-center w-12 h-12 rounded-[14px] bg-[#ff8000]/10 border border-[#ff8000]/25">
-                <Image src={feature.icon} alt="" width={24} height={24} />
-              </div>
+              <PaintedArt name={feature.art} className="mx-auto -mt-2 mb-2 h-[200px] w-auto md:h-[240px]" />
               <p className="font-poppins font-semibold text-20 text-white leading-tight">
                 {feature.title}
               </p>
