@@ -390,6 +390,11 @@ Neither kind goes beside data, on an error, or where a search or filter matched 
 the icon. Both are decoration with an empty `alt`; the heading says what happened. Files are
 transparent WebP in `public/images/app/`: scenes up to 800px on the long side, emblems 224px.
 
+**Setup guide and expansion art** is a set of its own: step items in `public/images/setup/`, and a boss
+and a backdrop for each expansion in `public/images/expansions/art/`, read through
+`getExpansionVisuals`. Backdrops are dark and out of focus, so text stays clear. Bosses face left,
+towards the text, so they go on the right.
+
 **`MomentModal`** (`components/ui/moment-modal.tsx`) is the small dialog for a one-time moment: a
 scene, a headline with one highlighted word, a line or two, and one button that has focus. Use it for
 something that happens once and is worth stopping for. Anything routine keeps its toast.
@@ -414,6 +419,8 @@ something that happens once and is worth stopping for. Anything routine keeps it
 - **No purple in the authenticated app.** Marketing purple (`#9940ec`) is a deliberate accent
   reserved for public pages only, a decision the user recorded on 2026-09-15; it has no place
   inside the authenticated app.
+- **No orange buttons.** Use `variant="primary"` for the main action, and never paint a
+  button with `bg-accent` by hand.
 - **Item quality, third-party brand and WoW class colours stay tokenised.** Item quality
   (`quality-epic` `#a335ee`, `quality-uncommon` `#1eff00`) and third-party brand colours
   (Battle.net `#0074e0`, Discord `#5865f2`, Warcraft Logs `#e35e15`) resolve through their own

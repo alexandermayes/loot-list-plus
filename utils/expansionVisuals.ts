@@ -17,7 +17,14 @@ export interface ExpansionVisuals {
   artworkUrl: string
   // Logos that must not be cropped use 'contain'; square icons keep the default 'cover'.
   logoFit?: 'cover' | 'contain'
+  // Painted for LootList+. The scene is a soft, dark backdrop, out of focus so
+  // text and art on top stay clear. The boss is a cut-out that faces left,
+  // towards the text, so place it on the right.
+  sceneUrl?: string
+  bossUrl?: string
 }
+
+const EXPANSION_ART = '/images/expansions/art'
 
 // Classic visuals (shared between 'Classic' and 'Classic WoW' for backwards compatibility)
 const classicVisuals: ExpansionVisuals = {
@@ -29,7 +36,9 @@ const classicVisuals: ExpansionVisuals = {
   textColor: '#F5E6C8',
   borderColor: '#8B7355',
   logoUrl: 'https://wow.zamimg.com/images/wow/icons/large/achievement_boss_ragnaros.jpg',
-  artworkUrl: 'https://bnetcmsus-a.akamaihd.net/cms/blog_header/ci/CI46ZPDKZTI01606318723539.png'
+  artworkUrl: 'https://bnetcmsus-a.akamaihd.net/cms/blog_header/ci/CI46ZPDKZTI01606318723539.png',
+  sceneUrl: `${EXPANSION_ART}/scene-classic.webp`,
+  bossUrl: `${EXPANSION_ART}/boss-classic.webp`
 }
 
 const expansionVisuals: Record<string, ExpansionVisuals> = {
@@ -44,7 +53,9 @@ const expansionVisuals: Record<string, ExpansionVisuals> = {
     textColor: '#C8FFC8',
     borderColor: '#2D5A2D',
     logoUrl: 'https://wow.zamimg.com/images/wow/icons/large/achievement_boss_illidan.jpg',
-    artworkUrl: 'https://bnetcmsus-a.akamaihd.net/cms/blog_header/ow/OWL2FWXJ8K611622584게299498.jpg'
+    artworkUrl: 'https://bnetcmsus-a.akamaihd.net/cms/blog_header/ow/OWL2FWXJ8K611622584게299498.jpg',
+    sceneUrl: `${EXPANSION_ART}/scene-tbc.webp`,
+    bossUrl: `${EXPANSION_ART}/boss-tbc.webp`
   },
   'Wrath of the Lich King': {
     name: 'Wrath of the Lich King',
@@ -55,7 +66,9 @@ const expansionVisuals: Record<string, ExpansionVisuals> = {
     textColor: '#C8E8FF',
     borderColor: '#2D5A8A',
     logoUrl: 'https://wow.zamimg.com/images/wow/icons/large/achievement_boss_lichking.jpg',
-    artworkUrl: ''
+    artworkUrl: '',
+    sceneUrl: `${EXPANSION_ART}/scene-wrath.webp`,
+    bossUrl: `${EXPANSION_ART}/boss-wrath.webp`
   },
   'Cataclysm': {
     name: 'Cataclysm',
@@ -66,7 +79,9 @@ const expansionVisuals: Record<string, ExpansionVisuals> = {
     textColor: '#FFD4C4',
     borderColor: '#8B3A1A',
     logoUrl: 'https://wow.zamimg.com/images/wow/icons/large/achievment_boss_madnessofdeathwing.jpg',
-    artworkUrl: 'https://bnetcmsus-a.akamaihd.net/cms/blog_header/CLVLP6DKAJ421535148036498.jpg'
+    artworkUrl: 'https://bnetcmsus-a.akamaihd.net/cms/blog_header/CLVLP6DKAJ421535148036498.jpg',
+    sceneUrl: `${EXPANSION_ART}/scene-cata.webp`,
+    bossUrl: `${EXPANSION_ART}/boss-cata.webp`
   },
   'Mists of Pandaria': {
     name: 'Mists of Pandaria',
@@ -77,7 +92,9 @@ const expansionVisuals: Record<string, ExpansionVisuals> = {
     textColor: '#D4F0E0',
     borderColor: '#3D7A5A',
     logoUrl: 'https://wow.zamimg.com/images/wow/icons/large/inv_helm_armor_bamboohat_c_01.jpg',
-    artworkUrl: 'https://bnetcmsus-a.akamaihd.net/cms/blog_header/IOCQV46WYXS01536272302862.jpg'
+    artworkUrl: 'https://bnetcmsus-a.akamaihd.net/cms/blog_header/IOCQV46WYXS01536272302862.jpg',
+    sceneUrl: `${EXPANSION_ART}/scene-mop.webp`,
+    bossUrl: `${EXPANSION_ART}/boss-mop.webp`
   },
   'Forever': {
     name: 'WoW Forever',
@@ -89,7 +106,9 @@ const expansionVisuals: Record<string, ExpansionVisuals> = {
     borderColor: '#2E7D86',
     logoUrl: '/images/expansions/ForeverLogo.webp',
     logoFit: 'contain',
-    artworkUrl: ''
+    artworkUrl: '',
+    sceneUrl: `${EXPANSION_ART}/scene-forever.webp`,
+    bossUrl: `${EXPANSION_ART}/boss-forever.webp`
   },
   'Warlords of Draenor': {
     name: 'Warlords of Draenor',

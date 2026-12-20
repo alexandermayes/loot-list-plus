@@ -22,7 +22,7 @@ export function ActionCard({
   return (
     <Card
       className={cn(
-        "p-6 cursor-pointer hover:bg-accent transition-colors",
+        "p-6 cursor-pointer hover:bg-muted transition-colors",
         className
       )}
       onClick={onClick}
