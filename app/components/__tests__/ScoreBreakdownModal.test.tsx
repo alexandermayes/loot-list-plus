@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import ScoreBreakdownModal from '../ScoreBreakdownModal'
 
-const BODY = 'Officers can give a raider a bonus or penalty on every item, either permanent or for set dates, like a reward for full enchants next week. Your dashboard shows each bonus, its reason and when it ends.'
+const BODY = 'Officers can give a raider a bonus or penalty on every item, either permanent or for set dates. A reward for full enchants next week is one example. Your dashboard shows each bonus, its reason and when it ends.'
 
 function renderWith(guildSettings: Parameters<typeof ScoreBreakdownModal>[0]['guildSettings']) {
   render(<ScoreBreakdownModal open onClose={() => {}} guildSettings={guildSettings} />)

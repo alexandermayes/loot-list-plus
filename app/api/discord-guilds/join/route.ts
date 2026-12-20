@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
 
       if (refreshError || !refreshedSession?.provider_token) {
         return NextResponse.json(
-          { error: 'Discord connection expired. Please log in again to reconnect.', code: 'discord_token_expired' },
+          { error: 'Discord connection expired. Log in again to reconnect.', code: 'discord_token_expired' },
           { status: 403 }
         )
       }
@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
 
         if (discordResponse.status === 401 || discordResponse.status === 403) {
           return NextResponse.json(
-            { error: 'Discord connection expired. Please log in again to reconnect.', code: 'discord_token_expired' },
+            { error: 'Discord connection expired. Log in again to reconnect.', code: 'discord_token_expired' },
             { status: 403 }
           )
         }

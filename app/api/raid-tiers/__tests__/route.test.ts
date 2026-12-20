@@ -612,7 +612,7 @@ describe('PATCH /api/raid-tiers list_mode: switching Discovery raids to ranked i
     const { res, json } = await run(fixture, toKnown)
 
     expect(res.status).toBe(409)
-    expect(json.error).toBe('Raid tier changed, please try again')
+    expect(json.error).toBe('Raid tier changed. Try again.')
   })
 
   it('hides any other database error behind a 500', async () => {

@@ -8,7 +8,7 @@ const APP_URL = 'https://www.lootlistplus.com'
 export const metadata: Metadata = {
   title: 'LootList+ Pricing: Free Core Plan and $4.99 Premium',
   description:
-    'Run ranked loot lists, attendance, and transparent item priority free. Premium adds raid teams, reserve runs, and Discord bot lookups for $4.99/month.',
+    'Run ranked loot lists, attendance, and item priority free. Premium adds raid teams, reserve runs, and Discord bot lookups for $4.99/month.',
   alternates: {
     canonical: 'https://www.getlootlist.com/pricing',
   },
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 const FREE_FEATURES = [
   'Ranked loot lists for every raider',
-  'Transparent item-by-item Loot Scores',
+  'A Loot Score for every raider on every item',
   'Attendance tracking and score weighting',
   'Bad-luck protection and configurable modifiers',
   'Loot history, submissions, and Master Sheet',
@@ -63,21 +63,13 @@ export default function PricingPage() {
       <div className="max-w-4xl mx-auto px-6 md:px-12 pt-16 md:pt-24 pb-20">
         <header className="text-center mb-12 md:mb-16">
           <h1 className="font-poppins font-bold text-32 md:text-48 leading-[1.05] text-white mb-4">
-            One guild. One plan. No per-raider pricing.
+            One price covers the whole guild.
           </h1>
           <p className="font-poppins text-16 text-[#bababa] leading-relaxed max-w-2xl mx-auto">
-            Start with the complete core loot system for free. Upgrade the whole guild only
-            when you need multiple raid teams or deeper officer oversight.
+            The core loot system is free. Upgrade when you need multiple raid teams, reserve runs, or the officer activity feed.
           </p>
           <p className="font-poppins text-16 text-[#bababa] leading-relaxed max-w-2xl mx-auto mt-3">
-            Curious how real guilds use it? Across our data,{' '}
-            <a
-              href="/research/wow-classic-loot-systems-2026"
-              className="text-white underline hover:text-[#9940ec] transition-colors"
-            >
-              the median loot list runs 18 items long
-            </a>
-            .
+            Across our data, <a href="/research/wow-classic-loot-systems-2026" className="text-white underline hover:text-[#9940ec] transition-colors">the median loot list runs 18 items long</a>.
           </p>
         </header>
 
@@ -122,7 +114,7 @@ export default function PricingPage() {
               <span className="font-poppins font-medium text-16 text-[#bababa]">/month or $39/year</span>
             </div>
             <p className="font-poppins font-medium text-14 text-[#bababa]">
-              For guilds running multiple teams or needing deeper officer visibility.
+              For guilds running multiple teams, or officers who want to see every change.
             </p>
             <p className="font-poppins font-semibold text-13 text-white">Everything in Free, plus</p>
             <ul className="flex flex-col gap-2">

@@ -669,7 +669,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                   ))}
                 </div>
                 <Text size="xs" color="muted" className="mt-1.5">
-                  Scores are identical. Consider a roll or loot council decision.
+                  Scores are identical. Roll for it, or let loot council decide.
                 </Text>
               </>
             ) : contestInfo.isClose && contestInfo.nextAfterTied ? (

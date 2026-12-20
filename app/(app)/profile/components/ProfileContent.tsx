@@ -585,7 +585,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
           <Card className="overflow-hidden">
             <div className="px-6 py-4 border-b border-border">
               <Heading level={4}>Discord notifications</Heading>
-              <p className="text-muted-foreground text-13 mt-1">Control what Discord DMs you receive from the LootList+ bot</p>
+              <p className="text-muted-foreground text-13 mt-1">Choose which Discord DMs you get from the LootList+ bot</p>
             </div>
             <div className="p-4 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-4">
@@ -715,7 +715,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
           <div className="bg-background-elevated border border-destructive/30 rounded-xl overflow-hidden">
             <div className="px-6 py-4 border-b border-destructive/30">
               <Heading level={4} className="text-destructive">Danger zone</Heading>
-              <p className="text-muted-foreground text-13 mt-1">Irreversible and destructive actions</p>
+              <p className="text-muted-foreground text-13 mt-1">Disconnect Discord or delete your account</p>
             </div>
             <div className="p-4 sm:p-6 space-y-4">
               {/* Disconnect Discord */}
@@ -774,7 +774,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
           <Card className="overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-border">
               <Heading level={4}>Appearance</Heading>
-              <p className="text-muted-foreground text-13 mt-1">Customize how LootList+ looks</p>
+              <p className="text-muted-foreground text-13 mt-1">Theme and accent color</p>
             </div>
             <div className="p-4 sm:p-6 space-y-6">
               {/* Theme Toggle */}
@@ -785,7 +785,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                   </div>
                   <div>
                     <p className="text-foreground font-medium">Theme</p>
-                    <p className="text-13 text-muted-foreground">Choose your preferred appearance</p>
+                    <p className="text-13 text-muted-foreground">Light, dark, or match your system</p>
                   </div>
                 </div>
                 <div className="relative flex items-center bg-background-subtle border border-border rounded-full p-1">
@@ -858,7 +858,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                   </div>
                   <div className="min-w-0">
                     <p className="text-foreground font-medium">Accent Color</p>
-                    <p className="text-13 text-muted-foreground hidden sm:block">Choose your preferred accent color</p>
+                    <p className="text-13 text-muted-foreground hidden sm:block">Used for buttons, links and highlights</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 sm:gap-1.5">

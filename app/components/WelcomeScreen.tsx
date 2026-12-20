@@ -62,7 +62,7 @@ export default function WelcomeScreen() {
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
-      setDiscordError('Please log in first')
+      setDiscordError('Log in first')
       setDiscordLoading(false)
       return
     }
@@ -159,7 +159,7 @@ export default function WelcomeScreen() {
 
   const handleCodeJoin = async () => {
     if (!inviteCode.trim()) {
-      setError('Please enter an invite code')
+      setError('Enter an invite code')
       return
     }
 
@@ -358,7 +358,7 @@ export default function WelcomeScreen() {
               />
               <div>
                 <ModalTitle className="font-bold">Select guild</ModalTitle>
-                <p className="text-12 text-muted-foreground">Automatically join guilds from your Discord servers</p>
+                <p className="text-12 text-muted-foreground">Guilds linked to your Discord servers</p>
               </div>
             </div>
             <Button

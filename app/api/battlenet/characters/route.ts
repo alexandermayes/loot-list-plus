@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
       console.error('Battle.net token/fetch error:', tokenErrorMessage)
       const needsReauth = tokenErrorMessage.includes('re-authenticate') || tokenErrorMessage.includes('refresh')
       return NextResponse.json(
-        { error: needsReauth ? 'Battle.net session expired. Please reconnect your account in profile settings.' : 'Could not connect to Battle.net. Try again.' },
+        { error: needsReauth ? 'Battle.net session expired. Reconnect your account in profile settings.' : 'Could not connect to Battle.net. Try again.' },
         { status: needsReauth ? 401 : 502 }
       )
     }

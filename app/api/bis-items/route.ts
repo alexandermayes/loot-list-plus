@@ -107,7 +107,7 @@ export async function GET(request: NextRequest) {
     // Get spec name if character has a spec set
     if (!character.spec_id || !character.spec) {
       return NextResponse.json({
-        error: 'Character has no spec set. Please set your specialization first.',
+        error: 'Character has no spec set. Set your specialization first.',
         code: 'NO_SPEC'
       }, { status: 400 })
     }

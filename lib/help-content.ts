@@ -24,22 +24,22 @@ export const helpCategories: HelpCategory[] = [
   {
     id: 'getting-started',
     title: 'Getting Started',
-    description: 'Learn the basics of LootList+ and set up your account',
+    description: 'Join a guild, create a character and set up your account',
     icon: 'RocketIcon',
     articles: [
       {
         slug: 'welcome',
         title: 'Welcome to LootList+',
-        description: 'An introduction to LootList+ and its features',
+        description: 'What LootList+ does and how a raid week works',
         content: `
 # Welcome to LootList+
 
-LootList+ is a loot priority system for World of Warcraft guilds. It speeds up raid loot distribution, sets clear expectations and removes drama.
+LootList+ is a loot priority system for World of Warcraft guilds. Raiders rank the items they want, and when one drops, everyone can see who is next in line and why.
 
 - **Loot Lists** - Raiders rank items by priority before raids
-- **Attendance tracking** - Attendance factors into your Loot Score automatically
-- **Loot Score** - A transparent formula combining ranking, attendance and role modifiers
-- **Master Sheet** - Officers see everyone's priorities at a glance during raids
+- **Attendance tracking** - Attendance counts toward your Loot Score automatically
+- **Loot Score** - Adds up your ranking, attendance and role modifiers
+- **Master Sheet** - Officers see everyone's priorities during raids
 
 ## How it works
 
@@ -51,7 +51,7 @@ LootList+ is a loot priority system for World of Warcraft guilds. It speeds up r
 
 ## Your dashboard
 
-The **Overview** page is your home base. It shows:
+The **Overview** page shows:
 
 - Your Loot Score breakdown (ranking + attendance + modifiers)
 - Attendance snapshot and progress
@@ -59,13 +59,12 @@ The **Overview** page is your home base. It shows:
 - Recently received loot
 - Any Loot Lists that need your attention
 
-Ready to get started? Check out the guides below.
         `,
       },
       {
         slug: 'joining-a-guild',
         title: 'Joining a guild',
-        description: 'How to join an existing guild using an invite code or Discord',
+        description: 'Join an existing guild with an invite code or through Discord',
         content: `
 # Joining a guild
 
@@ -103,11 +102,11 @@ You can be a member of multiple guilds. Switch between them using the guild sele
       {
         slug: 'creating-a-character',
         title: 'Creating a character',
-        description: 'How to add your WoW characters to LootList+',
+        description: 'Add your WoW characters to LootList+',
         content: `
 # Creating a character
 
-Characters are how you submit Loot Lists and track your priority.
+You submit Loot Lists and build priority on a character, so you need at least one.
 
 ## Adding a new character
 
@@ -124,7 +123,7 @@ Your character is automatically added to your active guild and becomes your sele
 
 ## Main vs alt
 
-Your **main** character is your primary raider. It's prioritized in the character selector and used for guild-wide views. You can change which character is your main anytime from the manage characters page.
+Your **main** character is the one you raid on most. It comes first in the character selector and is used for guild-wide views. You can change which character is your main anytime from the manage characters page.
 
 ## Managing characters
 
@@ -146,7 +145,7 @@ If a character exists but isn't in your current guild, it appears under "Not in 
       {
         slug: 'profile-settings',
         title: 'Profile and preferences',
-        description: 'Customize your account settings and appearance',
+        description: 'Change your account settings, theme and accent color',
         content: `
 # Profile and preferences
 
@@ -183,11 +182,11 @@ View all guilds you belong to, your role in each and leave guilds you no longer 
         content: `
 # Multiple characters and guilds
 
-LootList+ is built around characters, so mains and alts each keep their own Loot Lists, attendance and Loot Score.
+Each character keeps its own Loot Lists, attendance and Loot Score, mains and alts alike.
 
 ## Switching characters
 
-Use the character switcher in the top bar to move between your characters. Everything on screen — Loot List, Overview, scores — follows the character you have selected.
+Use the character switcher in the top bar to move between your characters. Your Loot List, Overview and scores all change to the character you have selected.
 
 ## Mains and alts
 
@@ -195,7 +194,7 @@ When you create a character you can mark it as a **main** or an **alt**. Some gu
 
 ## Belonging to multiple guilds
 
-A single character can belong to more than one guild. Each guild has its own loot rules, scoring and Master Sheet, so your Loot Score in one guild is independent of another. Use the guild switcher to change which guild you're viewing.
+A single character can belong to more than one guild. Each guild has its own loot rules, scoring and Master Sheet, so your Loot Score in one guild doesn't affect another. Use the guild switcher to change which guild you're viewing.
 
 Your list of guilds (and the ability to leave one) lives under **Profile → Guilds**.
         `,
@@ -220,7 +219,7 @@ Linking your Battle.net account lets LootList+ pull your character list and curr
 - Importing your characters (name, class, level) so you can add them quickly
 - Pulling your equipped gear to help build a Best-in-Slot list
 
-Battle.net is optional — you can always create characters manually. Linking it just saves typing.
+Battle.net is optional. You can always create characters by hand.
         `,
       },
     ],
@@ -228,7 +227,7 @@ Battle.net is optional — you can always create characters manually. Linking it
   {
     id: 'loot-lists',
     title: 'Loot Lists',
-    description: 'Submit and manage your item priorities',
+    description: 'Rank the items you want and send them for review',
     icon: 'ScrollIcon',
     articles: [
       {
@@ -306,7 +305,7 @@ After submitting, your list goes through review:
         content: `
 # Understanding Loot Score
 
-Your Loot Score determines where you stand in line for each item. It's fully transparent so there are no surprises.
+Your Loot Score decides where you stand in line for each item. You can open it on any item to see how it was added up.
 
 ## The formula
 
@@ -344,7 +343,7 @@ Check your Loot Score in several places:
 
 ## Bad luck protection details
 
-BLP is **per item**, not a global modifier. Each item you've been passed over for gets its own bonus. When loot is awarded through raid tracking and you don't win, your BLP for that specific item increases by the guild's configured increment. When you receive the item, your BLP for it resets to zero.
+BLP is tracked **per item**. Each item you've been passed over for gets its own bonus. When loot is awarded through raid tracking and you don't win, your BLP for that specific item increases by the guild's configured increment. When you receive the item, your BLP for it resets to zero.
 
 ## Ties
 
@@ -353,8 +352,8 @@ When players have the same Loot Score, they're tied for the item. Ties are broke
 ## Improving your score
 
 - **Show up to raids.** Attendance is the easiest way to boost your score.
-- **Rank items thoughtfully.** High ranks on fewer items beats spreading thin.
-- **Be patient.** Priority naturally improves as others receive items and your Bad Luck Protection builds up.
+- **Put your high ranks on the items you want most.** A few high ranks beat spreading thin.
+- **Wait it out.** Your priority goes up as others receive their items and your Bad Luck Protection builds up.
         `,
       },
       {
@@ -364,21 +363,21 @@ When players have the same Loot Score, they're tied for the item. Ties are broke
         content: `
 # Reserved, Limited and Unlimited items
 
-Every item on your Loot List has a **classification** set by your officers. It controls how much it "costs" to rank the item and whether you can pair it with another.
+Every item on your Loot List has a **classification** set by your officers. It controls how many points it costs to rank the item and whether you can pair it with another.
 
 ## The three types
 
-- **Reserved** — high-demand items. Costs **1 allocation point**, and it must sit **alone at its rank** (no companion item in the second slot).
-- **Limited** — also costs **1 allocation point**, but it *can* share a rank with another item.
-- **Unlimited** — costs **0 points**. Rank as many as you like; there's no allocation cost.
+- **Reserved**: high-demand items. Costs **1 allocation point**, and it must sit **alone at its rank** (no companion item in the second slot).
+- **Limited**: also costs **1 allocation point**, but it *can* share a rank with another item.
+- **Unlimited**: costs **0 points**. Rank as many as you like.
 
 ## Allocation points
 
-Each bracket gives you a limited pool of allocation points (default **3** per bracket, configurable by your guild). Reserved and Limited items draw from that pool; Unlimited items don't. This forces you to choose which high-demand items matter most at your top ranks.
+Each bracket gives you a limited pool of allocation points (default **3** per bracket, configurable by your guild). Reserved and Limited items draw from that pool; Unlimited items don't. You have to choose which high-demand items go in your top ranks.
 
 ## Why it matters
 
-Classifications keep everyone from stacking every big-ticket item at the top. Spend your points where you most want priority, and fill the rest with Unlimited items.
+Without classifications, everyone would stack every big-ticket item at the top. Spend your points where you most want priority, and fill the rest with Unlimited items.
         `,
       },
       {
@@ -388,13 +387,13 @@ Classifications keep everyone from stacking every big-ticket item at the top. Sp
         content: `
 # Loot List submission statuses
 
-After you submit a Loot List it moves through a review workflow. Here's what each status means:
+After you submit a Loot List, an officer reviews it. These are the statuses you can see:
 
-- **Draft** — you're still editing. Nothing is submitted yet.
-- **Pending review** — submitted and waiting for an officer to look at it.
-- **Approved** — an officer accepted it. It now counts on the Master Sheet.
-- **Revision requested** — an officer wants changes. Open the list to read their notes, edit, and resubmit.
-- **Rejected** — the list wasn't accepted. Check the review notes for why.
+- **Draft**: you're still editing. Nothing is submitted yet.
+- **Pending review**: submitted and waiting for an officer to look at it.
+- **Approved**: an officer accepted it. It now counts on the Master Sheet.
+- **Revision requested**: an officer wants changes. Open the list to read their notes, edit, and resubmit.
+- **Rejected**: the list wasn't accepted. Check the review notes for why.
 
 ## Review notes
 
@@ -412,7 +411,7 @@ If your guild turns on **Lock awarded ranks**, an item you receive from your app
       {
         slug: 'importing-bis',
         title: 'Importing a Best-in-Slot list',
-        description: 'Quickly build your Loot List from a BiS import',
+        description: 'Build your Loot List from a BiS import',
         content: `
 # Importing a Best-in-Slot list
 
@@ -424,9 +423,9 @@ Instead of adding items one at a time, you can bulk-import a Best-in-Slot (BiS) 
 2. Click **Import BiS** (the BiS import modal)
 3. Follow the prompts to bring your items in
 
-Imported items land on your list so you can drag them into the ranks and brackets you want. Importing doesn't submit anything — you still arrange your priorities and submit for review when you're ready.
+Imported items land on your list so you can drag them into the ranks and brackets you want. Importing doesn't submit anything. Arrange your priorities, then submit for review when you're ready.
 
-Remember allocation points still apply: Reserved and Limited items cost points in each bracket, so a raw BiS import may need trimming at the top ranks.
+Allocation points still apply. Reserved and Limited items cost points in each bracket, so you may need to trim a raw BiS import at the top ranks.
         `,
       },
     ],
@@ -440,7 +439,7 @@ Remember allocation points still apply: Reserved and Limited items cost points i
       {
         slug: 'guild-setup',
         title: 'Setting up your guild',
-        description: 'Initial configuration for new guilds',
+        description: 'What to set up first in a new guild',
         content: `
 # Setting up your guild
 
@@ -448,7 +447,7 @@ This guide is for guild officers setting up LootList+ for the first time.
 
 ## Setup Guide
 
-When you create a guild, you'll see a **Setup Guide** on your Overview page. It tracks your progress through 5 steps and links directly to each action. The guide auto-hides once everything is done.
+When you create a guild, you'll see a **Setup Guide** on your Overview page. It tracks 5 steps and links to each one. It hides itself once everything is done.
 
 ## Step 1: Create the guild
 
@@ -481,7 +480,7 @@ Your invite code was created automatically. Find it in **Guild Settings** (gear 
 Once members submit their Loot Lists:
 
 1. Go to **Loot Submissions** in the sidebar
-2. Review each submission for reasonable rankings
+2. Review each submission and check the rankings make sense
 3. Approve, reject or request revisions with review notes
         `,
       },
@@ -492,7 +491,7 @@ Once members submit their Loot Lists:
         content: `
 # Managing members
 
-Control who's in your guild and what they can do.
+Change roles, set trials, and add or remove people.
 
 ## Roles
 
@@ -500,7 +499,7 @@ Control who's in your guild and what they can do.
 - **Officer** - Can manage loot, approve submissions, track raids and manage members below their rank.
 - **Member** - Can submit Loot Lists, view priorities and track attendance.
 
-Custom roles can be created with positions between Officer and Member for more granular permissions.
+You can create custom roles that sit between Officer and Member, each with its own permissions.
 
 ## Adding members
 
@@ -542,11 +541,11 @@ Open the role manager from Guild Settings to:
       {
         slug: 'reviewing-submissions',
         title: 'Reviewing loot submissions',
-        description: 'How to review and approve Loot Lists from your raiders',
+        description: 'Check and approve Loot Lists from your raiders',
         content: `
 # Reviewing loot submissions
 
-Officers review Loot Lists before they become active on the Master Sheet.
+A Loot List doesn't count on the Master Sheet until an officer approves it.
 
 ## Finding submissions
 
@@ -571,21 +570,21 @@ Officers review Loot Lists before they become active on the Master Sheet.
 - **Delete pending** - Remove all pending submissions at once
 - **Delete all** - Clear all submissions for the selected phase
 
-## Best practices
+## Tips
 
-- Review submissions promptly so raiders can see their priority
-- Be consistent with feedback across all members
-- Communicate ranking guidelines before the submission deadline
+- Review submissions soon after they come in, so raiders can see their priority
+- Give everyone the same kind of feedback
+- Tell raiders your ranking guidelines before the submission deadline
         `,
       },
       {
         slug: 'loot-management',
         title: 'Loot Management',
-        description: 'Configure items, classifications and spec assignments',
+        description: 'Set classifications, specs and priorities for each item',
         content: `
 # Loot Management
 
-The Loot Management page lets officers configure which items are available and how they're classified.
+On the Loot Management page, officers choose which items are available and how they're classified.
 
 ## Accessing loot management
 
@@ -593,7 +592,7 @@ Go to **Loot Management** in the sidebar. This page is only visible to officers.
 
 ## Item classifications
 
-Every item has a classification that affects how it can be ranked:
+An item's classification decides how raiders can rank it:
 
 - **Reserved** (1 allocation point) - High-demand items. Must be placed alone at a rank (no companion item). Shown with a red badge.
 - **Limited** (1 allocation point) - Moderate-demand items. Can share a rank with another item. Shown with an orange badge.
@@ -606,7 +605,7 @@ For each item, you can assign:
 - **Primary specs** - The specs this item is intended for. Shown with green badges.
 - **Secondary specs** - Alternative specs that can use the item. Shown with orange badges.
 
-Spec assignments help raiders know which items are relevant to them.
+Raiders see which items are meant for their spec.
 
 ## Priorities tab
 
@@ -645,11 +644,11 @@ To release a lock, remove the item from the raider's list on the Loot Submission
       {
         slug: 'raid-teams',
         title: 'Raid teams',
-        description: 'Split a guild into multiple teams with their own lists and scoring',
+        description: 'Split a guild into teams with their own lists and scoring',
         content: `
 # Raid teams
 
-Raid teams let a single guild run more than one roster — for example a Tuesday team and a Thursday team, or a main team and an alt team — each with its own Loot Lists, attendance and Loot Score.
+Raid teams let a single guild run more than one roster, for example a Tuesday team and a Thursday team, or a main team and an alt team. Each has its own Loot Lists, attendance and Loot Score.
 
 ## Creating a team
 
@@ -669,23 +668,23 @@ Yes. A character can belong to more than one team; their priority is calculated 
       {
         slug: 'custom-roles-and-permissions',
         title: 'Custom roles and permissions',
-        description: 'Grant granular officer permissions with custom roles',
+        description: 'Give members only the officer permissions they need',
         content: `
 # Custom roles and permissions
 
-Beyond Guild Master and Officer, you can create **custom roles** with exactly the permissions you want, so trusted members can help without full officer access.
+Beyond Guild Master and Officer, you can create **custom roles** with the permissions you pick, so trusted members can help without full officer access.
 
-## Granular permissions
+## Permissions
 
 Roles can grant any combination of:
 
-- **Manage submissions** — review and approve Loot Lists
-- **Manage loot** — award loot, edit history, set item classifications
-- **Manage attendance** — record attendance, create raid events
-- **Manage members** — change roles, set trial status, remove members
-- **Manage settings** — edit guild rules and loot config
-- **Manage roster** — create raid teams and assign members
-- **Manage reserves** — create and manage reserve runs
+- **Manage submissions**: review and approve Loot Lists
+- **Manage loot**: award loot, edit history, set item classifications
+- **Manage attendance**: record attendance, create raid events
+- **Manage members**: change roles, set trial status, remove members
+- **Manage settings**: edit guild rules and loot config
+- **Manage roster**: create raid teams and assign members
+- **Manage reserves**: create and manage reserve runs
 - **View audit log** and **View hidden Master Sheet**
 
 ## Setting it up
@@ -702,7 +701,7 @@ The **Guild Master** always has every permission and can't be locked out.
         content: `
 # Inviting members
 
-There are two ways for players to join your guild on LootList+.
+Players can join your guild on LootList+ in two ways.
 
 ## Invite codes
 
@@ -710,9 +709,9 @@ Generate a code under **Guild Settings → Invite Codes** and share it. New memb
 
 ## Discord auto-join
 
-If your Discord server is linked, members of that server can discover and join your guild automatically — no code needed. This is the easiest path for guilds that already live in Discord.
+If your Discord server is linked, members of that server can find and join your guild without a code.
 
-Use invite codes when you want tight control over who joins, and Discord auto-join when you want your whole server to onboard quickly.
+Use invite codes when you want to control who joins, and Discord auto-join when you want your whole server in.
         `,
       },
       {
@@ -722,7 +721,7 @@ Use invite codes when you want tight control over who joins, and Discord auto-jo
         content: `
 # Reserve runs (soft reserves)
 
-Reserve runs let raiders soft-reserve items for a specific raid, separate from their standing Loot List — handy for pug nights or one-off runs.
+Reserve runs let raiders soft-reserve items for a specific raid, separate from their standing Loot List. Use one for a pug night or a one-off run.
 
 ## Creating a run
 
@@ -736,7 +735,7 @@ Officers with **Manage reserves** create a run from the **Reserve** page for a g
 
 ## Sharing and joining
 
-Each run has a share link (token). Send it to your raiders — including people who aren't full guild members — and they can submit their reserves through it without needing full access.
+Each run has a share link (token). Send it to your raiders, including people who aren't full guild members, and they can submit their reserves without full access.
         `,
       },
       {
@@ -754,9 +753,9 @@ An officer links the server under **Guild Settings → Discord**. This also requ
 
 ## Slash commands
 
-- \`/score <character>\` — show a raider's Loot Score breakdown
-- \`/priority <item>\` — show who ranks an item highest
-- \`/help <question>\` — ask the help bot a question
+- \`/score <character>\`: show a raider's Loot Score breakdown
+- \`/priority <item>\`: show who ranks an item highest
+- \`/help <question>\`: ask the help bot a question
 
 \`/score\` and \`/priority\` answer for guilds with LootList+ Premium, including guilds on a free trial. \`/help\` works for every guild.
 
@@ -766,7 +765,7 @@ Under **Guild Settings → Discord** you can pick channels for **loot announceme
 
 ## Bug reports and feedback
 
-Officers can react to any message with 🐛 (bug) or 💡 (feature) to file it to the LootList+ tracker, and the bot replies with a link and follows up when it's resolved.
+Officers can react to any message with 🐛 (bug) or 💡 (feature) to file it to the LootList+ tracker. The bot replies with a link and follows up when it's resolved.
         `,
       },
       {
@@ -780,7 +779,7 @@ Both actions live under **Guild Settings** and are limited to the guild's owner.
 
 ## Transferring ownership
 
-Use **Transfer ownership** to make another officer the Guild Master — for example when a guild leader steps down. The new owner gains full permissions; you become a regular officer.
+Use **Transfer ownership** to make another officer the Guild Master, for example when a guild leader steps down. The new owner gets full permissions and you become a regular officer.
 
 ## Deleting a guild
 
@@ -798,15 +797,15 @@ Use **Transfer ownership** to make another officer the Guild Master — for exam
       {
         slug: 'attendance-tracking',
         title: 'Attendance tracking',
-        description: 'How attendance affects your Loot Score',
+        description: 'How attendance counts toward your Loot Score',
         content: `
 # Attendance tracking
 
-Attendance rewards players who consistently show up to raids.
+The more raids you attend, the more attendance points you get toward your Loot Score.
 
 ## How it works
 
-Your guild tracks raid attendance over a **rolling window** (e.g., last 4 weeks). Your attendance score factors directly into your Loot Score.
+Your guild tracks raid attendance over a **rolling window** (e.g., last 4 weeks). Only raids inside that window count.
 
 ## Attendance statuses
 
@@ -858,7 +857,7 @@ Track attendance from the **Raid Tracking** page in the sidebar. Create raid eve
         content: `
 # Raid tracking for officers
 
-The Raid Tracking page is where officers log raids, record attendance and track loot distribution.
+Officers use the Raid Tracking page to log raids, record attendance and record who won what.
 
 ## Accessing raid tracking
 
@@ -928,11 +927,11 @@ The attendance system uses this schedule to calculate the rolling attendance win
       {
         slug: 'master-sheet',
         title: 'Using the Master Sheet',
-        description: 'View all loot priorities during raids',
+        description: 'See who has priority on every item during a raid',
         content: `
 # Using the Master Sheet
 
-The Master Sheet compiles all approved Loot Lists into a single view. It's the primary tool for loot distribution during raids.
+The Master Sheet puts every approved Loot List in one view. Officers use it during raids to see who is next for each item.
 
 ## Accessing the Master Sheet
 
@@ -967,12 +966,11 @@ Officers can click any **item name** on the Master Sheet to open a full candidat
 
 ## Raid Mode (officers)
 
-Switch to **Raid Mode** using the view toggle at the top (Rankings / Summary / Raid mode). Designed for use during raids when 25 people are waiting:
+Switch to **Raid Mode** using the view toggle at the top (Rankings / Summary / Raid mode). It's for the middle of a raid, when 25 people are waiting:
 
 - **Searchable item list** so you can type the item name and find it instantly
 - **Top 3 candidates** per item with scores and class colors
 - **Click to expand** any item into the full candidate comparison
-- Minimal chrome, fast scan
 
 ## Score breakdown
 
@@ -1089,7 +1087,7 @@ You can use either. You do not need both.
         content: `
 # The attendance window
 
-Your attendance score is based on a **rolling window** — a recent stretch of raids (for example the last 4 weeks) rather than your entire history. This keeps scores reflecting who's showing up *now*.
+Your attendance score is based on a **rolling window**, a recent stretch of raids (for example the last 4 weeks). Raids older than that don't count, so scores show who is turning up *now*.
 
 ## How it works
 
@@ -1097,32 +1095,32 @@ Only raids inside the window count toward your attendance score. As new weeks pa
 
 ## Joining mid-expansion
 
-If you join partway through, your window starts counting from the raids that fall inside it — you're not penalized for raids that happened before you joined.
+If you join partway through, your window starts counting from the raids that fall inside it. You're not penalized for raids that happened before you joined.
 
 ## Reset weeks
 
-Some scoring modes (fair and minimum-gate) support **reset weeks**, which restart attendance accumulation at a chosen point — useful at the start of a new tier or season so everyone begins fresh.
+Some scoring modes (fair and minimum-gate) support **reset weeks**, which restart attendance at a date you pick. You can use one at the start of a new tier or season so everyone begins fresh.
 
 ## Excused absences
 
-An **excused absence** set by an officer is excluded from your score entirely, so it doesn't drag down your attendance percentage.
+An **excused absence** set by an officer is left out of your score entirely, so it doesn't lower your attendance percentage.
         `,
       },
       {
         slug: 'attendance-statuses',
         title: 'Attendance statuses',
-        description: 'Present, absent, bench, standby and excused explained',
+        description: 'What present, absent, bench, standby and excused mean',
         content: `
 # Attendance statuses
 
 Officers mark each raider with a status per raid, and the status determines how the raid affects your score.
 
-- **Present / Attended** — you were there. Full attendance credit.
-- **Absent** — you missed it. Counts against your attendance percentage.
-- **Bench / Standby** — you were available but not in the active roster. Whether bench counts toward your score (and Bad Luck Protection) is a guild setting.
-- **Excused** — an officer excused you. Excluded from scoring entirely.
+- **Present / Attended**: you were there. Full attendance credit.
+- **Absent**: you missed it. Counts against your attendance percentage.
+- **Bench / Standby**: you were available but not in the active roster. Whether bench counts toward your score (and Bad Luck Protection) is a guild setting.
+- **Excused**: an officer excused you. Excluded from scoring entirely.
 
-If a status looks wrong, ask an officer — they can adjust it, and Loot Scores recalculate automatically.
+If a status looks wrong, ask an officer. They can change it, and Loot Scores recalculate automatically.
         `,
       },
       {
@@ -1132,7 +1130,7 @@ If a status looks wrong, ask an officer — they can adjust it, and Loot Scores 
         content: `
 # Importing attendance from WarcraftLogs
 
-Instead of marking everyone by hand, officers can import attendance straight from a WarcraftLogs (WCL) report.
+Officers can import attendance from a WarcraftLogs (WCL) report instead of marking everyone by hand.
 
 ## How to import
 
@@ -1159,7 +1157,7 @@ Instead of marking everyone by hand, officers can import attendance straight fro
       {
         slug: 'how-ties-are-broken',
         title: 'How ties are broken',
-        description: 'What happens when two players have the same Loot Score',
+        description: 'What happens when two raiders have the same Loot Score',
         content: `
 # How ties are broken
 
@@ -1171,7 +1169,7 @@ Ties are most common when players rank an item at the same position and have sim
 
 ## Recent loot and fairness
 
-Getting an item earlier in the night doesn't automatically disqualify you from winning another piece. Recent loot is context, not a hard "one item per night" rule. If your Loot Score is higher (or you win the tiebreak roll), the item is yours.
+Getting an item earlier in the night doesn't automatically disqualify you from winning another piece. There is no hard "one item per night" rule. If your Loot Score is higher (or you win the tiebreak roll), the item is yours.
         `,
       },
       {
@@ -1181,30 +1179,30 @@ Getting an item earlier in the night doesn't automatically disqualify you from w
         content: `
 # Ranking strategy tips
 
-Your Loot List should reflect what you actually want. Here are common questions about how to approach it.
+Rank the items you actually want. These are the questions raiders ask most.
 
 ## Should I rank non-BiS items high?
 
-Yes, if they're a big upgrade. Don't avoid ranking a strong item high because you're worried it'll "cost" you your BiS later. The system rewards honest rankings.
+Yes, if they're a big upgrade. Don't avoid ranking a strong item high because you're worried it'll "cost" you your BiS later.
 
-If an item is a major upgrade for you now, rank it where it deserves to be. Your priority on other items isn't affected by winning something else (unless your guild uses Bad Luck Bonus, which resets on loot).
+If an item is a major upgrade for you now, rank it high. Your priority on other items isn't affected by winning something else (unless your guild uses Bad Luck Bonus, which resets on loot).
 
 ## What if I only want a few items?
 
-That's fine. You don't need to fill every slot. A focused list with 10-15 high-priority items beats padding your list with things you don't care about.
+That's fine. You don't need to fill every slot. A list with 10-15 items you really want beats one padded with things you don't care about.
 
 ## Can I rank the same item twice?
 
-No. Each item can only appear once on your list. If you want a specific piece badly, rank it high and let the Loot Score do the work.
+No. Each item can only appear once on your list. If you want a specific piece badly, rank it high.
 
 ## Should I spread my rankings or stack the top?
 
-Both are valid strategies:
+Both work:
 
 - **Stacking the top** means your best items get maximum priority, but you may miss mid-tier upgrades
 - **Spreading out** gives you decent priority across more items
 
-Most raiders do best with a mix: stack your top bracket with the pieces you need most, then fill in solid upgrades in the middle ranks.
+Most raiders do best with a mix: put the pieces you need most in your top bracket, then fill in solid upgrades in the middle ranks.
         `,
       },
       {
@@ -1214,7 +1212,7 @@ Most raiders do best with a mix: stack your top bracket with the pieces you need
         content: `
 # How to rank tokens
 
-Tier tokens (like Conqueror, Protector, Vanquisher) follow the same ranking system as other items, with a few notes.
+Tier tokens (like Conqueror, Protector, Vanquisher) are ranked the same way as other items, with a few notes.
 
 ## Main-spec tokens
 
@@ -1236,27 +1234,23 @@ Some tier tokens unlock multiple set slots. If you want the 4-piece bonus, you'l
       {
         slug: 'loot-council-role',
         title: 'When does Loot Council step in?',
-        description: 'Understanding when and why LC overrides happen',
+        description: 'When officers override the Loot Score',
         content: `
 # When does Loot Council step in?
 
-The short answer: rarely. LootList+ is designed to resolve almost everything through Loot Score alone. Loot Council exists as a final check, not a regular part of distribution.
+Rarely. The Loot Score settles almost every drop, and officers step in only when following it would hurt the raid.
 
 ## LC is an override, not a tiebreaker
 
-Ties are handled by /roll. Loot Council is a separate tool that lets officers redirect loot when the numbers alone would hurt the raid. Think of it as a safety net for situations like:
+Ties are handled by /roll. Loot Council is separate. It lets officers redirect loot when the numbers alone would hurt the raid, in situations like:
 
 - **Key upgrades** - A tank weapon drops during progression and it needs to go to the right person
 - **Emergency swaps** - A player is about to bench their character or leave the guild
-- **Progression-sensitive bottlenecks** - Gearing a specific role would meaningfully help the raid clear content
+- **Progression bottlenecks** - Gearing a specific role would help the raid clear content
 
-## The system is list-first
+## Check the numbers yourself
 
-The vast majority of loot decisions are settled by Loot Score alone. LC intervention is the exception, not the rule. Officers aren't sitting in judgment on every drop. They're watching for the rare case where following the numbers blindly would hurt the guild.
-
-## Transparency
-
-All Loot Scores are visible on the Master Sheet. Every player can see exactly where they stand for every item. If you disagree with a decision, the numbers are right there.
+All Loot Scores are visible on the Master Sheet, so you can see where you stand for every item. If you disagree with a decision, start there.
 
 ## What if an item isn't on anyone's list?
 
@@ -1322,7 +1316,7 @@ Find item IDs on [Wowhead](https://www.wowhead.com) (the number in the item's UR
         content: `
 # Why can't I select an item on my Loot List?
 
-If an item isn't showing up in your loot list item picker, here are the common reasons.
+If an item isn't showing up in your loot list item picker, check these first.
 
 ## The item is disabled
 
@@ -1352,11 +1346,11 @@ If an officer disabled the item while you had the page open, your browser may st
         content: `
 # What is Bad Luck Protection?
 
-Bad Luck Protection (BLP) is an optional per-item bonus that rewards raiders who consistently lose out on items they want.
+Bad Luck Protection (BLP) is an optional per-item bonus for raiders who keep losing out on an item they want.
 
 ## How it works
 
-BLP is tracked **per item**, not globally. Each item you've been passed over for gets its own bonus that grows over time.
+BLP is tracked **per item**. Each item you've been passed over for gets its own bonus that grows over time.
 
 When loot is awarded through **Raid Tracking** and you were in the running (had the item ranked + attended the raid) but didn't win, your BLP for that specific item increases by the guild's configured increment.
 
@@ -1379,7 +1373,7 @@ Officers enable BLP in **Guild Settings** under the scoring section:
 
 ## Resetting BLP
 
-If your guild accrued BLP during testing, officers can zero it with **Hard reset** in the bad luck prevention settings. It sets an anchor date — raids before it stop counting toward BLP, so everyone restarts at zero.
+If your guild accrued BLP during testing, officers can zero it with **Hard reset** in the bad luck prevention settings. It sets an anchor date. Raids before that date stop counting toward BLP, so everyone restarts at zero.
 
 Nothing is deleted: loot and attendance history stay intact, and clearing the anchor brings the old values back.
 
@@ -1435,7 +1429,7 @@ You can have separate Loot Lists for each phase. Your Phase 1 list stays active 
         content: `
 # Exporting your list to Gargul
 
-LootList+ produces a Gargul-compatible export so your priorities show up in-game.
+LootList+ exports your guild's priorities in a format Gargul reads, so they show up in-game.
 
 ## How to export
 
@@ -1451,10 +1445,10 @@ Export and import again before each raid so the addon stays current. For the who
 New members are included even before they're fully rostered. If someone's missing:
 
 - Confirm they've actually **joined the team** in the app (Guild → Members / Raid Teams)
-- Make sure you **re-exported** after they joined — an old export won't have them
+- Make sure you **re-exported** after they joined. An old export won't have them
 - Check they have an **approved** Loot List if your export only includes approved lists
 
-If they're in the guild and still absent from a fresh export, file it with 🐛 in Discord so an officer can take a look.
+If they're in the guild and still missing from a fresh export, file it with 🐛 in Discord so an officer can take a look.
         `,
       },
       {
@@ -1464,12 +1458,12 @@ If they're in the guild and still absent from a fresh export, file it with 🐛 
         content: `
 # The addon and companion app
 
-LootList+ has an in-game **addon** that surfaces loot suggestions during raids, and a desktop **companion app** that keeps it in sync with the website.
+LootList+ has an in-game **addon** that shows loot suggestions during raids, and a desktop **companion app** that keeps it in sync with the website.
 
 ## What each does
 
-- **Addon** (in-game) — shows master-loot suggestions based on your guild's live rankings, so officers can award quickly. It records the awards and who attended.
-- **Companion app** (desktop) — syncs data between the website and the addon's saved variables, and can auto-detect your WoW install. It sends the addon's awards and attendance to **Raid Tracking**.
+- **Addon** (in-game): shows master-loot suggestions based on your guild's live rankings, so officers can award quickly. It records the awards and who attended.
+- **Companion app** (desktop): syncs data between the website and the addon's saved variables, and can auto-detect your WoW install. It sends the addon's awards and attendance to **Raid Tracking**.
 
 ## Getting the addon
 
@@ -1481,11 +1475,11 @@ You don't need it. On the website, **Record loot** on a raid day in **Raid Track
 
 ## Do I need the companion?
 
-The addon shows your latest synced data. The companion app automates keeping that data fresh; without it you'd rely on manual export/import. For most officers running loot in real time, the companion makes life easier.
+The addon shows your latest synced data. The companion app keeps that data fresh for you. Without it, you export and import by hand, so most officers who award loot during the raid will want it.
 
 ## "Out of sync"
 
-If the addon says it's out of sync, run the companion app (or re-import your export) to refresh, and make sure you're on the current addon version — update it if a newer one is available.
+If the addon says it's out of sync, run the companion app (or re-import your export) to refresh. Make sure you're on the current addon version too.
         `,
       },
     ],
@@ -1509,13 +1503,13 @@ export const glossaryTerms: GlossaryTerm[] = [
   {
     term: 'Attendance score',
     definition:
-      'Points earned from attending raids within the rolling window. Contributes directly to your Loot Score.',
+      'Points earned from attending raids within the rolling window. Added directly to your Loot Score.',
     articleSlug: 'attendance-tracking',
   },
   {
     term: 'Attendance tiers',
     definition:
-      'Milestone thresholds (High, Mid, Low) that unlock bonus attendance points. Configured by officers.',
+      'Attendance milestones (High, Mid, Low) that unlock bonus points. Set by officers.',
     articleSlug: 'attendance-tracking',
   },
   {
@@ -1557,13 +1551,13 @@ export const glossaryTerms: GlossaryTerm[] = [
   {
     term: 'Master Sheet',
     definition:
-      'The compiled view of all approved Loot Lists. Shows who has priority on each item during raids.',
+      'Every approved Loot List in one view. Shows who has priority on each item during raids.',
     articleSlug: 'master-sheet',
   },
   {
     term: 'Rank',
     definition:
-      'Position of an item on your Loot List (50 = highest, 1 = lowest). The single biggest factor in your Loot Score.',
+      'Position of an item on your Loot List (50 = highest, 1 = lowest). The biggest factor in your Loot Score.',
     articleSlug: 'submitting-loot-list',
   },
   {
@@ -1581,19 +1575,19 @@ export const glossaryTerms: GlossaryTerm[] = [
   {
     term: 'Excused absence',
     definition:
-      'Attendance status set by officers. Excluded from your score entirely, so it doesn\'t count against your attendance percentage.',
+      'Attendance status set by officers. Left out of your score entirely, so it doesn\'t count against your attendance percentage.',
     articleSlug: 'attendance-tracking',
   },
   {
     term: 'Raid Mode',
     definition:
-      'Compact Master Sheet view for officers during raids. Searchable item list with top 3 candidates per item. Click to expand full comparison.',
+      'Compact Master Sheet view for officers during raids. Search for an item and see its top 3 candidates. Click to expand the full comparison.',
     articleSlug: 'master-sheet',
   },
   {
     term: 'Setup Guide',
     definition:
-      'Progress tracker shown to officers on the Overview page for new guilds. Tracks 5 setup steps and auto-completes as you configure.',
+      'Checklist shown to officers on the Overview page for new guilds. Tracks 5 setup steps and ticks them off as you go.',
     articleSlug: 'guild-setup',
   },
   {

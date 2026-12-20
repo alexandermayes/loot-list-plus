@@ -60,7 +60,7 @@ export default function ScoreBreakdownModal({ open, onClose, guildSettings }: Sc
     <Modal open={open} onClose={onClose} size="lg">
       <ModalHeader onClose={onClose}>
         <ModalTitle>How loot scores work</ModalTitle>
-        <ModalDescription>Understanding how your priority is calculated</ModalDescription>
+        <ModalDescription>How the points add up</ModalDescription>
       </ModalHeader>
       <ModalBody className="space-y-4">
         {/* The two halves of a score, in plain words (D-21). Copy signed off 2026-11-11 (04-19). */}
@@ -215,7 +215,7 @@ export default function ScoreBreakdownModal({ open, onClose, guildSettings }: Sc
                 </div>
               </div>
               <p className="text-foreground-secondary text-13">
-                Officers can give a raider a bonus or penalty on every item, either permanent or for set dates, like a reward for full enchants next week. Your dashboard shows each bonus, its reason and when it ends.
+                Officers can give a raider a bonus or penalty on every item, either permanent or for set dates. A reward for full enchants next week is one example. Your dashboard shows each bonus, its reason and when it ends.
               </p>
             </div>
           )}
@@ -246,7 +246,7 @@ export default function ScoreBreakdownModal({ open, onClose, guildSettings }: Sc
             <HugeiconsIcon icon={ShuffleIcon} size={18} className="text-warning" />
           </div>
           <p className="text-foreground-secondary text-13">
-            <span className="text-foreground font-medium">Tiebreaker:</span> When scores are equal, winners are determined by random roll.
+            <span className="text-foreground font-medium">Tiebreaker:</span> When scores are equal, raiders roll for it.
           </p>
         </div>
       </ModalBody>

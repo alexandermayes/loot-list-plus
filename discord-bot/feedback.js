@@ -333,10 +333,10 @@ async function fileFeedback({ message, source, triggeredBy, labels = BUG_LABELS 
   try {
     const kind = labels.includes('enhancement') ? 'feature request' : 'bug report';
     const dupeNote = duplicate
-      ? `\n\n👀 Possible duplicate of **#${duplicate.number}: ${duplicate.title}** — <${duplicate.html_url}>`
+      ? `\n\n👀 Possible duplicate of **#${duplicate.number}: ${duplicate.title}**: <${duplicate.html_url}>`
       : '';
     await message.reply({
-      content: `Thanks — this ${kind} is tracked as **#${issue.number}** on GitHub.\n<${issue.html_url}>${dupeNote}`,
+      content: `Thanks. This ${kind} is tracked as **#${issue.number}** on GitHub.\n<${issue.html_url}>${dupeNote}`,
       allowedMentions: { repliedUser: false },
     });
   } catch (err) {
@@ -347,7 +347,7 @@ async function fileFeedback({ message, source, triggeredBy, labels = BUG_LABELS 
   // timeline and vice-versa (GH auto-creates a back-reference on #duplicate).
   if (duplicate) {
     try {
-      await addGithubComment(issue.number, `Possible duplicate of #${duplicate.number} — flagged automatically by the feedback bot. Close as duplicate if confirmed.`);
+      await addGithubComment(issue.number, `Possible duplicate of #${duplicate.number}, flagged automatically by the feedback bot. Close as duplicate if confirmed.`);
     } catch (err) {
       console.warn('[feedback] could not post dupe-link comment:', err.message);
     }

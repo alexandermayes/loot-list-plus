@@ -44,7 +44,7 @@ const posts = [
     slug: 'guild-recruitment-guide-find-raiders-who-stay',
     title: 'Guild Recruitment Guide: How to Find Raiders Who Actually Stay',
     description:
-      'Most guild recruitment fills seats with raiders who quit in 4 weeks. Here\'s how to write apps, run trials, and build a roster that survives the tier.',
+      'Most guild recruitment fills seats with raiders who quit in 4 weeks. How to write a post that filters, run a trial, and build a roster that survives the tier.',
     date: 'May 21, 2026',
     readTime: '10 min read',
     tag: 'Guide',
@@ -53,7 +53,7 @@ const posts = [
     slug: 'how-to-handle-loot-drama-without-losing-raiders',
     title: 'How to Handle Loot Drama Without Losing Raiders',
     description:
-      'Loot drama kills more guilds than bad mechanics. Here\'s how to prevent it, defuse it when it happens, and build a system raiders actually trust.',
+      'Loot drama kills more guilds than bad mechanics. What causes it, how to answer the five most common disputes, and how to calm one down after it starts.',
     date: 'May 7, 2026',
     readTime: '9 min read',
     tag: 'Guide',
@@ -62,7 +62,7 @@ const posts = [
     slug: 'how-to-run-loot-without-a-spreadsheet',
     title: 'How to Run Loot in World of Warcraft Without a Spreadsheet',
     description:
-      'Spreadsheets were the default for Classic loot tracking, but they break at scale. Here\'s how to run a clean loot system without one.',
+      'Spreadsheets were the default for Classic loot tracking, but they break at scale. Why they break, what guilds use now, and a three-week plan to switch.',
     date: 'May 7, 2026',
     readTime: '8 min read',
     tag: 'Guide',
@@ -71,7 +71,7 @@ const posts = [
     slug: 'loot-priority-lists-vs-loot-council',
     title: 'Loot Priority Lists vs Loot Council: An Honest Comparison',
     description:
-      'Two of the most popular loot systems in WoW, compared honestly. When priority lists win, when council wins, and when you should use both.',
+      'The two most popular loot systems in WoW. What each one does better, how each one fails, and when to use both.',
     date: 'April 28, 2026',
     readTime: '9 min read',
     tag: 'Guide',
@@ -80,7 +80,7 @@ const posts = [
     slug: 'the-officer-burnout-problem-and-how-to-fix-it',
     title: 'The Officer Burnout Problem (and How to Fix It)',
     description:
-      'Guild officers burn out quietly and take the guild down with them. Here\'s why it happens, what accelerates it, and how to build an officer structure that lasts.',
+      'When a guild officer burns out, the guild often goes with them. Why it happens, the warning signs, and how to split the work so your officers last.',
     date: 'April 19, 2026',
     readTime: '8 min read',
     tag: 'Guide',
@@ -89,7 +89,7 @@ const posts = [
     slug: 'how-to-onboard-new-raiders-without-killing-morale',
     title: 'How to Onboard New Raiders Without Killing Morale',
     description:
-      'New raiders quit in the first two weeks more than at any other point. Here\'s how to run a guild onboarding process that keeps them excited instead of overwhelmed.',
+      'New raiders quit in the first two weeks more than at any other point. A week-one plan for welcoming them, seating them, and running a trial they understand.',
     date: 'April 10, 2026',
     readTime: '8 min read',
     tag: 'Guide',
@@ -98,7 +98,7 @@ const posts = [
     slug: 'dkp-is-dead-what-classic-guilds-use-in-2026',
     title: 'DKP Is Dead: What Classic Guilds Use in 2026',
     description:
-      'DKP had its time, but Classic guilds in 2026 have moved on. Here\'s what replaced it, why, and what the best guilds are running today.',
+      'Most Classic guilds have moved off DKP. Where it breaks down, how loot council, EPGP, soft reserve and priority lists compare, and how to switch.',
     date: 'April 2, 2026',
     readTime: '8 min read',
     tag: 'Guide',
@@ -107,7 +107,7 @@ const posts = [
     slug: 'why-attendance-tracking-matters-more-than-loot-rules',
     title: 'Why Attendance Tracking Matters More Than Loot Rules',
     description:
-      'Your loot system is only as good as your attendance data. If you\'re spending hours debating DKP vs EPGP but tracking attendance in a spreadsheet that\'s three weeks out of date, you\'re solving the wrong problem.',
+      'Your loot system is only as good as your attendance data. Why tracking it matters more than which loot system you run, and how to do it every raid.',
     date: 'March 26, 2026',
     readTime: '7 min read',
     tag: 'Guide',
@@ -116,7 +116,7 @@ const posts = [
     slug: 'how-to-set-up-a-fair-loot-system-for-your-wow-guild',
     title: 'How to Set Up a Fair Loot System for Your WoW Guild',
     description:
-      'Compare DKP, EPGP, Loot Council, Suicide Kings, and more. A practical guide to building a loot system your raiders actually trust.',
+      'Where DKP, EPGP, Loot Council, and Suicide Kings break down, and how to build a loot system your raiders trust.',
     date: 'March 23, 2026',
     readTime: '8 min read',
     tag: 'Guide',

@@ -147,22 +147,13 @@ export default function LandingLootDecision() {
             variants={fadeInUp}
             className="font-poppins font-bold text-28 md:text-40 leading-[1.1] text-white"
           >
-            When an item drops, the decision is already{' '}
-            <span className="font-wow text-shimmer-purple text-32 md:text-44">explainable</span>.
+            When an item drops, everyone can see <span className="font-wow text-shimmer-purple text-32 md:text-44">who&apos;s next</span>.
           </motion.h2>
           <motion.p
             variants={fadeInUp}
             className="font-poppins font-medium text-16 text-[#bababa] mt-4 max-w-[560px] mx-auto"
           >
-            Every candidate&apos;s list rank, attendance, and bad-luck protection roll into one
-            Loot Score anyone can inspect. See the real numbers:{' '}
-            <a
-              href="/research/wow-classic-loot-systems-2026"
-              className="text-accent underline underline-offset-2 hover:text-accent/80"
-            >
-              45.5% of active guilds turn on bad-luck protection
-            </a>
-            , according to our research report on how guilds actually run loot.
+            Every candidate&apos;s list rank, attendance, and bad-luck protection add up to one Loot Score that anyone in the guild can open. Our research report has the numbers from real guilds: <a href="/research/wow-classic-loot-systems-2026" className="text-accent underline underline-offset-2 hover:text-accent/80">45.5% of active guilds turn on bad-luck protection</a>.
           </motion.p>
         </motion.div>
 

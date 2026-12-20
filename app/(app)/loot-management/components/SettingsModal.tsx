@@ -148,7 +148,7 @@ export function SettingsModal({
                     <HugeiconsIcon icon={Settings01Icon} size={18} className="text-muted-foreground" />
                     General settings
                   </CardTitle>
-                  <CardDescription>Configure how Loot Scores are displayed.</CardDescription>
+                  <CardDescription>How Loot Scores are shown.</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div>
@@ -175,7 +175,7 @@ export function SettingsModal({
                     <HugeiconsIcon icon={Calendar03Icon} size={18} className="text-muted-foreground" />
                     Attendance
                   </CardTitle>
-                  <CardDescription>Control how attendance bonuses are calculated. Consistent raiders get priority on loot.</CardDescription>
+                  <CardDescription>How attendance adds to a Loot Score. Raiders who show up more get more points.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -500,7 +500,7 @@ export function SettingsModal({
                           <HugeiconsIcon icon={UserAdd01Icon} size={18} className="text-muted-foreground" />
                           New members
                         </CardTitle>
-                        <CardDescription>Control how new members are treated for loot eligibility and trial periods.</CardDescription>
+                        <CardDescription>When new members can win loot, and how trials work.</CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-6">
                         {/* Attendance Calculation Mode */}
@@ -517,7 +517,7 @@ export function SettingsModal({
                             />
                             <div>
                               <div className="font-medium text-foreground">Raw attendance</div>
-                              <div className="text-muted-foreground text-13">Score calculated against full rolling window. New members naturally have lower priority until they&apos;ve attended enough raids.</div>
+                              <div className="text-muted-foreground text-13">Scored against the full rolling window. New members have lower priority until they&apos;ve attended enough raids.</div>
                             </div>
                           </label>
 
@@ -532,7 +532,7 @@ export function SettingsModal({
                             />
                             <div>
                               <div className="font-medium text-foreground">Fair attendance</div>
-                              <div className="text-muted-foreground text-13">Score only counts raids since member joined guild. New members can compete equally if they&apos;re consistent.</div>
+                              <div className="text-muted-foreground text-13">Only counts raids since the member joined the guild. New members who keep showing up can compete equally.</div>
                             </div>
                           </label>
 
@@ -547,7 +547,7 @@ export function SettingsModal({
                             />
                             <div>
                               <div className="font-medium text-foreground">Minimum raids required</div>
-                              <div className="text-muted-foreground text-13">Members must attend a minimum number of raids before becoming eligible for loot. Uses fair attendance calculation once eligible.</div>
+                              <div className="text-muted-foreground text-13">Members have to attend a minimum number of raids before they can win loot. After that, they&apos;re scored with fair attendance.</div>
                             </div>
                           </label>
 
@@ -615,7 +615,7 @@ export function SettingsModal({
                               <option value="no">No</option>
                               <option value="yes">Yes</option>
                             </Select>
-                            <p className="text-muted-foreground text-11 mt-1">When enabled, new members joining the guild will automatically be set to trial status</p>
+                            <p className="text-muted-foreground text-11 mt-1">When enabled, new members start on trial status</p>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -658,7 +658,7 @@ export function SettingsModal({
                           <HugeiconsIcon icon={DiceIcon} size={18} className="text-muted-foreground" />
                           Bad luck prevention
                         </CardTitle>
-                        <CardDescription>Compensate raiders who lose rolls or get passed over for items they want. When a raider is &quot;in running&quot; (has the item ranked and attended the raid) but doesn&apos;t receive it, their BLP bonus increases. Resets to 0 when they finally win the item.</CardDescription>
+                        <CardDescription>Adds points for raiders who keep losing out on items they want. A raider is &quot;in running&quot; when they ranked the item and attended the raid. If they don&apos;t get it, their BLP bonus goes up. It resets to 0 when they win the item.</CardDescription>
                       </CardHeader>
                       <CardContent>
                         <div className="grid grid-cols-3 gap-4">
@@ -692,7 +692,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <div className="mb-2 inline-flex items-center gap-1"><Label>Maximum bonus</Label> <InfoTooltip content="Cap on how high bad luck protection can stack. Prevents runaway scores from long absence periods." iconSize={12} /></div>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Maximum bonus</Label> <InfoTooltip content="The most bad luck protection a raider can build up. Stops scores from running away after a long absence." iconSize={12} /></div>
                             <Input
                               variant="pill"
                               type="number"
@@ -708,7 +708,7 @@ export function SettingsModal({
                           </div>
 
                           <div>
-                            <div className="mb-2 inline-flex items-center gap-1"><Label>Include benched raiders</Label> <InfoTooltip content="Count benched raiders as in running. They showed up and were in the pool but got sat by officers, so they accrue BLP even though they couldn't roll." iconSize={12} /></div>
+                            <div className="mb-2 inline-flex items-center gap-1"><Label>Include benched raiders</Label> <InfoTooltip content="Count benched raiders as in running. They showed up but officers sat them, so they earn BLP even though they couldn't roll." iconSize={12} /></div>
                             <Select
                               variant="pill"
                               value={settings.blp_includes_benched ? 'yes' : 'no'}
@@ -737,7 +737,7 @@ export function SettingsModal({
                                 const today = toDateString(new Date())
                                 confirm({
                                   title: 'Reset bad luck protection?',
-                                  description: `Raids before ${today} will no longer count toward BLP, so every raider's accrued bonus restarts at zero. Loot and attendance history stay intact. This is non-destructive and can be undone.`,
+                                  description: `Raids before ${today} will no longer count toward BLP, so every raider's bonus restarts at zero. Your loot and attendance history won't change, and you can undo this.`,
                                   confirmLabel: 'Reset BLP',
                                   variant: 'danger',
                                   onConfirm: () => {
@@ -774,7 +774,7 @@ export function SettingsModal({
                           <HugeiconsIcon icon={Layers01Icon} size={18} className="text-muted-foreground" />
                           Loot list rules
                         </CardTitle>
-                        <CardDescription>Control how raiders can arrange items in their priority brackets.</CardDescription>
+                        <CardDescription>What raiders can put in each priority bracket.</CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-4">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -867,7 +867,7 @@ export function SettingsModal({
                           <HugeiconsIcon icon={Medal01Icon} size={18} className="text-muted-foreground" />
                           Rank, role and class bonuses
                         </CardTitle>
-                        <CardDescription>Fine-tune priority systems to value guild rank, raid roles, class needs or individual contributions.</CardDescription>
+                        <CardDescription>Give bonuses for guild rank, raid role, class or individual raiders.</CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-4">
 
@@ -920,7 +920,7 @@ export function SettingsModal({
                             ))}
                           </div>
                           <p className="text-11 text-accent mt-2">
-                            Ensure you have assigned roles for each raider in the Master Sheet or calculations will not work.
+                            Give every raider a role in the Master Sheet first, or these bonuses won&apos;t calculate.
                           </p>
                         </Card>
                       )}
@@ -1022,7 +1022,7 @@ export function SettingsModal({
                             ))}
                           </div>
                           <p className="text-11 text-accent mt-2">
-                            Roles are determined by each raider&apos;s spec. Make sure specs are set correctly.
+                            Roles come from each raider&apos;s spec, so check that specs are set correctly.
                           </p>
                         </Card>
                       )}
@@ -1087,7 +1087,7 @@ export function SettingsModal({
                               <option value="no">No</option>
                               <option value="yes">Yes</option>
                             </Select>
-                            <p className="text-muted-foreground text-11 mt-1">Limit max donation bonus to prevent pay-to-win</p>
+                            <p className="text-muted-foreground text-11 mt-1">Stops raiders from buying their way to the top</p>
                           </div>
 
                           <div>
@@ -1157,7 +1157,7 @@ export function SettingsModal({
                                 const today = toDateString(new Date())
                                 confirm({
                                   title: 'Reset donations?',
-                                  description: `Donations dated before ${today} will no longer count toward Loot Score. Records stay in the audit log. This is non-destructive.`,
+                                  description: `Donations dated before ${today} will no longer count toward Loot Score. Records stay in the audit log.`,
                                   confirmLabel: 'Reset donations',
                                   variant: 'danger',
                                   onConfirm: () => {
