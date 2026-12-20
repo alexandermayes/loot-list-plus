@@ -20,6 +20,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
 import { Card } from '@/components/ui/card'
 import { PaintedArt } from '@/components/ui/painted-art'
+import { HeadlineWord } from '@/components/ui/typography'
 
 interface AvailableGuild {
   id: string
@@ -242,7 +243,7 @@ export default function WelcomeScreen() {
               className="logo-adaptive w-[33px] h-[44px]"
             />
             <h1 className="font-poppins font-bold text-32 sm:text-42 text-foreground text-balance">
-              Welcome to <span className="font-wow font-normal text-accent">LootList+</span>
+              Welcome to <HeadlineWord>LootList+</HeadlineWord>
             </h1>
             <p className="font-poppins font-normal text-base text-muted-foreground text-pretty">
               You&apos;re not in a guild yet. Join yours, or plant a new banner.

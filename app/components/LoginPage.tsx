@@ -10,6 +10,7 @@ import { Modal, ModalTitle, ModalBody, ModalFooter } from '@/components/ui/modal
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
+import { HeadlineWord } from '@/components/ui/typography'
 import { cn } from '@/lib/utils'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
@@ -228,7 +229,7 @@ export default function LoginPage({ nextParam = null, isAuthenticated = false, a
             <div className="px-5 pb-5 pt-2 sm:px-6 sm:pb-6" aria-live="polite">
               <ModalTitle className="text-24 font-bold text-balance [overflow-wrap:anywhere]">
                 {joinSuccess ? 'Welcome to' : "You're invited to"}{' '}
-                <span className="font-wow font-normal text-accent">{guildInfo.guild.name}</span>
+                <HeadlineWord>{guildInfo.guild.name}</HeadlineWord>
               </ModalTitle>
               <p className="mt-2 text-13 text-muted-foreground">
                 {[guildInfo.guild.realm, guildInfo.guild.faction].filter(Boolean).join(' · ')}
