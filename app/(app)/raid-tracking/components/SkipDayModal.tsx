@@ -35,7 +35,7 @@ export function SkipDayModal({
 }: SkipDayModalProps) {
   return (
     <Modal open={open} onClose={onCancel} size="sm">
-      <ModalHeader onClose={onCancel}>
+      <ModalHeader emblem="nightcap-helm" onClose={onCancel}>
         <ModalTitle>Skip raid day</ModalTitle>
         {date && (
           <ModalDescription>

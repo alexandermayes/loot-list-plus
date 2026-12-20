@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Bug01Icon, Camera01Icon, SentIcon } from '@hugeicons/core-free-icons'
+import { Camera01Icon, SentIcon } from '@hugeicons/core-free-icons'
 import { Spinner } from '@/components/ui/loading-spinner'
 import { useNotification } from '@/app/contexts/NotificationContext'
 // html2canvas is dynamically imported in captureScreenshot() to reduce initial bundle size (~140KB)
@@ -144,16 +144,9 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
       <div ref={modalRef}>
         {success ? (
           <>
-            <ModalHeader onClose={onClose} showCloseButton={false}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
-                  <HugeiconsIcon icon={Bug01Icon} size={20} className="text-accent" />
-                </div>
-                <div>
-                  <ModalTitle>Report a bug</ModalTitle>
-                  <ModalDescription>Tell us what broke</ModalDescription>
-                </div>
-              </div>
+            <ModalHeader emblem="beetle-jar" onClose={onClose} showCloseButton={false}>
+              <ModalTitle>Report a bug</ModalTitle>
+              <ModalDescription>Tell us what broke</ModalDescription>
             </ModalHeader>
             <ModalBody className="text-center py-6 sm:py-6">
               <PaintedArt name="bug" priority className="mx-auto mb-4 h-[min(200px,30vh)] w-auto max-w-full" />
@@ -163,16 +156,9 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
           </>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-            <ModalHeader onClose={onClose}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
-                  <HugeiconsIcon icon={Bug01Icon} size={20} className="text-accent" />
-                </div>
-                <div>
-                  <ModalTitle>Report a bug</ModalTitle>
-                  <ModalDescription>Tell us what broke</ModalDescription>
-                </div>
-              </div>
+            <ModalHeader emblem="beetle-jar" onClose={onClose}>
+              <ModalTitle>Report a bug</ModalTitle>
+              <ModalDescription>Tell us what broke</ModalDescription>
             </ModalHeader>
 
             <ModalBody className="space-y-5">

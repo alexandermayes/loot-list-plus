@@ -338,7 +338,7 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
     <>
     <Modal open={isOpen && !showLinkPicker && !removeGuildId} onClose={onClose} size="default">
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-        <ModalHeader onClose={onClose}>
+        <ModalHeader emblem="hand-mirror" onClose={onClose}>
           <ModalTitle>Edit character</ModalTitle>
         </ModalHeader>
 

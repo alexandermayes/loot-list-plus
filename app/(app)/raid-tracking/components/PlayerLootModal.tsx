@@ -137,7 +137,7 @@ export default function PlayerLootModal({
 
   return (
     <Modal open={open} onClose={onClose} size="default">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="backpack" onClose={onClose}>
         <ModalTitle>
           <span style={{ color: classTextColor(classColor) }}>{characterName}</span>
           {"'s loot"}

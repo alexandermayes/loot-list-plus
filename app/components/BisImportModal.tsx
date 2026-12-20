@@ -153,7 +153,7 @@ export function BisImportModal({
 
   return (
     <Modal open={isOpen} onClose={handleClose} size="lg">
-      <ModalHeader onClose={handleClose}>
+      <ModalHeader emblem="bullseye" onClose={handleClose}>
         <ModalTitle>Import BIS items</ModalTitle>
         <ModalDescription>
           Fill your loot list with Best-in-Slot items for <strong>{characterName}</strong>

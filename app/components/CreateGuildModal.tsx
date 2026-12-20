@@ -20,6 +20,7 @@ import {
   ModalFooter,
 } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
+import { DialogEmblem } from '@/components/ui/dialog-emblem'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -462,11 +463,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
       {/* Header */}
       <ModalHeader onClose={onClose} className="pb-4">
         <div className="flex items-center gap-3">
-          <img
-            src="https://wow.zamimg.com/images/wow/icons/large/inv_scroll_15.jpg"
-            alt="Guild Charter"
-            className="w-10 h-10 rounded-lg border-2 border-border/50 shadow-md"
-          />
+          <DialogEmblem name="tabard" />
           <div>
             <ModalTitle>Create a guild</ModalTitle>
             <ModalDescription>Link your Discord server to get started</ModalDescription>
@@ -483,7 +480,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
               const canAccess = step === 'discord' || (step === 'details' && canProceedFromDiscord()) || (step === 'settings' && canProceedFromDiscord() && canProceedFromDetails())
 
               return (
-                <div key={step} className={`flex items-center ${idx < 2 ? 'flex-1' : ''}`}>
+                <div key={step} className={`flex items-center ${idx < 2 ? 'flex-auto' : ''}`}>
                   {/* Step Pill */}
                   <Button
                     variant="ghost"
@@ -494,7 +491,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                       else if (step === 'settings' && canProceedFromDiscord() && canProceedFromDetails()) setCurrentStep('settings')
                     }}
                     disabled={!canAccess}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-full text-12 font-medium transition-colors shrink-0 ${
+                    className={`flex items-center gap-2 px-3 py-2 rounded-full text-12 font-medium transition-colors shrink-0 sm:px-4 ${
                       isCompleted
                         ? 'bg-muted text-foreground hover:bg-border'
                         : isCurrent
@@ -513,12 +510,15 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                     ) : (
                       <HugeiconsIcon icon={Settings01Icon} size={16} />
                     )}
-                    {step === 'discord' ? 'Connect Discord' : step === 'details' ? 'Add guild details' : 'Finalize settings'}
+                    {/* A phone has room for one label; the others stay named for screen readers. */}
+                    <span className={isCurrent ? undefined : 'sr-only sm:not-sr-only'}>
+                      {step === 'discord' ? 'Connect Discord' : step === 'details' ? 'Add guild details' : 'Finalize settings'}
+                    </span>
                   </Button>
 
                   {/* Connecting Line */}
                   {idx < 2 && (
-                    <div className={`flex-1 h-0.5 mx-2 transition-colors ${
+                    <div className={`flex-1 h-0.5 mx-1.5 transition-colors sm:mx-2 ${
                       stepIndex < currentIndex ? 'bg-accent' : 'bg-border-strong'
                     }`} />
                   )}
@@ -536,9 +536,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
             </div>
           ) : !discordVerified ? (
             <div className="text-center py-8">
-              <div className="w-16 h-16 bg-warning/20 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-3xl">⚠️</span>
-              </div>
+              <DialogEmblem name="padlock" className="mx-auto mb-4 size-24 sm:size-24" />
               <h4 className="text-18 font-bold text-foreground mb-2">Discord verification required</h4>
               <p className="text-muted-foreground text-14 mb-4">
                 You need to verify your Discord account before creating a guild.
@@ -556,9 +554,9 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
             <div className="flex flex-col flex-1 min-h-0">
               {/* Step 1: Discord Server */}
               {currentStep === 'discord' && (
-                <div className="relative flex flex-col flex-1 min-h-0 -mt-6 -mx-6">
+                <div className="relative flex flex-col flex-1 min-h-0 -mt-4 -mx-4 sm:-mt-6 sm:-mx-6">
                   {/* Scrollable Server Selection */}
-                  <div className={`flex-1 overflow-y-auto min-h-0 px-6 pt-6 ${getActiveServerId() ? (botInstalled ? 'pb-24' : 'pb-36') : 'pb-6'}`}>
+                  <div className={`flex-1 overflow-y-auto min-h-0 px-4 pt-4 sm:px-6 sm:pt-6 ${getActiveServerId() ? (botInstalled ? 'pb-24' : 'pb-36') : 'pb-6'}`}>
                     <Label className="mb-3 block">Select your Discord server</Label>
 
                     {discordError ? (
@@ -681,7 +679,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
 
                   {/* Bot Status - Floating toast at bottom */}
                   {getActiveServerId() && (
-                    <div className="absolute bottom-0 left-0 right-0 pointer-events-none px-6 pt-0">
+                    <div className="absolute bottom-0 left-0 right-0 pointer-events-none px-4 pt-0 sm:px-6">
                       <div className="bg-gradient-to-t from-background-subtle via-background-subtle/95 to-transparent pt-8">
                         <div className={`pointer-events-auto p-4 rounded-xl border backdrop-blur-sm ${
                           checkingBot ? 'border-border-strong bg-background-elevated/90' :

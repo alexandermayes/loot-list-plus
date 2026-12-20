@@ -218,7 +218,7 @@ export function BattlenetCharacterPickerModal({
 
   return (
     <Modal open={open} onClose={onClose} size="lg">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="soul-crystal" onClose={onClose}>
         <ModalTitle>{isLinkMode ? 'Link to Battle.net' : 'Import from Battle.net'}</ModalTitle>
         <ModalDescription>
           {isLinkMode

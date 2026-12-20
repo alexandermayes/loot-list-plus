@@ -64,7 +64,7 @@ export function AddonExportDialog({ open, onClose, guildId }: AddonExportDialogP
 
   return (
     <Modal open={open} onClose={onClose} size="lg">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="clockwork-bird" onClose={onClose}>
         <ModalTitle>Copy loot lists</ModalTitle>
         <ModalDescription>
           {state.step === 'ready'

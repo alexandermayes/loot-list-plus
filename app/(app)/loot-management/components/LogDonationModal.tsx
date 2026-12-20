@@ -153,7 +153,7 @@ export default function LogDonationModal({
 
   return (
     <Modal open={open} onClose={onClose} size="default">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="coin-purse" onClose={onClose}>
         <ModalTitle>{isEdit ? 'Edit donation' : 'Log donation'}</ModalTitle>
         <ModalDescription>
           {isEdit
