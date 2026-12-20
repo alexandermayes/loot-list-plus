@@ -205,7 +205,9 @@ which `token-contrast.test.ts` measures on the status tints they sit on.
 Poppins (`--font-poppins`) carries every weight of UI text, from body copy through the display
 headings. Friz Quadrata (`--font-wow`) is loaded by `localFont` from `public/fonts/FrizQuadrata.woff`
 and reserved, through the `font-wow` utility, for class and faction identity moments and for the one
-highlighted word or guild name in the headline beside painted art (see Painted art). Figtree
+highlighted word or guild name in the headline beside painted art (see Painted art). In a headline it
+takes the weight of the Poppins words next to it and runs about a tenth larger, since its capitals are
+shorter. `HeadlineWord` does both in the app. Figtree
 (`--font-tabular`) is applied only by the `.tabular-nums` rule, chosen for zero glyph-advance
 jitter across weights so tabular figures line up; a bare `td`/`th` gets tabular alignment but
 not the Figtree face, since the shared tabular-numerals rule carries no `font-family` on those
@@ -362,7 +364,7 @@ Painted art brings the getlootlist.com look into the app. There are two kinds, a
 Horde or Alliance colours.
 
 **Page emblems** (`components/ui/page-emblem.tsx`). One small painted object in front of a page
-title: a bell for Attendance, a cup for Loot Rankings. Set it with the `emblem` prop on `Heading`.
+title: a bell for Attendance, a cup for Loot Rankings. Set it with the `emblem` prop on `Heading`. It is as tall as the title text (40px).
 
 - It sits inside the title's own line, so it adds no height, and it is hidden below `sm`.
 - Every page has its own. A new page gets a new object, not a borrowed one.

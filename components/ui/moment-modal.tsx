@@ -6,6 +6,7 @@ import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { Modal, ModalTitle, ModalBody, ModalFooter } from './modal'
 import { Button } from './button'
 import { ArtStage, PaintedArt, type PaintedArtName } from './painted-art'
+import { HeadlineWord } from './typography'
 
 interface MomentModalProps {
   open: boolean
@@ -50,7 +51,7 @@ export function MomentModal({
         </ArtStage>
         <div className="px-5 pb-5 pt-2 sm:px-8 sm:pb-6">
           <ModalTitle className="text-24 font-bold text-balance [overflow-wrap:anywhere] sm:text-28">
-            {title} <span className="font-wow font-normal text-accent">{highlight}</span>
+            {title} <HeadlineWord>{highlight}</HeadlineWord>
           </ModalTitle>
           <div id={bodyId} className="mt-3 space-y-3 text-14 text-foreground-secondary text-pretty">
             {children}
