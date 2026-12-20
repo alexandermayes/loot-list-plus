@@ -64,6 +64,7 @@ import type {
 import { getCellState, type CellState } from './components/cell-state'
 import { buildRaidRosters, compareRaidTeams, pickRaidsToShow, raidDayKey } from './components/raid-nights'
 import { readAwardResult } from '@/domain/loot/award-copies'
+import { countOf } from '@/lib/count-of'
 import type { RecordLootInput, RecordLootOutcome } from './components/record-loot'
 // Modals are lazy-loaded so their JS doesn't ship in the initial bundle.
 // Combined with conditional render below, each chunk fetches on first open.
@@ -2320,7 +2321,7 @@ export default function RaidTrackingPage() {
     // Show results
     showNotification(
       errorCount > 0 ? 'warning' : 'success',
-      `Loot import complete. ${successCount} items recorded${errorCount > 0 ? `, ${errorCount} errors` : ''}`
+      `Loot import complete. ${countOf(successCount, 'item')} recorded${errorCount > 0 ? `, ${countOf(errorCount, 'error')}` : ''}`
     )
   }
 

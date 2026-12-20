@@ -1854,3 +1854,10 @@ The list has 50 ranks with two slots each, some items can be listed twice, and t
 - `app/privacy/page.tsx` (owner asked for this one; "Last updated" moved to December 20, 2026)
   - Before: Loot priority lists and item preferences (up to 50 ranked items)
   - After: Loot priority lists and item preferences (50 ranks, with up to two items per rank)
+
+## Follow-up: signed-in screens read on the live site
+
+- `app/(app)/characters/manage/_client.tsx` (the import already exists)
+  - Before: Battle.net integration for automatic character import coming soon
+  - After: Connect Battle.net in your profile to import characters and gear
+- Counts of one now read "1 member", "1 officer", "1 item" instead of "1 members", "1 officers", "1 items": member list, raid teams, loot import, Gargul export, reserve run setup, sheet import, gear import. Text for other counts is unchanged.

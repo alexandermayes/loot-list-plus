@@ -56,6 +56,7 @@ import type { TeamSchedule } from '@/domain/raid-team/types'
 import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
 import { TeamSelector } from '@/app/components/TeamSelector'
 import { TrialMark } from '@/app/components/TrialMark'
+import { countOf } from '@/lib/count-of'
 
 const SHEET_LOAD_ERROR = "Couldn't load master sheet data. Check your connection and try again."
 
@@ -1757,7 +1758,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       }
       const itemCount = exportData.split(';').filter(s => s.includes('^')).length
       trackClientEvent('gargul_export_completed', { item_count: itemCount, tier_count: raidTiers.length })
-      showNotification('success', `Copied ${itemCount} items from ${raidTiers.length} raid tiers to clipboard`)
+      showNotification('success', `Copied ${countOf(itemCount, 'item')} from ${countOf(raidTiers.length, 'raid tier')} to clipboard`)
     } catch (err) {
       console.error('Export error:', err)
       showNotification('error', 'Couldn\'t export data. Try again.')

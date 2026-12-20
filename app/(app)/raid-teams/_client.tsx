@@ -23,6 +23,7 @@ import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/error-state'
 import { classTextColor } from '@/lib/class-text-color'
+import { countOf } from '@/lib/count-of'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -488,7 +489,7 @@ export default function RaidTeamsPage() {
                   <div className="flex items-center gap-3">
                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: team.color_hex }} />
                     <Text size="md" className="font-semibold">{team.name}</Text>
-                    {members && <Text size="sm" color="muted">{members.length} members</Text>}
+                    {members && <Text size="sm" color="muted">{countOf(members.length, 'member')}</Text>}
                     <Text size="sm" color="muted">· {teamScheduleLabel(team)}</Text>
                     {team.is_default && (
                       <Badge variant="secondary" className="text-accent bg-accent/10 border-accent/20">Default</Badge>

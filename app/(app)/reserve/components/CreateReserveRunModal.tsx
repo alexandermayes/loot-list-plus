@@ -18,6 +18,7 @@ import { trackClientEvent } from '@/utils/analytics/client'
 import { getExpansionVisuals } from '@/utils/expansionVisuals'
 import { getRaidIcon } from '@/utils/raidIcons'
 import { getGuildGame, FOREVER_EXPANSION_NAME } from '@/domain/expansion/game'
+import { countOf } from '@/lib/count-of'
 
 const EXPANSIONS_WITH_DATA = [
   'Classic',
@@ -393,7 +394,7 @@ export function CreateReserveRunModal({ open, onClose }: CreateReserveRunModalPr
                             )}
                           </div>
                           {isSelected && items.length > 0 && (
-                            <span className="text-11 text-muted-foreground">{items.length} items</span>
+                            <span className="text-11 text-muted-foreground">{countOf(items.length, 'item')}</span>
                           )}
                         </button>
                       )

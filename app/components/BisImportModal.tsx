@@ -22,6 +22,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { parseWowSimsExport } from '@/lib/wowsims-parser'
 import { trackClientEvent } from '@/utils/analytics/client'
+import { countOf } from '@/lib/count-of'
 
 interface BisImportModalProps {
   isOpen: boolean
@@ -232,7 +233,7 @@ export function BisImportModal({
                     </Text>
                     <Text size="xs" color="muted">
                       {hasGearImported
-                        ? `${gearItemCount} items tracked. Owned items will be left out.`
+                        ? `${countOf(gearItemCount, 'item')} tracked. Owned items will be left out.`
                         : 'Optional: import your gear to leave out items you already own'
                       }
                     </Text>

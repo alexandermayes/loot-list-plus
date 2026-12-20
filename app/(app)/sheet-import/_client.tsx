@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { ClassificationBadge } from '@/components/ui/classification-badge'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { getGuildGame, getExpansionGame, GAME_VERSION_LABELS } from '@/domain/expansion/game'
+import { countOf } from '@/lib/count-of'
 
 type Step = 'upload' | 'preview' | 'result'
 
@@ -499,7 +500,7 @@ export default function SheetImportPage() {
             >
               Import {[
                 importSettings && settingsChanges.filter(c => c.enabled).length > 0 ? 'settings' : '',
-                importItems && matchedItems.length > 0 ? `${matchedItems.length} items` : '',
+                importItems && matchedItems.length > 0 ? countOf(matchedItems.length, 'item') : '',
               ].filter(Boolean).join(' + ')}
             </Button>
           </div>
