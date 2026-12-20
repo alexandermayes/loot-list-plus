@@ -8,9 +8,12 @@ export interface AddonAttendance {
   totalRaids: number
 }
 
-/** A raider's team, and how many days a week it raids. */
+/**
+ * A raider's team, and how many days a week it raids. A raider on no team has
+ * no id, and the raid days of the guild's busiest team.
+ */
 export interface RaiderTeam {
-  id: string
+  id: string | null
   raidDays: number | undefined
 }
 
@@ -36,7 +39,7 @@ export function teamsByCharacterId(
 export function summarizeAddonAttendance({ events, records, team, settings }: {
   events: RaidEvent[]
   records: Array<{ raid_event_id: string; signed_up: boolean | null; attended: boolean | null; status: string | null }>
-  /** Undefined for a raider on no team. */
+  /** Leave it undefined only in a guild with no teams. */
   team: RaiderTeam | undefined
   settings: object | null
 }): AddonAttendance {

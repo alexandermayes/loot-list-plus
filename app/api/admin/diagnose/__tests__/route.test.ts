@@ -67,6 +67,29 @@ describe('GET /api/admin/diagnose', () => {
   })
 
   it.each([
+    ['no team raids more than two days', [{ raid_days_per_week: 2 }, { raid_days_per_week: 1 }], 8],
+    ["a team follows the guild's three raid days", [{ raid_days_per_week: 2 }, null], 12],
+    ['the guild has no teams', [], 12],
+  ])('pays a raider on no team for two of three raids a week, when %s', async (_name, overrides, score) => {
+    state.tables = {
+      characters: [{ id: 'char-1', name: 'Aldra', user_id: 'user-1', class: { name: 'Mage' } }],
+      character_guild_memberships: [{ character_id: 'char-1', guild_id: 'guild-1', role: 'Member', is_active: true, joined_at: null }],
+      guild_settings: [{
+        guild_id: 'guild-1', rolling_attendance_weeks: 4, max_attendance_bonus: 12, attendance_type: 'points-per-raid', weekly_attendance_minimum: 2,
+      }],
+      guilds: [{ id: 'guild-1', active_expansion_id: 'exp-1' }],
+      expansions: [{ id: 'exp-1', raid_days_per_week: 3, first_raid_day: 2, second_raid_day: 3, third_raid_day: 4 }],
+      raid_teams: [...overrides.map(raid_days_override => ({ guild_id: 'guild-1', raid_days_override })), { guild_id: 'guild-2', raid_days_override: { raid_days_per_week: 5 } }],
+      raid_events: NIGHTS.flatMap(week => week.map((date, night) => ({ id: date, guild_id: 'guild-1', raid_date: date, is_skipped: false, raid_team_id: night < 2 ? 'red' : 'blue', is_bonus: true }))),
+      attendance_records: NIGHTS.flatMap(week => week.slice(0, 2)).map(date => ({
+        character_id: 'char-1', raid_event_id: date, attended: true, signed_up: true, no_call_no_show: false, status: 'attended',
+      })),
+    }
+    const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
+    expect((await res.json()).attendance.computed_score.score).toBe(score)
+  })
+
+  it.each([
     ["its own two raid days", { raid_days_per_week: 2 }, 8],
     ["the guild's three raid days", null, 12],
   ])('pays a full week for a team with %s', async (_name, raid_days_override, score) => {

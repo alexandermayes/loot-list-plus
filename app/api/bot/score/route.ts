@@ -17,7 +17,7 @@ import { NextResponse } from 'next/server'
 import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-role'
 import { computeAttendance } from '@/domain/scoring'
 import type { AttendanceInput, ScoringConfig } from '@/domain/types'
-import { resolveRaidDays, resolveRollingWeeks } from '@/domain/raid-team/settings'
+import { countBusiestTeamRaidDays, resolveRaidDays, resolveRollingWeeks } from '@/domain/raid-team/settings'
 import type { RaidDaysOverride } from '@/domain/raid-team/types'
 import { trackApiError } from '@/utils/analytics/server'
 import { checkBotAuth, resolveGuildFromDiscord, requireBotLookupAccess } from '../_helpers'
@@ -87,7 +87,7 @@ export async function GET(request: Request) {
     const teamName = (team as { name?: string } | null)?.name ?? null
 
     // Load minimum data for computeAttendance
-    const [settingsResult, raidEventsResult, recordsResult, expansionResult] = await Promise.all([
+    const [settingsResult, raidEventsResult, recordsResult, expansionResult, guildTeamsResult] = await Promise.all([
       supabase
         .from('guild_settings')
         .select('rolling_attendance_weeks, attendance_type, signup_weight, max_attendance_bonus, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, week_reset_day, late_early_penalty_enabled, late_early_penalty_value, minimum_raid_days, minimum_raid_days_enabled, middle_attendance_threshold, middle_attendance_bonus, max_attendance_threshold, weekly_attendance_minimum')
@@ -109,6 +109,10 @@ export async function GET(request: Request) {
             .eq('id', guild.active_expansion_id)
             .maybeSingle()
         : { data: null, error: null },
+      // A raider on no team can join any team's raids.
+      raiderTeamId
+        ? { data: [], error: null }
+        : supabase.from('raid_teams').select('raid_days_override').eq('guild_id', guild.id),
     ])
 
     const settings = settingsResult.data
@@ -118,6 +122,9 @@ export async function GET(request: Request) {
     // Without the expansion the score would come from the wrong raids.
     if (expansionResult.error) {
       throw new Error(`Failed to read the expansion's raid schedule: ${expansionResult.error.message}`)
+    }
+    if (guildTeamsResult.error) {
+      throw new Error(`Failed to read the guild's raid teams: ${guildTeamsResult.error.message}`)
     }
     const expansion = expansionResult.data
 
@@ -138,17 +145,15 @@ export async function GET(request: Request) {
     // Officers set the raid days on the expansion, so it comes first, as on the
     // Master Sheet. The guild_settings copy is only for a guild with none.
     const raidDaySource = expansion ?? settings
-    const raidDays = resolveRaidDays(
-      {
-        raid_days_per_week: raidDaySource.raid_days_per_week ?? 2,
-        first_raid_day: raidDaySource.first_raid_day,
-        second_raid_day: raidDaySource.second_raid_day,
-        third_raid_day: raidDaySource.third_raid_day,
-        fourth_raid_day: raidDaySource.fourth_raid_day,
-        fifth_raid_day: raidDaySource.fifth_raid_day,
-      },
-      teamRaidDaysOverride
-    )
+    const guildRaidDays = {
+      raid_days_per_week: raidDaySource.raid_days_per_week ?? 2,
+      first_raid_day: raidDaySource.first_raid_day,
+      second_raid_day: raidDaySource.second_raid_day,
+      third_raid_day: raidDaySource.third_raid_day,
+      fourth_raid_day: raidDaySource.fourth_raid_day,
+      fifth_raid_day: raidDaySource.fifth_raid_day,
+    }
+    const raidDays = resolveRaidDays(guildRaidDays, teamRaidDaysOverride)
 
     const rollingWeeks = resolveRollingWeeks(
       settings.rolling_attendance_weeks ?? 4,
@@ -169,7 +174,9 @@ export async function GET(request: Request) {
       raidDays,
       raidStartDate: expansion?.raid_start_date ?? undefined,
       raiderTeamId,
-      teamRaidDays: raiderTeamId ? raidDays.length || raidDaySource.raid_days_per_week || undefined : undefined,
+      teamRaidDays: raiderTeamId
+        ? raidDays.length || raidDaySource.raid_days_per_week || undefined
+        : countBusiestTeamRaidDays(guildRaidDays, guildTeamsResult.data as { raid_days_override: RaidDaysOverride | null }[]),
       weekResetDay: settings.week_reset_day,
     })
 

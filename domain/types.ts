@@ -207,9 +207,10 @@ export interface AttendanceInput {
    */
   weeklyAttendanceCap?: number
   /**
-   * How many days a week the raider's team raids. Pass it for a raider on a
-   * team, whatever the page shows. With points per raid, a week that reaches the
-   * guild's weekly minimum pays for at most this many raids, so every page pays
+   * How many days a week the raider's team raids, or the busiest team for a
+   * raider on no team. Pass it whatever the page shows, and leave it out only in
+   * a guild with no teams. With points per raid, a week that reaches the guild's
+   * weekly minimum pays for at most this many raids, so every page pays
    * the same. Unlike weeklyAttendanceCap, it never leaves out a raid the raider
    * made, and it does nothing when the minimum is blank.
    */

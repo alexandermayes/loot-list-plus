@@ -88,6 +88,7 @@ interface Fixture {
   }>
   attendance_records: Array<{ raid_event_id: string; character_id: string }>
   raid_team_members: Array<{ guild_id: string; character_id: string; raid_team_id: string; raid_teams?: { raid_days_override: object | null } }>
+  raid_teams: Array<{ guild_id: string; raid_days_override: object | null }>
   /** FU-C of 261001-tv5: awards read for the receive skip. */
   loot_history?: Array<{ guild_id: string; character_id: string | null; loot_item: { wowhead_id: number } | null }>
   lootHistoryError?: boolean
@@ -107,6 +108,7 @@ const ALLOWED_TABLES = [
   'guild_item_priorities',
   'attendance_records',
   'raid_team_members',
+  'raid_teams',
   'loot_history',
 ]
 
@@ -124,6 +126,7 @@ function emptyFixture(): Fixture {
     guild_item_priorities: [],
     attendance_records: [],
     raid_team_members: [],
+    raid_teams: [],
   }
 }
 
@@ -180,6 +183,7 @@ function resolveRows(table: string, filters: Filter[], fixture: Fixture): unknow
       return rows.filter((r: { raid_event_id: string }) => ids.includes(r.raid_event_id))
     }
     case 'raid_team_members':
+    case 'raid_teams':
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
     case 'loot_history':
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
@@ -883,13 +887,30 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
   it.each([
     ["the team's own two raid days", { raid_days_per_week: 2, first_raid_day: 4, second_raid_day: 5 }, 'red', 4],
     ["the guild's three raid days", null, 'red', 6],
-    ['three raids for a raider on no team', null, null, 6],
+    ['three raids in a guild with no teams', null, null, 6],
   ])('sends a full week as %s', async (_name, raid_days_override, team, raids) => {
     const fixture = baseFixture()
     fixture.expansions = fixture.expansions.map(row => ({ ...row, raid_days_per_week: 3, first_raid_day: 4, second_raid_day: 5, third_raid_day: 6 }))
     fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, attendance_type: 'points-per-raid', weekly_attendance_minimum: 2, raid_days_per_week: 1, first_raid_day: 1 }]
     if (team) fixture.raid_team_members = [{ guild_id: GUILD_ID, character_id: 'two', raid_team_id: team, raid_teams: { raid_days_override } }]
     fixture.raid_events = [0, 1, 2, 5, 6, 7].map(day => ({ guild_id: GUILD_ID, id: `ev${day}`, raid_date: raidDate(day), raid_team_id: team, is_bonus: day === 2 || day === 7 }))
+    fixture.attendance_records = [0, 1, 5, 6].map(day => ({ raid_event_id: `ev${day}`, character_id: 'two', attended: true, signed_up: true, status: 'attended' }))
+    use(fixture)
+    const res = await GET(request())
+    const { attendance } = await res.json()
+    expect(attendance.two.records).toHaveLength(raids)
+  })
+
+  it.each([
+    ['two raids, when no team raids more', [{ raid_days_per_week: 1 }, { raid_days_per_week: 2 }], 4],
+    ["three raids, when a team follows the guild's three raid days", [{ raid_days_per_week: 2 }, null], 6],
+  ])('sends a full week for a raider on no team as %s', async (_name, overrides, raids) => {
+    const fixture = baseFixture()
+    fixture.expansions = fixture.expansions.map(row => ({ ...row, raid_days_per_week: 3, first_raid_day: 4, second_raid_day: 5, third_raid_day: 6 }))
+    fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, attendance_type: 'points-per-raid', weekly_attendance_minimum: 2 }]
+    // Teams nobody is on, and another guild's, which must not count.
+    fixture.raid_teams = [...overrides.map(raid_days_override => ({ guild_id: GUILD_ID, raid_days_override })), { guild_id: 'g2', raid_days_override: { raid_days_per_week: 5 } }]
+    fixture.raid_events = [0, 1, 2, 5, 6, 7].map(day => ({ guild_id: GUILD_ID, id: `ev${day}`, raid_date: raidDate(day), raid_team_id: day === 2 || day === 7 ? 'blue' : 'red', is_bonus: false }))
     fixture.attendance_records = [0, 1, 5, 6].map(day => ({ raid_event_id: `ev${day}`, character_id: 'two', attended: true, signed_up: true, status: 'attended' }))
     use(fixture)
     const res = await GET(request())
