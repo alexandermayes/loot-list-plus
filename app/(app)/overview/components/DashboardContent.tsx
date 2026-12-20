@@ -2454,7 +2454,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                   <h2 className="text-20 sm:text-24 font-bold text-foreground">Recently received</h2>
                   <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 sm:mt-1">
                     {lootEfficiency && lootEfficiency.total > 0
-                      ? `Won ${lootEfficiency.received} of ${lootEfficiency.total} items`
+                      ? `Won ${lootEfficiency.received} of ${lootEfficiency.total} ${lootEfficiency.total === 1 ? 'item' : 'items'}`
                       : 'Your recent loot awards'}
                   </p>
                 </div>

@@ -1917,7 +1917,7 @@ export default function LootListContent({
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   {/* Its own line on a phone, so the buttons stay put while the save state changes. */}
                   <div className="flex min-h-6 w-full items-center gap-2 text-sm sm:w-auto sm:flex-col sm:items-end sm:gap-0">
-                    <span className="text-foreground-secondary">{rankedCount} items ranked</span>
+                    <span className="text-foreground-secondary">{rankedCount} {rankedCount === 1 ? 'item' : 'items'} ranked</span>
                     <DraftSaveStatus
                       save={draftSave ?? null}
                       unsaved={hasChanges}
@@ -2145,8 +2145,8 @@ export default function LootListContent({
         {pickerMode ? (
           <>
             <SegmentedControl options={PICKER_VIEWS} value={pickerView} onChange={setPickerView} />
-            {/* Hidden, not unmounted: picks stay local until saved, so looking at
-                the loot must not throw them away. */}
+            {/* Hidden, not unmounted, so looking at the loot keeps the open sheet and
+                the last save's outcome. */}
             <div hidden={pickerView !== 'needs'}>
               {/* The key drops the picker's local edits when the character, their spec
                   (a new spec means a new default) or the phase changes. */}
@@ -2432,8 +2432,8 @@ export default function LootListContent({
                 <h3 className="font-semibold text-foreground">Unranked items</h3>
                 <p className="text-xs text-muted-foreground tabular-nums">
                   {isUnrankedFiltered
-                    ? `${unrankedItems.length} of ${unrankedItemsAll.length} items`
-                    : `${unrankedItemsAll.length} items not on your list`}
+                    ? `${unrankedItems.length} of ${unrankedItemsAll.length} ${unrankedItemsAll.length === 1 ? 'item' : 'items'}`
+                    : `${unrankedItemsAll.length} ${unrankedItemsAll.length === 1 ? 'item' : 'items'} not on your list`}
                 </p>
               </div>
               <Button
