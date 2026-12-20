@@ -288,7 +288,7 @@ export default function ScoreComparisonModal({
 
   return (
     <Modal open={open} onClose={onClose} size="default">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="toy-knights" onClose={onClose}>
         <ModalTitle>{tied ? 'Why are we tied on this item?' : 'Why am I behind on this item?'}</ModalTitle>
         <ModalDescription>{itemName}</ModalDescription>
       </ModalHeader>

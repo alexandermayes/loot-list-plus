@@ -566,7 +566,7 @@ export default function RaidTeamsPage() {
 
       {/* Create Team Modal */}
       <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)} size="sm">
-        <ModalHeader onClose={() => setShowCreateModal(false)}>
+        <ModalHeader emblem="pennant" onClose={() => setShowCreateModal(false)}>
           <ModalTitle>Create raid team</ModalTitle>
         </ModalHeader>
         <ModalBody>
@@ -629,7 +629,7 @@ export default function RaidTeamsPage() {
 
       {/* Edit Team Modal */}
       <Modal open={!!editingTeam} onClose={() => setEditingTeam(null)} size="default">
-        <ModalHeader onClose={() => setEditingTeam(null)}>
+        <ModalHeader emblem="pennant" onClose={() => setEditingTeam(null)}>
           <ModalTitle>Edit team</ModalTitle>
           <ModalDescription>Change the name, color, or raid days for this team</ModalDescription>
         </ModalHeader>
@@ -736,7 +736,7 @@ export default function RaidTeamsPage() {
 
       {/* Add Members Modal */}
       <Modal open={!!addingToTeam} onClose={() => setAddingToTeam(null)} size="default">
-        <ModalHeader onClose={() => setAddingToTeam(null)}>
+        <ModalHeader emblem="peg-board" onClose={() => setAddingToTeam(null)}>
           <ModalTitle>Manage roster: {addingToTeam?.name}</ModalTitle>
         </ModalHeader>
         <ModalBody>
@@ -791,7 +791,7 @@ export default function RaidTeamsPage() {
 
       {/* Reassign Events Modal */}
       <Modal open={!!reassignModal} onClose={() => { setReassignModal(null); setReassignDays(new Set()) }} size="sm">
-        <ModalHeader onClose={() => { setReassignModal(null); setReassignDays(new Set()) }}>
+        <ModalHeader emblem="hourglass" onClose={() => { setReassignModal(null); setReassignDays(new Set()) }}>
           <ModalTitle>Assign events to {reassignModal?.name}</ModalTitle>
         </ModalHeader>
         <ModalBody>

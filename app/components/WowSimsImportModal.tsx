@@ -106,7 +106,7 @@ export function WowSimsImportModal({
 
   return (
     <Modal open={isOpen} onClose={handleClose} size="lg">
-      <ModalHeader onClose={handleClose}>
+      <ModalHeader emblem="training-dummy" onClose={handleClose}>
         <ModalTitle>Import gear from WowSims</ModalTitle>
         <ModalDescription>
           Import the gear <strong>{characterName}</strong> has equipped

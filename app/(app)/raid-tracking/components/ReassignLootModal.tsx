@@ -33,7 +33,7 @@ export function ReassignLootModal({
 }: ReassignLootModalProps) {
   return (
     <Modal open={!!target} onClose={onClose} size="sm">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="ring-gauntlet" onClose={onClose}>
         <ModalTitle>Reassign loot</ModalTitle>
         <ModalDescription>
           {target?.lootEntries.length === 1 ? (

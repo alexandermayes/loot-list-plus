@@ -152,7 +152,7 @@ export function RecordLootModal({
 
   return (
     <Modal open onClose={() => !saving && onClose()} size="default">
-      <ModalHeader onClose={() => !saving && onClose()}>
+      <ModalHeader emblem="loot-sack" onClose={() => !saving && onClose()}>
         <ModalTitle>Record loot</ModalTitle>
         <ModalDescription>
           {raidDay}{teamLabel && `, ${teamLabel}`}. Pick the boss, the item that dropped and who got it.

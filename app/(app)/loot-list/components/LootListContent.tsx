@@ -2282,7 +2282,7 @@ export default function LootListContent({
 
         {/* How to Rank Modal */}
         <Modal open={showInstructionsModal} onClose={() => setShowInstructionsModal(false)} size="lg">
-          <ModalHeader onClose={() => setShowInstructionsModal(false)}>
+          <ModalHeader emblem="loot-steps" onClose={() => setShowInstructionsModal(false)}>
             <ModalTitle>How to rank</ModalTitle>
           </ModalHeader>
           <ModalBody className="space-y-5">

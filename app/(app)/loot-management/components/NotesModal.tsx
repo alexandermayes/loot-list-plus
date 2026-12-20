@@ -38,7 +38,7 @@ export function NotesModal({
 }: NotesModalProps) {
   return (
     <Modal open={!!item} onClose={onClose} size="sm">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="dagger-note" onClose={onClose}>
         <ModalTitle>Officer notes</ModalTitle>
         {item && (
           <ModalDescription>

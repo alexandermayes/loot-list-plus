@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Tick01Icon } from '@hugeicons/core-free-icons'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { useGuildContext } from '@/app/contexts/GuildContext'
@@ -277,7 +279,7 @@ export function CreateReserveRunModal({ open, onClose }: CreateReserveRunModalPr
 
   return (
     <Modal open={open} onClose={onClose} size="lg">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="summoning-stone" onClose={onClose}>
         <ModalTitle>Create reserve run</ModalTitle>
         <ModalDescription>
           {step === 1
@@ -291,8 +293,8 @@ export function CreateReserveRunModal({ open, onClose }: CreateReserveRunModalPr
         <div className="flex items-center gap-3 mb-6">
           <div className="flex items-center gap-2">
             <div className={`w-6 h-6 rounded-full flex items-center justify-center text-11 font-bold ${
-              step === 1 ? 'bg-accent text-accent-foreground' : 'bg-accent/20 text-accent'
-            }`}>1</div>
+              step === 1 ? 'bg-primary text-primary-foreground' : 'bg-muted text-accent'
+            }`}>{step === 1 ? '1' : <HugeiconsIcon icon={Tick01Icon} size={14} />}</div>
             <span className={`text-13 font-medium ${step === 1 ? 'text-foreground' : 'text-muted-foreground'}`}>
               Choose raid
             </span>
@@ -300,7 +302,7 @@ export function CreateReserveRunModal({ open, onClose }: CreateReserveRunModalPr
           <div className="flex-1 h-px bg-border" />
           <div className="flex items-center gap-2">
             <div className={`w-6 h-6 rounded-full flex items-center justify-center text-11 font-bold ${
-              step === 2 ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground'
+              step === 2 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
             }`}>2</div>
             <span className={`text-13 font-medium ${step === 2 ? 'text-foreground' : 'text-muted-foreground'}`}>
               Settings

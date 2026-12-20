@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
+import { DIALOG_EMBLEMS } from '@/components/ui/dialog-emblem'
 import { PAGE_EMBLEMS } from '@/components/ui/page-emblem'
 import { PAINTED_ART } from '@/components/ui/painted-art'
 
@@ -72,5 +73,25 @@ describe('page emblems', () => {
         .map((file) => file.path.replace(/\/(?:components\/[^/]+|page|_client)(?:\.tsx)?$/, ''))
     )
     expect([...pages]).toHaveLength(1)
+  })
+})
+
+/** The same dialog, opened from two places. */
+const SHARED_DIALOGS: Record<string, string[]> = {
+  handshake: ['app/components/JoinGuildModal.tsx', 'app/components/WelcomeScreen.tsx'],
+}
+
+describe('dialog emblems', () => {
+  it.each(Object.entries(DIALOG_EMBLEMS))('%s has a file of the size it claims', async (name, art) => {
+    const meta = await sharp(join(ROOT, `public/images/app/emblems/${name}.webp`)).metadata()
+    expect({ width: meta.width, height: meta.height }).toEqual({ width: art.width, height: art.height })
+  })
+
+  it.each(Object.keys(DIALOG_EMBLEMS))('%s belongs to one dialog', (name) => {
+    expect(name in PAGE_EMBLEMS).toBe(false)
+    const use = new RegExp(`<(?:ModalHeader[^\\n]*emblem=|DialogEmblem[^\\n]*name=)[^\\n>]*["']${name}["']`)
+    const users = files.filter((file) => use.test(file.text)).map((file) => file.path)
+    expect(users.length).toBeGreaterThan(0)
+    expect(users.sort()).toEqual(SHARED_DIALOGS[name] ?? [users[0]])
   })
 })

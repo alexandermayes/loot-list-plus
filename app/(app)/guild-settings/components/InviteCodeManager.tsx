@@ -156,7 +156,7 @@ export default function InviteCodeManager() {
       <div className="p-6 space-y-4">
         {/* Generate Modal */}
         <Modal open={showGenerateForm} onClose={() => setShowGenerateForm(false)} size="sm">
-          <ModalHeader onClose={() => setShowGenerateForm(false)}>
+          <ModalHeader emblem="key-ring" onClose={() => setShowGenerateForm(false)}>
             <ModalTitle>Generate invite code</ModalTitle>
             <ModalDescription>Create a shareable link for new members to join your guild</ModalDescription>
           </ModalHeader>
