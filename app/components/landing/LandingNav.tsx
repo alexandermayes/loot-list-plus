@@ -69,15 +69,16 @@ export default function LandingNav() {
 
             {/* Nav Links + Buttons */}
             <div className="hidden md:flex items-center gap-6">
-              {/* Links */}
-              <div className="flex items-center gap-10 font-poppins font-semibold text-14 text-white">
+              {/* Links. The two that only scroll the home page drop out first
+                  when the row runs short of room. */}
+              <div className="flex items-center gap-8 xl:gap-10 whitespace-nowrap font-poppins font-semibold text-14 text-white">
                 <Link
                   href="/#features"
                   onClick={(event) => {
                     trackClientEvent('landing_nav_clicked', { target: 'features', source: 'nav' })
                     scrollIfOnPage(event, 'features')
                   }}
-                  className="text-white hover:text-[#9940ec] transition-colors no-underline"
+                  className="hidden lg:block text-white hover:text-[#9940ec] transition-colors no-underline"
                 >
                   Features
                 </Link>
@@ -87,7 +88,7 @@ export default function LandingNav() {
                     trackClientEvent('landing_nav_clicked', { target: 'how-it-works', source: 'nav' })
                     scrollIfOnPage(event, 'how-it-works')
                   }}
-                  className="text-white hover:text-[#9940ec] transition-colors no-underline"
+                  className="hidden xl:block text-white hover:text-[#9940ec] transition-colors no-underline"
                 >
                   How it works
                 </Link>
