@@ -1152,7 +1152,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               />
             ) : filteredSubmissions.length === 0 ? (
               <EmptyState
-                icon={ScrollIcon}
+                art="asleep"
                 title="No submissions yet"
                 description="Loot Lists will show up here once your raiders submit them."
                 variant="card"

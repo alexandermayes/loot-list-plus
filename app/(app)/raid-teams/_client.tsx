@@ -471,7 +471,7 @@ export default function RaidTeamsPage() {
         <ErrorState variant="card" message="Couldn't load raid teams" onRetry={loadTeams} />
       ) : teams.length === 0 ? (
         <EmptyState
-          icon={UserMultipleIcon}
+          art="banner"
           title="No raid teams yet"
           description="Create your first team and assign guild members to it."
           size="default"

@@ -499,6 +499,7 @@ export default function LootHistoryTab({ activeTeamId }: LootHistoryTabProps) {
       ) : entries.length === 0 ? (
         <EmptyState
           icon={FileSearchIcon}
+          art={hasActiveFilters ? undefined : 'empty'}
           title="No loot awards found"
           description={
             hasActiveFilters
