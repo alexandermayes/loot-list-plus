@@ -725,6 +725,19 @@ describe('a raider on no team, who backs up both teams', () => {
         expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 20])))
       }, 60_000)
 
+      it("goes by the guild's raid days now when Blue follows them, not by the saved history", async () => {
+        setBlueMoved({ before: [4, 5] })
+        tables.expansions = { ...expansion, ...blueNights }
+        state.blueDays = null
+        // Changing the guild's days adds nothing to the history of a team that follows them.
+        state.blueHistory = [{ days: [redOne, redTwo], effective_from: '2020-01-01' }]
+        tables.raid_team_members = (tables.raid_team_members as Row[]).map(member => ({
+          ...member, raid_teams: { id: 'blue', name: 'Blue', raid_days_override: null, schedule_history: state.blueHistory },
+        }))
+        const all = await scoresWithBlue()
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 8])))
+      }, 60_000)
+
       it("doesn't warn in Attendance that those raids don't count", async () => {
         setBlueMoved({ before: [2, THIRD_NIGHT] })
         for (const team of ['blue', '']) {
