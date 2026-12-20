@@ -309,6 +309,20 @@ divider, no radius; padding passes through via className exactly like every othe
 divider is suppressed when the nested card is the first child of its parent, via
 `first:border-t-0`, so no call site has to remember to turn it off.
 
+**Buttons are never orange.** The main button is white in dark mode and dark in light mode
+(`primary`, also the default), the same button as on getlootlist.com. One per view or dialog; the
+rest are `outline` or `ghost`. Every button gives a little when pressed, unless the reader asked for
+reduced motion.
+
+- **A choice that is on** (a filter, a tab, a day, the current page in the sidebar) uses `selected`:
+  a soft `foreground` fill with a `foreground/50` outline, which clears 3:1 in both themes. Say it
+  to screen readers as well, with `aria-pressed` or `aria-current`. `SegmentedControl` does both.
+- **Orange is for small marks and words:** icons, check marks, radio dots, switches, badges, text
+  links and the highlighted word in a headline. A card you pick one of (a raid type, an item) works
+  like a radio button and keeps its orange outline.
+
+`__tests__/no-orange-buttons.test.ts` fails when a button is filled with orange.
+
 **One label convention.** `Label` for form fields, `Text` for section headings. The former
 `LabelText` and `.section-label` primitives are gone; do not reintroduce them.
 

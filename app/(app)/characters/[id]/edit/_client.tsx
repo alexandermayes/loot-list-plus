@@ -445,7 +445,6 @@ export default function EditCharacterPage() {
                 <Label size="lg">Character type</Label>
                 <SegmentedControl
                   size="sm"
-                  variant="primary"
                   options={[
                     { value: 'main', label: 'Main' },
                     { value: 'alt', label: 'Alt' },

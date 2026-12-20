@@ -812,7 +812,8 @@ export default function RaidTeamsPage() {
                   <Button
                     key={idx}
                     type="button"
-                    variant={active ? 'accent-subtle' : 'outline'}
+                    variant={active ? 'selected' : 'outline'}
+                    aria-pressed={active}
                     size="sm"
                     onClick={() => setReassignDays(prev => {
                       const next = new Set(prev)

@@ -534,7 +534,6 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
                     {step.description}
                   </p>
                   <Button
-                    variant="accent"
                     size="sm"
                     onClick={() => router.push(step.href)}
                   >

@@ -763,7 +763,7 @@ export default function DesignSystemPage() {
           <Section id="buttons">
             <SectionHeader
               title="Buttons"
-              description="Pill-shaped buttons with gradient and depth styling"
+              description="Pill-shaped. The main one is white in dark mode and dark in light mode. Never orange"
             />
 
             <div className="space-y-8">
@@ -779,8 +779,7 @@ export default function DesignSystemPage() {
                         <Button variant="primary-outline">Primary Outline</Button>
                         <Button variant="outline">Outline</Button>
                         <Button variant="ghost">Ghost</Button>
-                        <Button variant="accent">Accent</Button>
-                        <Button variant="accent-subtle">Accent Subtle</Button>
+                        <Button variant="selected" aria-pressed="true">Selected</Button>
                         <Button variant="link">Link</Button>
                       </div>
                     </div>
@@ -1223,38 +1222,6 @@ export default function DesignSystemPage() {
 
             <div className="space-y-6">
               <div>
-                <SubsectionHeader title="Variants" description="Accent (default, on-brand) vs Primary (neutral)" />
-                <PreviewCard>
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <Text size="xs" color="muted">Accent (Default)</Text>
-                      <SegmentedControl
-                        options={[
-                          { value: 'items', label: 'Items' },
-                          { value: 'priorities', label: 'Priorities' }
-                        ]}
-                        value="items"
-                        onChange={() => {}}
-                        variant="accent"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Text size="xs" color="muted">Primary</Text>
-                      <SegmentedControl
-                        options={[
-                          { value: 'tracking', label: 'Tracking' },
-                          { value: 'history', label: 'Loot History' }
-                        ]}
-                        value="tracking"
-                        onChange={() => {}}
-                        variant="primary"
-                      />
-                    </div>
-                  </div>
-                </PreviewCard>
-              </div>
-
-              <div>
                 <SubsectionHeader title="Sizes" />
                 <PreviewCard>
                   <div className="flex flex-wrap gap-6 items-center">
@@ -1306,7 +1273,6 @@ export default function DesignSystemPage() {
   options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]}
   value="a"
   onChange={(v) => setValue(v)}
-  variant="accent" // or "primary"
   size="default" // or "sm"
 />`}</CodeBlock>
             </div>
@@ -1712,7 +1678,7 @@ export default function DesignSystemPage() {
                     <Button variant="outline" size="sm" onClick={() => showNotification('warning', 'Session expiring soon')}>
                       Warning
                     </Button>
-                    <Button variant="accent" size="sm" onClick={() => showNotification('info', 'New features available')}>
+                    <Button variant="outline" size="sm" onClick={() => showNotification('info', 'New features available')}>
                       Info
                     </Button>
                   </div>

@@ -177,7 +177,7 @@ function ItemRowInner({
           title={note || 'Add note'}
           className={`p-1.5 rounded-md transition-colors ${
             note
-              ? 'text-accent hover:bg-accent/10'
+              ? 'text-accent hover:bg-foreground/10'
               : 'text-foreground-muted hover:text-foreground hover:bg-background-elevated'
           }`}
         >
