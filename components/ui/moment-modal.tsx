@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { Modal, ModalTitle, ModalBody, ModalFooter } from './modal'
@@ -35,9 +35,10 @@ export function MomentModal({
   closeLabel,
 }: MomentModalProps) {
   const bodyId = useId()
+  const closeRef = useRef<HTMLButtonElement>(null)
 
   return (
-    <Modal open={open} onClose={onClose} size="sm" className="relative" aria-describedby={bodyId}>
+    <Modal open={open} onClose={onClose} size="sm" className="relative" aria-describedby={bodyId} initialFocusRef={closeRef}>
       {/* The art scrolls with the words and shrinks on a short screen, so the words stay in view. */}
       <ModalBody className="overflow-x-hidden p-0 text-center sm:p-0">
         <ArtStage className="h-[min(220px,30vh)] sm:h-[min(260px,34vh)]">
@@ -58,8 +59,8 @@ export function MomentModal({
       </ModalBody>
 
       <ModalFooter className="justify-center">
-        {/* autoFocus: the words above can hold a link, which would otherwise take the keyboard. */}
-        <Button className="w-full sm:w-auto sm:min-w-40" autoFocus onClick={onClose}>
+        {/* Gets the keyboard: the words above can hold a link, which would otherwise take it. */}
+        <Button ref={closeRef} className="w-full sm:w-auto sm:min-w-40" onClick={onClose}>
           {closeLabel}
         </Button>
       </ModalFooter>

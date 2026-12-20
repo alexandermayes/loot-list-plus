@@ -422,16 +422,12 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
   // The save announces itself by taking focus, so a screen reader reads the
   // status line it just wrote (UI-SPEC surface 1).
   const statusRef = useRef<HTMLDivElement>(null)
-  // The first five a raider sends also gets its moment. It opens after the focus
-  // move, so closing it lands back on the status line.
-  const firstSend = useRef(false)
-  const [listSentOpen, setListSentOpen] = useState(false)
   useEffect(() => {
-    if (!justSaved) return
-    statusRef.current?.focus()
-    if (firstSend.current) setListSentOpen(true)
-    firstSend.current = false
+    if (justSaved) statusRef.current?.focus()
   }, [justSaved])
+  // The first five a raider sends also gets its moment. Closing it lands back on
+  // the status line.
+  const [listSentOpen, setListSentOpen] = useState(false)
 
   // Picks the browser would not store are lost on the way out, so only then
   // does it ask before the page closes or reloads.
@@ -606,8 +602,8 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
         return
       }
       forgetEdits()
-      firstSend.current = neverSent
       setJustSaved(true)
+      setListSentOpen(neverSent)
       return
     }
     if (result.code === NEED_BUDGET_CODE) {
