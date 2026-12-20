@@ -157,6 +157,7 @@ export default function ReservePage() {
           when reserve_access is false, so no EmptyState renders then) */}
       {!loading && runs.length === 0 && reserve_access !== false && (
         <EmptyState
+          art="chest"
           title="No reserve runs yet"
           description="Create your first reserve run to get started."
           size="lg"

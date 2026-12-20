@@ -6,8 +6,8 @@
    "id": 12717,
    "name": "Plans: Lionheart Helm",
    "itemLevel": 61,
-   "slot": "Head",
-   "type": "Plate",
+   "slot": null,
+   "type": null,
    "classes": []
   },
   {
@@ -2546,59 +2546,56 @@
    "id": 279298,
    "name": "Formula: Totem of Urgency",
    "itemLevel": 1,
-   "slot": "Relic",
-   "type": "Totem",
+   "slot": null,
+   "type": null,
    "classes": []
   },
   {
    "id": 279301,
    "name": "Pattern: Elderwild Waistcord",
    "itemLevel": 1,
-   "slot": "Waist",
-   "type": "Leather",
+   "slot": null,
+   "type": null,
    "classes": []
   },
   {
    "id": 279308,
    "name": "Plans: Ironwood Blade",
    "itemLevel": 1,
-   "slot": "One-Hand",
-   "type": "Sword",
+   "slot": null,
+   "type": null,
    "classes": []
   },
   {
    "id": 279310,
    "name": "Plans: Greenhammer",
    "itemLevel": 1,
-   "slot": "One-Hand",
-   "type": "Mace",
+   "slot": null,
+   "type": null,
    "classes": []
   },
   {
    "id": 279311,
    "name": "Plans: Evergreen Shield",
    "itemLevel": 1,
-   "slot": "Off Hand",
-   "type": "Shield",
+   "slot": null,
+   "type": null,
    "classes": []
   },
   {
    "id": 279319,
    "name": "Pattern: Cloak of Earth and Sky",
    "itemLevel": 1,
-   "slot": "Back",
+   "slot": null,
    "type": null,
-   "classes": [
-    "Shaman",
-    "Druid"
-   ]
+   "classes": []
   },
   {
    "id": 279322,
    "name": "Schematic: Hyper Deluxe Sniper Rifle Mk XVII",
    "itemLevel": 1,
-   "slot": "Ranged",
-   "type": "Gun",
+   "slot": null,
+   "type": null,
    "classes": []
   },
   {

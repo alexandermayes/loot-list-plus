@@ -5,6 +5,7 @@ import {
   RaidTrackingPageSkeleton,
   LootListBracketSkeleton,
   NeedPickerSkeleton,
+  RaidMemberListSkeleton,
 } from '../skeletons'
 
 describe('skeletons', () => {
@@ -31,5 +32,11 @@ describe('skeletons', () => {
     const { container } = render(<NeedPickerSkeleton />)
 
     expect(container.querySelectorAll('[data-testid="need-picker-skeleton-row"]').length).toBe(5)
+  })
+
+  it('RaidMemberListSkeleton renders one row for each raider, and one for each raider from outside the team', () => {
+    const { container } = render(<RaidMemberListSkeleton raiders={4} others={2} />)
+
+    expect(container.querySelectorAll('.space-y-1 > .rounded-lg').length).toBe(6)
   })
 })
