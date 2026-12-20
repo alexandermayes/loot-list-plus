@@ -369,7 +369,7 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none bg-gradient-to-t from-background-subtle from-40% to-transparent sm:bg-gradient-to-r sm:from-background-subtle sm:from-25% sm:via-background-subtle/70 sm:via-60% sm:to-background-subtle/10"
         />
-        <div className="relative flex flex-col-reverse sm:flex-row items-center gap-4 sm:gap-8 px-5 py-6 sm:px-8 sm:min-h-72">
+        <div className="relative flex flex-col-reverse sm:flex-row items-center gap-4 sm:gap-8 px-5 py-6 sm:px-10 lg:px-16 sm:min-h-72">
           <div aria-live="polite" className="w-full min-w-0 flex-1 text-center sm:text-left">
             <h3 className="text-24 sm:text-28 font-bold text-foreground text-balance">{shownStep.title}</h3>
             {shownStatus === 'done' ? (
