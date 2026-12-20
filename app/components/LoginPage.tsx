@@ -6,11 +6,13 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { trackClientEvent, getFirstTouchLandingPage } from '@/utils/analytics/client'
 import { Button } from '@/components/ui/button'
-import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody, ModalFooter } from '@/components/ui/modal'
+import { Modal, ModalTitle, ModalBody, ModalFooter } from '@/components/ui/modal'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
+import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
+import { cn } from '@/lib/utils'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Key01Icon, Tick01Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
 
 interface LoginPageProps {
   nextParam?: string | null
@@ -20,6 +22,10 @@ interface LoginPageProps {
 
 // Proposed copy; owner sign-off is pending.
 const INVITE_CHECK_ERROR = "Couldn't check this invite. Check your connection and reload the page."
+
+// The invite and the welcome share the stage, so joining swaps one for the other.
+const sceneClass =
+  'absolute inset-0 m-auto h-[89%] w-auto max-w-full transition-opacity duration-slow motion-reduce:transition-none'
 
 export default function LoginPage({ nextParam = null, isAuthenticated = false, authError = null }: LoginPageProps) {
   const supabase = createClient()
@@ -213,51 +219,35 @@ export default function LoginPage({ nextParam = null, isAuthenticated = false, a
 
       {/* Invite Code Modal */}
       {guildInfo && (
-        <Modal open={showInviteModal} onClose={() => setShowInviteModal(false)} size="sm">
-          <ModalHeader onClose={() => setShowInviteModal(false)}>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center">
-                <HugeiconsIcon icon={joinSuccess ? Tick01Icon : Key01Icon} size={20} className={joinSuccess ? 'text-success' : 'text-accent'} />
-              </div>
-              <div>
-                <ModalTitle>{joinSuccess ? 'You\'re in' : 'You\'ve been invited'}</ModalTitle>
-                <ModalDescription>
-                  {joinSuccess ? 'Redirecting you now...' : user ? `Join ${guildInfo.guild.name}` : 'Sign in with Discord to join this guild'}
-                </ModalDescription>
-              </div>
-            </div>
-          </ModalHeader>
-          <ModalBody>
-            {joinSuccess ? (
-              <div className="flex justify-center py-4">
-                <LoadingSpinner />
-              </div>
-            ) : (
-              <>
-                <div className="bg-background-subtle border border-border rounded-lg p-4 space-y-3">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Guild</p>
-                    <p className="text-base font-semibold text-foreground">{guildInfo.guild.name}</p>
-                  </div>
-                  <div className="flex gap-6">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Realm</p>
-                      <p className="text-sm text-foreground">{guildInfo.guild.realm || 'Not set'}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Faction</p>
-                      <p className="text-sm text-foreground">{guildInfo.guild.faction}</p>
-                    </div>
-                  </div>
+        <Modal open={showInviteModal} onClose={() => setShowInviteModal(false)} size="sm" className="relative">
+          <ModalBody className="overflow-x-hidden p-0 text-center sm:p-0">
+            <ArtStage className="h-[min(190px,28vh)] sm:h-[min(220px,30vh)]">
+              <PaintedArt name="invite" priority className={cn(sceneClass, joinSuccess && 'opacity-0')} />
+              <PaintedArt name="mugs" priority className={cn(sceneClass, !joinSuccess && 'opacity-0')} />
+            </ArtStage>
+            <div className="px-5 pb-5 pt-2 sm:px-6 sm:pb-6" aria-live="polite">
+              <ModalTitle className="text-24 font-bold text-balance [overflow-wrap:anywhere]">
+                {joinSuccess ? 'Welcome to' : "You're invited to"}{' '}
+                <span className="font-wow font-normal text-accent">{guildInfo.guild.name}</span>
+              </ModalTitle>
+              <p className="mt-2 text-13 text-muted-foreground">
+                {[guildInfo.guild.realm, guildInfo.guild.faction].filter(Boolean).join(' · ')}
+              </p>
+              {joinSuccess ? (
+                <div className="mt-4 flex justify-center">
+                  <LoadingSpinner text="Opening your guild..." />
                 </div>
-
-                {joinError && (
-                  <Alert variant="destructive" className="mt-3">
-                    <AlertDescription>{joinError}</AlertDescription>
-                  </Alert>
-                )}
-              </>
-            )}
+              ) : !user && (
+                <p className="mt-3 text-14 text-foreground-secondary text-pretty">
+                  Sign in with Discord and you can join straight away.
+                </p>
+              )}
+              {joinError && !joinSuccess && (
+                <Alert variant="destructive" className="mt-4 text-left">
+                  <AlertDescription>{joinError}</AlertDescription>
+                </Alert>
+              )}
+            </div>
           </ModalBody>
           {!joinSuccess && (
             <ModalFooter>
@@ -273,6 +263,15 @@ export default function LoginPage({ nextParam = null, isAuthenticated = false, a
               )}
             </ModalFooter>
           )}
+          {/* Last in the dialog so opening it puts the keyboard on the join button, not on Close. */}
+          <button
+            type="button"
+            onClick={() => setShowInviteModal(false)}
+            aria-label="Close"
+            className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full text-foreground-secondary transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <HugeiconsIcon icon={Cancel01Icon} size={20} />
+          </button>
         </Modal>
       )}
     </div>

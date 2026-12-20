@@ -49,6 +49,7 @@ import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { ClassificationBadge } from '@/components/ui/classification-badge'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { Card } from '@/components/ui/card'
+import { ListSentMoment } from '@/app/components/ListSentMoment'
 import { NoRaidsEmptyState } from '@/app/components/NoRaidsEmptyState'
 import { NeedPicker } from '@/app/(app)/loot-list/components/NeedPicker'
 import { SetYourFiveLinkEntry } from '@/app/(app)/loot-list/components/SetYourFiveLinkEntry'
@@ -1033,6 +1034,9 @@ export default function LootListContent({
 
   const { confirm, ConfirmDialog } = useConfirm()
   const { showNotification } = useNotification()
+  const [listSentOpen, setListSentOpen] = useState(false)
+  // Lists sent during this visit; the loaded copy can still lack its sent date.
+  const sentThisVisit = useRef(new Set<string>())
 
   // Set page title
   useEffect(() => {
@@ -1530,6 +1534,18 @@ export default function LootListContent({
   // A list can be submitted once it has items and clears the duplicate/bracket checks.
   const canSubmit = rankedCount > 0 && duplicateItems.length === 0 && !hasValidationErrors
 
+  const sendForReview = async () => {
+    const listId = `${activeCharacter?.id}|${selectedPhase}`
+    const firstTime =
+      !submission?.submitted_at &&
+      (!submission?.status || submission.status === 'draft') &&
+      !sentThisVisit.current.has(listId)
+    const result = await saveSubmission(true, { quietSuccess: firstTime })
+    if (!result.ok) return
+    sentThisVisit.current.add(listId)
+    if (firstTime) setListSentOpen(true)
+  }
+
   // Shared submit handler so the header button and the "not submitted" nudge below
   // run the exact same validation and confirm flow.
   const handleSubmitForReview = () => {
@@ -1540,14 +1556,11 @@ export default function LootListContent({
         confirmLabel: 'Submit anyway',
         cancelLabel: 'Keep editing',
         variant: 'default',
-        // The confirm hook wants no value back; the editor reads its toasts.
-        onConfirm: async () => {
-          await saveSubmission(true)
-        },
+        onConfirm: sendForReview,
       })
       return
     }
-    saveSubmission(true)
+    void sendForReview()
   }
 
   // True when this list was submitted before but now sits as an unsubmitted draft,
@@ -1693,11 +1706,11 @@ export default function LootListContent({
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div>
               {activeCharacter ? (
-                <Heading level={1}>
+                <Heading level={1} emblem="quill">
                   Loot Lists for <span style={{ color: classTextColor(activeCharacter.class?.color_hex) }}>{activeCharacter.name}</span>
                 </Heading>
               ) : (
-                serverHeading ?? <Heading level={1}>Loot Lists</Heading>
+                serverHeading ?? <Heading level={1} emblem="quill">Loot Lists</Heading>
               )}
               <p className="text-muted-foreground mt-1 text-base">
                 {!hasNoRaidTiers && (isLoading ? 'Loading phases...' : (() => {
@@ -2371,6 +2384,8 @@ export default function LootListContent({
 
         {/* Confirm Modal */}
         {ConfirmDialog}
+
+        <ListSentMoment open={listSentOpen} onClose={() => setListSentOpen(false)} mode="ranked" />
 
         {/* BIS Import Modal — only mount once the user opens it, so the
             lazy-loaded chunk doesn't download on initial page load. */}

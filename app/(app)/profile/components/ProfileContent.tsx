@@ -47,6 +47,7 @@ import { GuildIcon } from '@/app/components/GuildIcon'
 import { useTheme } from 'next-themes'
 import { useAccentColor, ACCENT_COLORS, DEFAULT_ACCENT_COLOR } from '@/app/contexts/AccentColorContext'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 type TabId = 'account' | 'preferences' | 'guilds'
 
@@ -973,9 +974,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <div className="mb-4 rounded-full bg-muted p-3">
-                    <HugeiconsIcon icon={Shield01Icon} size={24} className="text-muted-foreground" />
-                  </div>
+                  <PaintedArt name="campfire" sizes="320px" className="mb-4 h-40 w-auto max-w-full" />
                   <h3 className="text-lg font-semibold text-foreground mb-1">No guilds yet</h3>
                   <p className="text-sm text-muted-foreground max-w-sm mb-4">Join a guild to start tracking loot with your team.</p>
                   <Button variant="outline" onClick={() => router.push('/overview')}>

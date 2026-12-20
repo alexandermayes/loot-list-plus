@@ -285,7 +285,7 @@ export default function ImportPage() {
       <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
         {/* Header */}
         <div>
-          <Heading level={1}>Import raid data</Heading>
+          <Heading level={1} emblem="scroll-crate">Import raid data</Heading>
           <p className="text-muted-foreground mt-1 text-base">Import raid tracking data from CSV files</p>
         </div>
 

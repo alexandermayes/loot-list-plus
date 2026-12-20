@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Heading, Text } from '@/components/ui/typography'
 import { Card } from '@/components/ui/card'
+import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getGuildGame } from '@/domain/expansion/game'
 
@@ -172,6 +173,9 @@ export default function HelpPage({ tipSeed }: { tipSeed: number }) {
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
       {/* Header */}
       <div className="text-center mb-10">
+        <ArtStage className="mx-auto mb-2 h-[min(200px,26vh)] max-w-xl">
+          <PaintedArt name="tome" priority className="h-[92%] w-auto max-w-full" />
+        </ArtStage>
         <Heading level={1} className="mb-3">
           How can we help?
         </Heading>

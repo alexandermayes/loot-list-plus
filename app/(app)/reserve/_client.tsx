@@ -93,7 +93,7 @@ export default function ReservePage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <Heading level={1}>Reserve</Heading>
+          <Heading level={1} emblem="ribbon-sword">Reserve</Heading>
           <Text color="muted" size="sm">Fast soft reserves for raids</Text>
         </div>
         {reserve_access !== false && (
@@ -157,7 +157,7 @@ export default function ReservePage() {
           when reserve_access is false, so no EmptyState renders then) */}
       {!loading && runs.length === 0 && reserve_access !== false && (
         <EmptyState
-          art="chest"
+          art="reserve"
           title="No reserve runs yet"
           description="Create your first reserve run to get started."
           size="lg"

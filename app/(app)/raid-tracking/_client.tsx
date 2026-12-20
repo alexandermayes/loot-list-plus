@@ -2634,7 +2634,7 @@ export default function RaidTrackingPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
-          <Heading level={1}>Raid Tracking</Heading>
+          <Heading level={1} emblem="dragon-trophy">Raid Tracking</Heading>
           <p className="text-muted-foreground mt-1 text-base">
             {activeTab === 'tracking' ? 'Track attendance and record loot for each raid day' : 'View loot distribution history'}
             {currentExpansion && (

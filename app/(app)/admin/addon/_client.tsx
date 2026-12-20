@@ -26,7 +26,7 @@ export default function AddonPage() {
   return (
     <div className="p-8 space-y-6">
       <div>
-        <Heading level={1}>WoW Addon</Heading>
+        <Heading level={1} emblem="clockwork">WoW Addon</Heading>
         <Text color="secondary" className="mt-1">
           Sync data between LootList+ and the in-game addon.
         </Text>

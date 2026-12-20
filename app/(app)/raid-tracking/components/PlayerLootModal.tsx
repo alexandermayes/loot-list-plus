@@ -190,6 +190,7 @@ export default function PlayerLootModal({
         ) : entries.length === 0 ? (
           <EmptyState
             icon={FileSearchIcon}
+            art={phaseFilter === 'all' ? 'empty' : undefined}
             title="No loot here yet"
             description={
               phaseFilter === 'all'

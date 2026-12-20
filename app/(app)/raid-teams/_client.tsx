@@ -17,7 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeletons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Delete02Icon, PencilEdit01Icon, UserAdd01Icon, Calendar01Icon, StarIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, PencilEdit01Icon, UserAdd01Icon, Calendar01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import type { RaidTeam, RaidDaysOverride } from '@/domain/raid-team/types'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
@@ -427,9 +427,9 @@ export default function RaidTeamsPage() {
   if (!guildLoading && activeGuild && hasPermission('manage_roster') && !hasRaidTeams) {
     return (
       <div className="p-4 sm:p-6 lg:p-8 space-y-6">
-        <Heading level={1}>Raid Teams</Heading>
+        <Heading level={1} emblem="banners">Raid Teams</Heading>
         <EmptyState
-          icon={UserMultipleIcon}
+          art="locked"
           title="Raid teams need LootList+ Premium"
           description="Run multiple raid teams with separate schedules and attendance."
           variant="card"
@@ -458,7 +458,7 @@ export default function RaidTeamsPage() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <Heading level={1}>Raid Teams</Heading>
+          <Heading level={1} emblem="banners">Raid Teams</Heading>
           <Text color="muted" className="mt-1">Create and manage raid teams, assign roster members</Text>
         </div>
         <Button variant="primary" onClick={() => setShowCreateModal(true)}>
@@ -471,7 +471,7 @@ export default function RaidTeamsPage() {
         <ErrorState variant="card" message="Couldn't load raid teams" onRetry={loadTeams} />
       ) : teams.length === 0 ? (
         <EmptyState
-          art="banner"
+          art="wartable"
           title="No raid teams yet"
           description="Create your first team and assign guild members to it."
           size="default"

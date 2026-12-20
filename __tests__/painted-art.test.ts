@@ -1,0 +1,66 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import sharp from 'sharp'
+import { describe, expect, it } from 'vitest'
+import { PAGE_EMBLEMS } from '@/components/ui/page-emblem'
+import { PAINTED_ART } from '@/components/ui/painted-art'
+
+const ROOT = process.cwd()
+
+function sources(dir: string): string[] {
+  return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`
+    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : sources(path)
+    return /\.tsx?$/.test(entry.name) ? [path] : []
+  })
+}
+
+const files = [...sources('app'), ...sources('components'), ...sources('lib')]
+  .filter((path) => !path.endsWith('painted-art.tsx') && !path.endsWith('page-emblem.tsx'))
+  .map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }))
+
+/** Screens that show the same moment, so they share its picture on purpose. */
+const SHARED: Record<string, string[]> = {
+  // Joining a guild, from the first screen or from the dialog.
+  portal: ['app/components/JoinGuildModal.tsx', 'app/components/WelcomeScreen.tsx'],
+  door: ['app/components/JoinGuildModal.tsx', 'app/components/WelcomeScreen.tsx'],
+  // A set of five needs a character first, from the page or from a link.
+  tailor: [
+    'app/(app)/loot-list/components/NeedPicker.tsx',
+    'app/(app)/loot-list/components/SetYourFiveLinkEntry.tsx',
+  ],
+}
+
+function usersOf(name: string) {
+  const use = new RegExp(`(?:\\bart(?:=|:)[^\\n]*|<PaintedArt[^>]*name=[^\\n]*)["']${name}["']`)
+  return files.filter((file) => use.test(file.text)).map((file) => file.path)
+}
+
+describe('painted art', () => {
+  it.each(Object.entries(PAINTED_ART))('%s has a file of the size it claims', async (_name, art) => {
+    const meta = await sharp(join(ROOT, 'public', art.src)).metadata()
+    expect({ width: meta.width, height: meta.height }).toEqual({ width: art.width, height: art.height })
+  })
+
+  it.each(Object.keys(PAINTED_ART))('%s is used for one moment only', (name) => {
+    const users = usersOf(name)
+    expect(users.length).toBeGreaterThan(0)
+    expect(users.sort()).toEqual(SHARED[name] ?? [users[0]])
+  })
+})
+
+describe('page emblems', () => {
+  it.each(Object.entries(PAGE_EMBLEMS))('%s has a file of the size it claims', async (name, art) => {
+    const meta = await sharp(join(ROOT, `public/images/app/emblems/${name}.webp`)).metadata()
+    expect({ width: meta.width, height: meta.height }).toEqual({ width: art.width, height: art.height })
+  })
+
+  it.each(Object.keys(PAGE_EMBLEMS))('%s belongs to one page', (name) => {
+    const pages = new Set(
+      files
+        .filter((file) => file.text.includes(`emblem="${name}"`))
+        .map((file) => file.path.replace(/\/(?:components\/[^/]+|page|_client)(?:\.tsx)?$/, ''))
+    )
+    expect([...pages]).toHaveLength(1)
+  })
+})

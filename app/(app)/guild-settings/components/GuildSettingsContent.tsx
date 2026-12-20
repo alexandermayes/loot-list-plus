@@ -533,7 +533,7 @@ export default function GuildSettingsContent() {
       <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
         {/* Header - Always visible */}
         <div>
-          <Heading level={1}>Guild settings</Heading>
+          <Heading level={1} emblem="guild-crest">Guild settings</Heading>
           <p className="text-muted-foreground mt-1 text-base">Manage your guild configuration, members and settings</p>
         </div>
 

@@ -198,7 +198,7 @@ export default function InviteCodeManager() {
           <div className="py-8 flex justify-center"><LoadingSpinner /></div>
         ) : inviteCodes.filter(c => c.is_active).length === 0 ? (
           <EmptyState
-            art="invite"
+            art="raven"
             title="No invite codes"
             description="Generate a code to start recruiting guildies."
             size="compact"

@@ -254,7 +254,7 @@ export default function WelcomeScreen() {
             {/* Join via Discord */}
             <Card className="sm:rounded-[40px] p-4 sm:p-6 flex flex-col items-center">
               <div className="flex flex-col gap-4 items-center w-full flex-1">
-                <PaintedArt name="horn" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
+                <PaintedArt name="portal" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
                 <div className="flex flex-col gap-1 text-center w-full">
                   <h2 className="font-poppins font-bold text-xl text-foreground">
                     Join with Discord
@@ -278,7 +278,7 @@ export default function WelcomeScreen() {
             {/* Join with Code */}
             <Card className="sm:rounded-[40px] p-4 sm:p-6 flex flex-col items-center">
               <div className="flex flex-col gap-4 items-center w-full flex-1">
-                <PaintedArt name="invite" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
+                <PaintedArt name="door" priority sizes="320px" className="h-36 w-auto max-w-full sm:h-44" />
                 <div className="flex flex-col gap-1 text-center w-full">
                   <h2 className="font-poppins font-bold text-xl text-foreground">
                     Join with code

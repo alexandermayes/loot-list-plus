@@ -80,7 +80,7 @@ export default async function Dashboard() {
   // GuildContext fetch. Once GuildContext loads, DashboardContent swaps
   // this out for its dynamic contextual greeting.
   const serverHeading: ReactNode = (
-    <Heading level={1}>
+    <Heading level={1} emblem="campfire-pot">
       {ctx
         ? <>Hey, <span style={{ color: ctx.characterColorHex ?? undefined }}>{ctx.characterName}</span></>
         : 'Welcome back!'}
