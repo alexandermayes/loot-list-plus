@@ -753,7 +753,7 @@ export default function AnalyticsPage() {
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
       <div>
-        <Heading level={1}>Platform analytics</Heading>
+        <Heading level={1} emblem="crystal-ball">Platform analytics</Heading>
         <Text color="secondary">Usage metrics across all guilds</Text>
       </div>
 

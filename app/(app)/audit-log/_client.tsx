@@ -696,8 +696,7 @@ export default function AuditLogPage() {
     return (
       <div className="p-8">
         <EmptyState
-          icon={Search01Icon}
-          art={!hasPermission('view_audit_log') ? 'guard' : undefined}
+          art={!hasPermission('view_audit_log') ? 'sentinel' : 'lockedtome'}
           title={!hasPermission('view_audit_log') ? 'Officers only' : 'Pro feature'}
           description={!hasPermission('view_audit_log') ? 'You need officer permissions to view audit logs.' : 'Audit log is available on the Pro plan.'}
         />
@@ -713,7 +712,7 @@ export default function AuditLogPage() {
       {/* Header + Filters */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex-shrink-0">
-          <Heading level={2}>Audit log</Heading>
+          <Heading level={2} emblem="logbook">Audit log</Heading>
           <Text size="sm" color="muted" className="mt-1">
             Every change officers make in your guild.
           </Text>
@@ -779,7 +778,7 @@ export default function AuditLogPage() {
           />
         ) : (
           <EmptyState
-            art="asleep"
+            art="nightwatch"
             title="All quiet on the logs"
             description="Activity shows up here when officers make changes."
             size="lg"

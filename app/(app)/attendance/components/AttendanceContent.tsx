@@ -1053,7 +1053,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
         {serverHeading ?? (
           <div>
-            <Heading level={1}>Attendance</Heading>
+            <Heading level={1} emblem="bell">Attendance</Heading>
             <p className="text-muted-foreground mt-1 text-base">Who raided, and how much attendance credit they have</p>
           </div>
         )}

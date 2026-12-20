@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { LoadingSpinner } from '@/components/ui/loading-spinner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 interface DiscordGuildEntry {
   id: string
@@ -179,7 +180,6 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
       size="lg"
       zIndex={100}
       maxHeight="90vh"
-      className={modalView === 'main' ? 'h-[480px]' : ''}
     >
       {modalView === 'main' ? (
         <>
@@ -214,17 +214,11 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
             </div>
           </ModalHeader>
 
-          <ModalBody className="flex-1 flex flex-col justify-center">
+          <ModalBody className="flex-1">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              <Card className="border-border-strong p-5 pt-8 flex flex-col items-center">
-                <div className="flex flex-col gap-5 items-center w-full flex-1">
-                  <Image
-                    src="/icons/discord-large.svg"
-                    alt="Discord"
-                    width={40}
-                    height={40}
-                    className="icon-adaptive w-10 h-10"
-                  />
+              <Card className="border-border-strong p-5 flex flex-col items-center">
+                <div className="flex flex-col gap-4 items-center w-full flex-1">
+                  <PaintedArt name="portal" priority sizes="320px" className="h-[min(120px,15vh)] w-auto max-w-full lg:h-[min(144px,20vh)]" />
                   <div className="flex flex-col gap-1 text-center w-full">
                     <h2 className="font-poppins font-bold text-lg text-foreground">Join with Discord</h2>
                     <p className="font-poppins font-normal text-sm text-muted-foreground">
@@ -237,15 +231,9 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                 </Button>
               </Card>
 
-              <Card className="border-border-strong p-5 pt-8 flex flex-col items-center">
-                <div className="flex flex-col gap-5 items-center w-full flex-1">
-                  <Image
-                    src="/icons/password-validation.svg"
-                    alt="Code"
-                    width={40}
-                    height={40}
-                    className="icon-adaptive w-10 h-10"
-                  />
+              <Card className="border-border-strong p-5 flex flex-col items-center">
+                <div className="flex flex-col gap-4 items-center w-full flex-1">
+                  <PaintedArt name="door" priority sizes="320px" className="h-[min(120px,15vh)] w-auto max-w-full lg:h-[min(144px,20vh)]" />
                   <div className="flex flex-col gap-1 text-center w-full">
                     <h2 className="font-poppins font-bold text-lg text-foreground">Join with code</h2>
                     <p className="font-poppins font-normal text-sm text-muted-foreground">
@@ -371,7 +359,8 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                 )}
               </Alert>
             ) : availableGuilds.length === 0 ? (
-              <div className="text-center py-8">
+              <div className="text-center py-4">
+                <PaintedArt name="spyglass" sizes="320px" className="mx-auto mb-4 h-[min(160px,24vh)] w-auto max-w-full" />
                 <p className="font-bold text-18 text-foreground mb-2">No guilds found</p>
                 <p className="text-14 text-muted-foreground mb-4">
                   None of your Discord servers are linked to a LootList+ guild.

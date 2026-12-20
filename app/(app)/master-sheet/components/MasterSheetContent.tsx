@@ -1764,7 +1764,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               serverHeading
             ) : (
               <div>
-                <Heading level={1}>
+                <Heading level={1} emblem="trophy">
                   Loot Rankings{!initialLoading && selectedPhase !== null && <span className="hidden sm:inline text-muted-foreground"> · P{selectedPhase}{activePhaseTiers.length > 0 ? ` ${activePhaseTiers.map(t => getRaidShorthand(t.name)).join(', ')}` : ''}</span>}
                 </Heading>
                 <p className="text-muted-foreground mt-1 text-base">
@@ -2131,7 +2131,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             {/* Loot Table */}
             {sortedRaidTiers.length === 0 ? (
               <EmptyState
-                art="scroll"
+                art="podium"
                 title="No rankings yet"
                 description={canManageLoot
                   ? "Rankings show up once raiders submit their Loot Lists and you approve them."

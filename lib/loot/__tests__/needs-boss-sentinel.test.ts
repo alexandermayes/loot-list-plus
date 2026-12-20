@@ -126,6 +126,11 @@ export const BOSS_NAME_READERS: readonly BossNameReader[] = [
     note: 'sorts groups through getBossOrder',
   },
   {
+    file: 'app/(app)/overview/components/AwardMoment.tsx',
+    dispositions: ['display'],
+    note: 'where an award dropped, left out for a need',
+  },
+  {
     file: 'app/(app)/overview/components/DashboardContent.tsx',
     dispositions: ['display'],
     note: 'plain text',

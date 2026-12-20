@@ -21,6 +21,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 interface FeedbackModalProps {
   isOpen: boolean
@@ -154,10 +155,8 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                 </div>
               </div>
             </ModalHeader>
-            <ModalBody className="text-center py-8">
-              <div className="w-16 h-16 rounded-full bg-success/20 flex items-center justify-center mx-auto mb-4">
-                <HugeiconsIcon icon={SentIcon} size={32} className="text-success" />
-              </div>
+            <ModalBody className="text-center py-6 sm:py-6">
+              <PaintedArt name="bug" priority className="mx-auto mb-4 h-[min(200px,30vh)] w-auto max-w-full" />
               <h4 className="text-18 font-semibold text-foreground mb-2">Thanks for your feedback!</h4>
               <p className="text-14 text-muted-foreground">We&apos;ll look into it and get back to you if we need more.</p>
             </ModalBody>

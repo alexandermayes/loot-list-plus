@@ -16,9 +16,9 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { UserAdd01Icon } from '@hugeicons/core-free-icons'
 
 import { NeedPickerRow } from '@/app/(app)/loot-list/components/NeedPickerRow'
+import { ListSentMoment } from '@/app/components/ListSentMoment'
 import { BudgetLine } from '@/app/components/need-picker/BudgetLine'
 import { NeedQuestionSheet } from '@/app/components/need-picker/NeedQuestionSheet'
 import type { NeedOptionContext } from '@/app/components/need-picker/NeedQuestionFlow'
@@ -249,7 +249,7 @@ export function NeedPicker() {
     return (
       <>
         <EmptyState
-          icon={UserAdd01Icon}
+          art="tailor"
           title={NEED_PICKER_COPY.noCharacterTitle}
           description={NEED_PICKER_COPY.noCharacterBody}
           action={{ label: NEED_PICKER_COPY.noCharacterAction, onClick: () => setCreating(true) }}
@@ -425,6 +425,9 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
   useEffect(() => {
     if (justSaved) statusRef.current?.focus()
   }, [justSaved])
+  // The first five a raider sends also gets its moment. Closing it lands back on
+  // the status line.
+  const [listSentOpen, setListSentOpen] = useState(false)
 
   // Picks the browser would not store are lost on the way out, so only then
   // does it ask before the page closes or reloads.
@@ -587,6 +590,7 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
     setRefusedNeeds([])
     const sent = positions
     editedWhileSaving.current = null
+    const neverSent = !submission?.submitted_at && (status === null || status === 'draft')
     const result = await saveSubmission(true, { rankings: payload, quiet: true })
     if (result.ok) {
       // The saved list is pending now; the next approval starts locked again.
@@ -599,6 +603,7 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
       }
       forgetEdits()
       setJustSaved(true)
+      setListSentOpen(neverSent)
       return
     }
     if (result.code === NEED_BUDGET_CODE) {
@@ -788,6 +793,8 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
       />
 
       {ConfirmDialog}
+
+      <ListSentMoment open={listSentOpen} onClose={() => setListSentOpen(false)} mode="needs" />
 
       {specOpen ? <EditCharacterModal isOpen onClose={() => setSpecOpen(false)} character={character} /> : null}
     </section>

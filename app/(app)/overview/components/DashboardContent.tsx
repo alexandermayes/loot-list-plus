@@ -21,6 +21,9 @@ const CreateCharacterModal = dynamic(() => import('@/app/components/CreateCharac
 const OnboardingModal = dynamic(() => import('@/app/components/OnboardingModal'), {
   loading: () => null
 })
+const AwardMoment = dynamic(() => import('./AwardMoment'), {
+  loading: () => null
+})
 const GuardianConversionModal = dynamic(() => import('@/app/components/GuardianConversionModal'), {
   loading: () => null
 })
@@ -370,6 +373,8 @@ interface ReceivedItem {
   awarded_date: string
   raid_tier_name: string
 }
+
+const NO_AWARDS: ReceivedItem[] = []
 
 interface DashboardContentProps {
   // Server-rendered heading passed in from page.tsx. Used as the LCP-friendly
@@ -1966,9 +1971,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         {!heroReady || !greeting || !greetingName ? (
           // Server-rendered fallback if provided (LCP target), otherwise the
           // generic placeholder. Same markup on SSR + first client render.
-          serverHeading ?? <Heading level={1}>Welcome back!</Heading>
+          serverHeading ?? <Heading level={1} emblem="campfire-pot">Welcome back!</Heading>
         ) : (
-          <Heading level={1}>
+          <Heading level={1} emblem="campfire-pot">
             {greeting[0]}<span style={{ color: classTextColor(activeCharacter?.class?.color_hex) }}>{greetingName}</span>{greeting[1]}
           </Heading>
         )}
@@ -2374,7 +2379,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
               </div>
               {lootPriority.length === 0 ? (
                 <EmptyState
-                  art="scroll"
+                  art="crayons"
                   title="No priority items yet"
                   description={`Submit your Loot List and get it approved to see where you rank.${lootListDeadline ? ` Deadline: ${new Date(lootListDeadline).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}.` : ''}`}
                   size="compact"
@@ -2483,7 +2488,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
               </div>
               {receivedItems.length === 0 ? (
                 <EmptyState
-                  art="empty"
+                  art="bags"
                   title="Nothing in your bags yet"
                   description="Awarded items show up here after raid night"
                   size="compact"
@@ -2607,6 +2612,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         guildName={activeGuild?.name}
         listMode={onboardingListMode(raidTiers)}
       />
+
+      <AwardMoment awards={insightsLoading ? NO_AWARDS : receivedItems} characterName={activeCharacter?.name} />
 
       {/* Guardian Druid conversion prompt for Feral Druid players */}
       {showGuardianConversion && guardianSpecId && activeCharacter && (

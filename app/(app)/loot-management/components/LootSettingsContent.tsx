@@ -1384,7 +1384,7 @@ export default function LootSettingsContent({
   // so hydration matches.
   const dynamicHeadingBlock = (
     <div>
-      <Heading level={1}>Loot Management</Heading>
+      <Heading level={1} emblem="loot-chest">Loot Management</Heading>
       <p className="text-muted-foreground mt-1 text-base">
         {viewMode === 'items'
           ? 'Loot items and how each one is classified'

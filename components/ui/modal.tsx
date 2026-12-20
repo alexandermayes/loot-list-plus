@@ -259,6 +259,11 @@ interface ModalProps extends VariantProps<typeof modalContainerVariants> {
   zIndex?: number
   /** Where the dialog sits below 640px; 'center' (default) leaves every existing dialog unchanged. */
   placement?: ModalPlacement
+  /**
+   * What gets the keyboard when the dialog opens, instead of the first control in it.
+   * Unlike autoFocus, it waits until the dialog knows what to give focus back to on close.
+   */
+  initialFocusRef?: React.RefObject<HTMLElement | null>
   /** Id of the element that describes the dialog, forwarded to the dialog container so consumers do not need to nest their own dialog (GH #304). */
   "aria-describedby"?: string
 }
@@ -272,6 +277,7 @@ const Modal = ({
   maxHeight,
   zIndex = 50,
   placement = "center",
+  initialFocusRef,
   "aria-describedby": ariaDescribedBy,
 }: ModalProps) => {
   const isSheet = placement === "sheet"
@@ -394,7 +400,9 @@ const Modal = ({
     // closed and handed it back, or when a field uses autoFocus. Leave it there.
     if (!container.contains(document.activeElement)) {
       const focusables = getFocusable()
-      if (focusables.length > 0) {
+      if (initialFocusRef?.current) {
+        initialFocusRef.current.focus()
+      } else if (focusables.length > 0) {
         focusables[0].focus()
       } else {
         container.focus()
@@ -419,7 +427,7 @@ const Modal = ({
 
     document.addEventListener("keydown", handleTab)
     return () => document.removeEventListener("keydown", handleTab)
-  }, [mounted, isTopmost])
+  }, [mounted, isTopmost, initialFocusRef])
 
   // Prevent body scroll when open (including iOS Safari)
   React.useEffect(() => {

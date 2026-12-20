@@ -8,7 +8,7 @@ export default function MasterSheet() {
   // swaps in the richer heading once data loads.
   const serverHeading = (
     <div>
-      <Heading level={1}>Loot Rankings</Heading>
+      <Heading level={1} emblem="trophy">Loot Rankings</Heading>
       <p className="text-muted-foreground mt-1 text-base">
         All ranked players for each item
       </p>
