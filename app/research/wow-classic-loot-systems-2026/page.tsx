@@ -569,8 +569,7 @@ export default function ResearchReportPage() {
               prose wrapper above, not nested inside it. The wrapper's
               `[&_a]:text-accent [&_a]:underline` rule is correct for the
               in-body links above it, but wrong for this filled button --
-              nesting it there would force underlined accent-on-accent text
-              that is invisible against the button's own accent background.
+              nesting it there would underline the label and turn it orange.
               Plain anchor, no click handler: it stays inside <article>, so
               BlogTracker's existing click delegation already reports it. */}
           <Card className="my-12 p-8 flex flex-col items-start gap-4">
