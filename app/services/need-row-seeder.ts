@@ -1,6 +1,5 @@
 /**
- * Need-row seeder: writes the generic "need" rows a Discovery tier holds, and
- * the one guarded update that switches a Forever tier to Discovery first.
+ * Need-row seeder: writes the generic "need" rows a Discovery tier holds.
  *
  * Need rows come only from NEED_DEFINITIONS, mapped by needRowColumns (D-12), so
  * no caller can invent a key, a cost or a slot. Seeding is read-then-insert: the
@@ -10,10 +9,8 @@
  * again, because the second run reads the keys the first one wrote.
  *
  * The database refuses a need row in a tier that is not yet 'discovery'
- * (enforce_loot_item_need_rules, D-17), so callers flip a tier before seeding it.
- * The file's only update is flipTiersToDiscovery: list_mode 'known' to
- * 'discovery', filtered by id and by the current mode. It never deletes, renames
- * or upserts a row.
+ * (enforce_loot_item_need_rules, D-17), so callers switch a tier before seeding
+ * it. This file only inserts: it never updates, deletes or upserts a row.
  *
  * Lives in the service layer beside expansionCatalogSync so the owner-run admin
  * script can import it without loading the legacy catalogs.
@@ -56,20 +53,6 @@ export function planNeedRows({
     }
   }
   return rows
-}
-
-/**
- * Pure: the tiers to switch. Only a Known tier that holds no need rows is
- * flipped; a Known tier that already holds some was switched back by an officer
- * on purpose (D-03) and stays Known.
- */
-export function planDiscoveryFlip(
-  tiers: ReadonlyArray<{ id: string; list_mode: string }>,
-  existingKeysByTier: NeedKeysByTier
-): string[] {
-  return tiers
-    .filter(tier => tier.list_mode === 'known' && !existingKeysByTier.get(tier.id)?.size)
-    .map(tier => tier.id)
 }
 
 /** Need keys each tier already holds. Every page is checked; a failed read throws. */
@@ -127,25 +110,4 @@ export async function seedNeedRows(
     throw new Error(`Failed to insert need rows for raid tiers ${tierIds.join(', ')}: ${error.message}`)
   }
   return { planned, inserted: planned.length }
-}
-
-/**
- * Switches Known tiers to Discovery (D-05). The current-mode filter makes it a
- * no-op for a tier an officer already moved, and it is the only update in this
- * file. Does nothing for an empty list.
- */
-export async function flipTiersToDiscovery(
-  supabase: SupabaseClient,
-  tierIds: readonly string[]
-): Promise<void> {
-  if (tierIds.length === 0) return
-
-  const { error } = await supabase
-    .from('raid_tiers')
-    .update({ list_mode: 'discovery' })
-    .in('id', [...tierIds])
-    .eq('list_mode', 'known')
-  if (error) {
-    throw new Error(`Failed to switch raid tiers to Discovery: ${error.message}`)
-  }
 }

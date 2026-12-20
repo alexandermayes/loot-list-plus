@@ -11,8 +11,8 @@ const CLASSES = ['Warrior', 'Paladin', 'Hunter', 'Rogue', 'Priest', 'Shaman', 'M
 
 /**
  * In-memory store with the tables the sync uses. Reads honour eq, in, order and
- * range; inserts append; delete removes by id. An update is allowed only for the
- * tier's list_mode. `fail` makes an insert into that table error.
+ * range; inserts append; delete removes by id. There is no update: the sync never
+ * makes one. `fail` makes an insert into that table error.
  */
 function createStore(initial: { raid_tiers?: Row[]; loot_items?: Row[] } = {}, fail?: string) {
   const tables: Record<string, Row[]> = {
@@ -25,13 +25,11 @@ function createStore(initial: { raid_tiers?: Row[]; loot_items?: Row[] } = {}, f
   const client = {
     from(table: string) {
       const filters: Array<(row: Row) => boolean> = []
-      let op: 'select' | 'delete' | 'update' = 'select'
-      let body: Record<string, unknown> = {}
+      let op: 'select' | 'delete' = 'select'
       let span: [number, number] | null = null
       const run = () => {
         const hit = tables[table].filter(row => filters.every(test => test(row)))
         if (op === 'delete') tables[table] = tables[table].filter(row => !hit.includes(row))
-        if (op === 'update') for (const row of hit) Object.assign(row, body)
         return { data: span ? hit.slice(span[0], span[1] + 1) : hit, error: null }
       }
       const builder = {
@@ -41,12 +39,6 @@ function createStore(initial: { raid_tiers?: Row[]; loot_items?: Row[] } = {}, f
         in: (column: string, values: unknown[]) => (filters.push(row => values.includes(row[column])), builder),
         range: (start: number, end: number) => ((span = [start, end]), builder),
         delete: () => ((op = 'delete'), builder),
-        update: (values: Record<string, unknown>) => {
-          if (table !== 'raid_tiers') throw new Error(`forbidden update on ${table}`)
-          op = 'update'
-          body = values
-          return builder
-        },
         then: (done: (value: unknown) => unknown) => Promise.resolve(run()).then(done),
         insert(payload: Array<Record<string, unknown>>) {
           const failed = table === fail
