@@ -19,6 +19,7 @@ import { isDateScheduled } from '@/domain/raid-team/schedule-history'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
+import type { TeamSchedule } from '@/domain/raid-team/types'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { TeamSelector } from '@/app/components/TeamSelector'
 import { assertRead } from '@/utils/supabase/assert-read'
@@ -600,9 +601,17 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         if (activeTeamId) {
           raidEventsQuery = raidEventsQuery.or(`raid_team_id.eq.${activeTeamId},raid_team_id.is.null`)
         }
-        const raidEventsResult = await raidEventsQuery
+        // Every team's raid days. `teams` is empty in a guild that left Premium,
+        // though it keeps its teams.
+        const guildTeamsQuery = supabase
+          .from('raid_teams')
+          .select('id, raid_days_override, schedule_history')
+          .eq('guild_id', activeCharData.active_guild_id)
+        const [raidEventsResult, guildTeamsResult] = await Promise.all([raidEventsQuery, guildTeamsQuery])
         assertRead(raidEventsResult)
+        assertRead(guildTeamsResult)
         const raidEventsData = raidEventsResult.data
+        const guildTeams: TeamSchedule[] = guildTeamsResult.data ?? []
 
         // Filter to only show raid days that match the configured schedule
         // When a team is selected, use team-resolved days (may be a subset of guild days)
@@ -655,7 +664,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         )
 
         // Raids each team held before it changed its nights. They still count.
-        const oldNightRaidIds = new Map((activeTeam ? [activeTeam] : teams).map(team => {
+        const oldNightRaidIds = new Map((activeTeam ? [activeTeam] : guildTeams).map(team => {
           const teamNights = {
             id: team.id,
             raidDays: resolveRaidDays(guildRaidDaySettings, team.raid_days_override),
@@ -671,7 +680,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           if ((raidDays as number[]).includes(eventDay)) return true
           const teamId = activeTeamId ?? event.raid_team_id
           if (teamId && oldNightRaidIds.get(teamId)?.has(event.id)) return true
-          const team = activeTeamId ? undefined : teams.find(t => t.id === teamId)
+          const team = activeTeamId ? undefined : guildTeams.find(t => t.id === teamId)
           return team !== undefined && resolveRaidDays(guildRaidDaySettings, team.raid_days_override).includes(eventDay)
         }
 
@@ -713,7 +722,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         // Load guild-wide attendance data (includes score for all characters)
         // Pass filteredRaidEvents (schedule-filtered) so computeAttendance matches the overview
-        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, raidDays as number[], oldNightRaidIds, raidStartDate, weeks, isStale)
+        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, guildTeams, raidDays as number[], oldNightRaidIds, raidStartDate, weeks, isStale)
       } catch (error) {
         if (isStale()) return
         console.error('Failed to load attendance data:', error)
@@ -731,7 +740,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     return () => { stale = true }
   }, [user, activeTeamId, teamsLoading, teamsFailed, reloadKey])
 
-  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId: string, guildRaidDays: RaidDaySettings, raidDays: number[], oldNightRaidIds: ReadonlyMap<string, ReadonlySet<string>>, raidStartDate: string | null, rollingWeeks: number, isStale: () => boolean) => {
+  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId: string, guildRaidDays: RaidDaySettings, guildTeams: TeamSchedule[], raidDays: number[], oldNightRaidIds: ReadonlyMap<string, ReadonlySet<string>>, raidStartDate: string | null, rollingWeeks: number, isStale: () => boolean) => {
       const raidEventIds = raidEvents.map(r => r.id)
       const raidDaysPerWeek = raidDays.length || settings?.raid_days_per_week || 2
       // The engine must score the same rolling window this page fetched with.
@@ -764,7 +773,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       }
 
       // Build raider list from guild memberships (all active members).
-      const [membersResponse, attendanceRecords, teamMembersResult, allGuildAttendance, guildTeamsResult] = await Promise.all([
+      const [membersResponse, attendanceRecords, teamMembersResult, allGuildAttendance] = await Promise.all([
         // Query 1: Fetch guild members via API (uses service role to see all members)
         fetch(`/api/guild-members?guild_id=${guildId}`).then(r => r.ok ? r.json() : null),
 
@@ -804,13 +813,6 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                 .range(start, end)
             )
           : Promise.resolve(null as FillInRow[] | null),
-
-        // Query 5: Every team's raid days, for raiders on no team. `teams` is
-        // empty in a guild that left Premium, though it keeps its teams.
-        supabase
-          .from('raid_teams')
-          .select('raid_days_override')
-          .eq('guild_id', guildId),
       ])
 
       // Map character → team membership. Drives both roster filtering (when a
@@ -831,18 +833,17 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
       if (!membersResponse?.members) throw new Error('guild members read failed')
       assertRead(teamMembersResult)
-      assertRead(guildTeamsResult)
       if (isStale()) return
 
-      const busiestTeamRaidDays = countBusiestTeamRaidDays(guildRaidDays, guildTeamsResult.data ?? [])
+      const busiestTeamRaidDays = countBusiestTeamRaidDays(guildRaidDays, guildTeams)
       const teamRaidDays = (teamId: string | null) => teamId
-        ? countTeamRaidDays(guildRaidDays, teams.find(t => t.id === teamId)?.raid_days_override)
+        ? countTeamRaidDays(guildRaidDays, guildTeams.find(t => t.id === teamId)?.raid_days_override)
         : busiestTeamRaidDays
       // In All teams, a raider on a team goes by that team's raid days. With a
       // team selected, raidEvents already holds only the raids on its days.
       const raidDaysOf = (teamId: string | null) => {
         if (!teamId) return raidDays
-        const team = activeTeamId ? undefined : teams.find(t => t.id === teamId)
+        const team = activeTeamId ? undefined : guildTeams.find(t => t.id === teamId)
         return team ? resolveRaidDays(guildRaidDays, team.raid_days_override) : []
       }
 
