@@ -200,7 +200,7 @@ export async function GET(request: NextRequest) {
       'raid_team_members',
       await supabase
         .from('raid_team_members')
-        .select('character_id, raid_team_id, raid_teams(raid_days_override)')
+        .select('character_id, raid_team_id, raid_teams(raid_days_override, schedule_history)')
         .eq('guild_id', guildId),
     )
     const guildTeams = readRowsOrThrow(
@@ -321,9 +321,11 @@ export async function GET(request: NextRequest) {
     ])
     const allEvents = raidEvents
     const attendance: Record<string, AddonAttendance> = {}
+    const markedRaidIds = new Set(attendanceRecords.flatMap(rec => rec.raid_event_id ?? []))
     for (const cid of characterIds) {
       attendance[cid] = summarizeAddonAttendance({
         events: allEvents,
+        markedRaidIds,
         records: recordsByCharacter.get(cid) ?? [],
         team: teams.get(cid) ?? noTeam,
         settings,

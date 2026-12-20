@@ -158,19 +158,23 @@ const BEST_RECORD_FIRST: AttendanceStatus[] = [
 /**
  * Keep the raids held on the configured raid days. Bonus raids always stay:
  * officers created them on purpose. So does a team's raid that a raider on no
- * team is marked on, because a team can raid on days the guild does not.
+ * team is marked on, because a team can raid on days the guild does not. And so
+ * do the raids a team held before it changed its nights
+ * (`AttendanceInput.oldNightRaidIds`).
  */
 export function filterByRaidDay<E extends RaidEvent>(
   events: E[],
   raidDays: number[],
   records: RaiderRecord[],
-  raiderTeamId: string | null | undefined
+  raiderTeamId: string | null | undefined,
+  oldNightRaidIds?: ReadonlySet<string>
 ): E[] {
   if (raidDays.length === 0) return events
   const marked = new Set(records.filter(r => resolveStatus(r) !== 'absent').map(r => r.raid_event_id))
   return events.filter(e =>
     e.is_bonus
     || raidDays.includes(parseDateLocal(e.raid_date).getDay())
+    || oldNightRaidIds?.has(e.id)
     || (raiderTeamId === null && e.raid_team_id != null && marked.has(e.id))
   )
 }
@@ -286,6 +290,8 @@ interface RaidsToCredit {
   weeklyCap?: number
   /** See `AttendanceInput.teamRaidDays`. */
   teamRaidDays?: number
+  /** See `AttendanceInput.oldNightRaidIds`. */
+  oldNightRaidIds?: ReadonlySet<string>
   weekResetDay?: number | null
 }
 
@@ -324,7 +330,9 @@ const sumPoints = (records: AttendanceRecord[], config: ScoringConfig): number =
  *
  * `weeklyCap` limits how many raids of a week count, best marks first. It
  * limits both sides of the percentage, so a bonus raid on top of a team's
- * normal week is never a raid to catch up on.
+ * normal week is never a raid to catch up on. A week with raids on a team's old
+ * nights can hold more raids than the team runs now. All of them count, except
+ * that bonus raids still don't raise the limit.
  *
  * The guild's `weekly_attendance_minimum` ("Minimum raids per week for full
  * credit") makes a week with that many raids a full week:
@@ -343,7 +351,7 @@ const sumPoints = (records: AttendanceRecord[], config: ScoringConfig): number =
  * game instead of a score.
  */
 export function creditRaids(raids: RaidsToCredit): CreditedRaids & { attendedWithoutMinimum: number } {
-  const { records, weeklyCap = Infinity } = raids
+  const { records, weeklyCap = Infinity, teamRaidDays = Infinity, oldNightRaidIds } = raids
   const config = withDefaults(raids.config)
   const weeks = groupByWeek(raids.events, raids.fillIns ?? [], raids.weekResetDay ?? DEFAULT_WEEK_RESET_DAY)
   const recordByEventId = new Map(records.map(r => [r.raid_event_id, r]))
@@ -401,18 +409,26 @@ export function creditRaids(raids: RaidsToCredit): CreditedRaids & { attendedWit
     }
   }
 
-  const allRaids = weeks.map(week => pickRaids(week, weeklyCap, byMark))
+  /** `limit` comes from the team's raid days now. A week before it moved nights can have had more. */
+  const limitOf = (week: RaidWeek, limit: number): number =>
+    week.events.some(event => oldNightRaidIds?.has(event.id))
+      ? Math.max(limit, week.events.filter(event => !event.is_bonus).length)
+      : limit
+
+  const allRaids = weeks.map(week => pickRaids(week, limitOf(week, weeklyCap), byMark))
   const standard = credit(allRaids)
   const attendedWithoutMinimum = standard.raidsAttended
   const minimum = config.weekly_attendance_minimum
-  if (!minimum || minimum >= weeklyCap) return { ...standard, attendedWithoutMinimum }
+  if (!minimum || weeks.every(week => minimum >= limitOf(week, weeklyCap))) return { ...standard, attendedWithoutMinimum }
 
-  const enoughRaids = weeks.map(week =>
-    pickRaids({ ...week, events: week.events.filter(event => !recordByEventId.get(event.id)?.is_excused) }, minimum, byCredit)
-  )
+  const enoughRaids = weeks.map(week => pickRaids(
+    { ...week, events: week.events.filter(event => !recordByEventId.get(event.id)?.is_excused) },
+    Math.min(minimum, limitOf(week, weeklyCap)),
+    byCredit,
+  ))
 
   /** One week in points per raid: what it pays, and the raids to show for it. */
-  const payWeek = (all: RaidWeek, enough: RaidWeek): { records: AttendanceRecord[]; shown: RaidWeek } => {
+  const payWeek = (all: RaidWeek, enough: RaidWeek, raidDays: number): { records: AttendanceRecord[]; shown: RaidWeek } => {
     const asMarked = recordsOf([all])
     const best = recordsOf([enough]).filter(isCredited)
       .sort((a, b) => raidPoints(b, config) - raidPoints(a, config))
@@ -420,7 +436,7 @@ export function creditRaids(raids: RaidsToCredit): CreditedRaids & { attendedWit
     if (best.length < minimum) return { records: asMarked, shown: all }
     // The raids they missed pay the same as the ones they made.
     const made = asMarked.filter(isCredited).length
-    const length = Math.max(minimum, made, Math.min(all.events.length, raids.teamRaidDays ?? Infinity))
+    const length = Math.max(minimum, made, Math.min(all.events.length, raidDays))
     const fullWeek = Array.from({ length }, (_, raid) => best[raid % minimum])
     return {
       records: sumPoints(fullWeek, config) >= sumPoints(asMarked, config) ? fullWeek : asMarked,
@@ -431,7 +447,7 @@ export function creditRaids(raids: RaidsToCredit): CreditedRaids & { attendedWit
 
   let withMinimum: CreditedRaids
   if (config.attendance_type === 'points-per-raid') {
-    const paid = weeks.map((_, i) => payWeek(allRaids[i], enoughRaids[i]))
+    const paid = weeks.map((week, i) => payWeek(allRaids[i], enoughRaids[i], limitOf(week, teamRaidDays)))
     const paidRecords = paid.flatMap(week => week.records)
     withMinimum = {
       ...credit(paid.map(week => week.shown)),
@@ -497,7 +513,7 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
   )
 
   // 2. Raid-day filter
-  eventsInWindow = filterByRaidDay(eventsInWindow, input.raidDays, input.records, input.raiderTeamId)
+  eventsInWindow = filterByRaidDay(eventsInWindow, input.raidDays, input.records, input.raiderTeamId, input.oldNightRaidIds)
 
   if (eventsInWindow.length === 0) {
     return { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }
@@ -579,6 +595,7 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     config,
     weeklyCap: input.weeklyAttendanceCap || undefined,
     teamRaidDays: input.teamRaidDays || undefined,
+    oldNightRaidIds: input.oldNightRaidIds,
     weekResetDay: resetDay,
   })
 

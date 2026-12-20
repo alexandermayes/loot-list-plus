@@ -18,7 +18,9 @@ import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-rol
 import { computeAttendance } from '@/domain/scoring'
 import type { AttendanceInput, ScoringConfig } from '@/domain/types'
 import { countBusiestTeamRaidDays, resolveRaidDays, resolveRollingWeeks } from '@/domain/raid-team/settings'
-import type { RaidDaysOverride } from '@/domain/raid-team/types'
+import { findOldNightRaids } from '@/domain/raid-team/old-nights'
+import type { RaidDaysOverride, ScheduleHistoryEntry } from '@/domain/raid-team/types'
+import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
 import { trackApiError } from '@/utils/analytics/server'
 import { checkBotAuth, resolveGuildFromDiscord, requireBotLookupAccess } from '../_helpers'
 
@@ -74,7 +76,7 @@ export async function GET(request: Request) {
     // Mondays in the denominator) instead of the correct "4/4".
     const { data: teamMember } = await supabase
       .from('raid_team_members')
-      .select('raid_team_id, raid_teams(id, name, raid_days_override, rolling_weeks_override)')
+      .select('raid_team_id, raid_teams(id, name, raid_days_override, rolling_weeks_override, schedule_history)')
       .eq('character_id', characterId)
       .eq('guild_id', guild.id)
       .limit(1)
@@ -155,6 +157,15 @@ export async function GET(request: Request) {
     }
     const raidDays = resolveRaidDays(guildRaidDays, teamRaidDaysOverride)
 
+    // Raids the team held before it changed its nights. They still count.
+    const oldNightRaidIds = raiderTeamId
+      ? await readMarkedRaidIds(supabase, findOldNightRaids(raidEvents, {
+          id: raiderTeamId,
+          raidDays,
+          history: (team as { schedule_history?: ScheduleHistoryEntry[] | null } | null)?.schedule_history,
+        }))
+      : undefined
+
     const rollingWeeks = resolveRollingWeeks(
       settings.rolling_attendance_weeks ?? 4,
       teamRollingWeeksOverride
@@ -177,6 +188,7 @@ export async function GET(request: Request) {
       teamRaidDays: raiderTeamId
         ? raidDays.length || raidDaySource.raid_days_per_week || undefined
         : countBusiestTeamRaidDays(guildRaidDays, guildTeamsResult.data as { raid_days_override: RaidDaysOverride | null }[]),
+      oldNightRaidIds,
       weekResetDay: settings.week_reset_day,
     })
 

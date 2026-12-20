@@ -52,6 +52,8 @@ function parseLocalDate(dateString: string): Date {
  *    `resolveRaidDays(guildSettings, activeTeam?.raid_days_override)`.
  *  - `scheduleHistory`: the active team's `schedule_history` (null for the
  *    guild-level / no-team case, which falls back to flat current days).
+ *    Attendance leaves out a team's raids on its old nights itself
+ *    (findOldNightRaids) and passes null.
  *
  * Returns an empty result when no raid days are configured — the engine
  * applies no day filter in that case, so nothing is dropped.

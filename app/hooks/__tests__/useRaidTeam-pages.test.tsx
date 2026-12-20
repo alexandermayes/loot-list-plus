@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { GET as getAddonExport } from '@/app/api/addon/export-string/route'
 import { GET as getAddonGuildData } from '@/app/api/addon/guild-data/route'
 import { GET as getBotScore } from '@/app/api/bot/score/route'
-import type { RaidDaysOverride } from '@/domain/raid-team/types'
+import type { RaidDaysOverride, ScheduleHistoryEntry } from '@/domain/raid-team/types'
 import { calculateAttendanceScore, getAttendanceWindowStart } from '@/domain/scoring'
 import { parseDate, toDateString } from '@/utils/date'
 import AttendanceContent from '../../(app)/attendance/components/AttendanceContent'
@@ -28,6 +28,8 @@ const state = vi.hoisted(() => ({
   /** Each team's own raid days; null follows the guild's Tuesday and Thursday. */
   redDays: null as RaidDaysOverride | null,
   blueDays: null as RaidDaysOverride | null,
+  /** Blue's raid days over time, saved when an officer changes them. */
+  blueHistory: null as ScheduleHistoryEntry[] | null,
   /** Each team's own number of attendance weeks; null follows the guild's 4. */
   weeks: { red: null, blue: null } as Record<'red' | 'blue', number | null>,
   query: '',
@@ -154,7 +156,7 @@ vi.mock('@/utils/supabase/client', () => {
     const read = () => {
       if (table !== 'raid_teams') return { data: rows, error: null }
       if (state.teams === 'failed') return { data: null, error: { message: 'boom' } }
-      return { data: state.teams === 'none' ? [] : [{ id: 'red', name: 'Red', is_default: true, raid_days_override: state.redDays, rolling_weeks_override: state.weeks.red }, { id: 'blue', name: 'Blue', is_default: false, raid_days_override: state.blueDays, rolling_weeks_override: state.weeks.blue }], error: null }
+      return { data: state.teams === 'none' ? [] : [{ id: 'red', name: 'Red', is_default: true, raid_days_override: state.redDays, rolling_weeks_override: state.weeks.red }, { id: 'blue', name: 'Blue', is_default: false, raid_days_override: state.blueDays, schedule_history: state.blueHistory, rolling_weeks_override: state.weeks.blue }], error: null }
     }
     rows = tables[table] ?? []
     const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
@@ -201,6 +203,7 @@ beforeEach(() => {
   state.tier = 'pro'
   state.redDays = null
   state.blueDays = null
+  state.blueHistory = null
   state.weeks = { red: null, blue: null }
   tables.raid_events = events
   tables.expansions = expansion
@@ -600,12 +603,11 @@ describe('a raider on no team, who backs up both teams', () => {
     /** What the addon works out from the raids it is sent. */
     const addonPoints = (attendance: Record<string, { records: Parameters<typeof calculateAttendanceScore>[0]; totalRaids: number }>) =>
       calculateAttendanceScore(attendance['char-a'].records, attendance['char-a'].totalRaids, tables.guild_settings as Parameters<typeof calculateAttendanceScore>[2])
+    /** The page opens on this team, '' for All teams. A pick right after it opens can lose to its default team. */
+    const openOnTeam = (team: string) => { state.query = `team=${team || 'all'}` }
     const readPage = async (Page: () => ReactNode, text: RegExp, team: string | null = null) => {
+      if (team !== null) openOnTeam(team)
       const { container, unmount } = render(<Page />)
-      if (team !== null) {
-        await waitFor(() => expect(screen.getByRole('combobox', { name: 'Team' })).toBeInTheDocument(), { timeout: 5000 })
-        fireEvent.change(screen.getByRole('combobox', { name: 'Team' }), { target: { value: team } })
-      }
       await waitFor(() => expect(container.textContent).toMatch(text), { timeout: 5000 })
       // The first answer can be replaced when the teams arrive.
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
@@ -662,6 +664,79 @@ describe('a raider on no team, who backs up both teams', () => {
       expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 12])))
     }, 60_000)
 
+    // Blue raided on the guild's nights for two weeks, then moved to nights of its own.
+    describe('and Blue changed its nights after two weeks', () => {
+      const THIRD_NIGHT = 3
+      /** `missed` are the raids Aldra, on Blue, did not make. Borin made every raid but the empty ones. */
+      const setBlueMoved = ({ before, missed = [], empty = [], minimum = null, over = {} }: {
+        before: number[]; missed?: string[]; empty?: [number, number][]; minimum?: number | null; over?: Row
+      }) => {
+        set([], minimum, over)
+        tables.expansions = { ...expansion, ...redNights }
+        state.redDays = null
+        state.blueDays = blueNights
+        state.blueHistory = [
+          { days: before.map(night => dateOf(0, night).getDay()), effective_from: '2020-01-01' },
+          { days: [blueOne, blueTwo], effective_from: toDateString(dateOf(2, 0)) },
+        ]
+        const blueRaid = (week: number, night: number) => ({ ...raidOn(week, night), id: `${week}-${night}`, raid_team_id: 'blue' })
+        const held = WEEKS.flatMap(week => (week < 2 ? before : [4, 5]).map(night => blueRaid(week, night)))
+        tables.raid_events = [...held, ...empty.map(([week, night]) => blueRaid(week, night))]
+        tables.attendance_records = held.flatMap(raid => [
+          mark('b', raid.id, { status: 'attended' }),
+          ...(missed.includes(raid.id) ? [] : [mark('a', raid.id, { status: 'attended' })]),
+        ])
+        const blueTeam = { id: 'blue', name: 'Blue', raid_days_override: blueNights, schedule_history: state.blueHistory }
+        tables.raid_team_members = ['a', 'b'].map(id => ({
+          guild_id: 'guild-1', character_id: `char-${id}`, raid_team_id: 'blue', raid_teams: blueTeam,
+        }))
+      }
+      const scoresWithBlue = async () => ({
+        ...await scores(['blue']),
+        'attendance blue': await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'blue'),
+      })
+
+      it.each([
+        ['points-per-raid', null, 7],
+        ['points-per-raid', 2, 7],
+        ['linear', null, 17.5],
+      ])('counts the raids on its old nights everywhere (%s, weekly minimum %s)', async (attendance_type, minimum, points) => {
+        setBlueMoved({ before: [0, 2], missed: ['0-0'], minimum, over: { attendance_type } })
+        const all = await scoresWithBlue()
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+      }, 60_000)
+
+      it('counts all three raids of a week from when it raided three nights', async () => {
+        setBlueMoved({ before: [0, 2, THIRD_NIGHT] })
+        const all = await scoresWithBlue()
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 10])))
+      }, 60_000)
+
+      it('gives a full week from then to a raider who made the weekly minimum', async () => {
+        setBlueMoved({ before: [0, 2, THIRD_NIGHT], missed: ['0-0', '1-0'], minimum: 2 })
+        const all = await scoresWithBlue()
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 10])))
+      }, 60_000)
+
+      it('never counts an empty raid on an old night', async () => {
+        setBlueMoved({ before: [0], empty: [[0, 2], [1, 2]], over: { attendance_type: 'linear' } })
+        state.blueHistory![0].days.push(redTwo)
+        const all = await scoresWithBlue()
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 20])))
+      }, 60_000)
+
+      it("doesn't warn in Attendance that those raids don't count", async () => {
+        setBlueMoved({ before: [2, THIRD_NIGHT] })
+        for (const team of ['blue', '']) {
+          openOnTeam(team)
+          const { container, unmount } = render(<AttendanceContent />)
+          await waitFor(() => expect(container.textContent).toMatch(/AldraMember\d/), { timeout: 5000 })
+          expect(container.textContent).not.toContain('outside your raid schedule')
+          unmount()
+        }
+      }, 60_000)
+    })
+
     // The guild and Red raid on Red's two nights. Blue has three nights of its own, outside the guild's raid days.
     describe("and Blue's are outside the guild's raid days", () => {
       const setBlueOutside = (made: number[], team: 'blue' | null, minimum: number | null, over: Row = {}) => {
@@ -710,9 +785,8 @@ describe('a raider on no team, who backs up both teams', () => {
 
       it("warns in Attendance about Red's raids there, not about Blue's", async () => {
         const openAllTeams = async () => {
+          openOnTeam('')
           const { container, unmount } = render(<AttendanceContent />)
-          await waitFor(() => expect(screen.getByRole('combobox', { name: 'Team' })).toBeInTheDocument(), { timeout: 5000 })
-          fireEvent.change(screen.getByRole('combobox', { name: 'Team' }), { target: { value: '' } })
           await waitFor(() => expect(container.textContent).toMatch(/AldraMember\d/), { timeout: 5000 })
           const text = container.textContent
           unmount()

@@ -40,14 +40,16 @@ interface Raid {
  * they are marked on it.
  *
  * `raidDays` are the team's, or the guild's for a raider on no team. Empty keeps every day.
+ * `oldNightRaidIds` are raids the team held before it changed its nights.
  */
 export function raidsOwed<R extends Raid>(
   raids: R[],
   records: Parameters<typeof resolveOwnedEvents>[1],
   raidTeamId: string | null,
   raidDays: number[],
+  oldNightRaidIds?: ReadonlySet<string>,
 ): R[] {
-  const onRaidDay = new Set(filterByRaidDay(raids, raidDays, records, raidTeamId))
+  const onRaidDay = new Set(filterByRaidDay(raids, raidDays, records, raidTeamId, oldNightRaidIds))
   if (raidTeamId) return raids.filter(raid => onRaidDay.has(raid) && (raid.raid_team_id == null || raid.raid_team_id === raidTeamId))
   return resolveOwnedEvents(raids.filter(raid => raid.raid_team_id == null || onRaidDay.has(raid)), records, null)
 }

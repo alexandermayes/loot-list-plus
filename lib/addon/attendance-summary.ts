@@ -1,5 +1,6 @@
 import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
-import type { RaidDaysOverride } from '@/domain/raid-team/types'
+import { findOldNightRaids } from '@/domain/raid-team/old-nights'
+import type { RaidDaysOverride, ScheduleHistoryEntry } from '@/domain/raid-team/types'
 import { creditRaids, filterByRaidDay, resolveOwnedEvents, type AttendanceRecord, type RaidEvent, type ScoringConfig } from '@/domain/scoring'
 
 /** One raider's attendance as the addon reads it. Its Lua engine turns this into a score. */
@@ -43,19 +44,22 @@ export interface RaiderTeam {
   raidDays: number[]
   /** How many raids a full week is: the team's, or the guild's busiest team's for a raider on no team. */
   raidsPerWeek: number | undefined
+  /** The team's raid days over time, for raids from before it changed its nights. */
+  history?: ScheduleHistoryEntry[] | null
 }
 
-/** Each raider's team by character id, from raid_team_members with its raid_teams (raid_days_override). */
+/** Each raider's team by character id, from raid_team_members with its raid_teams (raid_days_override, schedule_history). */
 export function teamsByCharacterId(
   members: Array<{ character_id: string; raid_team_id: string; raid_teams?: unknown }>,
   guildRaidDays: RaidDaySettings | null,
 ): Map<string, RaiderTeam> {
   return new Map(members.map(member => {
-    const team = (Array.isArray(member.raid_teams) ? member.raid_teams[0] : member.raid_teams) as { raid_days_override?: RaidDaysOverride | null } | null | undefined
+    const team = (Array.isArray(member.raid_teams) ? member.raid_teams[0] : member.raid_teams) as { raid_days_override?: RaidDaysOverride | null; schedule_history?: ScheduleHistoryEntry[] | null } | null | undefined
     return [member.character_id, {
       id: member.raid_team_id,
       raidDays: guildRaidDays ? resolveRaidDays(guildRaidDays, team?.raid_days_override) : [],
       raidsPerWeek: guildRaidDays ? countTeamRaidDays(guildRaidDays, team?.raid_days_override) : undefined,
+      history: team?.schedule_history,
     }]
   }))
 }
@@ -80,8 +84,10 @@ export function raiderOnNoTeam(
  * applied. The addon does not know the minimum, so a week that reaches it goes
  * out as a full one.
  */
-export function summarizeAddonAttendance({ events, records, team, settings }: {
+export function summarizeAddonAttendance({ events, markedRaidIds, records, team, settings }: {
   events: RaidEvent[]
+  /** The raids anyone in the guild is marked on. */
+  markedRaidIds: ReadonlySet<string>
   records: Array<{
     raid_event_id: string
     signed_up: boolean | null
@@ -97,8 +103,13 @@ export function summarizeAddonAttendance({ events, records, team, settings }: {
   settings: object | null
 }): AddonAttendance {
   const teamId = team?.id ?? null
+  const raidDays = team?.raidDays ?? []
+  // Raids the team held before it changed its nights. They still count.
+  const oldNightRaidIds = teamId
+    ? new Set(findOldNightRaids(events, { id: teamId, raidDays, history: team?.history }).filter(id => markedRaidIds.has(id)))
+    : undefined
   const credited = creditRaids({
-    events: resolveOwnedEvents(filterByRaidDay(events, team?.raidDays ?? [], records, teamId), records, teamId),
+    events: resolveOwnedEvents(filterByRaidDay(events, raidDays, records, teamId, oldNightRaidIds), records, teamId),
     records: records.map(r => ({
       raid_event_id: r.raid_event_id,
       signed_up: r.signed_up || false,
@@ -111,6 +122,7 @@ export function summarizeAddonAttendance({ events, records, team, settings }: {
     })),
     config: (settings ?? {}) as Partial<ScoringConfig>,
     teamRaidDays: team?.raidsPerWeek || undefined,
+    oldNightRaidIds,
     weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day,
   })
   return {

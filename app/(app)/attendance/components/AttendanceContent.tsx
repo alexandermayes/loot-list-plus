@@ -16,6 +16,7 @@ import { getWclReportUrl } from '@/lib/warcraftlogs'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { parseDate, toDateString } from '@/utils/date'
 import { isDateScheduled } from '@/domain/raid-team/schedule-history'
+import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
@@ -653,28 +654,36 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           }, new Map<string, RaidEvent>()).values()
         )
 
-        // In All teams, a team's raid is also on schedule on that team's own raid days.
-        const isOnItsTeamsDay = (event: RaidEvent) => {
-          const team = activeTeamId ? undefined : teams.find(t => t.id === event.raid_team_id)
-          return team !== undefined
-            && resolveRaidDays(guildRaidDaySettings, team.raid_days_override).includes(parseDate(event.raid_date).getDay())
+        // Raids each team held before it changed its nights. They still count.
+        const oldNightRaidIds = new Map((activeTeam ? [activeTeam] : teams).map(team => {
+          const teamNights = {
+            id: team.id,
+            raidDays: resolveRaidDays(guildRaidDaySettings, team.raid_days_override),
+            history: team.schedule_history,
+          }
+          return [team.id, new Set(findOldNightRaids(deduplicatedRaidEvents, teamNights).filter(id => raidIdsWithAttendance.has(id)))]
+        }))
+
+        // On the raid days of the view: the selected team's, or the guild's. In
+        // All teams, a team's raid is also on schedule on that team's own raid days.
+        const isOnSchedule = (event: RaidEvent) => {
+          const eventDay = parseDate(event.raid_date).getDay()
+          if ((raidDays as number[]).includes(eventDay)) return true
+          const teamId = activeTeamId ?? event.raid_team_id
+          if (teamId && oldNightRaidIds.get(teamId)?.has(event.id)) return true
+          const team = activeTeamId ? undefined : teams.find(t => t.id === teamId)
+          return team !== undefined && resolveRaidDays(guildRaidDaySettings, team.raid_days_override).includes(eventDay)
         }
 
         // Filter out events that don't match the current raid schedule.
-        // When a team is selected: strictly filter to team's raid days only.
+        // When a team is selected: only its raid days, and raids held on its old nights.
         // When "All teams": events WITH attendance always show (officer tracked an off-schedule day),
         // events WITHOUT attendance only show if they match a configured raid day.
         // Bonus events (officer-created off-schedule raids) are always kept.
         const filteredRaidEvents = deduplicatedRaidEvents.filter(event => {
           if (event.is_bonus) return true
-          const eventDay = parseDate(event.raid_date).getDay()
-          if (activeTeamId) {
-            // Team view: only show the team's scheduled raid days
-            return isDateScheduled(event.raid_date, eventDay, raidDays as number[], activeTeam?.schedule_history ?? null)
-          }
-          // All teams: keep events with attendance + scheduled events
-          if (raidIdsWithAttendance.has(event.id) || isOnItsTeamsDay(event)) return true
-          return isDateScheduled(event.raid_date, eventDay, raidDays as number[], activeTeam?.schedule_history ?? null)
+          if (!activeTeamId && raidIdsWithAttendance.has(event.id)) return true
+          return isOnSchedule(event)
         })
 
         if (isStale()) return
@@ -682,19 +691,19 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         setScoredWeeks(weeks)
 
         // GH #119: flag tracked raids that fall outside the scored schedule.
-        // Mirror the engine's own determination (resolveRaidDays + isDateScheduled)
-        // over in-window events that actually hold attendance, so we never warn
-        // about a raid that genuinely counts (team overrides, schedule history)
-        // or about empty off-schedule auto-events nobody recorded.
+        // Mirror the engine's own determination (isOnSchedule) over in-window
+        // events that actually hold attendance, so we never warn about a raid that
+        // genuinely counts (team overrides, a team's old nights) or about empty
+        // off-schedule auto-events nobody recorded.
         const winStart = getAttendanceWindowStart(undefined, weeks, settingsData?.week_reset_day)
         const winEnd = getAttendanceWindowEnd(undefined, settingsData?.week_reset_day)
         const trackedInWindow = deduplicatedRaidEvents.filter(e =>
-          e.raid_date >= winStart && e.raid_date <= winEnd && raidIdsWithAttendance.has(e.id) && !isOnItsTeamsDay(e)
+          e.raid_date >= winStart && e.raid_date <= winEnd && raidIdsWithAttendance.has(e.id) && !isOnSchedule(e)
         )
         const mismatch = detectScheduleMismatch(
           trackedInWindow as unknown as ScheduleMismatchEvent[],
           raidDays as number[],
-          activeTeam?.schedule_history ?? null,
+          null, // isOnSchedule has left out the raids on old nights
         )
         setScheduleMismatch(
           mismatch.offScheduleEvents.length > 0
@@ -704,7 +713,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         // Load guild-wide attendance data (includes score for all characters)
         // Pass filteredRaidEvents (schedule-filtered) so computeAttendance matches the overview
-        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, raidDays as number[], raidStartDate, weeks, isStale)
+        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, raidDays as number[], oldNightRaidIds, raidStartDate, weeks, isStale)
       } catch (error) {
         if (isStale()) return
         console.error('Failed to load attendance data:', error)
@@ -722,7 +731,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     return () => { stale = true }
   }, [user, activeTeamId, teamsLoading, teamsFailed, reloadKey])
 
-  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId: string, guildRaidDays: RaidDaySettings, raidDays: number[], raidStartDate: string | null, rollingWeeks: number, isStale: () => boolean) => {
+  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId: string, guildRaidDays: RaidDaySettings, raidDays: number[], oldNightRaidIds: ReadonlyMap<string, ReadonlySet<string>>, raidStartDate: string | null, rollingWeeks: number, isStale: () => boolean) => {
       const raidEventIds = raidEvents.map(r => r.id)
       const raidDaysPerWeek = raidDays.length || settings?.raid_days_per_week || 2
       // The engine must score the same rolling window this page fetched with.
@@ -952,7 +961,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         const joinedAt = joinDateByCharacterId[s.character_id]
         const raiderTeamId = teamIdByCharacterId.get(s.character_id) ?? null
-        const owedRaids = raidsOwed(raidEvents, charRecords, raiderTeamId, raidDaysOf(raiderTeamId))
+        const raiderOldNights = raiderTeamId ? oldNightRaidIds.get(raiderTeamId) : undefined
+        const owedRaids = raidsOwed(raidEvents, charRecords, raiderTeamId, raidDaysOf(raiderTeamId), raiderOldNights)
         const result = computeAttendance({
           records: charRecords,
           raidEvents: raiderTeamId ? raidEvents : owedRaids,
@@ -968,6 +978,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
           raiderTeamId,
           teamRaidDays: teamRaidDays(raiderTeamId),
+          oldNightRaidIds: raiderOldNights,
         })
 
         return {
@@ -1035,6 +1046,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
               raiderTeamId,
               teamRaidDays: teamRaidDays(raiderTeamId),
+              oldNightRaidIds: raiderTeamId ? oldNightRaidIds.get(raiderTeamId) : undefined,
             })
             setAttendanceScore(result.score)
             setTrackedRaidCount(result.raidsInWindow)
