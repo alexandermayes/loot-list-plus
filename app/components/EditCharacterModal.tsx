@@ -412,7 +412,6 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
             <Label>Character type</Label>
             <SegmentedControl
               size="sm"
-              variant="primary"
               options={[
                 { value: 'main', label: 'Main' },
                 { value: 'alt', label: 'Alt' },

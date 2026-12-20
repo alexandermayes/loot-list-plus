@@ -576,7 +576,7 @@ export default function ResearchReportPage() {
           <Card className="my-12 p-8 flex flex-col items-start gap-4">
             <div className="text-2xl font-bold text-foreground">{CTA_HEADING}</div>
             <p className="text-lg text-foreground-secondary">{CTA_BODY}</p>
-            <Button asChild variant="accent" size="lg" className="font-bold">
+            <Button asChild size="lg" className="font-bold">
               <a href={CTA_URL}>{CTA_BUTTON_LABEL}</a>
             </Button>
           </Card>

@@ -312,7 +312,7 @@ const RankRow = memo(function RankRow({
               {onRestoreItem && (
                 <button
                   onClick={() => onRestoreItem(removedItem1.id, removedItem1.name, { rank, slot: 1 })}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
+                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-foreground/10 text-foreground shrink-0 hover:bg-foreground/20"
                 >
                   Undo
                 </button>
@@ -394,7 +394,7 @@ const RankRow = memo(function RankRow({
               {onRestoreItem && (
                 <button
                   onClick={() => onRestoreItem(removedItem2.id, removedItem2.name, { rank, slot: 2 })}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
+                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-foreground/10 text-foreground shrink-0 hover:bg-foreground/20"
                 >
                   Undo
                 </button>
@@ -541,7 +541,7 @@ const MobileRankCard = memo(function MobileRankCard({
             {onRestore && (
               <button
                 onClick={() => onRestore(removedItem.id, removedItem.name, { rank, slot: slotNum })}
-                className="text-11 font-medium px-1.5 py-0.5 rounded bg-accent/20 text-accent shrink-0 hover:bg-accent/30"
+                className="text-11 font-medium px-1.5 py-0.5 rounded bg-foreground/10 text-foreground shrink-0 hover:bg-foreground/20"
               >
                 Undo
               </button>
@@ -1832,14 +1832,15 @@ export default function LootListContent({
                     return (
                       <Button
                         key={group.canonicalPhase}
-                        variant={selectedPhase === group.canonicalPhase ? 'accent-subtle' : 'outline'}
+                        variant={selectedPhase === group.canonicalPhase ? 'selected' : 'outline'}
+                        aria-pressed={selectedPhase === group.canonicalPhase}
                         onClick={() => setSelectedPhase(group.canonicalPhase)}
                         className="px-4 py-2.5 rounded-[40px] whitespace-nowrap text-13 font-medium"
                       >
                         <div className="flex items-center gap-2">
                           <span className={`px-1.5 py-0.5 rounded text-11 font-bold ${
                             selectedPhase === group.canonicalPhase
-                              ? 'bg-accent/30 text-accent'
+                              ? 'bg-foreground text-background'
                               : 'bg-foreground/10 text-foreground-secondary'
                           }`}>{getPhaseGroupShortLabel(group)}</span>
                           {iconTier && (
@@ -2518,7 +2519,7 @@ export default function LootListContent({
                     onClick={() => setUnrankedSpecOnly(v => !v)}
                     className={`w-full px-3 py-1.5 text-11 font-medium rounded-md border transition-colors ${
                       unrankedSpecOnly
-                        ? 'bg-accent/15 border-accent/40 text-accent'
+                        ? 'bg-foreground/10 border-foreground/50 text-foreground'
                         : 'bg-muted/40 border-transparent text-muted-foreground hover:text-foreground'
                     }`}
                     title={`Hide gear with the wrong primary stat (your spec: ${characterPrimaryStat})`}
@@ -2532,7 +2533,7 @@ export default function LootListContent({
                     onClick={() => setUnrankedArmorOnly(v => !v)}
                     className={`w-full px-3 py-1.5 text-11 font-medium rounded-md border transition-colors ${
                       unrankedArmorOnly
-                        ? 'bg-accent/15 border-accent/40 text-accent'
+                        ? 'bg-foreground/10 border-foreground/50 text-foreground'
                         : 'bg-muted/40 border-transparent text-muted-foreground hover:text-foreground'
                     }`}
                     title={`Hide armor of the wrong type (your class wears ${characterArmorType}). Weapons, trinkets and jewelry still show.`}
@@ -2546,7 +2547,7 @@ export default function LootListContent({
                     onClick={() => setUnrankedPrioOnly(v => !v)}
                     className={`w-full px-3 py-1.5 text-11 font-medium rounded-md border transition-colors ${
                       unrankedPrioOnly
-                        ? 'bg-accent/15 border-accent/40 text-accent'
+                        ? 'bg-foreground/10 border-foreground/50 text-foreground'
                         : 'bg-muted/40 border-transparent text-muted-foreground hover:text-foreground'
                     }`}
                     title="Show only items where your spec is the primary or secondary recipient (matches the P / S badges)"
