@@ -101,11 +101,15 @@ function collectRestrictions(raids: RaidLike[], packageItems: Map<number, Packag
   return restrictions
 }
 
-/** Forever drops with a lock. An id an older catalog already covers keeps that entry. */
+/**
+ * Forever drops with a lock, once each: a trash drop can be listed in two
+ * raids. An id an older catalog already covers keeps that entry.
+ */
 function collectForeverRestrictions(seen: ReadonlySet<number>): Restriction[] {
-  return allForeverItemRows()
+  const locked = allForeverItemRows()
     .filter(row => row.classes.length > 0 && !EXCLUDED_SLOTS.has(row.slot) && !seen.has(row.wowheadId))
-    .map(row => ({ id: row.wowheadId, name: row.name, classes: [...row.classes] }))
+    .map(row => [row.wowheadId, { id: row.wowheadId, name: row.name, classes: [...row.classes] }] as const)
+  return [...new Map(locked).values()]
 }
 
 function generateMappingFile(all: Restriction[], counts: Record<string, number>): string {

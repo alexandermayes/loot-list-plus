@@ -5,7 +5,9 @@
  *
  * It only ever adds. A drop the feed does not have stays, because the feed is
  * filled in by players and lags. A drop the sources put on a different boss
- * than we do is reported for a person to decide, never moved.
+ * than we do is reported for a person to decide, never moved. A trash drop,
+ * such as a recipe, can be listed in more than one raid; a boss drop is listed
+ * in one.
  *
  * Side-effect free at import time and every fetch goes through an injected
  * fetchImpl, so tests stay offline. Only script code may use this: the app reads
@@ -66,6 +68,10 @@ const SOURCE_NAMES: Readonly<Record<string, string>> = {
   Trash: TRASH_KEY,
   'Trash Mobs': TRASH_KEY,
   'Raid Trash': TRASH_KEY,
+  // The feed files profession recipes under "Recipes". Wowhead's drop lists have
+  // every one of them coming off trash, in Hyjal Summit and Barrow Deeps alike,
+  // and none off a boss (checked 2026-12-21).
+  Recipes: TRASH_KEY,
 }
 
 /** The boss key a source's name stands for in that raid, or null when it is not one we know. */
@@ -117,15 +123,17 @@ export function trackDrops(
   const drops: DropsFile = structuredClone(current)
   const added: TrackResult['added'] = []
   const notes: string[] = []
-  const placed = new Map<number, { raid: string; key: string }>()
+  // Every raid an id is listed in, with its boss key there.
+  const placed = new Map<number, Array<{ raid: string; key: string }>>()
+  const record = (id: number, raid: string, key: string) => placed.set(id, [...(placed.get(id) ?? []), { raid, key }])
   for (const [raid, bosses] of Object.entries(drops.raids)) {
-    for (const [key, ids] of Object.entries(bosses)) for (const id of ids) placed.set(id, { raid, key })
+    for (const [key, ids] of Object.entries(bosses)) for (const id of ids) record(id, raid, key)
   }
 
   const place = (id: number, name: string, raid: string, key: string) => {
     const bosses = (drops.raids[raid] ??= {})
     ;(bosses[key] ??= []).push(id)
-    placed.set(id, { raid, key })
+    record(id, raid, key)
     added.push({ id, name, raid, boss: bossLabel(raid, key) })
     for (const [unplacedRaid, ids] of Object.entries(drops.unplaced)) {
       drops.unplaced[unplacedRaid] = ids.filter(other => other !== id)
@@ -139,15 +147,26 @@ export function trackDrops(
     const raid = findManifestRaid(drop.raid, FOREVER_MANIFEST.raids)
     const raidName = raid && FOREVER_MANIFEST.raids[raid.index].name
     const key = raidName ? resolveBossKey(raidName, drop.source) : null
+    const listed = placed.get(drop.id) ?? []
     if (!raidName || key === null) {
-      if (!placed.has(drop.id)) notes.push(`${what}: the feed says "${drop.source}" in "${drop.raid}", which we do not know`)
+      if (listed.length === 0) notes.push(`${what}: the feed says "${drop.source}" in "${drop.raid}", which we do not know`)
       continue
     }
-    const ours = placed.get(drop.id)
+    const ours = listed.find(where => where.raid === raidName)
     if (ours) {
-      if (ours.raid !== raidName || ours.key !== key) {
+      if (ours.key !== key) {
         notes.push(`${what}: we list ${bossLabel(ours.raid, ours.key)}, the feed says ${bossLabel(raidName, key)}`)
       }
+      continue
+    }
+    // Another raid's trash drop can be this raid's trash drop too. Anything
+    // else listed in another raid stays there.
+    const other = listed.find(where => where.key !== TRASH_KEY) ?? listed[0]
+    if (other && (key !== TRASH_KEY || other.key !== TRASH_KEY)) {
+      notes.push(
+        `${what}: we list ${bossLabel(other.raid, other.key)} in ${other.raid}, ` +
+          `the feed says ${bossLabel(raidName, key)} in ${raidName}`
+      )
       continue
     }
     const item = details.get(drop.id)
@@ -180,10 +199,9 @@ export function trackDrops(
   return { drops, added, notes }
 }
 
-/** The details of every placed drop, as the items file holds them. */
+/** The details of every placed drop, as the items file holds them: once each, though it drops in two raids. */
 export function itemsForFile(drops: Drops, details: ReadonlyMap<number, ItemDetails>): RaidLootItem[] {
-  return Object.values(drops)
-    .flatMap(raid => Object.values(raid).flat())
+  return [...new Set(Object.values(drops).flatMap(raid => Object.values(raid).flat()))]
     .sort((a, b) => a - b)
     .map(id => {
       const found = details.get(id)
