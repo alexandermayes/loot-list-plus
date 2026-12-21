@@ -1,10 +1,10 @@
 import { Suspense } from 'react'
 import GuildSettingsContent from './components/GuildSettingsContent'
-import { GuildSettingsContentSkeleton } from '@/components/ui/skeletons'
+import { GuildSettingsPageSkeleton } from '@/components/ui/skeletons'
 
 export default function GuildSettingsPage() {
   return (
-    <Suspense fallback={<GuildSettingsContentSkeleton />}>
+    <Suspense fallback={<GuildSettingsPageSkeleton />}>
       <GuildSettingsContent />
     </Suspense>
   )

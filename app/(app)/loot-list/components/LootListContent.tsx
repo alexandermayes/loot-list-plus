@@ -19,7 +19,8 @@ import SearchableItemSelect from '@/app/components/SearchableItemSelect'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getGuildGame } from '@/domain/expansion/game'
 import { ExpansionGuard } from '@/app/components/ExpansionGuard'
-import { TierTabsSkeleton, LootListContentSkeleton, Skeleton } from '@/components/ui/skeletons'
+import { TierTabsSkeleton, LootListContentSkeleton, LootListPageSkeleton, LootListStatusBannerSkeleton, LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeletons'
+import { Spinner } from '@/components/ui/loading-spinner'
 import {
   Modal,
   ModalHeader,
@@ -184,7 +185,7 @@ type ItemError = {
   rank: number
   slot: 1 | 2
   itemId: string
-  errorType: 'allocation' | 'duplicate_type' | 'duplicate_slot' | 'reserved_companion'
+  errorType: 'allocation' | 'duplicate_type' | 'duplicate_slot' | 'reserved_companion' | 'duplicate_copy'
   message: string
 }
 
@@ -194,8 +195,8 @@ interface RankRowProps {
   lootItems: LootItem[]
   selectedItemId1: string | undefined
   selectedItemId2: string | undefined
+  /** Items at their copy limit: still pickable, tagged "On list" (GH #594) */
   selectedItems: Set<string>
-  duplicateItems: string[]
   onItemSelect: (rank: number, slot: number, itemId: string) => void
   /** Errors affecting slot 1 */
   slot1Errors?: ItemError[]
@@ -246,7 +247,6 @@ const RankRow = memo(function RankRow({
   selectedItemId1,
   selectedItemId2,
   selectedItems,
-  duplicateItems,
   onItemSelect,
   slot1Errors = [],
   slot2Errors = [],
@@ -273,8 +273,6 @@ const RankRow = memo(function RankRow({
   const removedItemId2 = removedRankings[`${rank}-2`]
   const removedItem1 = removedItemId1 ? resolveItem(removedItemId1) : null
   const removedItem2 = removedItemId2 ? resolveItem(removedItemId2) : null
-  const isDuplicate1 = selectedItemId1 && duplicateItems.includes(selectedItemId1)
-  const isDuplicate2 = selectedItemId2 && duplicateItems.includes(selectedItemId2)
 
   // A slot is locked while its cell still holds the awarded item.
   const lock1 = lockedPositions[`${rank}-1`]
@@ -292,7 +290,7 @@ const RankRow = memo(function RankRow({
   // Check if this row has errors
   const hasSlot1Error = slot1Errors.length > 0
   const hasSlot2Error = slot2Errors.length > 0
-  const hasRowError = isDuplicate1 || isDuplicate2 || hasSlot1Error || hasSlot2Error
+  const hasRowError = hasSlot1Error || hasSlot2Error
 
   // Get unique error messages for display below dropdown
   const slot1ErrorMessages = [...new Set(slot1Errors.map(e => e.message))]
@@ -329,7 +327,7 @@ const RankRow = memo(function RankRow({
                     valueFallbackItems={allLootItems}
                     value={selectedItemId1 || ''}
                     onChange={(value) => onItemSelect(rank, 1, value)}
-                    disabled={selectedItems}
+                    listed={selectedItems}
                     currentValue={selectedItemId1}
                     isSlotDisabled={isSlot1DisabledByReserved}
                     hasError={hasSlot1Error}
@@ -347,7 +345,7 @@ const RankRow = memo(function RankRow({
                   valueFallbackItems={allLootItems}
                   value={selectedItemId1 || ''}
                   onChange={(value) => onItemSelect(rank, 1, value)}
-                  disabled={selectedItems}
+                  listed={selectedItems}
                   currentValue={selectedItemId1}
                   isSlotDisabled={isSlot1DisabledByReserved}
                   hasError={hasSlot1Error}
@@ -411,7 +409,7 @@ const RankRow = memo(function RankRow({
                     valueFallbackItems={allLootItems}
                     value={selectedItemId2 || ''}
                     onChange={(value) => onItemSelect(rank, 2, value)}
-                    disabled={selectedItems}
+                    listed={selectedItems}
                     currentValue={selectedItemId2}
                     isSlotDisabled={isSlot2DisabledByReserved}
                     hasError={hasSlot2Error}
@@ -429,7 +427,7 @@ const RankRow = memo(function RankRow({
                   valueFallbackItems={allLootItems}
                   value={selectedItemId2 || ''}
                   onChange={(value) => onItemSelect(rank, 2, value)}
-                  disabled={selectedItems}
+                  listed={selectedItems}
                   currentValue={selectedItemId2}
                   isSlotDisabled={isSlot2DisabledByReserved}
                   hasError={hasSlot2Error}
@@ -478,7 +476,6 @@ const MobileRankCard = memo(function MobileRankCard({
   selectedItemId1,
   selectedItemId2,
   selectedItems,
-  duplicateItems,
   onItemSelect,
   slot1Errors = [],
   slot2Errors = [],
@@ -503,15 +500,13 @@ const MobileRankCard = memo(function MobileRankCard({
   const removedItemId2 = removedRankings[`${rank}-2`]
   const removedItem1 = removedItemId1 ? resolveItem(removedItemId1) : null
   const removedItem2 = removedItemId2 ? resolveItem(removedItemId2) : null
-  const isDuplicate1 = selectedItemId1 && duplicateItems.includes(selectedItemId1)
-  const isDuplicate2 = selectedItemId2 && duplicateItems.includes(selectedItemId2)
 
   const isSlot1DisabledByReserved = enforceReservedAlone && selectedItem2?.classification === 'Reserved'
   const isSlot2DisabledByReserved = enforceReservedAlone && selectedItem1?.classification === 'Reserved'
 
   const hasSlot1Error = slot1Errors.length > 0
   const hasSlot2Error = slot2Errors.length > 0
-  const hasCardError = isDuplicate1 || isDuplicate2 || hasSlot1Error || hasSlot2Error
+  const hasCardError = hasSlot1Error || hasSlot2Error
 
   const slot1ErrorMessages = [...new Set(slot1Errors.map(e => e.message))]
   const slot2ErrorMessages = [...new Set(slot2Errors.map(e => e.message))]
@@ -555,7 +550,7 @@ const MobileRankCard = memo(function MobileRankCard({
             valueFallbackItems={allLootItems}
             value={selectedItemId || ''}
             onChange={(value) => onItemSelect(rank, slotNum, value)}
-            disabled={selectedItems}
+            listed={selectedItems}
             currentValue={selectedItemId}
             isSlotDisabled={isSlotDisabledByReserved}
             hasError={hasError}
@@ -623,7 +618,6 @@ interface BracketSectionProps {
   allLootItems?: LootItem[]
   disabledItems: Set<string>
   rankings: Record<string, string>
-  duplicateItems: string[]
   onItemSelect: (rank: number, slot: number, itemId: string) => void
   getSlotErrors: (rank: number, slot: 1 | 2) => ItemError[]
   ownedWowheadIds: Set<number>
@@ -659,7 +653,6 @@ function BracketSection({
   allLootItems,
   disabledItems,
   rankings,
-  duplicateItems,
   onItemSelect,
   getSlotErrors,
   ownedWowheadIds,
@@ -805,7 +798,6 @@ function BracketSection({
                   selectedItemId1={rankings[`${rank}-1`]}
                   selectedItemId2={rankings[`${rank}-2`]}
                   selectedItems={disabledItems}
-                  duplicateItems={duplicateItems}
                   onItemSelect={onItemSelect}
                   slot1Errors={getSlotErrors(rank, 1)}
                   slot2Errors={getSlotErrors(rank, 2)}
@@ -837,7 +829,6 @@ function BracketSection({
               selectedItemId2={rankings[`${rank}-2`]}
               enforceReservedAlone={enforceReservedAlone}
               selectedItems={disabledItems}
-              duplicateItems={duplicateItems}
               onItemSelect={onItemSelect}
               slot1Errors={getSlotErrors(rank, 1)}
               slot2Errors={getSlotErrors(rank, 2)}
@@ -877,7 +868,12 @@ function DraftSaveStatus({ save, unsaved, isDraft, onRetry }: {
       <span role="status">
         {saved && `${isDraft ? 'Draft saved' : 'Saved'} ${save.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
       </span>
-      {save?.state === 'saving' && 'Saving...'}
+      {save?.state === 'saving' && (
+        <>
+          <Spinner size="xs" />
+          <span>Saving…</span>
+        </>
+      )}
       {failed && (
         <>
           <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-warning text-11 font-bold leading-none text-warning-foreground">!</span>
@@ -1167,11 +1163,14 @@ export default function LootListContent({
     const listed = Object.entries(rankings).map(([key, itemId]) => ({
       rank: parseInt(key.split('-')[0]),
       itemId,
+      position: key,
     }))
     return copyLimitState(listed, lootItems)
   }, [rankings, lootItems])
 
-  // Picker disabled sets: Brackets 1-4 and No Bracket share main spec's set.
+  // Items at their copy limit, per spec group: Brackets 1-4 and No Bracket
+  // share main spec's set. The picker tags them "On list" but still lets the
+  // raider pick one; the copies are then marked as duplicates (GH #594).
   const mainSpecDisabledItems = copyLimits.mainSpecAtLimit
   const offSpecDisabledItems = copyLimits.offSpecAtLimit
 
@@ -1546,6 +1545,10 @@ export default function LootListContent({
     if (firstTime) setListSentOpen(true)
   }
 
+  // Which of the two submit buttons was pressed, so only that one shows it is
+  // sending while the other just waits.
+  const [submitFrom, setSubmitFrom] = useState<'banner' | 'nudge'>('banner')
+
   // Shared submit handler so the header button and the "not submitted" nudge below
   // run the exact same validation and confirm flow.
   const handleSubmitForReview = () => {
@@ -1582,6 +1585,17 @@ export default function LootListContent({
   // Get errors for a specific rank and slot
   const getSlotErrors = useCallback((rank: number, slot: 1 | 2): ItemError[] => {
     const allErrors: ItemError[] = []
+    // Every copy of an item listed too many times is marked, like a bracket
+    // error, so the raider can remove the copy they don't want (GH #594).
+    // Same guard as duplicateItems: no catalog yet, no duplicate marks.
+    const key = `${rank}-${slot}`
+    if (lootItems.length > 0 && copyLimits.overLimitPositions.has(key)) {
+      allErrors.push({
+        rank, slot, itemId: rankings[key],
+        errorType: 'duplicate_copy',
+        message: 'Listed too many times. Remove one copy',
+      })
+    }
     bracketValidations.forEach(bracket => {
       bracket.itemErrors.forEach(error => {
         if (error.rank === rank && error.slot === slot) {
@@ -1590,7 +1604,7 @@ export default function LootListContent({
       })
     })
     return allErrors
-  }, [bracketValidations])
+  }, [bracketValidations, copyLimits, lootItems.length, rankings])
 
   // Group ranks by brackets (matching Google Sheet structure)
   const bracket1 = Array.from({ length: 3 }, (_, i) => 50 - i) // 50-48
@@ -1688,7 +1702,7 @@ export default function LootListContent({
   }, [moveRanking, handleItemSelect, rankings, lockedPositions, bracket14Items, noBracketItems, offSpecItems, showNotification])
 
   return (
-    <ExpansionGuard serverHeading={serverHeading}>
+    <ExpansionGuard serverHeading={serverHeading} fallback={<LootListPageSkeleton />}>
       <DndContext
         sensors={dndSensors}
         onDragStart={handleDragStart}
@@ -1712,18 +1726,23 @@ export default function LootListContent({
               ) : (
                 serverHeading ?? <Heading level={1} emblem="quill">Loot Lists</Heading>
               )}
+              {/* Until the phases are in, a line the subtitle's size holds its place. */}
+              {isLoading && !hasNoRaidTiers ? (
+                <SkeletonText className="text-base mt-1 w-72 max-w-full" />
+              ) : (
               <p className="text-muted-foreground mt-1 text-base">
-                {!hasNoRaidTiers && (isLoading ? 'Loading phases...' : (() => {
+                {!hasNoRaidTiers && (() => {
                   const group = resolvedGroups.find(g => g.canonicalPhase === selectedPhase)
                   const label = group ? getPhaseGroupShortLabel(group).replace(/^P/, 'Phase ').replace(/\+P/g, '+') : `Phase ${selectedPhase}`
                   return `Rank your preferred items for ${label}${phaseTiers.length > 0 ? ` (${phaseTiers.map(t => t.name).join(', ')})` : ''}`
-                })())}
+                })()}
                 {viewingExpansionId && guildGame !== 'forever' && (
                   <span className="ml-2 px-3 py-1 bg-blue-950/50 border border-blue-600/50 text-blue-300 text-xs font-medium rounded-full">
                     Viewing Past: {getExpansionDisplayName(guildExpansions.find(e => e.expansion_id === viewingExpansionId)?.expansion_name)}
                   </span>
                 )}
               </p>
+              )}
             </div>
             <div className="flex items-center gap-2 sm:gap-3">
               {/* Expansion Selector - Dropdown */}
@@ -1872,25 +1891,7 @@ export default function LootListContent({
         )}
 
         {/* Status Banner skeleton - reserves space during loading to prevent CLS (initial load only) */}
-        {(isLoading || isContentLoading) && !hasLoadedOnce.current && (
-          <div className="px-4 sm:px-6 lg:px-8 pb-2">
-            <Card className="p-4 sm:p-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="w-10 h-10 rounded-lg" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-6 w-48" />
-                    <Skeleton className="h-4 w-56" />
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Skeleton className="h-10 w-24 rounded-[40px]" />
-                  <Skeleton className="h-10 w-32 rounded-[40px]" />
-                </div>
-              </div>
-            </Card>
-          </div>
-        )}
+        {(isLoading || isContentLoading) && !hasLoadedOnce.current && <LootListStatusBannerSkeleton />}
         {/* Status Banner - inside sticky header */}
         {!pickerMode && !loadFailed && !isLoading && !isContentLoading && selectedPhase !== null && (
           <div className="px-4 sm:px-6 lg:px-8 pb-2">
@@ -2023,12 +2024,13 @@ export default function LootListContent({
                         </Button>
                       ) : (
                         <Button
-                          onClick={handleSubmitForReview}
+                          onClick={() => { setSubmitFrom('banner'); handleSubmitForReview() }}
                           disabled={
                             !canSubmit ||
+                            isSaving ||
                             (!hasChanges && (originalStatus === 'approved' || originalStatus === 'pending'))
                           }
-                          loading={isSaving}
+                          loading={isSaving && submitFrom === 'banner'}
                         >
                           {(hasChanges && (originalStatus === 'approved' || originalStatus === 'pending')) || hasUnsubmittedChanges ? 'Resubmit for review' : 'Submit for review'}
                         </Button>
@@ -2076,9 +2078,9 @@ export default function LootListContent({
                   </div>
                 </div>
                 <Button
-                  onClick={handleSubmitForReview}
-                  disabled={!canSubmit}
-                  loading={isSaving}
+                  onClick={() => { setSubmitFrom('nudge'); handleSubmitForReview() }}
+                  disabled={!canSubmit || isSaving}
+                  loading={isSaving && submitFrom === 'nudge'}
                   className="shrink-0"
                 >
                   Resubmit for review
@@ -2169,7 +2171,9 @@ export default function LootListContent({
             {pickerView === 'loot' && <RaidLootView tierNames={activeRaidNames} />}
           </>
         ) : (isLoading || isContentLoading) && !hasLoadedOnce.current ? (
-          <LootListContentSkeleton />
+          <LoadingRegion label="Loading your loot list">
+            <LootListContentSkeleton />
+          </LoadingRegion>
         ) : loadFailed ? (
           // An empty editor here would look like an empty list and invite a save over the real one.
           <ErrorState message={LIST_LOAD_ERROR} onRetry={refreshData} variant="card" size="lg" />
@@ -2259,7 +2263,6 @@ export default function LootListContent({
             allLootItems={offSpecItems}
             disabledItems={bracket.disabledItems}
             rankings={rankings}
-            duplicateItems={duplicateItems}
             onItemSelect={handleItemSelect}
             getSlotErrors={getSlotErrors}
             ownedWowheadIds={equippedWowheadIds}
@@ -2282,7 +2285,7 @@ export default function LootListContent({
 
         {/* How to Rank Modal */}
         <Modal open={showInstructionsModal} onClose={() => setShowInstructionsModal(false)} size="lg">
-          <ModalHeader onClose={() => setShowInstructionsModal(false)}>
+          <ModalHeader emblem="loot-steps" onClose={() => setShowInstructionsModal(false)}>
             <ModalTitle>How to rank</ModalTitle>
           </ModalHeader>
           <ModalBody className="space-y-5">

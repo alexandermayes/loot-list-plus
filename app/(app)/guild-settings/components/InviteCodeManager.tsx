@@ -10,7 +10,7 @@ import { useConfirm } from '@/components/ui/confirm-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody, ModalFooter } from '@/components/ui/modal'
-import { LoadingSpinner } from '@/components/ui/loading-spinner'
+import { LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -156,7 +156,7 @@ export default function InviteCodeManager() {
       <div className="p-6 space-y-4">
         {/* Generate Modal */}
         <Modal open={showGenerateForm} onClose={() => setShowGenerateForm(false)} size="sm">
-          <ModalHeader onClose={() => setShowGenerateForm(false)}>
+          <ModalHeader emblem="key-ring" onClose={() => setShowGenerateForm(false)}>
             <ModalTitle>Generate invite code</ModalTitle>
             <ModalDescription>Create a shareable link for new members to join your guild</ModalDescription>
           </ModalHeader>
@@ -184,7 +184,7 @@ export default function InviteCodeManager() {
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button variant="outline" onClick={() => setShowGenerateForm(false)}>
+            <Button variant="outline" onClick={() => setShowGenerateForm(false)} disabled={generating}>
               Cancel
             </Button>
             <Button variant="primary" onClick={handleGenerateCode} loading={generating}>
@@ -195,7 +195,7 @@ export default function InviteCodeManager() {
 
         {/* Invite Codes List */}
         {loading ? (
-          <div className="py-8 flex justify-center"><LoadingSpinner /></div>
+          <InviteCodeRowSkeleton />
         ) : inviteCodes.filter(c => c.is_active).length === 0 ? (
           <EmptyState
             art="raven"
@@ -282,5 +282,33 @@ export default function InviteCodeManager() {
 
       {ConfirmDialog}
     </Card>
+  )
+}
+
+/**
+ * One invite code row while the list loads: the code chip, the uses and
+ * created lines, the link field with its copy button, and the remove button,
+ * at the real row's padding and heights.
+ */
+function InviteCodeRowSkeleton() {
+  return (
+    <LoadingRegion label="Loading invite codes" className="space-y-3">
+      <div className="p-4 bg-background-subtle rounded-lg border border-border">
+        <div className="flex items-start justify-between">
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-7 w-24 rounded" />
+            <div className="space-y-1">
+              <SkeletonText className="text-13 w-32" />
+              <SkeletonText className="text-13 w-56" />
+            </div>
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-9 flex-1 rounded-xl" />
+              <Skeleton className="h-10 w-10 rounded-full" />
+            </div>
+          </div>
+          <Skeleton className="h-10 w-10 rounded-full ml-4" />
+        </div>
+      </div>
+    </LoadingRegion>
   )
 }

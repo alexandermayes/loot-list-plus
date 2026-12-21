@@ -20,6 +20,8 @@ interface SkipDayModalProps {
   teamLabel?: string
   reason: string
   onReasonChange: (value: string) => void
+  /** The skip is being saved. */
+  skipping?: boolean
   onCancel: () => void
   onConfirm: () => void
 }
@@ -30,12 +32,13 @@ export function SkipDayModal({
   teamLabel,
   reason,
   onReasonChange,
+  skipping = false,
   onCancel,
   onConfirm,
 }: SkipDayModalProps) {
   return (
     <Modal open={open} onClose={onCancel} size="sm">
-      <ModalHeader onClose={onCancel}>
+      <ModalHeader emblem="nightcap-helm" onClose={onCancel}>
         <ModalTitle>Skip raid day</ModalTitle>
         {date && (
           <ModalDescription>
@@ -60,10 +63,10 @@ export function SkipDayModal({
         />
       </ModalBody>
       <ModalFooter>
-        <Button variant="outline" onClick={onCancel}>
+        <Button variant="outline" onClick={onCancel} disabled={skipping}>
           Cancel
         </Button>
-        <Button variant="primary" onClick={onConfirm}>
+        <Button variant="primary" onClick={onConfirm} loading={skipping}>
           Skip day
         </Button>
       </ModalFooter>

@@ -8,7 +8,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Add01Icon } from '@hugeicons/core-free-icons'
 import { Heading } from '@/components/ui/typography'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeletons'
+import { ManageCharactersPageSkeleton } from '@/components/ui/skeletons'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
 import { PaintedArt } from '@/components/ui/painted-art'
@@ -35,37 +35,8 @@ export default function ManageCharactersPage() {
     return characterMemberships.filter(m => m.character_id === characterId).length
   }
 
-  if (loading) {
-    return (
-      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
-        {/* Header skeleton */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="h-5 w-72 mt-1" />
-          </div>
-          <Skeleton className="h-12 w-48 rounded-[52px]" />
-        </div>
-        {/* Section label skeleton */}
-        <div>
-          <Skeleton className="h-6 w-36 mb-4 ml-2" />
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <Card key={i} className="p-5">
-                <div className="flex items-center gap-4">
-                  <Skeleton className="w-12 h-12 rounded-full" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-5 w-32" />
-                    <Skeleton className="h-4 w-24" />
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </div>
-    )
-  }
+  // Same skeleton as this route's loading.tsx
+  if (loading) return <ManageCharactersPageSkeleton />
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6">
@@ -167,7 +138,7 @@ export default function ManageCharactersPage() {
             <li>• Each character can join multiple guilds</li>
             <li>• Each character has separate loot lists per raid tier</li>
             <li>• Main characters are prioritized in character selection</li>
-            <li>• Battle.net integration for automatic character import coming soon</li>
+            <li>• Connect Battle.net in your profile to import characters and gear</li>
           </ul>
         </Card>
       )}

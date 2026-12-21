@@ -28,7 +28,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { StatusBadge, type SubmissionStatus } from '@/components/ui/status-badge'
-import { NeedPickerSkeleton } from '@/components/ui/skeletons'
+import { LoadingRegion, NeedPickerSkeleton } from '@/components/ui/skeletons'
 import { badgeVariants } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
@@ -86,7 +86,7 @@ export const NEED_PICKER_COPY = {
   duplicate: 'That need is already in your 5.',
   lookRight: 'Looks right',
   save: 'Save my 5',
-  saving: 'Saving...',
+  saving: 'Saving…',
   noCharacterTitle: 'Create a character first',
   noCharacterBody: 'You need a character in this guild before you can set your 5.',
   noCharacterAction: 'Create character',
@@ -262,7 +262,13 @@ export function NeedPicker() {
   }
   // The skeleton stands in for the title, rows and footer, so the footer is
   // absent until the list is in and the layout does not jump.
-  if (isLoading || isContentLoading) return <NeedPickerSkeleton />
+  if (isLoading || isContentLoading) {
+    return (
+      <LoadingRegion label="Loading your 5">
+        <NeedPickerSkeleton />
+      </LoadingRegion>
+    )
+  }
   // Without the raider's list the picker would show a default and invite a save over it.
   if (loadFailed) return <NeedPickerLoadError onRetry={refreshData} />
   const unsentKey = unsentNeedsKey({

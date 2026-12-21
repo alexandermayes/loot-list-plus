@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo } from 'react'
 import dynamic from 'next/dynamic'
 import ItemLink from '@/app/components/ItemLink'
 import { useGuildContext } from '@/app/contexts/GuildContext'
-import { Skeleton } from '@/components/ui/skeletons'
+import { PriorityBossSectionsSkeleton, PriorityListTabSkeleton, StatValueSkeleton } from './LootTabSkeletons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Search01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
@@ -583,49 +583,7 @@ export default function PriorityListTab() {
   }
 
   if (initialLoading) {
-    return (
-      <div className="space-y-6">
-        {/* Phase tabs skeleton */}
-        <div className="hidden sm:flex gap-2">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-9 w-24 rounded-[40px]" />
-          ))}
-        </div>
-        {/* Stats grid skeleton */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i} className="p-4">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-7 w-12 mt-1" />
-            </Card>
-          ))}
-        </div>
-        {/* Search + boss nav skeleton */}
-        <div className="hidden sm:flex gap-3">
-          <Card className="flex-shrink-0 p-3">
-            <Skeleton className="h-9 w-[160px] rounded-[52px]" />
-          </Card>
-          <Card className="flex-1 p-3">
-            <div className="flex gap-2">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-9 w-28 rounded-[40px] flex-shrink-0" />
-              ))}
-            </div>
-          </Card>
-        </div>
-        {/* Boss section skeletons */}
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="space-y-2">
-            <Skeleton className="h-12 w-full rounded-xl" />
-            <div className="space-y-1">
-              {Array.from({ length: 4 }).map((_, j) => (
-                <Skeleton key={j} className="h-11 w-full rounded-lg" />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    )
+    return <PriorityListTabSkeleton />
   }
 
   // Show message if no phases are available
@@ -701,21 +659,25 @@ export default function PriorityListTab() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <Card className="p-4">
           <p className="text-muted-foreground text-sm">Total Items</p>
-          <p className="text-2xl font-bold text-foreground">{filteredItems.length}</p>
+          {contentLoading ? <StatValueSkeleton /> : <p className="text-2xl font-bold text-foreground">{filteredItems.length}</p>}
         </Card>
         <Card className="p-4">
           <p className="text-muted-foreground text-sm">With Priorities</p>
-          <p className="text-2xl font-bold text-success">
-            {Object.keys(priorities).length}
-          </p>
+          {contentLoading ? <StatValueSkeleton /> : (
+            <p className="text-2xl font-bold text-success">
+              {Object.keys(priorities).length}
+            </p>
+          )}
         </Card>
         <Card className="p-4">
           <p className="text-muted-foreground text-sm">No Priorities</p>
-          <p className="text-2xl font-bold text-warning">
-            {filteredItems.length - Object.keys(priorities).filter(id =>
-              filteredItems.some(item => item.id === id)
-            ).length}
-          </p>
+          {contentLoading ? <StatValueSkeleton /> : (
+            <p className="text-2xl font-bold text-warning">
+              {filteredItems.length - Object.keys(priorities).filter(id =>
+                filteredItems.some(item => item.id === id)
+              ).length}
+            </p>
+          )}
         </Card>
         <Card className="p-4">
           <p className="text-muted-foreground text-sm">Guild Raiders</p>
@@ -872,18 +834,7 @@ export default function PriorityListTab() {
 
       {/* Content Loading State */}
       {contentLoading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="space-y-2">
-              <Skeleton className="h-12 w-full rounded-xl" />
-              <div className="space-y-1">
-                {Array.from({ length: 4 }).map((_, j) => (
-                  <Skeleton key={j} className="h-11 w-full rounded-lg" />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        <PriorityBossSectionsSkeleton />
       ) : (
         <>
           {/* Items by Raid Tier, then by Boss */}

@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import LootSettingsContent from './components/LootSettingsContent'
-import { LootSettingsPageSkeleton } from '@/components/ui/skeletons'
+import { LootManagementPageSkeleton } from '@/components/ui/skeletons'
 import { Heading } from '@/components/ui/typography'
 
 export default function LootSettingsPage() {
@@ -17,7 +17,7 @@ export default function LootSettingsPage() {
   )
 
   return (
-    <Suspense fallback={<LootSettingsPageSkeleton />}>
+    <Suspense fallback={<LootManagementPageSkeleton />}>
       <LootSettingsContent serverHeading={serverHeading} />
     </Suspense>
   )

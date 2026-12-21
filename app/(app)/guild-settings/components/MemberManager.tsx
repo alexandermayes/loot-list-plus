@@ -15,6 +15,8 @@ import { moveToTeam } from './team-move'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { ROLE_POSITIONS } from '@/domain/guild/roles'
 import { classTextColor } from '@/lib/class-text-color'
+import { countOf } from '@/lib/count-of'
+import { LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeleton'
 
 interface Character {
   id: string
@@ -549,7 +551,7 @@ export default function MemberManager() {
 
       <div className="p-4 pt-3 space-y-3">
       {loading ? (
-        <p className="text-muted-foreground text-center py-4">Loading members...</p>
+        <MemberRowsSkeleton />
       ) : members.length === 0 ? (
         <p className="text-muted-foreground text-center py-4">No members found</p>
       ) : filteredMembers.length === 0 ? (
@@ -810,13 +812,51 @@ export default function MemberManager() {
       )}
 
       <div className="pt-2 border-t border-border">
-        <p className="text-11 text-muted-foreground">
-          {members.length} members • {officerCount} officers • {trialCount} trials
-        </p>
+        {loading ? (
+          <SkeletonText className="text-11 w-48" />
+        ) : (
+          <p className="text-11 text-muted-foreground">
+            {countOf(members.length, 'member')} • {countOf(officerCount, 'officer')} • {countOf(trialCount, 'trial')}
+          </p>
+        )}
       </div>
       </div>
 
       {ConfirmDialog}
     </div>
+  )
+}
+
+/** Name widths for the placeholder rows, so the list reads as names, not bars. */
+const MEMBER_NAME_WIDTHS = ['w-24', 'w-32', 'w-20', 'w-28', 'w-36', 'w-24', 'w-28']
+
+/**
+ * The member list while it loads: two role sections of rows with the same
+ * padding, class icon, name and rank select as a real row, so the list does
+ * not move when members arrive.
+ */
+function MemberRowsSkeleton() {
+  const sections = [MEMBER_NAME_WIDTHS.slice(0, 2), MEMBER_NAME_WIDTHS.slice(2)]
+  return (
+    <LoadingRegion label="Loading members" className="space-y-1">
+      {sections.map((widths, si) => (
+        <div key={si}>
+          <div className="flex items-center gap-2 px-1 pt-2 pb-1">
+            <SkeletonText className="text-11 w-16" />
+            <div className="flex-1 border-t border-border/50" />
+          </div>
+          {widths.map((width, i) => (
+            <div key={i} className="flex items-center gap-2 px-2.5 py-1.5">
+              <span className="w-3 -ml-1" aria-hidden="true" />
+              <Skeleton className="w-5 h-5 rounded-full flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <SkeletonText className={`text-13 ${width}`} />
+              </div>
+              <Skeleton className="h-9 w-[130px] flex-shrink-0 rounded-pill" />
+            </div>
+          ))}
+        </div>
+      ))}
+    </LoadingRegion>
   )
 }

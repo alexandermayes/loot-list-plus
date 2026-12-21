@@ -5,11 +5,12 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/utils/supabase/client'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/ui/loading-spinner'
+import { DiscordGuildListSkeleton } from '@/app/components/DiscordGuildListSkeleton'
 import {
   Modal,
   ModalHeader,
   ModalTitle,
+  ModalDescription,
   ModalBody,
 } from '@/components/ui/modal'
 import { Input } from '@/components/ui/input'
@@ -17,7 +18,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { CreateGuildModal } from '@/app/components/CreateGuildModal'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Cancel01Icon, InformationCircleIcon } from '@hugeicons/core-free-icons'
+import { InformationCircleIcon } from '@hugeicons/core-free-icons'
 import { Card } from '@/components/ui/card'
 import { PaintedArt } from '@/components/ui/painted-art'
 import { HeadlineWord } from '@/components/ui/typography'
@@ -349,35 +350,14 @@ export default function WelcomeScreen() {
 
       {/* Join via Discord Modal */}
       <Modal open={showModal} onClose={handleCloseModal} size="default" zIndex={100}>
-        <ModalHeader onClose={handleCloseModal} showCloseButton={false} className="bg-background-elevated">
-          <div className="flex items-center justify-between w-full">
-            <div className="flex items-center gap-3">
-              <img
-                src="https://wow.zamimg.com/images/wow/icons/large/inv_shirt_guildtabard_01.jpg"
-                alt="Guild Tabard"
-                className="w-10 h-10 rounded-lg border-2 border-border/50 shadow-md"
-              />
-              <div>
-                <ModalTitle className="font-bold">Select guild</ModalTitle>
-                <p className="text-12 text-muted-foreground">Guilds linked to your Discord servers</p>
-              </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={handleCloseModal}
-              aria-label="Close"
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={24} />
-            </Button>
-          </div>
+        <ModalHeader emblem="handshake" onClose={handleCloseModal} className="bg-background-elevated">
+          <ModalTitle>Select guild</ModalTitle>
+          <ModalDescription>Guilds linked to your Discord servers</ModalDescription>
         </ModalHeader>
 
         <ModalBody>
           {discordLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <LoadingSpinner text="Loading available guilds..." />
-            </div>
+            <DiscordGuildListSkeleton />
           ) : discordError ? (
             <Alert variant="destructive" className="flex flex-col gap-4">
               <AlertDescription>{discordError}</AlertDescription>

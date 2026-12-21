@@ -41,6 +41,7 @@ interface RaidCardProps {
   isLinkingWcl: boolean
   isOpeningImport: boolean
   isOpeningRecordLoot: boolean
+  isUnskipping?: boolean
   onToggleExpanded: (raidId: string) => void
   onImport: (raid: RaidEvent, hasImportedData: boolean) => void | Promise<void>
   onRecordLoot: (raid: RaidEvent) => void | Promise<void>
@@ -91,6 +92,7 @@ function RaidCardInner(props: RaidCardProps) {
     isLinkingWcl,
     isOpeningImport,
     isOpeningRecordLoot,
+    isUnskipping,
     onToggleExpanded,
     onImport,
     onRecordLoot,
@@ -130,6 +132,7 @@ function RaidCardInner(props: RaidCardProps) {
         isLinkingWcl={isLinkingWcl}
         isOpeningImport={isOpeningImport}
         isOpeningRecordLoot={isOpeningRecordLoot}
+        isUnskipping={isUnskipping}
         onToggleExpanded={onToggleExpanded}
         onImport={onImport}
         onRecordLoot={onRecordLoot}

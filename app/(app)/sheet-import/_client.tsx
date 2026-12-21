@@ -12,11 +12,12 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeletons'
+import { SheetImportPageSkeleton } from '@/components/ui/skeletons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { ClassificationBadge } from '@/components/ui/classification-badge'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { getGuildGame, getExpansionGame, GAME_VERSION_LABELS } from '@/domain/expansion/game'
+import { countOf } from '@/lib/count-of'
 
 type Step = 'upload' | 'preview' | 'result'
 
@@ -206,21 +207,8 @@ export default function SheetImportPage() {
     reader.readAsText(file)
   }
 
-  if (guildLoading) {
-    return (
-      <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins max-w-4xl">
-        <div>
-          <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-5 w-96 mt-1" />
-        </div>
-        <Card className="p-6 space-y-4">
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-32 w-full rounded-lg" />
-        </Card>
-      </div>
-    )
-  }
+  // Same skeleton as this route's loading.tsx
+  if (guildLoading) return <SheetImportPageSkeleton />
 
   const itemsWithChanges = matchedItems.filter(
     m => Object.keys(m.updates).length > 0 || m.specCount > 0
@@ -341,7 +329,7 @@ export default function SheetImportPage() {
           )}
 
           <div className="flex gap-3">
-            <Button variant="outline" onClick={() => router.push('/guild-settings')}>
+            <Button variant="outline" onClick={() => router.push('/guild-settings')} disabled={loading}>
               Go back
             </Button>
             <Button
@@ -485,13 +473,14 @@ export default function SheetImportPage() {
           )}
 
           <div className="flex gap-3">
-            <Button variant="outline" onClick={() => setStep('upload')}>
+            <Button variant="outline" onClick={() => setStep('upload')} disabled={loading}>
               Go back
             </Button>
             <Button
               variant="primary"
               onClick={handleImport}
               loading={loading}
+              loadingText="Importing…"
               disabled={
                 (importSettings && settingsChanges.filter(c => c.enabled).length === 0) &&
                 (importItems && matchedItems.length === 0)
@@ -499,7 +488,7 @@ export default function SheetImportPage() {
             >
               Import {[
                 importSettings && settingsChanges.filter(c => c.enabled).length > 0 ? 'settings' : '',
-                importItems && matchedItems.length > 0 ? `${matchedItems.length} items` : '',
+                importItems && matchedItems.length > 0 ? countOf(matchedItems.length, 'item') : '',
               ].filter(Boolean).join(' + ')}
             </Button>
           </div>

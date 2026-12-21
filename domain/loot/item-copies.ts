@@ -117,14 +117,21 @@ export interface CopyLimitState {
   offSpecAtLimit: Set<string>
   /** Listed ids whose bucket is above its limit. */
   overLimit: Set<string>
+  /**
+   * Positions (the `position` of each listed entry) whose copy is in a bucket
+   * above its limit: every copy of the duplicate, and only those, so a token
+   * over its limit in main spec does not mark its off-spec copy (GH #594).
+   */
+  overLimitPositions: Set<string>
 }
 
 /**
  * Client view of a list's copies. `listed` has one entry per rankings cell;
- * ids that do not resolve to a catalog row are ignored.
+ * ids that do not resolve to a catalog row are ignored. `position` (the
+ * rankings key, e.g. "48-1") is optional and only feeds overLimitPositions.
  */
 export function copyLimitState(
-  listed: Iterable<{ rank: number; itemId: string }>,
+  listed: Iterable<{ rank: number; itemId: string; position?: string }>,
   catalog: readonly CopyLimitItem[],
 ): CopyLimitState {
   const byId = new Map(catalog.map(item => [item.id, item]))
@@ -136,10 +143,10 @@ export function copyLimitState(
     else idsByGroup.set(key, [item.id])
   }
 
-  const entries: { rank: number; item: CopyLimitItem }[] = []
-  for (const { rank, itemId } of listed) {
+  const entries: { rank: number; item: CopyLimitItem; position?: string }[] = []
+  for (const { rank, itemId, position } of listed) {
     const item = byId.get(itemId)
-    if (item) entries.push({ rank, item })
+    if (item) entries.push({ rank, item, position })
   }
 
   const { rules, buckets } = countBuckets(entries)
@@ -147,6 +154,7 @@ export function copyLimitState(
     mainSpecAtLimit: new Set(),
     offSpecAtLimit: new Set(),
     overLimit: new Set(),
+    overLimitPositions: new Set(),
   }
 
   for (const bucket of buckets.values()) {
@@ -162,6 +170,14 @@ export function copyLimitState(
     for (const target of targets) {
       for (const id of groupIds) target.add(id)
     }
+  }
+
+  for (const { rank, item, position } of entries) {
+    if (position === undefined) continue
+    const groupKey = copyGroupKey(item)
+    const { isToken, limit } = rules.get(groupKey)!
+    const bucket = buckets.get(bucketKey(groupKey, isToken, rank))!
+    if (bucket.count > limit) state.overLimitPositions.add(position)
   }
   return state
 }

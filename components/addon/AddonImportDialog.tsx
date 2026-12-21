@@ -82,7 +82,7 @@ export function AddonImportDialog({ open, onClose, onImportComplete }: AddonImpo
 
   return (
     <Modal open={open} onClose={handleClose} size="lg">
-      <ModalHeader onClose={handleClose}>
+      <ModalHeader emblem="mailbox" onClose={handleClose}>
         <ModalTitle>Add raid results</ModalTitle>
         <ModalDescription>
           Adds the loot and attendance the addon recorded. Pasting the same text twice does not add anything twice.
@@ -142,7 +142,7 @@ export function AddonImportDialog({ open, onClose, onImportComplete }: AddonImpo
         {!results ? (
           <>
             <Button variant="outline" onClick={handleClose}>Cancel</Button>
-            <Button variant="primary" onClick={() => processImport(importString)} loading={isLoading}>
+            <Button variant="primary" onClick={() => processImport(importString)} loading={isLoading} loadingText="Adding results…">
               Add results
             </Button>
           </>

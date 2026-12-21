@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { useConfirm } from '@/components/ui/confirm-modal'
-import { Skeleton } from '@/components/ui/skeletons'
+import { DonationsTabSkeleton, DonationsTableSkeleton, StatValueSkeleton } from './LootTabSkeletons'
 import { Text } from '@/components/ui/typography'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -270,21 +270,12 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   }
 
   if (loading && donations.length === 0 && donationsEnabled === null) {
-    return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className="p-4">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-7 w-12 mt-1" />
-            </Card>
-          ))}
-        </div>
-        <Skeleton className="h-9 w-full rounded-xl" />
-        <Skeleton className="h-64 w-full rounded-xl" />
-      </div>
-    )
+    return <DonationsTabSkeleton />
   }
+
+  // A first page still on its way: the list and its counts are not known yet,
+  // so they are bones, never "No donations logged yet".
+  const awaitingRows = loading && donations.length === 0
 
   if (donationsEnabled === false) {
     return (
@@ -309,15 +300,15 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
         <Card className="p-4">
           <Text size="sm" color="muted">Total donations</Text>
-          <p className="text-2xl font-bold text-foreground tabular-nums">{total}</p>
+          {awaitingRows ? <StatValueSkeleton /> : <p className="text-2xl font-bold text-foreground tabular-nums">{total}</p>}
         </Card>
         <Card className="p-4">
           <Text size="sm" color="muted">Points in view</Text>
-          <p className="text-2xl font-bold text-accent tabular-nums">{formatPoints(totalPoints)}</p>
+          {awaitingRows ? <StatValueSkeleton /> : <p className="text-2xl font-bold text-accent tabular-nums">{formatPoints(totalPoints)}</p>}
         </Card>
         <Card className="p-4 col-span-2 sm:col-span-1">
           <Text size="sm" color="muted">This week</Text>
-          <p className="text-2xl font-bold text-foreground tabular-nums">{thisWeekCount}</p>
+          {awaitingRows ? <StatValueSkeleton /> : <p className="text-2xl font-bold text-foreground tabular-nums">{thisWeekCount}</p>}
         </Card>
       </div>
 
@@ -380,7 +371,9 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
       </Card>
 
       {/* Table */}
-      {loadFailed ? (
+      {awaitingRows ? (
+        <DonationsTableSkeleton />
+      ) : loadFailed ? (
         <ErrorState message="Couldn’t load donations. Check your connection and try again." onRetry={() => { fetchSettings(); fetchDonations(0, false) }} variant="card" />
       ) : donations.length === 0 ? (
         <EmptyState

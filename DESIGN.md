@@ -353,14 +353,60 @@ the button it wraps.
 Do not dim status text with an opacity modifier in light mode (`text-warning/70`): it drops back
 under 4.5:1.
 
-**Skeleton counts are coupled, not independent.** `components/ui/skeletons.tsx`'s placeholder
-counts track the real layouts they stand in for; a skeleton's count drifts when the screen it
-precedes changes shape, and needs updating alongside it.
+### Loading
+
+Loading should feel fast and stay still: a short wait shows nothing, a longer one shows the shape
+of what is coming, and nothing moves when it arrives. There is one primitive for each kind of wait.
+
+| Primitive | Use it when | Source |
+|---|---|---|
+| `Skeleton`, `SkeletonText` | The layout is known: a page, a table, rows, a card | `components/ui/skeleton.tsx` |
+| `LoadingRegion` | Wrapping any loading screen or region, so screen readers hear what is loading | `components/ui/skeleton.tsx` |
+| `Button` `loading` | Someone clicked to save, send, award or delete | `components/ui/button.tsx` |
+| `Spinner` | A small action with no button to hold it, such as a refresh icon | `components/ui/loading-spinner.tsx` |
+| `LoadingSpinner` | The shape is unknown, such as search results from Blizzard | `components/ui/loading-spinner.tsx` |
+
+**The bone.** A `Skeleton` is a shape the size of what replaces it, filled with `--foreground` at 8%, so it reads the same on the page, the sidebar and a card in both themes. Every bone on a
+screen shares one light sweep, because the `.skeleton` gradient in `app/globals.css` is fixed to
+the viewport, so a page shines as one surface instead of forty boxes blinking out of step. Bones
+wait 150ms and then fade in over 200ms (`animate-loading-in`), so a load that finishes quickly
+never flashes a placeholder. With reduced motion the sweep stops and only the fade is left.
+`SkeletonText` draws lines of text: each line is exactly one line box of the text size set on it
+(`<SkeletonText className="text-sm" />`), so the words land where the bone was.
+
+**Pages.** Every route has its own `loading.tsx`, shaped like its page; `__tests__/loading-routes.test.ts`
+fails when a page has none (pages that only redirect are exempt). The route's `loading.tsx` and
+the page's own loading branch render the same `<Name>PageSkeleton` from
+`components/ui/skeletons.tsx`, so the screen never swaps one placeholder for another. Where the
+page title is fixed text, the skeleton shows the real `Heading` and its emblem rather than a bone,
+so the title is there at once and never moves. The root of every page skeleton is a
+`LoadingRegion` whose label names the page ("Loading attendance").
+
+**Counts are coupled.** A skeleton's counts, padding and radii track the real layout it stands in
+for. When a screen changes shape, its skeleton changes with it; `components/ui/__tests__/skeletons.test.tsx`
+pins the counts that matter.
+
+**Busy buttons.** `loading` disables the button, marks it `aria-busy`, keeps its colour (a busy
+primary button stays primary, it does not turn grey) and keeps its width, swapping the label for a
+spinner while the label stays readable to screen readers. `loadingText` puts words beside the
+spinner, only for a wait worth naming ("Importing raids…"). Only the button that started the
+action is busy; Cancel and the rest are `disabled`. One click still makes one request.
+
+**Spinners.** `Spinner` is a thin ring with one rounded arc in the current text colour, turning
+every 750ms (`animate-spinner`). With reduced motion it turns at half speed rather than freezing,
+because a frozen spinner reads as a hang. `LoadingSpinner` centres one with an optional line,
+announces itself, and waits 150ms like a bone.
+
+**Words.** In-progress words use the ellipsis character and a specific verb: "Saving…",
+"Removing award…". Never three dots, and never "Loading..." as the whole loading state.
+
+**Failed is not empty.** A load that fails gets `ErrorState` with a retry. It never leaves a
+skeleton on screen and never falls through to "none yet".
 
 ### Painted art
 
 Painted art brings the getlootlist.com look into the app. There are two kinds, and they do not mix:
-**objects mark pages, characters mark moments.** Everything wears the LootList+ emblem or none, never
+**objects mark pages and dialogs, characters mark moments.** Everything wears the LootList+ emblem or none, never
 Horde or Alliance colours.
 
 **Page emblems** (`components/ui/page-emblem.tsx`). One small painted object in front of a page
@@ -370,6 +416,14 @@ title: a bell for Attendance, a cup for Loot Rankings. Set it with the `emblem` 
 - Every page has its own. A new page gets a new object, not a borrowed one.
 - Pages with their own picture already (Updates, Help, a profile's avatar, an expansion's logo) take
   none. Where a page also has a server-rendered heading in `page.tsx`, set the same emblem there.
+
+**Dialog emblems** (`components/ui/dialog-emblem.tsx`). The same kind of object beside a dialog's
+title: a loot sack for Record loot, a helmet in a nightcap for Skip raid day. Set it with the
+`emblem` prop on `ModalHeader` (40px, 48px from `sm`).
+
+- Work dialogs get an object, never a scene: the form is what people came for.
+- Every dialog has its own, and none is shared with a page.
+- Dialogs that delete, reset, leave or remove have none.
 
 **Scenes** (`PaintedArt` and `ArtStage`, `components/ui/painted-art.tsx`). All eight original races,
 a few animals and a few objects, acting out what just happened: a troll runs off with a sent list, a
@@ -427,8 +481,9 @@ something that happens once and is worth stopping for. Anything routine keeps it
   named tokens, never a hand-typed hex at the call site.
 - **Monospace is reserved.** `font-mono` is for type-to-confirm targets and invite codes only,
   not a stylistic choice elsewhere in the app.
-- **`animate-pulse` is a skeleton-only signal.** Reusing it elsewhere overloads the "this is
-  loading" cue it exists to give.
+- **Loading goes through the primitives.** No `animate-pulse`, no `animate-spin`, no hand-built
+  grey placeholder boxes, no `{saving ? 'Saving...' : 'Save'}` button labels. Use `Skeleton`,
+  `Button` `loading` and `Spinner`; `__tests__/loading-states.test.ts` fails on the old patterns.
 - **`.tabular-nums` on numeric columns.** Scores, rankings and attendance figures line up only
   when the class is applied explicitly; a bare `td`/`th` gets tabular alignment but not the
   Figtree face.

@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ErrorState } from '@/components/ui/error-state'
-import { RaidMemberListSkeleton } from '@/components/ui/skeletons'
+import { LoadingRegion, RaidMemberListSkeleton } from '@/components/ui/skeletons'
 import ItemLink from '@/app/components/ItemLink'
 import { getCellState, getCellStyle, type CellState } from './cell-state'
 import type {
@@ -164,7 +164,11 @@ export function RaidMemberList({
 
   // Raiders would look unmarked here, and a click on one could not be saved yet.
   if (!attendanceMap) {
-    return <RaidMemberListSkeleton raiders={members.length} others={otherMembers.length} />
+    return (
+      <LoadingRegion label="Loading attendance">
+        <RaidMemberListSkeleton raiders={members.length} others={otherMembers.length} />
+      </LoadingRegion>
+    )
   }
 
   if (noMembers && noUnlinked) {

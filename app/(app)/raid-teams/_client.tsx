@@ -15,7 +15,7 @@ import { Heading, Text } from '@/components/ui/typography'
 import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody, ModalFooter } from '@/components/ui/modal'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeletons'
+import { RaidTeamsPageSkeleton, Skeleton } from '@/components/ui/skeletons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Delete02Icon, PencilEdit01Icon, UserAdd01Icon, Calendar01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import type { RaidTeam, RaidDaysOverride } from '@/domain/raid-team/types'
@@ -23,6 +23,7 @@ import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/error-state'
 import { classTextColor } from '@/lib/class-text-color'
+import { countOf } from '@/lib/count-of'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -440,18 +441,8 @@ export default function RaidTeamsPage() {
     )
   }
 
-  if (guildLoading || loading) {
-    return (
-      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-4 w-72" />
-        <div className="space-y-3">
-          <Skeleton className="h-20 w-full rounded-xl" />
-          <Skeleton className="h-20 w-full rounded-xl" />
-        </div>
-      </div>
-    )
-  }
+  // Same skeleton as this route's loading.tsx
+  if (guildLoading || loading) return <RaidTeamsPageSkeleton />
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6">
@@ -488,7 +479,7 @@ export default function RaidTeamsPage() {
                   <div className="flex items-center gap-3">
                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: team.color_hex }} />
                     <Text size="md" className="font-semibold">{team.name}</Text>
-                    {members && <Text size="sm" color="muted">{members.length} members</Text>}
+                    {members && <Text size="sm" color="muted">{countOf(members.length, 'member')}</Text>}
                     <Text size="sm" color="muted">· {teamScheduleLabel(team)}</Text>
                     {team.is_default && (
                       <Badge variant="secondary" className="text-accent bg-accent/10 border-accent/20">Default</Badge>
@@ -566,7 +557,7 @@ export default function RaidTeamsPage() {
 
       {/* Create Team Modal */}
       <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)} size="sm">
-        <ModalHeader onClose={() => setShowCreateModal(false)}>
+        <ModalHeader emblem="pennant" onClose={() => setShowCreateModal(false)}>
           <ModalTitle>Create raid team</ModalTitle>
         </ModalHeader>
         <ModalBody>
@@ -629,7 +620,7 @@ export default function RaidTeamsPage() {
 
       {/* Edit Team Modal */}
       <Modal open={!!editingTeam} onClose={() => setEditingTeam(null)} size="default">
-        <ModalHeader onClose={() => setEditingTeam(null)}>
+        <ModalHeader emblem="pennant" onClose={() => setEditingTeam(null)}>
           <ModalTitle>Edit team</ModalTitle>
           <ModalDescription>Change the name, color, or raid days for this team</ModalDescription>
         </ModalHeader>
@@ -736,7 +727,7 @@ export default function RaidTeamsPage() {
 
       {/* Add Members Modal */}
       <Modal open={!!addingToTeam} onClose={() => setAddingToTeam(null)} size="default">
-        <ModalHeader onClose={() => setAddingToTeam(null)}>
+        <ModalHeader emblem="peg-board" onClose={() => setAddingToTeam(null)}>
           <ModalTitle>Manage roster: {addingToTeam?.name}</ModalTitle>
         </ModalHeader>
         <ModalBody>
@@ -791,7 +782,7 @@ export default function RaidTeamsPage() {
 
       {/* Reassign Events Modal */}
       <Modal open={!!reassignModal} onClose={() => { setReassignModal(null); setReassignDays(new Set()) }} size="sm">
-        <ModalHeader onClose={() => { setReassignModal(null); setReassignDays(new Set()) }}>
+        <ModalHeader emblem="hourglass" onClose={() => { setReassignModal(null); setReassignDays(new Set()) }}>
           <ModalTitle>Assign events to {reassignModal?.name}</ModalTitle>
         </ModalHeader>
         <ModalBody>

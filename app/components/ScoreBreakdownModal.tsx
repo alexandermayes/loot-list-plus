@@ -58,7 +58,7 @@ export default function ScoreBreakdownModal({ open, onClose, guildSettings }: Sc
 
   return (
     <Modal open={open} onClose={onClose} size="lg">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="scales" onClose={onClose}>
         <ModalTitle>How loot scores work</ModalTitle>
         <ModalDescription>How the points add up</ModalDescription>
       </ModalHeader>

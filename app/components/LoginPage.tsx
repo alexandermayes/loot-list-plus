@@ -236,7 +236,7 @@ export default function LoginPage({ nextParam = null, isAuthenticated = false, a
               </p>
               {joinSuccess ? (
                 <div className="mt-4 flex justify-center">
-                  <LoadingSpinner text="Opening your guild..." />
+                  <LoadingSpinner text="Opening your guild…" />
                 </div>
               ) : !user && (
                 <p className="mt-3 text-14 text-foreground-secondary text-pretty">

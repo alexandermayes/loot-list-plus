@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useGuildContext } from '@/app/contexts/GuildContext'
-import { Skeleton } from '@/components/ui/skeletons'
+import { AuditLogContentSkeleton, AuditLogPageSkeleton } from '@/components/ui/skeletons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Button } from '@/components/ui/button'
@@ -539,37 +539,6 @@ function DateGroupHeader({ label }: { label: string }) {
   )
 }
 
-function LoadingSkeleton() {
-  return (
-    <Card className="overflow-hidden">
-      {/* Skeleton stats */}
-      <div className="flex gap-4 p-5 border-b border-border">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3 flex-1">
-            <Skeleton className="w-9 h-9 rounded-lg" />
-            <div className="space-y-1.5">
-              <Skeleton className="h-5 w-10" />
-              <Skeleton className="h-3 w-16" />
-            </div>
-          </div>
-        ))}
-      </div>
-      {/* Skeleton entries */}
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 px-5 py-3.5 border-b border-border last:border-0">
-          <Skeleton className="w-8 h-8 rounded-lg" />
-          <div className="flex-1 space-y-1.5">
-            <Skeleton className="h-4 w-64" />
-            <Skeleton className="h-3 w-32" />
-          </div>
-          <Skeleton className="h-5 w-16 rounded-full" />
-          <Skeleton className="h-3 w-12" />
-        </div>
-      ))}
-    </Card>
-  )
-}
-
 // --- Filters ---
 
 const TABLE_OPTIONS = [
@@ -596,7 +565,7 @@ const PAGE_SIZE = 30
 const AUDIT_LOAD_ERROR = "Couldn't load the audit log. Check your connection and try again."
 
 export default function AuditLogPage() {
-  const { activeGuild, hasPermission } = useGuildContext()
+  const { activeGuild, hasPermission, loading: guildLoading } = useGuildContext()
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
@@ -692,6 +661,9 @@ export default function AuditLogPage() {
   // Stats from current page
   const stats = useMemo(() => computeStats(logs), [logs])
 
+  // Until the guild is in, permissions read false: show the page's shape, not "Officers only"
+  if (guildLoading) return <AuditLogPageSkeleton />
+
   if (!hasPermission('view_audit_log') || !hasFeature(activeGuild, 'audit_log')) {
     return (
       <div className="p-8">
@@ -762,7 +734,7 @@ export default function AuditLogPage() {
       </div>
 
       {loading ? (
-        <LoadingSkeleton />
+        <AuditLogContentSkeleton label="Loading the audit log" />
       ) : loadFailed ? (
         <ErrorState message={AUDIT_LOAD_ERROR} onRetry={fetchLogs} size="lg" />
       ) : logs.length === 0 ? (

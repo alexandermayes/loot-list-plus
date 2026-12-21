@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody } from '@/components/ui/modal'
 import { Select } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
-import { Skeleton } from '@/components/ui/skeletons'
+import { LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeletons'
 import { Text } from '@/components/ui/typography'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
@@ -137,17 +137,17 @@ export default function PlayerLootModal({
 
   return (
     <Modal open={open} onClose={onClose} size="default">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="backpack" onClose={onClose}>
         <ModalTitle>
           <span style={{ color: classTextColor(classColor) }}>{characterName}</span>
           {"'s loot"}
         </ModalTitle>
         {/* After a failed load there is nothing to count, and 0 would be a claim. */}
-        {!loadFailed && (
+        {loading ? (
+          <SkeletonText className="text-13 mt-1 w-40" />
+        ) : !loadFailed && (
           <ModalDescription>
-            {loading
-              ? 'Loading awards...'
-              : `${entries.length} item${entries.length === 1 ? '' : 's'} received${phaseFilter === 'all' ? ' across all phases' : ''}`}
+            {`${entries.length} item${entries.length === 1 ? '' : 's'} received${phaseFilter === 'all' ? ' across all phases' : ''}`}
           </ModalDescription>
         )}
       </ModalHeader>
@@ -173,11 +173,27 @@ export default function PlayerLootModal({
         </div>
 
         {loading ? (
-          <div className="space-y-3">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-10 w-full rounded-lg" />
-            ))}
-          </div>
+          <LoadingRegion label="Loading awards">
+            {/* One raid group: its name and count, then award rows like the real ones */}
+            <div className="flex items-center justify-between mb-2">
+              <SkeletonText className="text-sm w-32" />
+              <SkeletonText className="text-xs w-12" />
+            </div>
+            <div className="rounded-xl border border-border divide-y divide-border overflow-hidden">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex h-[18px] items-center gap-1">
+                      <Skeleton className="h-[18px] w-[18px] shrink-0 rounded-sm" />
+                      <Skeleton className="h-3 w-40" />
+                    </div>
+                    <SkeletonText className="text-11 w-24" />
+                  </div>
+                  <SkeletonText className="text-11 w-20 shrink-0" />
+                </div>
+              ))}
+            </div>
+          </LoadingRegion>
         ) : loadFailed ? (
           <div role="alert">
             <ErrorState

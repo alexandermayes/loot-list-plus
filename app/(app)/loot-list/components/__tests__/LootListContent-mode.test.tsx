@@ -180,7 +180,7 @@ describe('LootListContent picker switch (D-12)', () => {
     ['nothing before the first edit', null, false, 'draft', null],
     ['a waiting edit', null, true, 'draft', 'Not saved yet'],
     ['a newer edit than the last save', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, true, 'draft', 'Not saved yet'],
-    ['a save on its way', { state: 'saving' }, true, 'draft', 'Saving...'],
+    ['a save on its way', { state: 'saving' }, true, 'draft', 'Saving…'],
     ['a saved draft', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, false, 'draft', /^Draft saved .*41/],
     ['nothing once the edit that failed is undone', { state: 'failed' }, false, 'draft', null],
     ['a saved edit to a sent-back list', { state: 'saved', at: new Date(2026, 11, 16, 21, 41) }, false, 'rejected', /^Saved .*41/],
@@ -266,5 +266,34 @@ describe('LootListContent won items', () => {
     ranked({})
     expect(screen.getAllByText('Onyxia').length).toBeGreaterThan(0)
     expect(screen.queryByText(/^Won/)).not.toBeInTheDocument()
+  })
+})
+
+describe('LootListContent duplicate copies (GH #594)', () => {
+  const MESSAGE = 'Listed too many times. Remove one copy'
+  const listWith = (rankings: Record<string, string>, lootItems: unknown[] = [
+    { id: 'helm', name: 'Test Helm', boss_name: 'Onyxia', item_slot: 'Head', wowhead_id: 1, classification: 'Unlimited' },
+    { id: 'cloak', name: 'Test Cloak', boss_name: 'Onyxia', item_slot: 'Back', wowhead_id: 2, classification: 'Unlimited' },
+  ]) => {
+    setLootList(null)
+    Object.assign(hoisted.lootList.current, { lootItems, rankings, originalStatus: 'draft' })
+    render(<LootListContent />)
+  }
+
+  it('marks both copies of an item listed twice, in the table and on the phone card, and names it', () => {
+    listWith({ '45-1': 'helm', '30-2': 'helm', '44-1': 'cloak' })
+    // Two copies, each drawn once in the table and once on the phone card.
+    expect(screen.getAllByText(MESSAGE)).toHaveLength(4)
+    expect(screen.getByText(/On your list too many times: Test Helm\./)).toBeInTheDocument()
+  })
+
+  it('marks nothing when every item is listed once', () => {
+    listWith({ '45-1': 'helm', '44-1': 'cloak' })
+    expect(screen.queryByText(MESSAGE)).toBeNull()
+  })
+
+  it('marks nothing while the item catalog has not loaded', () => {
+    listWith({ '45-1': 'helm', '30-2': 'helm' }, [])
+    expect(screen.queryByText(MESSAGE)).toBeNull()
   })
 })

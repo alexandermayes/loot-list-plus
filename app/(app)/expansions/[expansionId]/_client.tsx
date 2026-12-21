@@ -21,7 +21,8 @@ import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useConfirm } from '@/components/ui/confirm-modal'
-import { Skeleton } from '@/components/ui/skeletons'
+import { ExpansionPageSkeleton } from '@/components/ui/skeletons'
+import { Spinner } from '@/components/ui/loading-spinner'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
 
@@ -288,6 +289,8 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
   const [raidTiers, setRaidTiers] = useState<RaidTier[]>([])
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState<string | null>(null)
+  // The merge group whose unmerge is saving, so only its button spins
+  const [unmergingGroup, setUnmergingGroup] = useState<number | null>(null)
   const [phaseDeadlines, setPhaseDeadlines] = useState<Record<number, string | null>>({})
   const [phaseDeadlineInputs, setPhaseDeadlineInputs] = useState<Record<number, string>>({})
   const [currentPhase, setCurrentPhase] = useState<number | null>(null)
@@ -766,48 +769,8 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
     })
   }
 
-  if (loading || guildLoading) {
-    return (
-      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
-        {/* Back button skeleton */}
-        <Skeleton className="h-10 w-20 rounded-lg" />
-        {/* Expansion header skeleton */}
-        <Card className="p-6">
-          <div className="flex items-start gap-4">
-            <Skeleton className="w-16 h-16 rounded-lg flex-shrink-0" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-7 w-48" />
-              <Skeleton className="h-4 w-64" />
-              <div className="flex gap-4 mt-2">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-            </div>
-          </div>
-        </Card>
-        {/* Phase cards skeleton */}
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Card key={i} className="p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-6 w-24" />
-              <Skeleton className="h-6 w-16 rounded-full" />
-            </div>
-            <div className="space-y-3">
-              {Array.from({ length: 2 }).map((_, j) => (
-                <div key={j} className="flex items-center justify-between py-2">
-                  <div className="flex items-center gap-3">
-                    <Skeleton className="w-8 h-8 rounded" />
-                    <Skeleton className="h-5 w-40" />
-                  </div>
-                  <Skeleton className="h-8 w-16 rounded-full" />
-                </div>
-              ))}
-            </div>
-          </Card>
-        ))}
-      </div>
-    )
-  }
+  // Same skeleton as this route's loading.tsx
+  if (loading || guildLoading) return <ExpansionPageSkeleton />
 
   if (!expansion) {
     return (
@@ -981,18 +944,30 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
                             </span>
                           </span>
                         ))}
-                        {merged && (
-                          <button
-                            onClick={() => handleUnmergeGroup(group.phases)}
-                            disabled={updating === 'merge'}
-                            className="ml-1.5 p-0.5 text-accent/50 hover:text-accent transition-colors disabled:opacity-50"
-                            title="Unmerge these phases"
-                          >
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M18 6L6 18M6 6l12 12" />
-                            </svg>
-                          </button>
-                        )}
+                        {merged && (() => {
+                          const isUnmerging = updating === 'merge' && unmergingGroup === group.canonicalPhase
+                          return (
+                            <button
+                              onClick={() => {
+                                setUnmergingGroup(group.canonicalPhase)
+                                handleUnmergeGroup(group.phases).finally(() => setUnmergingGroup(null))
+                              }}
+                              disabled={updating === 'merge'}
+                              aria-busy={isUnmerging || undefined}
+                              className="ml-1.5 p-0.5 text-accent/50 hover:text-accent transition-colors disabled:opacity-50 aria-busy:opacity-100 aria-busy:text-accent"
+                              title="Unmerge these phases"
+                              aria-label="Unmerge these phases"
+                            >
+                              {isUnmerging ? (
+                                <Spinner size="sm" />
+                              ) : (
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M18 6L6 18M6 6l12 12" />
+                                </svg>
+                              )}
+                            </button>
+                          )
+                        })()}
                       </div>
                     )
                   })}
@@ -1093,6 +1068,7 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
                       setNewGroupSelection(new Set())
                       setMergeError(null)
                     }}
+                    disabled={updating === 'merge'}
                   >
                     Cancel
                   </Button>

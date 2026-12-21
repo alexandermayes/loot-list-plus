@@ -32,13 +32,13 @@ import { Spinner } from "@/components/ui/loading-spinner"
  * - icon: Square icon button (40px)
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-fast active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-fast active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none aria-busy:disabled:opacity-100 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         // Primary: Main CTA button - inverts between light/dark mode
         primary:
-          "bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:shadow-md disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none",
+          "bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:shadow-md disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none aria-busy:disabled:bg-primary aria-busy:disabled:text-primary-foreground aria-busy:disabled:shadow-sm",
 
         // Primary Outline: Bordered primary for secondary emphasis
         "primary-outline":
@@ -86,7 +86,7 @@ const buttonVariants = cva(
 
         // Default (legacy support - maps to primary)
         default:
-          "bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:shadow-md disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none",
+          "bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:shadow-md disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none aria-busy:disabled:bg-primary aria-busy:disabled:text-primary-foreground aria-busy:disabled:shadow-sm",
       },
       size: {
         // Small: Compact buttons, nav items
@@ -113,31 +113,50 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean
-  /** Shows a spinner and disables the button */
+  /**
+   * The action is running. The button disables itself, keeps its colour and
+   * its width, and swaps its label for a spinner; screen readers still hear
+   * the label, with the button marked busy.
+   */
   loading?: boolean
-  /** Text to show while loading (replaces children) */
+  /**
+   * Words to show beside the spinner while loading, for a wait long enough
+   * to name ("Importing 40 raids…"). Without it the spinner takes the
+   * label's place and the button does not change size.
+   */
   loadingText?: string
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, loading = false, loadingText, children, disabled, ...props }, ref) => {
     const Comp = asChild ? Slot : "button"
-
-    // Determine spinner size based on button size
-    const spinnerSize = size === 'sm' ? 'sm' : size === 'lg' ? 'lg' : 'default'
+    // Slot needs its one child untouched, so a link styled as a button only
+    // takes the busy state, not the spinner.
+    const showSpinner = loading && !asChild
 
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={cn(showSpinner && "relative", buttonVariants({ variant, size, className }))}
         ref={ref}
         disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        data-loading={loading ? "" : undefined}
         {...props}
       >
-        {loading ? (
-          <>
-            <Spinner size={spinnerSize} className="shrink-0" />
-            {loadingText || children}
-          </>
+        {showSpinner ? (
+          loadingText ? (
+            <>
+              <Spinner className="animate-fade-in" />
+              {loadingText}
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-[inherit] opacity-0">{children}</span>
+              <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
+                <Spinner className="animate-fade-in" />
+              </span>
+            </>
+          )
         ) : (
           children
         )}

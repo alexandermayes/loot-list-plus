@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 
 import { getAttendanceWindowStart } from '@/domain/scoring'
 import { parseDate, toDateString } from '@/utils/date'
@@ -65,8 +65,16 @@ const tables: Record<string, Row | Row[]> = {
   ],
 }
 
+const db = vi.hoisted(() => ({
+  /** Each read of the raider's team waits for this. */
+  teamRead: Promise.resolve() as Promise<void>,
+  teamReadFails: false,
+  /** How often the raider's marks were read: once for each time the page was scored. */
+  timesScored: 0,
+}))
 vi.mock('@/utils/supabase/client', () => {
   function from(table: string) {
+    if (table === 'attendance_records') db.timesScored++
     let rows: unknown = tables[table] ?? []
     const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
     const chain: Record<string, unknown> = {}
@@ -75,7 +83,9 @@ vi.mock('@/utils/supabase/client', () => {
     chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
     chain.in = (column: string, values: unknown[]) => { filter(row => !(column in row) || values.includes(row[column])); return chain }
     chain.or = (either: string) => { if (table === 'raid_events') filter(row => either.includes(`raid_team_id.eq.${row.raid_team_id},`)); return chain }
-    chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows, error: null, count: 0 }).then(resolve)
+    const isTeamRead = table === 'raid_team_members'
+    const answer = () => isTeamRead && db.teamReadFails ? { data: null, error: { message: 'boom' } } : { data: rows, error: null, count: 0 }
+    chain.then = (resolve: (value: unknown) => unknown) => (isTeamRead ? db.teamRead : Promise.resolve()).then(answer).then(resolve)
     return chain
   }
   const client = { from, rpc: async () => ({ data: [], error: null }) }
@@ -89,7 +99,11 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   guild.subscription_tier = 'pro'
+  db.teamRead = Promise.resolve()
+  db.teamReadFails = false
+  db.timesScored = 0
 })
 
 describe('Attendance on Overview', () => {
@@ -103,8 +117,6 @@ describe('Attendance on Overview', () => {
     tables.raid_team_members = teams
     render(<DashboardContent />)
     await screen.findByText('Missed raids', undefined, { timeout: 5000 })
-    // Teams load after the first pass, so let the page settle on its last answer.
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
     const card = screen.getByText('Missed raids').closest('.p-5')!
     expect(card.textContent).toContain(credit)
     const listed = missed.map(([days, label]) => `${day(days)}${label}`)
@@ -131,7 +143,6 @@ describe('Attendance on Overview', () => {
     try {
       render(<DashboardContent />)
       await screen.findByText('Missed raids', undefined, { timeout: 5000 })
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
       expect(screen.getByText('Missed raids').closest('.p-5')!.textContent).toContain(credit)
     } finally {
       Object.assign(tables, before)
@@ -167,7 +178,6 @@ describe('Attendance on Overview', () => {
     try {
       render(<DashboardContent />)
       await screen.findByText(/Standing \d+: attendance/, undefined, { timeout: 5000 })
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
       expect(screen.getByText(/Standing \d+: attendance/).textContent).toContain('attendance 8 of 12')
     } finally {
       Object.assign(tables, before)
@@ -179,8 +189,44 @@ describe('Attendance on Overview', () => {
     tables.raid_team_members = [{ guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'red' }]
     render(<DashboardContent />)
     await screen.findByText('Missed raids', undefined, { timeout: 5000 })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
     const card = screen.getByText('Missed raids').closest('.p-5')!
     expect(card.textContent).toContain('50%2 of 4 raids')
+  }, 10_000)
+
+  const onRed = { guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'red', raid_teams: { id: 'red', name: 'Red' } }
+  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+
+  it("shows no attendance until the raider's team is known", async () => {
+    tables.raid_team_members = [onRed]
+    let teamArrives = () => {}
+    db.teamRead = new Promise(resolve => { teamArrives = resolve })
+    const { container } = render(<DashboardContent />)
+    await settle()
+    expect(container.textContent).not.toMatch(/\d+ of \d+ raids/)
+    teamArrives()
+    await screen.findByText('Missed raids', undefined, { timeout: 5000 })
+    expect(container.textContent).toContain('50%2 of 4 raids')
+  }, 10_000)
+
+  // A second load could finish first and leave the first one's score on the page.
+  it.each([
+    ['on a team', 'pro', [onRed]],
+    ['on no team', 'pro', []],
+    ['in a Free guild', 'free', [onRed]],
+  ])('scores a raider %s once', async (_name, tier, teams) => {
+    guild.subscription_tier = tier
+    tables.raid_team_members = teams
+    render(<DashboardContent />)
+    await screen.findByText('Missed raids', undefined, { timeout: 5000 })
+    await settle()
+    expect(db.timesScored).toBe(1)
+  }, 10_000)
+
+  it("still loads when the raider's team can't be read", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    db.teamReadFails = true
+    const { container } = render(<DashboardContent />)
+    await waitFor(() => expect(container.textContent).toMatch(/\d+ of \d+ raids/), { timeout: 5000 })
+    expect(screen.queryByText('Missed raids')).not.toBeInTheDocument()
   }, 10_000)
 })
