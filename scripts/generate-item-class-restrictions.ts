@@ -108,7 +108,7 @@ function collectRestrictions(raids: RaidLike[], packageItems: Map<number, Packag
 function collectForeverRestrictions(seen: ReadonlySet<number>): Restriction[] {
   const locked = allForeverItemRows()
     .filter(row => row.classes.length > 0 && !EXCLUDED_SLOTS.has(row.slot) && !seen.has(row.wowheadId))
-    .map(row => [row.wowheadId, { id: row.wowheadId, name: row.name, classes: [...row.classes] }] as const)
+    .map((row): [number, Restriction] => [row.wowheadId, { id: row.wowheadId, name: row.name, classes: [...row.classes] }])
   return [...new Map(locked).values()]
 }
 
