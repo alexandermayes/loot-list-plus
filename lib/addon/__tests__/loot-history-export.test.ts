@@ -13,8 +13,8 @@ function award(overrides: Row = {}): Row {
     guild_id: GUILD,
     awarded_date: '2026-12-19',
     created_at: '2026-12-19T21:30:00+00:00',
+    character_id: null,
     character_name: 'Jaina',
-    characters: { name: 'Jaina' },
     loot_items: item,
     ...overrides,
   }
@@ -24,11 +24,11 @@ describe('buildAddonHistory', () => {
   it('reads only this guild, the last 35 days, newest first, at most 300 rows', async () => {
     const db = makeFakeQueryDb({
       loot_history: [
-        award({ awarded_date: '2026-12-10', created_at: '2026-12-10T22:00:00Z', character_name: 'Older', characters: { name: 'Older' } }),
+        award({ awarded_date: '2026-12-10', created_at: '2026-12-10T22:00:00Z', character_name: 'Older' }),
         award(),
-        award({ guild_id: 'g2', character_name: 'Other guild', characters: { name: 'Other guild' } }),
-        award({ awarded_date: '2026-11-14', created_at: '2026-11-14T22:00:00Z', character_name: 'Too old', characters: { name: 'Too old' } }),
-        award({ awarded_date: '2026-11-15', created_at: '2026-11-15T22:00:00Z', character_name: 'Edge', characters: { name: 'Edge' } }),
+        award({ guild_id: 'g2', character_name: 'Other guild' }),
+        award({ awarded_date: '2026-11-14', created_at: '2026-11-14T22:00:00Z', character_name: 'Too old' }),
+        award({ awarded_date: '2026-11-15', created_at: '2026-11-15T22:00:00Z', character_name: 'Edge' }),
       ],
     })
     const history = await buildAddonHistory(db.client, GUILD, NOW)
@@ -47,7 +47,7 @@ describe('buildAddonHistory', () => {
   })
 
   it('stops at 300 entries', async () => {
-    const rows = Array.from({ length: 320 }, (_, i) => award({ character_name: `Raider${i}`, characters: { name: `Raider${i}` } }))
+    const rows = Array.from({ length: 320 }, (_, i) => award({ character_name: `Raider${i}` }))
     const db = makeFakeQueryDb({ loot_history: rows })
     expect(await buildAddonHistory(db.client, GUILD, NOW)).toHaveLength(300)
   })
@@ -68,19 +68,39 @@ describe('buildAddonHistory', () => {
   it('uses the character row name, then the stored name, and skips need rows, missing wowhead ids and nameless rows', async () => {
     const db = makeFakeQueryDb({
       loot_history: [
-        award({ character_name: 'Old Name', characters: { name: 'New Name' } }),
-        award({ character_name: 'Unmatched', characters: null }),
+        award({ character_id: 'c1', character_name: 'Old Name' }),
+        award({ character_name: 'Unmatched' }),
+        award({ character_id: 'deleted', character_name: 'Deleted' }),
+        award({ character_id: 'c1', character_name: null }),
         award({ loot_items: { name: 'A need', wowhead_id: null, boss_name: null, kind: 'need' } }),
         award({ loot_items: { ...item, wowhead_id: null } }),
-        award({ character_name: null, characters: null }),
+        award({ character_name: null }),
       ],
+      characters: [{ id: 'c1', name: 'New Name' }, { id: 'c2', name: 'Not asked for' }],
     })
-    expect((await buildAddonHistory(db.client, GUILD, NOW)).map(h => h.name)).toEqual(['New Name', 'Unmatched'])
+    expect((await buildAddonHistory(db.client, GUILD, NOW)).map(h => h.name)).toEqual(['New Name', 'Unmatched', 'Deleted', 'New Name'])
+    expect(db.calls.filter(c => c.table === 'characters').map(c => c.filters)).toEqual([
+      [{ col: 'id', op: 'in', val: ['c1', 'deleted'] }],
+    ])
   })
 
   it('a failed read throws', async () => {
     const db = makeFakeQueryDb({ loot_history: [award()] }, { failOn: ['loot_history'] })
     await expect(buildAddonHistory(db.client, GUILD, NOW)).rejects.toThrow(/loot_history/)
+  })
+
+  it('a failed name read throws', async () => {
+    const db = makeFakeQueryDb({ loot_history: [award({ character_id: 'c1' })], characters: [] }, { failOn: ['characters'] })
+    await expect(buildAddonHistory(db.client, GUILD, NOW)).rejects.toThrow(/characters/)
+  })
+})
+
+describe('the schema check in the fake', () => {
+  it('refuses an embed the live database refuses, and lets real ones through', () => {
+    const db = makeFakeQueryDb({ loot_history: [] })
+    // regression: this embed took both addon exports down, the table has no foreign key to characters
+    expect(() => db.client.from('loot_history').select('id, characters(name)')).toThrow(/no foreign key/)
+    expect(() => db.client.from('loot_history').select('id, loot_items!inner(name, raid_tiers(name))')).not.toThrow()
   })
 })
 

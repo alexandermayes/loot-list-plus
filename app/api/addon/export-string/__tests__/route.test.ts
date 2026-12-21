@@ -10,6 +10,7 @@ import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { verifyOfficerPermissions } from '@/utils/server-roles'
 import { trackApiError } from '@/utils/analytics/server'
 import { FACTION_ITEM_ALIASES } from '@/domain/loot/faction-item-aliases'
+import { assertEmbedsExist } from '@/lib/addon/__tests__/schema-embeds'
 
 vi.mock('@/utils/supabase/service-role', () => ({ createServiceRoleClient: vi.fn() }))
 vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: vi.fn() }))
@@ -132,6 +133,7 @@ const ALLOWED_TABLES = [
   'raid_team_members',
   'raid_teams',
   'loot_history',
+  'characters',
   'reserve_runs',
   'reserve_submissions',
 ]
@@ -218,6 +220,11 @@ function resolveRows(table: string, filters: Filter[], fixture: Fixture): unknow
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
     case 'loot_history':
       return rows.filter((r: { guild_id: string }) => r.guild_id === find('guild_id'))
+    case 'characters': {
+      // The history's names, by id
+      const ids = (find('id') as string[]) ?? []
+      return fixture.character_guild_memberships.map(m => m.characters).filter(c => ids.includes(c.id))
+    }
     case 'reserve_runs': {
       // Both reads: the grandfathering check (lt created_at) and the export
       // window (status, gte raid_at, lte raid_at), newest raid_at first.
@@ -264,7 +271,7 @@ function makeClient(
       calls.push(call)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const builder: any = {
-        select: (cols: string) => { call.cols = cols; return builder },
+        select: (cols: string) => { assertEmbedsExist(table, cols); call.cols = cols; return builder },
         eq: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         in: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         order: (col: string, opts?: { ascending?: boolean }) => {
@@ -1368,6 +1375,9 @@ describe('FIX-02: every read that fails answers 500 (owner decisions 7 and 8)', 
     // reserve run and sign-up reads happen too.
     fixture.guilds[0].subscription_tier = 'pro'
     fixture.reserve_runs = [reserveRunRow()]
+    // An award, so the history reads its character's name.
+    const today = new Date().toISOString().slice(0, 10)
+    fixture.loot_history = [{ guild_id: GUILD_ID, character_id: 'c1', loot_item: { wowhead_id: 16921 }, awarded_date: today, created_at: null, character_name: null, loot_items: { name: 'Unrelated Item', wowhead_id: 16921, boss_name: null, kind: 'item' } }]
     return fixture
   }
 
@@ -1386,6 +1396,7 @@ describe('FIX-02: every read that fails answers 500 (owner decisions 7 and 8)', 
     'raid_team_members',
     'raid_teams',
     'loot_history',
+    'characters',
     'reserve_runs',
     'reserve_submissions',
   ]
@@ -1580,8 +1591,8 @@ describe('Addon 2.1: reserveRuns and history', () => {
     const fixture = baseFixture()
     const today = new Date().toISOString().slice(0, 10)
     fixture.loot_history = [
-      { guild_id: GUILD_ID, character_id: 'c1', loot_item: { wowhead_id: 16921 }, awarded_date: today, created_at: `${today}T00:30:00.000Z`, character_name: 'Thrall', characters: { name: 'Thrall' }, loot_items: { name: 'Unrelated Item', wowhead_id: 16921, boss_name: 'Some Boss', kind: 'item' } },
-      { guild_id: 'other-guild', character_id: 'c9', loot_item: { wowhead_id: 16921 }, awarded_date: today, created_at: `${today}T00:30:00.000Z`, character_name: 'Elsewhere', characters: { name: 'Elsewhere' }, loot_items: { name: 'Unrelated Item', wowhead_id: 16921, boss_name: 'Some Boss', kind: 'item' } },
+      { guild_id: GUILD_ID, character_id: 'c1', loot_item: { wowhead_id: 16921 }, awarded_date: today, created_at: `${today}T00:30:00.000Z`, character_name: 'Thrall', loot_items: { name: 'Unrelated Item', wowhead_id: 16921, boss_name: 'Some Boss', kind: 'item' } },
+      { guild_id: 'other-guild', character_id: 'c9', loot_item: { wowhead_id: 16921 }, awarded_date: today, created_at: `${today}T00:30:00.000Z`, character_name: 'Elsewhere', loot_items: { name: 'Unrelated Item', wowhead_id: 16921, boss_name: 'Some Boss', kind: 'item' } },
     ]
     const { res, payload, calls } = await exported(fixture)
     expect(res.status).toBe(200)

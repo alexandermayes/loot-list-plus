@@ -12,12 +12,14 @@
  * created_at when that falls on the award's night or the day after (an
  * award recorded during or right after the raid), and otherwise midnight UTC
  * of awarded_date (an award entered later for an older night).
+ *
+ * Character names are read on their own: loot_history.character_id has no
+ * foreign key, so the database refuses a select that embeds characters. The
+ * fake clients in the tests refuse it too (__tests__/schema-embeds.ts).
  */
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { isNeedRow } from '@/domain/loot/item-identity'
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type QueryClient = SupabaseClient<any, any, any>
+import { chunkIds } from '@/utils/supabase/paginate'
+import type { TypedServiceClient } from '@/utils/supabase/typed-service-role'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 export const HISTORY_WINDOW_DAYS = 35
@@ -32,18 +34,6 @@ export interface AddonHistoryEntry {
   bossName?: string
 }
 
-type One<T> = T | T[] | null
-
-interface HistoryRow {
-  awarded_date: string
-  created_at: string | null
-  character_name: string | null
-  characters: One<{ name: string | null }>
-  loot_items: One<{ name: string; wowhead_id: number | null; boss_name: string | null; kind?: string | null }>
-}
-
-const first = <T>(value: One<T>): T | null => (Array.isArray(value) ? value[0] ?? null : value)
-
 /** See the module comment: created_at on the night or the day after, else the night at midnight UTC. */
 export function historyAwardedAt(awardedDate: string, createdAt: string | null): string {
   const night = Date.parse(`${awardedDate}T00:00:00.000Z`)
@@ -57,8 +47,23 @@ export function historyAwardedAt(awardedDate: string, createdAt: string | null):
   return new Date(night).toISOString()
 }
 
+/** Current names by character id. Throws on a failed read. */
+async function readCharacterNames(
+  supabase: TypedServiceClient,
+  characterIds: ReadonlyArray<string | null>,
+): Promise<Map<string, string>> {
+  const names = new Map<string, string>()
+  const ids = [...new Set(characterIds.filter((id): id is string => id !== null))]
+  for (const chunk of chunkIds(ids)) {
+    const { data, error } = await supabase.from('characters').select('id, name').in('id', chunk)
+    if (error) throw new Error(`Failed to read characters for the addon history: ${error.message}`)
+    for (const character of data ?? []) names.set(character.id, character.name)
+  }
+  return names
+}
+
 export async function buildAddonHistory(
-  supabase: QueryClient,
+  supabase: TypedServiceClient,
   guildId: string,
   now: Date = new Date(),
 ): Promise<AddonHistoryEntry[]> {
@@ -66,7 +71,7 @@ export async function buildAddonHistory(
 
   const { data, error } = await supabase
     .from('loot_history')
-    .select('awarded_date, created_at, character_name, characters(name), loot_items(name, wowhead_id, boss_name, kind)')
+    .select('awarded_date, created_at, character_id, character_name, loot_items(name, wowhead_id, boss_name, kind)')
     .eq('guild_id', guildId)
     .gte('awarded_date', since)
     .order('awarded_date', { ascending: false })
@@ -74,11 +79,16 @@ export async function buildAddonHistory(
     .limit(HISTORY_EXPORT_LIMIT)
   if (error) throw new Error(`Failed to read loot_history for the addon history: ${error.message}`)
 
+  const rows = (data ?? []).filter(row => row.loot_items && !isNeedRow(row.loot_items) && row.loot_items.wowhead_id)
+  const names = await readCharacterNames(supabase, rows.map(row => row.character_id))
+
   const out: AddonHistoryEntry[] = []
-  for (const row of (data ?? []) as HistoryRow[]) {
-    const item = first(row.loot_items)
-    if (!item || isNeedRow(item) || !item.wowhead_id) continue
-    const name = first(row.characters)?.name ?? row.character_name
+  for (const row of rows) {
+    const item = row.loot_items
+    if (!item?.wowhead_id) continue
+    // The current name, else the one stored with the award (a pug, or a
+    // character deleted since)
+    const name = (row.character_id && names.get(row.character_id)) || row.character_name
     if (!name) continue
     const entry: AddonHistoryEntry = {
       name,

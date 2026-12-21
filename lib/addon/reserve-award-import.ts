@@ -28,16 +28,14 @@
  * string was imported before: the award counts as processed and
  * already_recorded and nothing is written.
  */
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { guildHasPaidAccess } from '@/utils/feature-gate'
 import { creatorMayManage } from '@/utils/reserve-access'
 import { verifyPermission } from '@/utils/server-roles'
 import { logReserveAudit } from '@/utils/reserve-audit'
 import { trackEvent } from '@/utils/analytics/server'
 import { wowheadIdCandidates } from '@/domain/loot/faction-item-aliases'
+import type { TypedServiceClient } from '@/utils/supabase/typed-service-role'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type QueryClient = SupabaseClient<any, any, any>
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const AWARDABLE_STATUSES = new Set(['open', 'locked', 'completed'])
@@ -70,7 +68,7 @@ export function isReserveAward(award: { reserveRunId?: unknown }): boolean {
 }
 
 export async function importReserveAwards(
-  supabase: QueryClient,
+  supabase: TypedServiceClient,
   guildId: string,
   user: { id: string; email?: string | null },
   awards: readonly ImportedReserveAward[],
@@ -200,7 +198,7 @@ export async function importReserveAwards(
 
 /** The run tier's kind 'item' row for wowheadId, exact id first, then its faction alias. */
 async function resolveRunItem(
-  supabase: QueryClient,
+  supabase: TypedServiceClient,
   run: RunRow,
   wowheadId: number,
   cache: Map<string, string | null>,
@@ -227,7 +225,7 @@ async function resolveRunItem(
 }
 
 /** The submission id when it is a submission of this run, else null. */
-async function submissionOfRun(supabase: QueryClient, runId: string, submissionId: unknown): Promise<string | null> {
+async function submissionOfRun(supabase: TypedServiceClient, runId: string, submissionId: unknown): Promise<string | null> {
   if (typeof submissionId !== 'string' || !UUID_PATTERN.test(submissionId)) return null
   const { data, error } = await supabase
     .from('reserve_submissions')
@@ -247,7 +245,7 @@ async function submissionOfRun(supabase: QueryClient, runId: string, submissionI
  * is left as it is and gets no second entry.
  */
 async function lockRun(
-  supabase: QueryClient,
+  supabase: TypedServiceClient,
   run: RunRow,
   user: { id: string; email?: string | null },
   actor: 'creator' | 'officer',
