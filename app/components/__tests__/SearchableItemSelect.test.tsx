@@ -105,3 +105,44 @@ describe('SearchableItemSelect keyboard', () => {
     expect(screen.getByRole('combobox').getAttribute('aria-expanded')).toBe('false')
   })
 })
+
+describe('SearchableItemSelect listed items (GH #594)', () => {
+  it('lets the raider pick an item already on the list and tags it "On list"', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<SearchableItemSelect items={ITEMS} value="" onChange={onChange} listed={new Set(['i2'])} mobile />)
+
+    await user.click(screen.getByRole('combobox'))
+    await new Promise(resolve => setTimeout(resolve, 5))
+    const option = screen.getByRole('button', { name: /Other Item/ })
+
+    expect(option.hasAttribute('disabled')).toBe(false)
+    expect(option.textContent).toContain('On list')
+    await user.click(option)
+    expect(onChange).toHaveBeenCalledWith('i2')
+  })
+
+  it('shows no "On list" tag on the item already in this slot', async () => {
+    const user = userEvent.setup()
+    render(<SearchableItemSelect items={ITEMS} value="i2" currentValue="i2" onChange={vi.fn()} listed={new Set(['i2'])} mobile />)
+
+    await user.click(screen.getByRole('combobox'))
+    await new Promise(resolve => setTimeout(resolve, 5))
+
+    expect(screen.queryByText('On list')).toBeNull()
+  })
+
+  it('still refuses an item passed as disabled', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<SearchableItemSelect items={ITEMS} value="" onChange={onChange} disabled={new Set(['i2'])} mobile />)
+
+    await user.click(screen.getByRole('combobox'))
+    await new Promise(resolve => setTimeout(resolve, 5))
+    const option = screen.getByRole('button', { name: /Other Item/ })
+
+    expect(option.hasAttribute('disabled')).toBe(true)
+    await user.click(option)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})

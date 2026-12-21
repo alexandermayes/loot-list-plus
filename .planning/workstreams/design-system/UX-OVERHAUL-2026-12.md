@@ -217,7 +217,7 @@ Ids in brackets point to the critique reports: MS (Master Sheet), LL (Loot Lists
 
 ## Copy, signed off
 
-The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 was decided separately the same day and is the four "Score dialog" rows about "Winner". The dialog title was approved the same day too. The MS-09 rows at the end were approved the same day as part of the five tie changes. The three MS-23 rows at the end were approved on 2026-12-17, when the owner asked for the MS-23 fix to be merged; the last of them cannot show yet, because "Why?" never pairs an eligible raider with one who is not, and it stays as a safeguard. Add new wording under a new heading, so it is clear what has not been approved. The four MS-17 rows, the five finding 48 rows after them, the three finding 49 rows and the three finding 50 rows were approved on 2026-12-18. The three finding 55 rows, the two finding 57 rows, the six finding 59 rows and the finding 60 row were approved on 2026-12-19. The twelve finding 63 rows (welcome dialog, no guild screen, audit log) were approved the same day, and so were the fourteen finding 66 rows (WoW Addon page and its dialogs), now last in the table.
+The owner approved this table on 2026-12-17, with two edits that are already in it: "Couldn't load guild" in the sidebar, and "Check your connection and try again." on the donations error. MS-08 was decided separately the same day and is the four "Score dialog" rows about "Winner". The dialog title was approved the same day too. The MS-09 rows at the end were approved the same day as part of the five tie changes. The three MS-23 rows at the end were approved on 2026-12-17, when the owner asked for the MS-23 fix to be merged; the last of them cannot show yet, because "Why?" never pairs an eligible raider with one who is not, and it stays as a safeguard. Add new wording under a new heading, so it is clear what has not been approved. The four MS-17 rows, the five finding 48 rows after them, the three finding 49 rows and the three finding 50 rows were approved on 2026-12-18. The three finding 55 rows, the two finding 57 rows, the six finding 59 rows and the finding 60 row were approved on 2026-12-19. The twelve finding 63 rows (welcome dialog, no guild screen, audit log) were approved the same day, and so were the fourteen finding 66 rows (WoW Addon page and its dialogs). The two GH #594 rows (PR 614, the loot list picker and duplicate copies), now last in the table, were approved on 2026-12-20.
 
 | Where | Before | Approved |
 |---|---|---|
@@ -328,6 +328,8 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Add raid results dialog, under the title (finding 66) | Paste the export string from the LootList+ WoW addon. This will import loot awards and attendance records. | Adds the loot and attendance the addon recorded. Pasting the same text twice does not add anything twice. |
 | Add raid results dialog, some failed (finding 66) | (nothing) | Click Try again for the ones that failed. If they fail again, add them by hand in Raid Tracking. |
 | Add raid results dialog, message after adding (finding 66) | Imported 16 records with 1 errors | Raid results added / Some raid results could not be added |
+| Loot Lists item picker, an item already on the list as often as it may be (GH #594) | (greyed out, cannot be picked) | On list (and it can be picked) |
+| Loot Lists, under each copy of an item listed too many times (GH #594) | (row tinted red, no words at the copy) | Listed too many times. Remove one copy |
 
 ## Copy waiting for sign-off
 
@@ -376,6 +378,12 @@ One loading system for the whole app (DESIGN.md, Components > Loading): one `Ske
 - Only the button that started an action is busy. Fixed where two buttons spun together: Expansion manager, Reject and Approve, Join guild, Guardian conversion, loot list Submit and resubmit, reserve run actions.
 - Failed is not empty: reserve runs, a reserve run and the admin analytics tabs now show an error with a retry instead of an empty state.
 - Checked in the browser on a temporary public route with placeholder keys: all 27 page skeletons at 320px with no sideways overflow and one loading region each; desktop dark and 390 light screenshots; busy and idle buttons measure the same width (114.9px). The pane emulates reduced motion, so the sweep itself was not seen; the still bones and fade were. Real signed-in pages and the hand-off on a slow network are still to check after merge.
+
+## Pick a listed item, 2026-12-20 (GH #594)
+
+A raider asked to pick an item that is already on their list instead of removing it first. The picker no longer greys it out: it shows "On list" and can be picked. The list then marks every copy of the duplicate the way the bracket errors mark theirs (red field, red row, a line under the field), and the existing "On your list too many times" banner names it. Copies are counted per spec group for tokens, so only the copies in the group that is over get marked (`copyLimitState().overLimitPositions`). Drafts still autosave, as with bracket errors; Submit stays off and the submit route still refuses the list (`validateItemCopyLimits`). Dragging from the unranked panel is unchanged: items at their limit stay out of it.
+
+Checked: focused Vitest (copy positions, picker, list marks), `npm run typecheck`, `npm run lint`, `npm test`. Not checked in the browser, since the dev server talks to production: the widths, themes, keyboard and zoom pass of the checklist is still to do after merge.
 
 ## Verification
 

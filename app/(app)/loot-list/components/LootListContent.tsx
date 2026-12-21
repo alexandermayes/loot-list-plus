@@ -185,7 +185,7 @@ type ItemError = {
   rank: number
   slot: 1 | 2
   itemId: string
-  errorType: 'allocation' | 'duplicate_type' | 'duplicate_slot' | 'reserved_companion'
+  errorType: 'allocation' | 'duplicate_type' | 'duplicate_slot' | 'reserved_companion' | 'duplicate_copy'
   message: string
 }
 
@@ -195,8 +195,8 @@ interface RankRowProps {
   lootItems: LootItem[]
   selectedItemId1: string | undefined
   selectedItemId2: string | undefined
+  /** Items at their copy limit: still pickable, tagged "On list" (GH #594) */
   selectedItems: Set<string>
-  duplicateItems: string[]
   onItemSelect: (rank: number, slot: number, itemId: string) => void
   /** Errors affecting slot 1 */
   slot1Errors?: ItemError[]
@@ -247,7 +247,6 @@ const RankRow = memo(function RankRow({
   selectedItemId1,
   selectedItemId2,
   selectedItems,
-  duplicateItems,
   onItemSelect,
   slot1Errors = [],
   slot2Errors = [],
@@ -274,8 +273,6 @@ const RankRow = memo(function RankRow({
   const removedItemId2 = removedRankings[`${rank}-2`]
   const removedItem1 = removedItemId1 ? resolveItem(removedItemId1) : null
   const removedItem2 = removedItemId2 ? resolveItem(removedItemId2) : null
-  const isDuplicate1 = selectedItemId1 && duplicateItems.includes(selectedItemId1)
-  const isDuplicate2 = selectedItemId2 && duplicateItems.includes(selectedItemId2)
 
   // A slot is locked while its cell still holds the awarded item.
   const lock1 = lockedPositions[`${rank}-1`]
@@ -293,7 +290,7 @@ const RankRow = memo(function RankRow({
   // Check if this row has errors
   const hasSlot1Error = slot1Errors.length > 0
   const hasSlot2Error = slot2Errors.length > 0
-  const hasRowError = isDuplicate1 || isDuplicate2 || hasSlot1Error || hasSlot2Error
+  const hasRowError = hasSlot1Error || hasSlot2Error
 
   // Get unique error messages for display below dropdown
   const slot1ErrorMessages = [...new Set(slot1Errors.map(e => e.message))]
@@ -330,7 +327,7 @@ const RankRow = memo(function RankRow({
                     valueFallbackItems={allLootItems}
                     value={selectedItemId1 || ''}
                     onChange={(value) => onItemSelect(rank, 1, value)}
-                    disabled={selectedItems}
+                    listed={selectedItems}
                     currentValue={selectedItemId1}
                     isSlotDisabled={isSlot1DisabledByReserved}
                     hasError={hasSlot1Error}
@@ -348,7 +345,7 @@ const RankRow = memo(function RankRow({
                   valueFallbackItems={allLootItems}
                   value={selectedItemId1 || ''}
                   onChange={(value) => onItemSelect(rank, 1, value)}
-                  disabled={selectedItems}
+                  listed={selectedItems}
                   currentValue={selectedItemId1}
                   isSlotDisabled={isSlot1DisabledByReserved}
                   hasError={hasSlot1Error}
@@ -412,7 +409,7 @@ const RankRow = memo(function RankRow({
                     valueFallbackItems={allLootItems}
                     value={selectedItemId2 || ''}
                     onChange={(value) => onItemSelect(rank, 2, value)}
-                    disabled={selectedItems}
+                    listed={selectedItems}
                     currentValue={selectedItemId2}
                     isSlotDisabled={isSlot2DisabledByReserved}
                     hasError={hasSlot2Error}
@@ -430,7 +427,7 @@ const RankRow = memo(function RankRow({
                   valueFallbackItems={allLootItems}
                   value={selectedItemId2 || ''}
                   onChange={(value) => onItemSelect(rank, 2, value)}
-                  disabled={selectedItems}
+                  listed={selectedItems}
                   currentValue={selectedItemId2}
                   isSlotDisabled={isSlot2DisabledByReserved}
                   hasError={hasSlot2Error}
@@ -479,7 +476,6 @@ const MobileRankCard = memo(function MobileRankCard({
   selectedItemId1,
   selectedItemId2,
   selectedItems,
-  duplicateItems,
   onItemSelect,
   slot1Errors = [],
   slot2Errors = [],
@@ -504,15 +500,13 @@ const MobileRankCard = memo(function MobileRankCard({
   const removedItemId2 = removedRankings[`${rank}-2`]
   const removedItem1 = removedItemId1 ? resolveItem(removedItemId1) : null
   const removedItem2 = removedItemId2 ? resolveItem(removedItemId2) : null
-  const isDuplicate1 = selectedItemId1 && duplicateItems.includes(selectedItemId1)
-  const isDuplicate2 = selectedItemId2 && duplicateItems.includes(selectedItemId2)
 
   const isSlot1DisabledByReserved = enforceReservedAlone && selectedItem2?.classification === 'Reserved'
   const isSlot2DisabledByReserved = enforceReservedAlone && selectedItem1?.classification === 'Reserved'
 
   const hasSlot1Error = slot1Errors.length > 0
   const hasSlot2Error = slot2Errors.length > 0
-  const hasCardError = isDuplicate1 || isDuplicate2 || hasSlot1Error || hasSlot2Error
+  const hasCardError = hasSlot1Error || hasSlot2Error
 
   const slot1ErrorMessages = [...new Set(slot1Errors.map(e => e.message))]
   const slot2ErrorMessages = [...new Set(slot2Errors.map(e => e.message))]
@@ -556,7 +550,7 @@ const MobileRankCard = memo(function MobileRankCard({
             valueFallbackItems={allLootItems}
             value={selectedItemId || ''}
             onChange={(value) => onItemSelect(rank, slotNum, value)}
-            disabled={selectedItems}
+            listed={selectedItems}
             currentValue={selectedItemId}
             isSlotDisabled={isSlotDisabledByReserved}
             hasError={hasError}
@@ -624,7 +618,6 @@ interface BracketSectionProps {
   allLootItems?: LootItem[]
   disabledItems: Set<string>
   rankings: Record<string, string>
-  duplicateItems: string[]
   onItemSelect: (rank: number, slot: number, itemId: string) => void
   getSlotErrors: (rank: number, slot: 1 | 2) => ItemError[]
   ownedWowheadIds: Set<number>
@@ -660,7 +653,6 @@ function BracketSection({
   allLootItems,
   disabledItems,
   rankings,
-  duplicateItems,
   onItemSelect,
   getSlotErrors,
   ownedWowheadIds,
@@ -806,7 +798,6 @@ function BracketSection({
                   selectedItemId1={rankings[`${rank}-1`]}
                   selectedItemId2={rankings[`${rank}-2`]}
                   selectedItems={disabledItems}
-                  duplicateItems={duplicateItems}
                   onItemSelect={onItemSelect}
                   slot1Errors={getSlotErrors(rank, 1)}
                   slot2Errors={getSlotErrors(rank, 2)}
@@ -838,7 +829,6 @@ function BracketSection({
               selectedItemId2={rankings[`${rank}-2`]}
               enforceReservedAlone={enforceReservedAlone}
               selectedItems={disabledItems}
-              duplicateItems={duplicateItems}
               onItemSelect={onItemSelect}
               slot1Errors={getSlotErrors(rank, 1)}
               slot2Errors={getSlotErrors(rank, 2)}
@@ -1173,11 +1163,14 @@ export default function LootListContent({
     const listed = Object.entries(rankings).map(([key, itemId]) => ({
       rank: parseInt(key.split('-')[0]),
       itemId,
+      position: key,
     }))
     return copyLimitState(listed, lootItems)
   }, [rankings, lootItems])
 
-  // Picker disabled sets: Brackets 1-4 and No Bracket share main spec's set.
+  // Items at their copy limit, per spec group: Brackets 1-4 and No Bracket
+  // share main spec's set. The picker tags them "On list" but still lets the
+  // raider pick one; the copies are then marked as duplicates (GH #594).
   const mainSpecDisabledItems = copyLimits.mainSpecAtLimit
   const offSpecDisabledItems = copyLimits.offSpecAtLimit
 
@@ -1592,6 +1585,17 @@ export default function LootListContent({
   // Get errors for a specific rank and slot
   const getSlotErrors = useCallback((rank: number, slot: 1 | 2): ItemError[] => {
     const allErrors: ItemError[] = []
+    // Every copy of an item listed too many times is marked, like a bracket
+    // error, so the raider can remove the copy they don't want (GH #594).
+    // Same guard as duplicateItems: no catalog yet, no duplicate marks.
+    const key = `${rank}-${slot}`
+    if (lootItems.length > 0 && copyLimits.overLimitPositions.has(key)) {
+      allErrors.push({
+        rank, slot, itemId: rankings[key],
+        errorType: 'duplicate_copy',
+        message: 'Listed too many times. Remove one copy',
+      })
+    }
     bracketValidations.forEach(bracket => {
       bracket.itemErrors.forEach(error => {
         if (error.rank === rank && error.slot === slot) {
@@ -1600,7 +1604,7 @@ export default function LootListContent({
       })
     })
     return allErrors
-  }, [bracketValidations])
+  }, [bracketValidations, copyLimits, lootItems.length, rankings])
 
   // Group ranks by brackets (matching Google Sheet structure)
   const bracket1 = Array.from({ length: 3 }, (_, i) => 50 - i) // 50-48
@@ -2259,7 +2263,6 @@ export default function LootListContent({
             allLootItems={offSpecItems}
             disabledItems={bracket.disabledItems}
             rankings={rankings}
-            duplicateItems={duplicateItems}
             onItemSelect={handleItemSelect}
             getSlotErrors={getSlotErrors}
             ownedWowheadIds={equippedWowheadIds}
