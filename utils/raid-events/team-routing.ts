@@ -287,16 +287,79 @@ export async function findAwardRaidEvent(
 }
 
 /**
+ * A mark the addon (2.1 and later) can put on a raider for a night. They
+ * are stored exactly as Raid Tracking stores the matching cell
+ * (app/(app)/raid-tracking/_client.tsx, through POST /api/attendance/bulk
+ * and resolveStatus):
+ *
+ * - late: attended, was_late, status 'late'.
+ * - left_early: the same row as late. attendance_records has no left-early
+ *   column; the late or early penalty (late_early_penalty_*) reads was_late
+ *   for both.
+ * - benched: not attended, was_benched, status 'benched' (Raid Tracking's
+ *   Standby cell). Scoring credits a benched raider like one who attended.
+ * - excused: not attended, is_excused, status 'excused'. Scoring leaves the
+ *   raid out of the raider's total.
+ *
+ * Every other flag of a marked row is false, as a Raid Tracking cell sets it.
+ */
+export type AttendanceMark = 'late' | 'left_early' | 'benched' | 'excused'
+
+const ATTENDANCE_MARKS: ReadonlySet<string> = new Set<AttendanceMark>(['late', 'left_early', 'benched', 'excused'])
+
+/**
+ * Reads an attendance record's marks ({ name: mark }) into lowercased name
+ * -> mark. Unknown marks, non-string values and a value that is not an
+ * object are ignored.
+ */
+export function parseAttendanceMarks(raw: unknown): Map<string, AttendanceMark> {
+  const marks = new Map<string, AttendanceMark>()
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return marks
+  for (const [name, mark] of Object.entries(raw as Record<string, unknown>)) {
+    const key = name.trim().toLowerCase()
+    if (key && typeof mark === 'string' && ATTENDANCE_MARKS.has(mark)) marks.set(key, mark as AttendanceMark)
+  }
+  return marks
+}
+
+/** The attendance columns a night's import writes for one raider (signed_up aside). */
+function attendanceFlags(attendedInRoster: boolean, mark: AttendanceMark | undefined) {
+  switch (mark) {
+    case 'late':
+    case 'left_early':
+      return { attended: true, was_late: true, was_benched: false, is_excused: false, no_call_no_show: false, status: 'late' }
+    case 'benched':
+      return { attended: false, was_late: false, was_benched: true, is_excused: false, no_call_no_show: false, status: 'benched' }
+    case 'excused':
+      return { attended: false, was_late: false, was_benched: false, is_excused: true, no_call_no_show: false, status: 'excused' }
+    default:
+      // Unmarked: the columns the import always wrote, and nothing else.
+      return { attended: attendedInRoster, status: attendedInRoster ? 'attended' : 'absent' }
+  }
+}
+
+/**
  * Import a night's attendance, routed by team. Given the night's date and the
  * full active roster (charId + lowercased name), writes each raider's
  * attended/absent record onto THEIR team's event for the date (creating it if
- * needed). Only teams that fielded an attendee get an event + absent marks.
+ * needed). Only teams that fielded an attendee get an event + absent marks;
+ * a raider marked late or left_early counts as an attendee.
+ *
+ * `marks` (lowercased name -> mark, see AttendanceMark) sets late, left
+ * early, benched and excused rows the way Raid Tracking stores them. A
+ * benched or excused raider is written whether or not they are in
+ * attendedSet. Unmarked raiders get the same columns as before.
+ *
+ * signed_up is written only when the import creates the row (false). A row
+ * that already exists, from a Raid-Helper import or an officer's sign-up
+ * mark, keeps its signed_up, so the sign-up credit is not lost.
  *
  * Used by the addon import routes, which start from a raid date rather than an
  * existing raid_event_id. Non-team guilds get a single null-team event.
  *
  * Returns the affected event ids plus attended/absent counts (for callers that
- * surface them, e.g. the addon response).
+ * surface them, e.g. the addon response). A raider counts as attended when
+ * the row's attended column is true.
  */
 export async function importAttendanceByTeam(
   service: Service,
@@ -304,24 +367,44 @@ export async function importAttendanceByTeam(
   raidDate: string,
   members: Array<{ charId: string; name: string }>,
   attendedSet: Set<string>,
+  marks: ReadonlyMap<string, AttendanceMark> = new Map(),
 ): Promise<{ eventIds: string[]; attendedCount: number; absentCount: number }> {
   let attendedCount = 0
   let absentCount = 0
 
+  const presentSet = new Set(attendedSet)
+  for (const [name, mark] of marks) {
+    if (mark === 'late' || mark === 'left_early') presentSet.add(name)
+  }
+
   const writeRoster = async (eventId: string, roster: Array<{ charId: string; name: string }>) => {
+    // Rows already on the night keep their signed_up (see above). Bounded by
+    // one night's records, far below the 1000-row cap.
+    const { data: existingRows, error: existingError } = await service
+      .from('attendance_records')
+      .select('character_id')
+      .eq('raid_event_id', eventId)
+    if (existingError) {
+      throw new Error(`Failed to read attendance for raid event ${eventId}: ${existingError.message}`)
+    }
+    const existing = new Set((existingRows ?? []).map(r => r.character_id as string | null))
+
     for (const m of roster) {
-      const attended = attendedSet.has(m.name)
-      const { error } = await service
+      const flags = attendanceFlags(attendedSet.has(m.name), marks.get(m.name))
+      const update = () => service
         .from('attendance_records')
-        .upsert({
-          raid_event_id: eventId,
-          character_id: m.charId,
-          attended,
-          signed_up: false,
-          status: attended ? 'attended' : 'absent',
-        }, { onConflict: 'raid_event_id,character_id' })
-      if (error) { console.error(`Failed to upsert attendance for ${m.name}:`, error); continue }
-      if (attended) attendedCount++; else absentCount++
+        .update(flags)
+        .eq('raid_event_id', eventId)
+        .eq('character_id', m.charId)
+      let { error } = existing.has(m.charId)
+        ? await update()
+        : await service
+            .from('attendance_records')
+            .insert({ raid_event_id: eventId, character_id: m.charId, signed_up: false, ...flags })
+      // 23505: the row was created meanwhile, so update it and keep its signed_up.
+      if (error?.code === '23505') ({ error } = await update())
+      if (error) { console.error(`Failed to write attendance for ${m.name}:`, error); continue }
+      if (flags.attended) attendedCount++; else absentCount++
     }
   }
 
@@ -345,7 +428,7 @@ export async function importAttendanceByTeam(
 
   const eventIds: string[] = []
   for (const [teamId, roster] of byTeam) {
-    if (!roster.some(m => attendedSet.has(m.name))) continue // team didn't raid tonight
+    if (!roster.some(m => presentSet.has(m.name))) continue // team didn't raid tonight
     const eventId = await findOrCreateTeamEvent(service, guildId, raidDate, teamId)
     if (!eventId) continue
     await writeRoster(eventId, roster)

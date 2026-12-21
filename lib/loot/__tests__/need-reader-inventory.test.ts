@@ -461,10 +461,28 @@ export const NEED_READERS: readonly NeedReader[] = [
     via: ['app/api/bot/priority/route.ts'],
   },
   {
+    file: 'lib/addon/loot-history-export.ts',
+    dispositions: ['guard'],
+    plan: 'addon-2.1',
+    note: 'export history skips need awards (isNeedRow) and rows with no wowhead id',
+  },
+  {
     file: 'lib/addon/member-ranked-items.ts',
     dispositions: ['guard'],
     plan: '03-06',
     note: 'need rankings skipped with the scope',
+  },
+  {
+    file: 'lib/addon/reserve-award-import.ts',
+    dispositions: ['exclude'],
+    plan: 'addon-2.1',
+    note: 'reserve award item resolves to a kind item row of the run tier only',
+  },
+  {
+    file: 'lib/addon/reserve-runs-export.ts',
+    dispositions: ['exclude'],
+    plan: 'addon-2.1',
+    note: 'reserve run items read as kind item rows only',
   },
   {
     file: 'lib/discord-loot-announcements.ts',
