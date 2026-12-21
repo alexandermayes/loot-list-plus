@@ -379,7 +379,7 @@ describe('bad luck credit moves to the items', () => {
 
   it('reaches every real Forever drop a raider can wear, and nothing else', async () => {
     const drops = allForeverItemRows()
-    const notWorn = new Set(['Quest', 'Book', 'Bag', 'Recipe'])
+    const notWorn = new Set(['Quest', 'Book', 'Bag', 'Recipe', 'Mount'])
     await inTx(async () => {
       await db.query(`DELETE FROM loot_items WHERE raid_tier_id = $1 AND kind = 'item'`, [TIER_TWO_ID])
       await db.query(`DELETE FROM loot_submission_items WHERE loot_item_id = $1`, [NEEDS.trinketHealingTwo.id])
