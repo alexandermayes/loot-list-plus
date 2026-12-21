@@ -16,12 +16,10 @@
  * Every read checks its error and throws, so the route answers 500 instead
  * of an export that looks complete without the runs.
  */
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { guildHasPaidAccess } from '@/utils/feature-gate'
 import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
+import type { TypedServiceClient } from '@/utils/supabase/typed-service-role'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type QueryClient = SupabaseClient<any, any, any>
 
 const DAY_MS = 24 * 60 * 60 * 1000
 export const RESERVE_RUN_WINDOW_PAST_DAYS = 2
@@ -89,7 +87,7 @@ interface LootItemRow {
   name: string
   wowhead_id: number | null
   boss_name: string | null
-  raid_tier_id: string
+  raid_tier_id: string | null
 }
 
 /** 'Death Knight' -> 'DEATHKNIGHT', the same token the export's members use. */
@@ -120,7 +118,7 @@ function hardReserveList(value: unknown): Array<{ loot_item_id: string; reserved
  * reserve access. Throws on any failed read.
  */
 export async function buildAddonReserveRuns(
-  supabase: QueryClient,
+  supabase: TypedServiceClient,
   guildId: string,
   now: Date = new Date(),
 ): Promise<AddonReserveRun[] | undefined> {
@@ -194,7 +192,7 @@ export async function buildAddonReserveRuns(
         lootItemId: item.id,
         name: item.name,
         bossName: item.boss_name,
-        raidName: tierName.get(item.raid_tier_id) ?? null,
+        raidName: tierName.get(run.raid_tier_id) ?? null,
       }
       return item.wowhead_id
     }

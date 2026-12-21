@@ -5,11 +5,13 @@
  *
  * Supports select, eq, in, is, gte, lte, lt, order, limit, range, single,
  * maybeSingle, insert, update and plain await. Embeds are not resolved:
- * fixture rows carry them already. Only the tables listed in the fixture
+ * fixture rows carry them already, but one the schema does not have throws. Only the tables listed in the fixture
  * may be read; any other table throws, so a misspelled table fails the
  * test. failOn makes every query on a table resolve { data: null, error }.
  * insertError lets a table's inserts fail with a given error once.
  */
+
+import { assertEmbedsExist } from './schema-embeds'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>
@@ -108,7 +110,7 @@ export function makeFakeQueryDb(
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const builder: any = {
-      select: (columns?: string) => { if (call.kind === 'select') call.columns = columns; return builder },
+      select: (columns?: string) => { assertEmbedsExist(table, columns); if (call.kind === 'select') call.columns = columns; return builder },
       insert: (payload: Row | Row[]) => { call.kind = 'insert'; call.payload = payload; return builder },
       update: (payload: Row) => { call.kind = 'update'; call.payload = payload; return builder },
       eq: (col: string, val: unknown) => { call.filters.push({ col, op: 'eq', val }); return builder },
