@@ -202,13 +202,13 @@ export async function GET(request: NextRequest) {
             .range(start, end))
 
     // Team membership per character — drives team-aware totalRaids
-    const teamMembers = readRowsOrThrow(
-      'raid_team_members',
-      await supabase
+    const teamMembers = await selectAllPagesOrThrow('raid_team_members', (start, end) =>
+      supabase
         .from('raid_team_members')
-        .select('character_id, raid_team_id, raid_teams(raid_days_override, schedule_history)')
-        .eq('guild_id', guildId),
-    )
+        .select('character_id, raid_team_id, raid_teams(raid_days_override, schedule_history, sort_order)')
+        .eq('guild_id', guildId)
+        .order('id', { ascending: true })
+        .range(start, end))
     const guildTeams = readRowsOrThrow(
       'raid_teams',
       await supabase.from('raid_teams').select('raid_days_override').eq('guild_id', guildId),
@@ -333,7 +333,7 @@ export async function GET(request: NextRequest) {
         events: allEvents,
         markedRaidIds,
         records: recordsByCharacter.get(cid) ?? [],
-        team: teams.get(cid) ?? noTeam,
+        teams: teams.get(cid) ?? [noTeam],
         settings,
       })
     }

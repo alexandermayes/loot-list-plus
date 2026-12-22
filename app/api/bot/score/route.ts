@@ -15,12 +15,12 @@
 
 import { NextResponse } from 'next/server'
 import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-role'
-import { computeAttendance } from '@/domain/scoring'
+import { computeAttendance, computeBestTeamAttendance } from '@/domain/scoring'
 import type { AttendanceInput, ScoringConfig } from '@/domain/types'
 import { countBusiestTeamRaidDays, resolveRaidDays, resolveRollingWeeks } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
-import type { RaidDaysOverride, ScheduleHistoryEntry } from '@/domain/raid-team/types'
-import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
+import type { RaidDaysOverride, RaidTeam, TeamSchedule } from '@/domain/raid-team/types'
+import { readMarkedRaidIds, readTeamSchedules } from '@/lib/attendance/marked-raids'
 import { trackApiError } from '@/utils/analytics/server'
 import { checkBotAuth, resolveGuildFromDiscord, requireBotLookupAccess } from '../_helpers'
 
@@ -69,24 +69,26 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'character_not_found', character_name: characterName }, { status: 404 })
     }
 
-    // Look up the character's raid team so the score reads the same as the
+    // Look up the character's raid teams so the score reads the same as the
     // master sheet — team overrides change raid_days/rolling_weeks, and
     // team filtering drops events that belong to other teams. Without this
     // a Sunday-team raider sees "4/8" (their Sundays + the Monday team's
     // Mondays in the denominator) instead of the correct "4/4".
-    const { data: teamMember } = await supabase
+    const { data: teamRows, error: teamsError } = await supabase
       .from('raid_team_members')
-      .select('raid_team_id, raid_teams(id, name, raid_days_override, rolling_weeks_override, schedule_history)')
+      .select('raid_team_id, raid_teams(id, name, sort_order, raid_days_override, rolling_weeks_override, schedule_history)')
       .eq('character_id', characterId)
       .eq('guild_id', guild.id)
-      .limit(1)
-      .maybeSingle()
+    if (teamsError) throw new Error(`Failed to read the character's raid teams: ${teamsError.message}`)
 
-    const team = teamMember
-      ? (Array.isArray(teamMember.raid_teams) ? teamMember.raid_teams[0] : teamMember.raid_teams)
-      : null
-    const raiderTeamId = (team as { id?: string } | null)?.id ?? null
-    const teamName = (team as { name?: string } | null)?.name ?? null
+    type ScoredTeam = TeamSchedule & Pick<RaidTeam, 'name' | 'sort_order' | 'rolling_weeks_override'>
+    const teams = (teamRows ?? [])
+      .flatMap(row => row.raid_teams ?? [])
+      .map(row => row as unknown as ScoredTeam)
+      .sort((a, b) => a.sort_order - b.sort_order)
+    // Null for a raider on no team, and for one on several, who has their best team's score.
+    const team = teams.length === 1 ? teams[0] : null
+    const raiderTeamId = team?.id ?? null
 
     // Load minimum data for computeAttendance
     const [settingsResult, raidEventsResult, recordsResult, expansionResult, guildTeamsResult] = await Promise.all([
@@ -112,7 +114,7 @@ export async function GET(request: Request) {
             .maybeSingle()
         : { data: null, error: null },
       // A raider on no team can join any team's raids.
-      raiderTeamId
+      teams.length > 0
         ? { data: [], error: null }
         : supabase.from('raid_teams').select('raid_days_override').eq('guild_id', guild.id),
     ])
@@ -141,9 +143,6 @@ export async function GET(request: Request) {
     // integers (0=Sun) the scoring engine wants. The legacy `raid_days` string
     // array (["Sunday","Monday"]) is not what we want — passing names where
     // numbers are expected made the day-of-week filter drop every event → 0/0.
-    const teamRaidDaysOverride = (team as { raid_days_override?: RaidDaysOverride | null } | null)?.raid_days_override ?? null
-    const teamRollingWeeksOverride = (team as { rolling_weeks_override?: number | null } | null)?.rolling_weeks_override ?? null
-
     // Officers set the raid days on the expansion, so it comes first, as on the
     // Master Sheet. The guild_settings copy is only for a guild with none.
     const raidDaySource = expansion ?? settings
@@ -155,23 +154,17 @@ export async function GET(request: Request) {
       fourth_raid_day: raidDaySource.fourth_raid_day,
       fifth_raid_day: raidDaySource.fifth_raid_day,
     }
-    const raidDays = resolveRaidDays(guildRaidDays, teamRaidDaysOverride)
+    const raidDays = resolveRaidDays(guildRaidDays, team?.raid_days_override)
 
     // Raids the team held before it changed its nights. They still count.
-    const oldNightRaidIds = raiderTeamId
-      ? await readMarkedRaidIds(supabase, findOldNightRaids(raidEvents, {
-          id: raiderTeamId,
-          raidDays,
-          history: (team as { schedule_history?: ScheduleHistoryEntry[] | null } | null)?.schedule_history,
-        }))
+    const oldNightRaidIds = team
+      ? await readMarkedRaidIds(supabase, findOldNightRaids(raidEvents, { id: team.id, raidDays, history: team.schedule_history }))
       : undefined
 
-    const rollingWeeks = resolveRollingWeeks(
-      settings.rolling_attendance_weeks ?? 4,
-      teamRollingWeeksOverride
-    )
+    const weeksOf = (scored: ScoredTeam | null | undefined) =>
+      resolveRollingWeeks(settings.rolling_attendance_weeks ?? 4, scored?.rolling_weeks_override ?? null)
 
-    const attendance = computeAttendance({
+    const input = {
       // Cast only, no default substitution: the typed client reports these
       // attendance flags as nullable, and the values must reach the scoring
       // engine exactly as they did before the typed client (Pitfall 9).
@@ -181,16 +174,24 @@ export async function GET(request: Request) {
       // constrains to 'linear' | 'breakpoint' | 'points-per-raid'
       // (guild_settings_attendance_type_check), and the nullable columns are
       // passed through unchanged rather than defaulted.
-      config: { ...settings, rolling_attendance_weeks: rollingWeeks } as Partial<ScoringConfig>,
-      raidDays,
+      config: { ...settings, rolling_attendance_weeks: weeksOf(team) } as Partial<ScoringConfig>,
       raidStartDate: expansion?.raid_start_date ?? undefined,
+      weekResetDay: settings.week_reset_day,
+    }
+    const best = teams.length > 1
+      ? computeBestTeamAttendance(input, (await readTeamSchedules(supabase, guildRaidDays, teams, raidEvents))
+          .map((schedule, i) => ({ ...schedule, rollingWeeks: weeksOf(teams[i]) })))
+      : null
+    const attendance = best ?? computeAttendance({
+      ...input,
+      raidDays,
       raiderTeamId,
       teamRaidDays: raiderTeamId
         ? raidDays.length || raidDaySource.raid_days_per_week || undefined
         : countBusiestTeamRaidDays(guildRaidDays, guildTeamsResult.data as { raid_days_override: RaidDaysOverride | null }[]),
       oldNightRaidIds,
-      weekResetDay: settings.week_reset_day,
     })
+    const scoredTeam = best ? teams.find(t => t.id === best.teamId) : team
 
     // Two metrics matter and we report both so the bot reads the same as
     // the attendance page in the app:
@@ -209,7 +210,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       character_name: resolvedName,
       guild_name: guild.name,
-      team_name: teamName,
+      // For a raider on several teams, the one this score is from: their best.
+      team_name: scoredTeam?.name ?? null,
       attendance: {
         score,
         max_score: maxAttendanceBonus,
@@ -217,7 +219,7 @@ export async function GET(request: Request) {
         raids_attended: attendance.raidsAttended,
         raids_in_window: attendance.raidsInWindow,
       },
-      rolling_weeks: rollingWeeks,
+      rolling_weeks: weeksOf(scoredTeam),
     })
   } catch (error) {
     console.error('Error in GET /api/bot/score:', error)

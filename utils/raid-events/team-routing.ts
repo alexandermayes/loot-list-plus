@@ -1,4 +1,5 @@
 import { createHash } from 'crypto'
+import { teamIdsByCharacter } from '@/domain/raid-team/membership'
 import { resolveStatus } from '@/domain/scoring'
 import type { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
@@ -46,12 +47,7 @@ export async function getGuildTeamRouting(
       .order('id', { ascending: true })
       .range(start, end))
 
-  const charTeams = new Map<string, string[]>()
-  for (const { character_id, raid_team_id } of rows) {
-    const teams = charTeams.get(character_id) ?? []
-    if (!teams.includes(raid_team_id)) teams.push(raid_team_id)
-    charTeams.set(character_id, teams)
-  }
+  const charTeams = teamIdsByCharacter(rows)
   const charTeam = new Map<string, string>()
   for (const [charId, teams] of charTeams) if (teams.length === 1) charTeam.set(charId, teams[0])
 
