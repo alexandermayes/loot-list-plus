@@ -38,7 +38,7 @@
 // ─── Public API ──────────────────────────────────────────────
 export { computeScore, toScoreResult } from './engine'
 export { explainScore } from './explain'
-export { computeAttendance, creditRaids, resolveStatus, getAttendanceWindowEnd, getAttendanceWindowStart, getCurrentResetWeekEnd, getNextResetWeek, resolveOwnedEvents, filterByRaidDay } from './attendance'
+export { computeAttendance, creditRaids, resolveStatus, getAttendanceWindowEnd, getAttendanceWindowStart, getCurrentResetWeekEnd, getNextResetWeek, resolveOwnedEvents, filterByRaidDay, guildToday, DEFAULT_GUILD_TIME_ZONE } from './attendance'
 export { resolveAttendanceWindow } from './attendance-window'
 export type { AttendanceWindow } from './attendance-window'
 export { withDefaults, getDefaultSettings } from './defaults'

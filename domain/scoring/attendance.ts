@@ -43,6 +43,35 @@ function formatDate(d: Date): string {
 
 const DEFAULT_WEEK_RESET_DAY = 2 // Tuesday (NA WoW reset)
 
+/** The expansions.timezone column default, for a guild with no zone stored. */
+export const DEFAULT_GUILD_TIME_ZONE = 'America/New_York'
+
+/**
+ * Today's date (YYYY-MM-DD) in the guild's raid time zone: the timezone of
+ * its active expansion, the zone raid dates are already calendar days in.
+ *
+ * Every place that scores attendance passes this as `asOfDate`, so the
+ * scoring window ends on the same day whatever clock reads it: a browser in
+ * any zone, or a server on UTC, where a Monday evening in the US is already
+ * the Tuesday reset. A null or empty zone gives America/New_York (the column
+ * default); a name Intl rejects gives UTC, as for the addon's raid nights
+ * (lib/addon/raid-night.ts).
+ */
+export function guildToday(timeZone: string | null | undefined, now: Date = new Date()): string {
+  const trimmed = typeof timeZone === 'string' ? timeZone.trim() : ''
+  const zone = trimmed === '' ? DEFAULT_GUILD_TIME_ZONE : trimmed
+  const options = { year: 'numeric', month: '2-digit', day: '2-digit' } as const
+  let format: Intl.DateTimeFormat
+  try {
+    format = new Intl.DateTimeFormat('en-CA', { ...options, timeZone: zone })
+  } catch {
+    format = new Intl.DateTimeFormat('en-CA', { ...options, timeZone: 'UTC' })
+  }
+  const parts = format.formatToParts(now)
+  const part = (type: string) => parts.find(p => p.type === type)?.value
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
 /**
  * Last day of the most recently completed reset week, relative to `asOf`.
  *

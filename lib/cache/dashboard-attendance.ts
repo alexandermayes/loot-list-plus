@@ -1,6 +1,6 @@
 import { unstable_cache, revalidateTag } from 'next/cache'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
-import { computeAttendance } from '@/domain/scoring'
+import { computeAttendance, guildToday } from '@/domain/scoring'
 
 /**
  * Server-side attendance summary for the /overview dashboard hero card.
@@ -81,6 +81,7 @@ interface RaidSchedule {
   third_raid_day?: number | null
   fourth_raid_day?: number | null
   fifth_raid_day?: number | null
+  timezone?: string | null
 }
 
 function getExpansionSchedule(guildId: string, expansionId: string): Promise<RaidSchedule | null> {
@@ -89,7 +90,7 @@ function getExpansionSchedule(guildId: string, expansionId: string): Promise<Rai
       const supabase = createServiceRoleClient()
       const { data, error } = await supabase
         .from('expansions')
-        .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day')
+        .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, timezone')
         .eq('id', expansionId)
         .eq('guild_id', guildId)
         .maybeSingle()
@@ -156,10 +157,10 @@ export async function getAttendanceSummary({
   memberJoinedAt?: string | null
 }): Promise<AttendanceSummary | null> {
   try {
+    // The server's date bounds the read. Pull 12 weeks of events as the
+    // outer window; computeAttendance trims to the actual rolling window.
     const today = new Date()
-    const todayStr = toDateString(today)
-    // Pull 12 weeks of events as the outer window. computeAttendance trims
-    // to the actual rolling window from guild settings.
+    const readUpTo = toDateString(today)
     const windowStart = new Date(today)
     windowStart.setDate(windowStart.getDate() - 12 * 7)
     const sinceStr = toDateString(windowStart)
@@ -167,11 +168,15 @@ export async function getAttendanceSummary({
     const [settings, expansion, raidEvents, records] = await Promise.all([
       getGuildSettings(guildId),
       expansionId ? getExpansionSchedule(guildId, expansionId) : null,
-      getRaidEvents(guildId, sinceStr, todayStr),
+      getRaidEvents(guildId, sinceStr, readUpTo),
       getCharacterAttendance(characterId),
     ])
 
     if (!settings) return null
+
+    // Scored as of the guild's date, as the page then scores it, not this
+    // server's UTC one, where a US Monday evening is already the Tuesday reset.
+    const todayStr = guildToday(expansion?.timezone)
 
     // Officers set the raid days on the expansion, so it comes first, as on the
     // Master Sheet. The guild_settings copy is only for a guild with none.

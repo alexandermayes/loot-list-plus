@@ -15,7 +15,7 @@
 
 import { NextResponse } from 'next/server'
 import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-role'
-import { computeAttendance } from '@/domain/scoring'
+import { computeAttendance, guildToday } from '@/domain/scoring'
 import type { AttendanceInput, ScoringConfig } from '@/domain/types'
 import { countBusiestTeamRaidDays, resolveRaidDays, resolveRollingWeeks } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
@@ -107,7 +107,7 @@ export async function GET(request: Request) {
       guild.active_expansion_id
         ? supabase
             .from('expansions')
-            .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day')
+            .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, timezone')
             .eq('id', guild.active_expansion_id)
             .maybeSingle()
         : { data: null, error: null },
@@ -190,6 +190,9 @@ export async function GET(request: Request) {
         : countBusiestTeamRaidDays(guildRaidDays, guildTeamsResult.data as { raid_days_override: RaidDaysOverride | null }[]),
       oldNightRaidIds,
       weekResetDay: settings.week_reset_day,
+      // The guild's date, not this server's: on UTC a US Monday evening is
+      // already the Tuesday reset, and the bot would count the week early.
+      asOfDate: guildToday(expansion?.timezone),
     })
 
     // Two metrics matter and we report both so the bot reads the same as

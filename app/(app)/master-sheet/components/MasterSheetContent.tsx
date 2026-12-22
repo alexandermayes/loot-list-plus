@@ -7,7 +7,7 @@ import { assertRead } from '@/utils/supabase/assert-read'
 import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { computeScore, computeAttendance, resolveAttendanceWindow, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
+import { computeScore, computeAttendance, guildToday, resolveAttendanceWindow, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
 import { calculateDonationsBatch } from '@/lib/donations/batch'
 import { getSpecRoles } from '@/domain/loot/spec-role-mapping'
 import { formatRankingsForGargul } from '@/domain/loot/gargul-dft'
@@ -232,6 +232,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [guildId, setGuildId] = useState<string | null>(null)
   const [member, setMember] = useState<MemberInfo | null>(null)
   const [guildSettings, setGuildSettings] = useState<GuildSettings | null>(null)
+  // The active expansion's time zone, which dates the scores (see guildToday).
+  const [raidTimeZone, setRaidTimeZone] = useState<string | null>(null)
   const [raidTiers, setRaidTiers] = useState<RaidTier[]>([])
   const [phases, setPhases] = useState<number[]>([])
   const [resolvedGroups, setResolvedGroups] = useState<PhaseGroup[]>([])
@@ -404,7 +406,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     const raidDayResult = activeGuild?.active_expansion_id
       ? await supabase
           .from('expansions')
-          .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day')
+          .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, timezone')
           .eq('id', activeGuild.active_expansion_id)
           .single()
       : null
@@ -436,7 +438,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // result was attendance scores in the master sheet computing on a
     // subset of the raids the engine should have seen, producing bonuses
     // that didn't match the dashboard. GH #96.
-    const todayStr = toDateString(new Date())
+    // The guild's date, as the bot and the addon read it, not this browser's.
+    const todayStr = guildToday((raidDaySource as { timezone?: string | null } | null)?.timezone)
     const resetDay = (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? null
     // One resolution for both the query bound and the engine config — see
     // resolveAttendanceWindow. Passing the guild's rolling_attendance_weeks to
@@ -657,10 +660,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           expansionId
             ? supabase
                 .from('expansions')
-                .select('current_phase, phase_groups')
+                .select('current_phase, phase_groups, timezone')
                 .eq('id', expansionId)
                 .single()
-            : Promise.resolve({ data: null as null | { current_phase: number | null; phase_groups: unknown } }),
+            : Promise.resolve({ data: null as null | { current_phase: number | null; phase_groups: unknown; timezone: string | null } }),
           // Pre-fetch the approved phases so the gate doesn't block initial
           // render. Selects every approved phase rather than a bare existence
           // check: the gate is evaluated per selected phase (GH #202).
@@ -682,6 +685,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         const settingsData = settingsResult.data
         const expansionData = expansionResult.data
 
+        setRaidTimeZone(expansionData?.timezone ?? null)
         if (settingsData) {
           setGuildSettings(settingsData)
         }
@@ -1176,7 +1180,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               itemPriority: prioritiesMap[item.id] || null,
               timesPassed: blpDataMap[blpKey] || 0,
               donationBonus: donationCache[character.id] ?? 0,
-              asOfDate: toDateString(new Date()),
+              asOfDate: guildToday(raidTimeZone),
             })
 
             rankings.push({
@@ -1231,7 +1235,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
     void loadAllRankings().finally(() => { if (!stale) sheetLoadPending.current = false })
     return () => { stale = true }
-  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, teamsLoading, teamsFailed, awardRefresh, sheetReload])
+  }, [selectedPhase, phaseTiers, guildId, guildSettings, raidTimeZone, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, teamsLoading, teamsFailed, awardRefresh, sheetReload])
 
   // Refresh Wowhead tooltips after items are loaded
   // Uses centralized debounced refresh to prevent excessive API calls
@@ -1664,7 +1668,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           itemPriority: prioritiesMap[item.id] || null,
           timesPassed: tierBlpDataMap[tierBlpKey] || 0,
           donationBonus: donationCache[character.id] ?? 0,
-          asOfDate: toDateString(new Date()),
+          asOfDate: guildToday(raidTimeZone),
         })
 
         rankings.push({
