@@ -18,8 +18,18 @@ const state = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   /** The guild's loot history. */
   awards: [] as unknown[],
+  /** The team chosen on the page. Null is All teams. */
+  teamId: null as string | null,
+  raids: [] as { id: string; raid_date: string; is_bonus: boolean; raid_team_id: string | null }[],
+  /** Who is on which team, in the order the database returns them. */
+  roster: [] as { character_id: string; raid_team_id: string }[],
   notify: vi.fn(),
   summary: vi.fn(),
+  /** The same object every time, as the hook gives. */
+  team: (() => {
+    const teams: Record<string, object> = {}
+    return (id: string) => (teams[id] ??= { id, name: id, raid_days_override: null, schedule_history: [], rolling_weeks_override: null })
+  })(),
 }))
 
 vi.mock('@/app/contexts/GuildContext', () => {
@@ -33,15 +43,20 @@ vi.mock('@/app/contexts/GuildContext', () => {
 })
 vi.mock('@/app/contexts/NotificationContext', () => ({ useNotification: () => ({ showNotification: state.notify }) }))
 vi.mock('@/app/hooks/useRaidTeam', () => ({
-  useRaidTeam: () => ({ activeTeamId: null, activeTeam: null, teams: [], hasTeams: false, setTeam: vi.fn() }),
+  useRaidTeam: () => {
+    const team = state.teamId === null ? null : state.team(state.teamId)
+    return { activeTeamId: state.teamId, activeTeam: team, teams: [], hasTeams: false, setTeam: vi.fn() }
+  },
 }))
 vi.mock('@/app/components/ExpansionGuard', () => ({ ExpansionGuard: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/app/components/ItemLink', () => ({ default: ({ name }: { name: string }) => <span>{name}</span> }))
-// Only the Summary matters here; the award dialog is reduced to the refresh it asks for.
+// Only the Summary matters here; the award dialog is reduced to the refresh it
+// asks for and the raid it would save an award to.
 vi.mock('next/dynamic', () => {
   const Summary = ({ items, loading }: { items: { item_name: string }[]; loading: boolean }) =>
     loading ? null : <div>{items.length === 0 ? 'No ranked items' : items.map(i => i.item_name).join(', ')}</div>
-  const AwardDialog = ({ onAwardComplete }: { onAwardComplete: () => void }) => <button onClick={onAwardComplete}>Record award</button>
+  const AwardDialog = ({ onAwardComplete, awardRaid }: { onAwardComplete: () => void; awardRaid: { id: string; guessed: boolean } | null }) =>
+    <button onClick={onAwardComplete} data-raid={awardRaid ? `${awardRaid.id}${awardRaid.guessed ? ' (guessed)' : ''}` : 'none'}>Record award</button>
   const Nothing = () => null
   return {
     default: (loader: () => Promise<unknown>) => {
@@ -76,6 +91,10 @@ const tier = (n: number) => ({
 vi.mock('@/utils/supabase/client', () => {
   function from(table: string) {
     let tierIds: string[] = []
+    let ids: string[] | null = null
+    let teamFilter: string | null = null
+    // The API answers with 1,000 rows at most, whatever was asked for.
+    let page: [number, number] = [0, 999]
     const rows = (): unknown => {
       if (state.empty.includes(table)) return []
       if (table === 'guild_settings') return { guild_id: 'guild-1', raid_days_per_week: 2, rolling_attendance_weeks: 4, ...state.settings }
@@ -86,13 +105,23 @@ vi.mock('@/utils/supabase/client', () => {
         return tierIds.map(id => ({ id: `item-${id}`, name: `Relic of ${id}`, boss_name: 'Boss', item_slot: 'Neck', wowhead_id: 1, raid_tier_id: id, kind: 'item' }))
       }
       if (table === 'loot_history') return state.awards
-      if (table === 'raid_events') return [{ id: 'raid-1', raid_date: '2026-01-01', is_bonus: false, raid_team_id: null }]
+      if (table === 'raid_events') return state.raids.filter(r => !teamFilter || r.raid_team_id === null || r.raid_team_id === teamFilter)
+      if (table === 'raid_team_members') return state.roster.filter(m => !ids || ids.includes(m.character_id)).slice(page[0], page[1] + 1)
       return []
     }
     const chain: Record<string, unknown> = {}
-    for (const method of ['select', 'lte', 'gte', 'order', 'range', 'single', 'or']) chain[method] = () => chain
-    chain.in = (column: string, ids: string[]) => {
-      if (column === 'raid_tier_id') tierIds = ids
+    for (const method of ['select', 'lte', 'gte', 'order', 'single']) chain[method] = () => chain
+    chain.range = (start: number, end: number) => {
+      page = [start, end]
+      return chain
+    }
+    chain.or = (filter: string) => {
+      teamFilter = /raid_team_id\.eq\.([^,]+)/.exec(filter)?.[1] ?? null
+      return chain
+    }
+    chain.in = (column: string, values: string[]) => {
+      if (column === 'raid_tier_id') tierIds = values
+      if (column === 'character_id') ids = values
       return chain
     }
     chain.eq = (column: string, value: string) => {
@@ -118,6 +147,9 @@ beforeEach(() => {
   state.permissions = null
   state.settings = {}
   state.awards = []
+  state.teamId = null
+  state.raids = [{ id: 'raid-1', raid_date: '2026-01-01', is_bonus: false, raid_team_id: null }]
+  state.roster = []
   state.notify.mockClear()
   state.summary.mockReset()
   state.summary.mockImplementation(async () => {
@@ -182,6 +214,66 @@ describe('MasterSheetContent', () => {
     expect(screen.queryByText('Relic of tier-2')).not.toBeInTheDocument()
   })
 
+})
+
+describe('MasterSheetContent: the raid an award is saved to (GH #619)', () => {
+  const raid = (id: string, raid_team_id: string | null, raid_date = '2026-12-17') => ({ id, raid_date, is_bonus: false, raid_team_id })
+  const awardRaid = (expected: string) =>
+    waitFor(() => expect(screen.getByRole('button', { name: 'Record award' })).toHaveAttribute('data-raid', expected))
+
+  it.each([false, true])('with All teams it is a guess, and the same one in any order (reversed: %s)', async reversed => {
+    state.raids = [raid('older', 'red', '2026-12-10'), raid('b', 'red'), raid('a', 'blue')]
+    if (reversed) state.raids.reverse()
+    render(<MasterSheetContent />)
+    await awardRaid('a (guessed)')
+  })
+
+  it.each([false, true])('with a team selected it is that team\'s raid (reversed: %s)', async reversed => {
+    state.teamId = 'red'
+    state.roster = [{ character_id: 'char-1', raid_team_id: 'red' }]
+    state.raids = [raid('a', null), raid('b', 'red'), raid('c', 'blue', '2026-12-18')]
+    if (reversed) state.raids.reverse()
+    render(<MasterSheetContent />)
+    await awardRaid('b')
+  })
+
+  it('does not keep the last team\'s raid for a team that has none', async () => {
+    state.roster = [{ character_id: 'char-1', raid_team_id: 'red' }]
+    state.raids = [raid('a', 'blue')]
+    const { rerender } = render(<MasterSheetContent />)
+    await awardRaid('a (guessed)')
+    state.teamId = 'red'
+    rerender(<MasterSheetContent />)
+    await awardRaid('none')
+  })
+})
+
+describe('MasterSheetContent: a guild with more than 1,000 team members', () => {
+  /** Aldra is on Blue, and hers is row 1,001 of the roster. */
+  const roster = () => [
+    ...Array.from({ length: 1000 }, (_, i) => ({ character_id: `other-${i}`, raid_team_id: 'red' })),
+    { character_id: 'char-1', raid_team_id: 'blue' },
+  ]
+
+  it('leaves a raider on another team off the selected team\'s sheet', async () => {
+    state.teamId = 'red'
+    state.roster = roster()
+    render(<MasterSheetContent />)
+    await screen.findAllByText('Relic of tier-1')
+    expect(screen.queryByText('Aldra')).not.toBeInTheDocument()
+  })
+
+  it('and out of its Gargul export', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {})
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    state.teamId = 'red'
+    state.roster = roster()
+    render(<MasterSheetContent />)
+    await screen.findAllByText('Relic of tier-1')
+    fireEvent.click(screen.getByRole('button', { name: /Export/ }))
+    await waitFor(() => expect(state.notify).toHaveBeenCalled())
+    expect(writeText.mock.calls.flat().join('\n')).not.toMatch(/aldra/i)
+  })
 })
 
 const LOAD_ERROR = "Couldn't load master sheet data. Check your connection and try again."

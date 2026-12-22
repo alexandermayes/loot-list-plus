@@ -106,9 +106,10 @@ describe('importAttendanceByTeam with raiders on several teams', () => {
       const everyone = ['ana', 'bo', 'cy', 'dee']
       const g = guild({ red: everyone, blue: everyone })
       await g.import(['ana', 'bo'])
+      expect(g.raids()).toEqual({ red: { ana: 'attended', bo: 'attended', cy: 'absent', dee: 'absent' } })
       await g.import(['cy', 'dee'])
       expect(g.raids()).toEqual({
-        red: { ana: 'attended', bo: 'attended', cy: 'absent', dee: 'absent' },
+        red: { ana: 'attended', bo: 'attended' },
         blue: { cy: 'attended', dee: 'attended' },
       })
     })
@@ -126,6 +127,97 @@ describe('importAttendanceByTeam with raiders on several teams', () => {
     const g = guild({ red: ['ana', 'bo', 'cy'], blue: ['cy', 'dee'] }, { raids: [raid('ev-blue', 'blue')], marks: [attended('ev-blue', 'cy')] })
     await g.import(['ana', 'bo', 'dee'])
     expect(g.raids()).toEqual({ red: { ana: 'attended', bo: 'attended' }, blue: { cy: 'attended', dee: 'attended' } })
+  })
+
+  // Rule 2: a shared raider alone never marks a team as having raided.
+  describe('when nothing but one shared raider points at a team', () => {
+    it('saves no raid for them and people on no team', async () => {
+      const g = guild({ red: ['ana', 'cy'], blue: ['cy', 'dee'] })
+      const result = await g.import(['nobody', 'cy'])
+      expect(result).toEqual({ eventIds: [], attendedCount: 0, absentCount: 0 })
+      expect(g.raids()).toEqual({})
+    })
+
+    it('records them with the team that did raid, even when neither of theirs did', async () => {
+      // Blue is first in the guild's order, so a tie would go to it.
+      const g = guild({ blue: ['cy', 'dee'], green: ['cy'], red: ['ana', 'bo'] })
+      await g.import(['ana', 'cy'])
+      expect(g.raids()).toEqual({ red: { ana: 'attended', bo: 'absent', cy: 'attended' } })
+    })
+  })
+
+  // Rule 2: a shared raider is not marked absent on their other team's raid.
+  describe('when each team is imported on its own', () => {
+    const rosters = { red: ['ana', 'bo', 'cy'], blue: ['cy', 'dee', 'eve'] }
+    const both = {
+      red: { ana: 'attended', bo: 'attended' },
+      blue: { cy: 'attended', dee: 'attended', eve: 'attended' },
+    }
+
+    it('leaves no absence behind, whichever team is imported first', async () => {
+      const blueFirst = guild(rosters)
+      await blueFirst.import(['cy', 'dee', 'eve'])
+      await blueFirst.import(['ana', 'bo'])
+      expect(blueFirst.raids()).toEqual(both)
+
+      const redFirst = guild(rosters)
+      await redFirst.import(['ana', 'bo'])
+      expect(redFirst.raids().red.cy).toBe('absent')
+      await redFirst.import(['cy', 'dee', 'eve'])
+      expect(redFirst.raids()).toEqual(both)
+    })
+
+    it.each([
+      ['an absence an officer marked', { status: 'absent', attended: false, signed_up: false, modified_by: 'officer' }],
+      ['a sign-up', { status: 'absent', attended: false, signed_up: true, modified_by: null }],
+      ['Standby from the import', { status: 'benched', attended: false, was_benched: true, signed_up: false, modified_by: null }],
+    ])('keeps %s', async (_what, mark) => {
+      const g = guild(rosters, { raids: [raid('ev-red', 'red')], marks: [{ id: 'm1', raid_event_id: 'ev-red', character_id: 'cy', ...mark }] })
+      await g.import(['cy', 'dee', 'eve'])
+      expect(g.raids().red).toEqual({ cy: mark.status })
+    })
+
+    it('leaves the absences of raiders on one team, and of shared raiders who did not come', async () => {
+      const g = guild({ red: ['ana', 'bo', 'cy', 'fay'], blue: ['cy', 'dee', 'eve', 'fay'] })
+      await g.import(['ana'])
+      await g.import(['cy', 'dee', 'eve'])
+      expect(g.raids()).toEqual({
+        red: { ana: 'attended', bo: 'absent', fay: 'absent' },
+        blue: { cy: 'attended', dee: 'attended', eve: 'attended', fay: 'absent' },
+      })
+    })
+  })
+
+  describe('when the night is imported again with a fuller list', () => {
+    it('keeps a shared raider on the raid they are already marked present at', async () => {
+      const g = guild({ red: ['ana', 'cy'], blue: ['cy', 'dee', 'eve', 'fay'] })
+      await g.import(['ana', 'cy'])
+      expect(g.raids()).toEqual({ red: { ana: 'attended', cy: 'attended' } })
+      await g.import(['ana', 'cy', 'dee', 'eve', 'fay'])
+      expect(g.raids()).toEqual({
+        red: { ana: 'attended', cy: 'attended' },
+        blue: { dee: 'attended', eve: 'attended', fay: 'attended' },
+      })
+    })
+
+    it('gives a team no raid when everybody who pointed at it is kept somewhere else', async () => {
+      const g = guild({ red: ['ana'], blue: ['cy', 'dee'], green: ['cy', 'dee'] }, {
+        raids: [raid('ev-red', 'red')], marks: [attended('ev-red', 'cy'), attended('ev-red', 'dee')],
+      })
+      await g.import(['ana', 'cy', 'dee'])
+      expect(g.raids()).toEqual({ red: { ana: 'attended', cy: 'attended', dee: 'attended' } })
+    })
+
+    it('does not pull a second group onto the first group\'s raid', async () => {
+      const everyone = ['ana', 'bo', 'cy', 'dee']
+      const g = guild({ red: everyone, blue: everyone })
+      await g.import(['ana', 'bo'])
+      await g.import(['ana', 'cy', 'dee'])
+      expect(g.raids()).toEqual({
+        red: { ana: 'attended', bo: 'attended' },
+        blue: { ana: 'attended', cy: 'attended', dee: 'attended' },
+      })
+    })
   })
 
   it('reads neither the teams nor the night\'s marks in a guild where everyone is on one team', async () => {

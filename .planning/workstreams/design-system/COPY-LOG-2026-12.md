@@ -1891,6 +1891,9 @@ The list has 50 ranks with two slots each, some items can be listed twice, and t
 - `app/(app)/guild-settings/components/MemberManager.tsx` (sorted by team, when the teams could not be read)
   - Before: Unassigned
   - After: Couldn't load teams
+- `app/(app)/master-sheet/components/ItemCandidateModal.tsx` (after an award with "All teams" selected that was saved with no raid, raider on several teams only)
+  - Before: **{item}** awarded to **{name}**
+  - After: **{item}** awarded to **{name}**, with no raid set. They're on several teams, so choose a team on this page before you award.
 - `app/(app)/raid-teams/_client.tsx` (Manage roster, next to a character on another team)
   - Before: nothing
   - After: Also on **{team}**, **{team}**

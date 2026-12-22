@@ -184,6 +184,11 @@ function blpItemsToRecompute(rows: ReadonlyArray<{ loot_item_id: string | null; 
  * the raider's next free copy (null when 10 copies exist; omitted if that
  * lookup failed), so the award modal can offer to record another copy.
  *
+ * GH #619: raid_event_guessed: true says the caller filled in raid_event_id
+ * itself and no officer picked it (the master sheet with "All teams"). It is
+ * not stored. For a raider on several teams the award then goes to the raid that
+ * night they are marked present at, or is saved with no raid.
+ *
  * Each successful result carries the raid_event_id the award was saved to.
  * Team routing can move an award off the night that was sent, and the caller
  * needs to know where it went to show it.

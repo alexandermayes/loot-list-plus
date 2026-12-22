@@ -7,8 +7,9 @@
  * before the session's attendance, and the award's UTC date is not the
  * session's date (a session crossing midnight UTC). An unlinked award gets
  * no BLP credit and is missing from the night's loot summary. The addon
- * attendance paths call linkUnlinkedAddonAwards after they create or
- * update a night, so the awards saved before it catch up.
+ * attendance paths, and attendance saved on the website
+ * (settleAwardsAfterAttendance), call linkUnlinkedAddonAwards after they
+ * create or update a night, so the awards saved before it catch up.
  *
  * Why rows are never created here: a night is an attendance fact, written
  * by importAttendanceByTeam from a real session. Linking only moves an
@@ -148,6 +149,7 @@ export async function linkUnlinkedAddonAwards(
     .select('id, raid_team_id')
     .eq('guild_id', guildId)
     .eq('raid_date', raidDate)
+    .order('id', { ascending: true })
   if (eventsError) {
     throw new Error(`Failed to read raid nights for unlinked addon awards: ${eventsError.message}`)
   }

@@ -16,6 +16,7 @@ import { itemIdentityKey, keepRankedNeedRows } from '@/domain/loot/item-identity
 import { fetchTierNeedRows } from '@/lib/loot/tier-need-rows'
 import { buildTeamVisibility } from '@/domain/loot/apply-team-filter'
 import { loadMasterSheetSummary } from '@/lib/loot/master-sheet-summary'
+import { newestRaid, type AwardRaid } from '@/lib/loot/newest-raid'
 import { getBossOrder, normalizeBossName } from '@/utils/bossOrder'
 import { getBossImage } from '@/utils/bossImages'
 import { getRaidIcon, getRaidShorthand } from '@/utils/raidIcons'
@@ -245,7 +246,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [itemPriorities, setItemPriorities] = useState<Record<string, ItemPriority>>({})
   const [collapsedBosses, setCollapsedBosses] = useState<Set<string>>(new Set())
   const [collapsedRaidTiers, setCollapsedRaidTiers] = useState<Set<string>>(new Set())
-  const [mostRecentRaidEventId, setMostRecentRaidEventId] = useState<string | null>(null)
+  const [awardRaid, setAwardRaid] = useState<AwardRaid | null>(null)
   const [isExporting, setIsExporting] = useState(false)
   const [showScoreBreakdown, setShowScoreBreakdown] = useState(false)
   const [showScoreComparison, setShowScoreComparison] = useState(false)
@@ -330,6 +331,17 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     }
     return order[tierName] || 999 // Unknown tiers go to the end
   }
+
+  /** Who is on which team, for the whole guild. */
+  const readTeamRoster = () =>
+    selectAllPagesOrThrow<{ character_id: string; raid_team_id: string }>('raid team members', (start, end) =>
+      supabase
+        .from('raid_team_members')
+        .select('character_id, raid_team_id')
+        .eq('guild_id', guildId as string)
+        .order('id', { ascending: true })
+        .range(start, end)
+    )
 
   // Attendance for every raider on the sheet. A raider on no team stays on the
   // sheet when a team is selected, and is scored on any team's raids either way,
@@ -470,14 +482,17 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     const { data: recentRaids, error: raidsError } = await raidEventsQuery
     if (raidsError) throw raidsError
 
+    // The raid an award is saved to. With a team selected, that is the team's
+    // raid, never the guild-wide pass for raiders on no team. A team with no
+    // raids has none, and must not keep the one from the sheet shown before.
+    if (team === activeTeam && !isStale()) {
+      const newest = newestRaid(recentRaids ?? [], team?.id ?? null)
+      setAwardRaid(newest ? { id: newest.id, guessed: !team } : null)
+    }
+
     if (!recentRaids || recentRaids.length === 0) {
       return Object.fromEntries(characterIds.map(id => [id, { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }]))
     }
-
-    // Track most recent raid event for award attribution. With a team selected,
-    // that is the team's raid, never the guild-wide pass for raiders on no team.
-    const sorted = [...recentRaids].sort((a: { raid_date: string }, b: { raid_date: string }) => b.raid_date.localeCompare(a.raid_date))
-    if (team === activeTeam && !isStale()) setMostRecentRaidEventId(sorted[0].id)
 
     if (characters.length === 0) return {}
 
@@ -1075,13 +1090,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         // no team) are kept so new members who haven't been rostered yet don't
         // vanish; see buildTeamVisibility and issue #165.
         if (activeTeamId && charactersData.length > 0) {
-          const { data: teamMembers, error: teamError } = await supabase
-            .from('raid_team_members')
-            .select('character_id, raid_team_id')
-            .eq('guild_id', guildId)
-          if (teamError) throw teamError
+          const teamMembers = await readTeamRoster()
           if (stale) return
-          const isTeamVisible = buildTeamVisibility(teamMembers || [], activeTeamId)
+          const isTeamVisible = buildTeamVisibility(teamMembers, activeTeamId)
           charactersData = charactersData.filter(c => isTeamVisible(c.id))
           subsData = subsData.filter(s => !!s.character_id && isTeamVisible(s.character_id))
         }
@@ -1593,12 +1604,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // raiders (on no team) so new members who haven't been rostered yet still
     // export — see buildTeamVisibility and the matching block in loadAllRankings.
     if (activeTeamId && charactersData.length > 0) {
-      const teamResult = await supabase
-        .from('raid_team_members')
-        .select('character_id, raid_team_id')
-        .eq('guild_id', guildId)
-      assertRead(teamResult)
-      const isTeamVisible = buildTeamVisibility(teamResult.data || [], activeTeamId)
+      const isTeamVisible = buildTeamVisibility(await readTeamRoster(), activeTeamId)
       charactersData = charactersData.filter(c => isTeamVisible(c.id))
       subsData = subsData.filter(s => !!s.character_id && isTeamVisible(s.character_id))
     }
@@ -2237,7 +2243,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             guildId={guildId}
             isOfficer={canManageLoot}
             raidTierId={candidateModalData?.item?.raid_tier_id}
-            mostRecentRaidEventId={mostRecentRaidEventId}
+            awardRaid={awardRaid}
             onAwardComplete={handleAwardComplete}
           />
         )}
