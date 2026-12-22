@@ -15,6 +15,8 @@ import { getRaidIcon, getRaidShorthand } from '@/utils/raidIcons'
 import { resolvePhaseGroups, isMergedGroup, type PhaseGroup } from '@/domain/expansion/phase-groups'
 import { getGuildGame, FOREVER_EXPANSION_NAME, type GameVersion } from '@/domain/expansion/game'
 import { isListMode, tiersSwitchingToItems, type ListMode } from '@/domain/loot/list-mode'
+import { phasesSharingList, resolveRankingsHold, toInstant, type RankingsHold } from '@/domain/loot/rankings-hold'
+import { formatMoment } from '@/utils/date'
 import { Button } from '@/components/ui/button'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { Switch } from '@/components/ui/switch'
@@ -164,6 +166,16 @@ export function CompactRaidToggle({
   )
 }
 
+/** What raiders can see right now while the option is on, and what changes that. */
+function rankingsHoldStatus(phase: number, hold: RankingsHold): string {
+  if (!hold.held) return 'The deadline has passed, so raiders can see raids with Ranks on.'
+  if (!hold.deadline) return "Raiders can't see these rankings. Set a submission deadline to open them."
+  const shared = hold.deadlinePhase !== phase
+    ? ` That's the Phase ${hold.deadlinePhase} deadline, because the phases share one list.`
+    : ''
+  return `Raiders can't see these rankings until ${formatMoment(hold.deadline)}. Raids with Ranks on open then.${shared}`
+}
+
 interface PhaseCardProps {
   phase: number
   tiers: RaidTier[]
@@ -173,6 +185,8 @@ interface PhaseCardProps {
   isCurrentPhase: boolean
   isUnlocked: boolean
   updating: string | null
+  /** The phase's "hide rankings until the deadline" state; null when it's off */
+  rankingsHold: RankingsHold | null
   listMode?: {
     canManage: boolean
     reasons: Record<string, string>
@@ -182,6 +196,7 @@ interface PhaseCardProps {
   }
   onDeadlineInputChange: (value: string) => void
   onUpdateDeadline: (value: string) => void
+  onToggleRankingsHold: (enabled: boolean) => void
   onToggleRaidActive: (tierId: string, currentValue: boolean) => void
   onToggleRaidRankings: (tierId: string, currentValue: boolean) => void
 }
@@ -195,9 +210,11 @@ function PhaseCard({
   isCurrentPhase,
   isUnlocked,
   updating,
+  rankingsHold,
   listMode,
   onDeadlineInputChange,
   onUpdateDeadline,
+  onToggleRankingsHold,
   onToggleRaidActive,
   onToggleRaidRankings,
 }: PhaseCardProps) {
@@ -247,6 +264,21 @@ function PhaseCard({
               size="sm"
               className="w-full"
             />
+            <label className="mt-3 flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-13 text-foreground">Hide rankings until the deadline</span>
+              <Switch
+                size="sm"
+                checked={rankingsHold !== null}
+                onCheckedChange={onToggleRankingsHold}
+                disabled={isUpdatingDeadline}
+                aria-describedby={rankingsHold ? `rankings-hold-${phase}` : undefined}
+              />
+            </label>
+            {rankingsHold && (
+              <p id={`rankings-hold-${phase}`} className="mt-1.5 text-12 text-muted-foreground">
+                {rankingsHoldStatus(phase, rankingsHold)}
+              </p>
+            )}
           </div>
 
           {/* Raids */}
@@ -293,6 +325,7 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
   const [unmergingGroup, setUnmergingGroup] = useState<number | null>(null)
   const [phaseDeadlines, setPhaseDeadlines] = useState<Record<number, string | null>>({})
   const [phaseDeadlineInputs, setPhaseDeadlineInputs] = useState<Record<number, string>>({})
+  const [deadlineHiddenPhases, setDeadlineHiddenPhases] = useState<number[]>([])
   const [currentPhase, setCurrentPhase] = useState<number | null>(null)
   const [phaseGroupsConfig, setPhaseGroupsConfig] = useState<number[][] | null>(null)
   const [mergeMode, setMergeMode] = useState<'display' | 'selecting'>('display')
@@ -416,13 +449,14 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
       // Load phase deadlines and current_phase from expansion
       const { data: expansionData, error: expansionError } = await supabase
         .from('expansions')
-        .select('phase_deadlines, current_phase, phase_groups')
+        .select('phase_deadlines, current_phase, phase_groups, deadline_hidden_phases')
         .eq('id', expansionId)
         .single()
 
       if (!expansionError && expansionData) {
         setCurrentPhase(expansionData.current_phase || 1)
         setPhaseGroupsConfig(expansionData.phase_groups as number[][] | null)
+        setDeadlineHiddenPhases(expansionData.deadline_hidden_phases ?? [])
 
         if (expansionData.phase_deadlines) {
           const deadlinesFromDb = expansionData.phase_deadlines as Record<string, string | null>
@@ -597,20 +631,30 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
     })
   }
 
+  // The deadlines are saved as one map, so a failed read must stop the save
+  // instead of writing the map back without the other phases.
+  const readPhaseDeadlines = async (failure: string) => {
+    const { data, error } = await supabase
+      .from('expansions')
+      .select('phase_deadlines')
+      .eq('id', expansionId)
+      .single()
+    if (error) throw new Error(failure)
+    return (data?.phase_deadlines || {}) as Record<string, string | null>
+  }
+
   const handleUpdatePhaseDeadline = async (phase: number, value?: string) => {
     if (!activeGuild) return
+    const input = value !== undefined ? value : (phaseDeadlineInputs[phase] || '')
+    // Typing a year passes through 0002, 0020 and 0202. Saving one of those
+    // would open hidden rankings, because that deadline is long past.
+    if (input && new Date(input).getFullYear() < 2000) return
     setUpdating(`phase-${phase}`)
 
     try {
-      // Get current phase_deadlines from expansion (read is fine via client)
-      const { data: currentData } = await supabase
-        .from('expansions')
-        .select('phase_deadlines')
-        .eq('id', expansionId)
-        .single()
-
-      const currentDeadlines = (currentData?.phase_deadlines || {}) as Record<string, string | null>
-      const deadlineValue = value !== undefined ? (value || null) : (phaseDeadlineInputs[phase] || null)
+      const currentDeadlines = await readPhaseDeadlines('Couldn\'t update phase deadline. Try again.')
+      // Saved as one moment, so raiders and the server agree on it in any timezone.
+      const deadlineValue = input ? toInstant(input) : null
 
       const updatedDeadlines = {
         ...currentDeadlines,
@@ -632,6 +676,47 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
       await loadData()
     } catch (error: unknown) {
       showNotification('error', (error instanceof Error && error.message) || 'Couldn\'t update phase deadline. Try again.')
+    } finally {
+      setUpdating(null)
+    }
+  }
+
+  const handleToggleRankingsHold = async (phase: number, enabled: boolean) => {
+    if (!activeGuild) return
+    setUpdating(`phase-${phase}`)
+    const failure = 'Couldn\'t change when rankings show. Try again.'
+
+    try {
+      const body: Record<string, unknown> = { hideRankingsUntilDeadline: { phase, enabled } }
+      if (enabled) {
+        // Deadlines saved before this option have no timezone. Save the ones this
+        // hold uses as the moment this page shows the officer.
+        const deadlines = await readPhaseDeadlines(failure)
+        const converted = { ...deadlines }
+        for (const p of phasesSharingList(phase, phaseGroupsConfig)) {
+          const saved = deadlines[p]
+          if (saved) converted[p] = toInstant(saved)
+        }
+        if (Object.keys(converted).some((key) => converted[key] !== deadlines[key])) body.phaseDeadlines = converted
+      }
+
+      const res = await fetch(`/api/guilds/${activeGuild.id}/expansions/${expansionId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) throw new Error(failure)
+
+      const result = await res.json()
+      setDeadlineHiddenPhases(result.deadline_hidden_phases)
+      if (body.phaseDeadlines) setPhaseDeadlines(body.phaseDeadlines as Record<number, string | null>)
+      showNotification(
+        'success',
+        enabled ? `Phase ${phase} rankings are hidden until the deadline` : `Phase ${phase} rankings no longer wait for the deadline`
+      )
+    } catch (error: unknown) {
+      console.error('Rankings hold error:', error)
+      showNotification('error', failure)
     } finally {
       setUpdating(null)
     }
@@ -1109,6 +1194,11 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
                 isCurrentPhase={isCurrent}
                 isUnlocked={isUnlocked}
                 updating={updating}
+                rankingsHold={resolveRankingsHold(phase, {
+                  hiddenPhases: deadlineHiddenPhases,
+                  phaseDeadlines,
+                  phaseGroups: phaseGroupsConfig,
+                })}
                 listMode={isForeverExpansion ? {
                   canManage: canManageListMode,
                   reasons: listModeReasons,
@@ -1121,6 +1211,7 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
                   [phase]: value
                 })}
                 onUpdateDeadline={(value) => handleUpdatePhaseDeadline(phase, value)}
+                onToggleRankingsHold={(enabled) => handleToggleRankingsHold(phase, enabled)}
                 onToggleRaidActive={handleToggleGuildActive}
                 onToggleRaidRankings={handleToggleMasterSheetVisibility}
               />

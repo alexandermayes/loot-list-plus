@@ -368,6 +368,16 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Admin analytics, failed read | No blog data available, or nothing | Couldn't load blog data (funnel, traffic, revenue), with Retry |
 | Add results in the addon import | (no words while working) | Adding results… |
 | Raid import and sheet import, Import button while working | (spinner beside Import) | Importing… |
+| Expansion page, new switch on each phase card (GH #626) | (nothing) | Hide rankings until the deadline |
+| Same card, option on, before the deadline (GH #626) | (nothing) | Raiders can't see these rankings until {when}. Raids with Ranks on open then. For merged phases, also: That's the Phase {N} deadline, because the phases share one list. |
+| Same card, option on, no deadline (GH #626) | (nothing) | Raiders can't see these rankings. Set a submission deadline to open them. |
+| Same card, option on, deadline passed (GH #626) | (nothing) | The deadline has passed, so raiders can see raids with Ranks on. |
+| Same card, messages after a change (GH #626) | (nothing) | Phase {N} rankings are hidden until the deadline / Phase {N} rankings no longer wait for the deadline / Couldn't change when rankings show. Try again. |
+| Master Sheet, raider, rankings held (GH #626) | (nothing) | Rankings are hidden until the deadline / Your officers hid the rankings while lists are open. You can see them here after {when}. (or: They haven't set a deadline yet.) |
+| Master Sheet, officer preview banner, rankings held (GH #626) | The master sheet is currently hidden from raiders. | The master sheet is hidden from raiders until {when}. |
+| Overview, Next in line, rankings held (GH #626) | No priority items yet, with advice to submit a list | Rankings are hidden until the deadline / Your list is approved. See where you rank after {when}. (or: Your officers haven't set a deadline yet.) |
+| Discord bot, rankings held (GH #626) | (the reply for a hidden raid) | Rankings for {item} are hidden until {when}, the submission deadline. (or: hidden until the submission deadline.) |
+| Help, guild setup and Master Sheet articles (GH #626) | (nothing) | One new step and one new paragraph about the switch, in `lib/help-content.ts` |
 
 ## Loading pass, 2026-12-20
 
@@ -384,6 +394,19 @@ One loading system for the whole app (DESIGN.md, Components > Loading): one `Ske
 A raider asked to pick an item that is already on their list instead of removing it first. The picker no longer greys it out: it shows "On list" and can be picked. The list then marks every copy of the duplicate the way the bracket errors mark theirs (red field, red row, a line under the field), and the existing "On your list too many times" banner names it. Copies are counted per spec group for tokens, so only the copies in the group that is over get marked (`copyLimitState().overLimitPositions`). Drafts still autosave, as with bracket errors; Submit stays off and the submit route still refuses the list (`validateItemCopyLimits`). Dragging from the unranked panel is unchanged: items at their limit stay out of it.
 
 Checked: focused Vitest (copy positions, picker, list marks), `npm run typecheck`, `npm run lint`, `npm test`. Not checked in the browser, since the dev server talks to production: the widths, themes, keyboard and zoom pass of the checklist is still to do after merge.
+
+## Hide rankings until the deadline, 2026-12-22 (GH #626)
+
+A guild asked to hide the master list until the deadline. Ranks could already be turned off per raid, but by hand. Each phase card on the expansion page now has a switch that hides the phase's rankings from raiders until its submission deadline. Nothing runs at the deadline: every reader compares it with the clock through `domain/loot/rankings-hold.ts`.
+
+- Applies to the Master Sheet, its data route, Next in line on Overview, and the Discord bot. Officers, `view_master_sheet` holders and the guild creator still see everything.
+- Ranks still wins: a raid with Ranks off stays hidden after the deadline. No readable deadline means still hidden. Merged phases change together and follow the first deadline in the group.
+- Deadlines used to be saved without a timezone, so each raider saw a different moment. They are now saved as one fixed moment, and turning the switch on converts that phase's old value.
+- The officer preview banner used fixed blues that were close to unreadable in light mode. It now uses `--info` with normal text: 6.5:1 in light and 7.2:1 in dark for the smaller line.
+- Limit: a page left open needs a refresh once the deadline passes.
+- Needs migration `20261222230000` live before the app code, since the pages select the new column.
+
+Checked: type check, lint (0 errors), full `npm test`, production build, detector (66 findings, none in a file this change touches). In the browser on a temporary public route with made-up data and placeholder keys: the switch by keyboard, the raider, officer and past-deadline views, both themes, and no sideways scroll at the widths tried from 320 to 1440. Not checked: a real save against the database, a real Discord reply, 200% zoom.
 
 ## Verification
 

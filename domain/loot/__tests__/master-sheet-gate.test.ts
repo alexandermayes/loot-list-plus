@@ -13,6 +13,8 @@ function expansion(overrides: Partial<GateExpansion> = {}): GateExpansion {
     phaseGroups: null,
     availablePhases: [1, 2, 3],
     approvedPhases: [],
+    deadlineHiddenPhases: [],
+    phaseDeadlines: {},
     ...overrides,
   }
 }
@@ -102,5 +104,22 @@ describe('allowedMasterSheetTierIds', () => {
       [expansion({ approvedPhases: [3] })],
     )
     expect(allowed.size).toBe(0)
+  })
+
+  it('denies a phase hidden until its deadline, then allows it (GH #626)', () => {
+    const tiers = [tier('t1', 1), tier('t2', 2)]
+    const held = [expansion({
+      approvedPhases: [1, 2],
+      deadlineHiddenPhases: [2],
+      phaseDeadlines: { '2': '2026-12-30T20:00:00.000Z' },
+    })]
+    expect([...allowedMasterSheetTierIds(tiers, held, new Date('2026-12-30T19:59:00Z'))]).toEqual(['t1'])
+    expect([...allowedMasterSheetTierIds(tiers, held, new Date('2026-12-30T20:00:00Z'))]).toEqual(['t1', 't2'])
+  })
+
+  it('a passed deadline opens neither a Ranks-off tier nor a phase without an approved list', () => {
+    const past = { deadlineHiddenPhases: [1], phaseDeadlines: { '1': '2020-01-01T00:00:00.000Z' } }
+    expect(allowedMasterSheetTierIds([tier('t1', 1, false)], [expansion({ ...past, approvedPhases: [1] })]).size).toBe(0)
+    expect(allowedMasterSheetTierIds([tier('t1', 1)], [expansion(past)]).size).toBe(0)
   })
 })

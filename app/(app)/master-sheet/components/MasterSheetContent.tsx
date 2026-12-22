@@ -20,7 +20,8 @@ import { getBossOrder, normalizeBossName } from '@/utils/bossOrder'
 import { getBossImage } from '@/utils/bossImages'
 import { getRaidIcon, getRaidShorthand } from '@/utils/raidIcons'
 import { resolvePhaseGroups, getPhaseGroupShortLabel, type PhaseGroup } from '@/domain/expansion/phase-groups'
-import { toDateString } from '@/utils/date'
+import { resolveRankingsHold, type RankingsHoldConfig } from '@/domain/loot/rankings-hold'
+import { formatMoment, toDateString } from '@/utils/date'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { ExpansionGuard } from '@/app/components/ExpansionGuard'
@@ -236,7 +237,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [phases, setPhases] = useState<number[]>([])
   const [resolvedGroups, setResolvedGroups] = useState<PhaseGroup[]>([])
   const [selectedPhase, setSelectedPhase] = useState<number | null>(null)
-  const [masterSheetVisible, setMasterSheetVisible] = useState<boolean>(false)
+  const [ranksOn, setRanksOn] = useState<boolean>(false)
+  // Phases whose rankings stay hidden from raiders until the deadline (GH #626)
+  const [holdConfig, setHoldConfig] = useState<RankingsHoldConfig | null>(null)
   // Phases this character has an approved submission for. The gate is
   // per-phase, not per-expansion (GH #202) — an approved P1 list must not
   // unlock the P3 rankings.
@@ -657,10 +660,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           expansionId
             ? supabase
                 .from('expansions')
-                .select('current_phase, phase_groups')
+                .select('current_phase, phase_groups, phase_deadlines, deadline_hidden_phases')
                 .eq('id', expansionId)
                 .single()
-            : Promise.resolve({ data: null as null | { current_phase: number | null; phase_groups: unknown } }),
+            : Promise.resolve({ data: null as null | { current_phase: number | null; phase_groups: unknown; phase_deadlines: unknown; deadline_hidden_phases: number[] | null } }),
           // Pre-fetch the approved phases so the gate doesn't block initial
           // render. Selects every approved phase rather than a bare existence
           // check: the gate is evaluated per selected phase (GH #202).
@@ -685,6 +688,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         if (settingsData) {
           setGuildSettings(settingsData)
         }
+
+        setHoldConfig({
+          hiddenPhases: expansionData?.deadline_hidden_phases,
+          phaseDeadlines: expansionData?.phase_deadlines,
+          phaseGroups: expansionData?.phase_groups as number[][] | null | undefined,
+        })
 
         // Load raid tiers for active expansion (single join query)
         // Officers can see all tiers (including disabled ones), members only see active tiers
@@ -821,12 +830,20 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     return groupPhases.some(p => approvedPhases.has(p))
   }, [canManageLoot, selectedPhase, resolvedGroups, approvedPhases])
 
+  // Set while the officers hide this phase's rankings until its deadline.
+  const rankingsHold = useMemo(() => {
+    if (selectedPhase === null || !holdConfig) return null
+    const hold = resolveRankingsHold(selectedPhase, holdConfig)
+    return hold?.held ? hold : null
+  }, [selectedPhase, holdConfig])
+  const masterSheetVisible = ranksOn && !rankingsHold
+
   // Update master sheet visibility when selected phase changes
-  // Master sheet is visible if ANY tier in the phase has it visible
+  // Ranks count as on if ANY tier in the phase has them on
   useEffect(() => {
     if (phaseTiers.length > 0) {
       const anyVisible = phaseTiers.some((t: RaidTier) => t.master_sheet_visible)
-      setMasterSheetVisible(anyVisible)
+      setRanksOn(anyVisible)
     } else if (selectedPhase !== null && phases.length > 0 && !phases.includes(selectedPhase)) {
       // Selected phase doesn't exist, reset to first available phase
       setSelectedPhase(phases[0])
@@ -2062,6 +2079,20 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               </p>
             </div>
           </Card>
+        ) : ranksOn && rankingsHold && !canManageLoot && !canViewMasterSheet ? (
+          <Card className="p-12 text-center">
+            <div className="max-w-md mx-auto">
+              <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-3xl">🔒</span>
+              </div>
+              <h3 className="text-xl font-semibold text-foreground mb-2">Rankings are hidden until the deadline</h3>
+              <p className="text-muted-foreground">
+                {rankingsHold.deadline
+                  ? `Your officers hid the rankings while lists are open. You can see them here after ${formatMoment(rankingsHold.deadline)}.`
+                  : "Your officers hid the rankings while lists are open. They haven't set a deadline yet."}
+              </p>
+            </div>
+          </Card>
         ) : !masterSheetVisible && !canManageLoot && !canViewMasterSheet ? (
           <Card className="p-12 text-center">
             <div className="max-w-md mx-auto">
@@ -2079,13 +2110,16 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             {/* Hidden-sheet preview banner — shown to anyone bypassing the
                 visibility gate (officers + roles granted view_master_sheet). */}
             {!masterSheetVisible && (canManageLoot || canViewMasterSheet) && (
-              <div className="bg-blue-950/50 border border-blue-600/50 rounded-xl p-4">
+              <div className="bg-info/10 border border-info/30 rounded-xl p-4">
                 <div className="flex items-center gap-3">
                   <span className="text-xl">👁️</span>
                   <div>
-                    <p className="text-blue-200 font-semibold">Hidden sheet preview</p>
-                    <p className="text-blue-300 text-sm">
-                      The master sheet is currently hidden from raiders. You can see these rankings because of your role.
+                    <p className="text-foreground font-semibold">Hidden sheet preview</p>
+                    <p className="text-muted-foreground text-sm">
+                      {ranksOn && rankingsHold?.deadline
+                        ? `The master sheet is hidden from raiders until ${formatMoment(rankingsHold.deadline)}.`
+                        : 'The master sheet is currently hidden from raiders.'}{' '}
+                      You can see these rankings because of your role.
                     </p>
                   </div>
                 </div>
