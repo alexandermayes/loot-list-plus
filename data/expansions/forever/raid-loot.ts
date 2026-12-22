@@ -10,6 +10,11 @@
  * That's My BIS's published Forever table every day and opens a pull request
  * when something changed. To add a drop by hand, edit
  * reference/raid-loot-drops.json and run `npm run loot:forever`.
+ *
+ * Profession recipes drop off trash in Hyjal Summit and Barrow Deeps alike. 17
+ * that the feed lists in only one of the two were added to the other's trash by
+ * hand, from the "Dropped by" lists on Wowhead (checked 2026-12-21). The
+ * tracker keeps them, because it never takes a drop away.
  */
 import type { ManifestBoss, ManifestRaid } from '@/domain/expansion/manifest-schema'
 import dropsFile from '@/data/expansions/forever/reference/raid-loot-drops.json'
