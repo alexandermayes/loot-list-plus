@@ -378,6 +378,7 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Help, building a list, step 5 | Click **Submit for Review** when you're done | Click **Submit for Review** when you're done. You can add a note that tells officers what you changed and why |
 | Help, reviewing loot submissions, What to check | (nothing) | **The raider's note** - If they left one, it's at the top of the list. Only officers can see it |
 | Submitting a list with a note that is too long | (nothing) | Keep your note to 500 characters or fewer, then submit again. |
+| Submitting a list when its note could not be saved, both list modes | (nothing) | Couldn't save your note, so your list wasn't sent. Try again, or clear the note to send your list without it. |
 
 ## Loading pass, 2026-12-20
 
@@ -403,8 +404,10 @@ A raider asked, through the in-app bug form, for a place to say why they are res
 - **Only officers read it:** every guild member can read `loot_submissions` rows, so the note has its own table that only the server reads, behind `manage_submissions`.
 - **Failed is not empty:** if notes cannot be read, the card and the dialog say so, with a retry in the dialog. Officers can still decide.
 - **Kept on failure:** a failed submit or a closed dialog keeps what was typed. A page reload does not.
+- **A note never blocks a list:** a list without a note is sent even when the notes table cannot be written. If a typed note cannot be saved, the list is not sent, and the message says to clear the note to send it without one. The ranked dialog stays open for that.
+- **Never an old note on a new submission:** a note carries the submitted date of its list, and officers only see it while the two match. Opening a list reads its note again together with its items.
 
-Checked in the browser on a temporary public route with made-up data and placeholder keys, so nothing reached production: submit, failed submit and retry, resubmit, the need picker, and the officer card and dialog, at 320, 390 and 1440, across both themes. Nothing wider than the screen, also with a 500 character note without spaces. Focus starts on Submit, Escape does not close while sending, and focus returns to the button after a failure. That pass found "Keep editing" cut off at 320 beside "Resubmit for review"; the buttons now wrap. Not checked: a real save, 768 and 1024, 200% zoom, a screen reader.
+Checked in the browser on a temporary public route with made-up data and placeholder keys, so nothing reached production: submit, failed submit and retry, resubmit, the need picker, and the officer card and dialog, at 320, 390 and 1440, across both themes. Nothing wider than the screen, also with a 500 character note without spaces. Focus starts on Submit, Escape does not close while sending, and focus returns to the button after a failure. That pass found "Keep editing" cut off at 320 beside "Resubmit for review"; the buttons now wrap. The note that cannot be saved was checked in the ranked dialog at 320 and in the need picker at 390, and a resubmission sent while the review page was open at 390, in dark. Not checked: a real save, 768 and 1024, 200% zoom, a screen reader.
 
 Seen, not changed: at 320 the review dialog's "Reject changes" is cut off on the left beside "Approve changes".
 
