@@ -149,6 +149,14 @@ describe('trackDrops', () => {
     ])
   })
 
+  it('keeps, without a note, a recipe added by hand to a raid the feed does not list it in', () => {
+    const before: DropsFile = { raids: { [BD]: { trash: [3, 5] }, [HS]: { trash: [3, 5] } }, unplaced: {} }
+    const result = trackDrops(before, [drop(3, 'Recipes'), drop(5, 'Recipes', { raid: HS })], details({ id: 3 }, { id: 5 }))
+    expect(result.drops).toEqual(before)
+    expect(result.added).toEqual([])
+    expect(result.notes).toEqual([])
+  })
+
   it("skips the other faction's copy of a quest head", () => {
     const feed = [drop(18422, 'Onyxia', { raid: "Onyxia's Lair", name: 'Head of Onyxia' })]
     expect(trackDrops(current(), feed, details()).notes).toEqual([])

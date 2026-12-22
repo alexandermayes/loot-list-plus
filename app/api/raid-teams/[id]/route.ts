@@ -139,7 +139,9 @@ export async function PATCH(
 
 /**
  * DELETE /api/raid-teams/[id]
- * Delete a raid team. Events become unassigned (ON DELETE SET NULL).
+ * Delete a raid team. Its raids stay with no team (ON DELETE SET NULL). One that
+ * shares a date with a raid that already has no team is merged into it first, by
+ * the merge_deleted_team_raids trigger.
  * Officer only, Pro only.
  */
 export async function DELETE(

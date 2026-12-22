@@ -663,7 +663,7 @@ Officers with the **Manage roster** permission can create teams from **Raid Team
 
 ## Can someone be on multiple teams?
 
-Yes. A character can belong to more than one team; their priority is calculated separately for each. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
+Not yet. A character can be on one team at a time, and adding them to a second team takes them off the first. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
         `,
       },
       {
