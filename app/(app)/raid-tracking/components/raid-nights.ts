@@ -79,12 +79,13 @@ export function pickRaidsToShow<T extends RaidEvent>(
 /**
  * Who goes on each raid's card in the All teams view, by raid id.
  *
- * A team's raid lists that team. The server files a raider's attendance under
- * their own team's raid, so a raider whose team has its own card that night is
- * left off the other cards: marked there, they would be saved elsewhere and
- * look unmarked after a reload. Everyone else stays markable, as `others`:
- * raiders on no team (backups), and raiders whose team has no raid day that
- * night yet.
+ * A team's raid lists that team, so a raider on two teams that both raid that
+ * night is on both cards, and a mark stays on the card it was made on. The
+ * server files a raider's attendance under their own team's raid, so a raider
+ * with a card of their own that night is left off the other teams' cards:
+ * marked there, they would be saved elsewhere and look unmarked after a reload.
+ * Everyone else stays markable, as `others`: raiders on no team (backups), and
+ * raiders with no team raiding that night yet.
  */
 export function buildRaidRosters(raids: RaidEvent[], members: Member[]): Record<string, RaidRoster> {
   const raidingByDate = teamsRaidingByDate(raids)
@@ -93,16 +94,17 @@ export function buildRaidRosters(raids: RaidEvent[], members: Member[]): Record<
   const rosters: Record<string, RaidRoster> = {}
   for (const raid of raids) {
     const raiding = raidingByDate.get(raid.raid_date)
-    const hasOwnCard = (member: Member) => !!member.team_id && !!raiding?.has(member.team_id)
+    const hasOwnCard = (member: Member) => !!member.team_ids?.some(id => raiding?.has(id))
 
-    if (!raid.raid_team_id) {
+    const teamId = raid.raid_team_id
+    if (!teamId) {
       rosters[raid.id] = { raiders: members.filter(m => !hasOwnCard(m)), others: [] }
       continue
     }
     rosters[raid.id] = {
-      raiders: members.filter(m => m.team_id === raid.raid_team_id),
+      raiders: members.filter(m => m.team_ids?.includes(teamId)),
       others: members.filter(m =>
-        !m.team_id || (!hasOwnCard(m) && !datesWithSharedRaid.has(raid.raid_date))
+        !m.team_ids?.length || (!hasOwnCard(m) && !datesWithSharedRaid.has(raid.raid_date))
       ),
     }
   }

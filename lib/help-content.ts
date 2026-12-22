@@ -644,11 +644,11 @@ To release a lock, remove the item from the raider's list on the Loot Submission
       {
         slug: 'raid-teams',
         title: 'Raid teams',
-        description: 'Split a guild into teams with their own lists and scoring',
+        description: 'Split a guild into teams with their own raid days, attendance and Master Sheet',
         content: `
 # Raid teams
 
-Raid teams let a single guild run more than one roster, for example a Tuesday team and a Thursday team, or a main team and an alt team. Each has its own Loot Lists, attendance and Loot Score.
+Raid teams let a single guild run more than one roster, for example a Tuesday team and a Thursday team, or a main team and an alt team. Each team has its own roster, raid days, attendance and Master Sheet. A character has one Loot List, whichever teams they raid with.
 
 ## Creating a team
 
@@ -656,13 +656,21 @@ Officers with the **Manage roster** permission can create teams from **Raid Team
 
 ## What's separate per team
 
-- Loot Lists and the Master Sheet
-- Attendance tracking and the rolling window
-- Loot Score
+- The roster and the raid days
+- Attendance and the rolling window
+- The Master Sheet, and the attendance part of each Loot Score
+
+Loot Lists and loot received are shared. An item won with one team counts as received on every team's Master Sheet.
 
 ## Can someone be on multiple teams?
 
-Not yet. A character can be on one team at a time, and adding them to a second team takes them off the first. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
+Yes. Add the character to each team's roster from **Raid Teams**, or tick more than one team next to their name in the member list. Adding someone to a second team leaves them on the first, so to move them, take them off the old team too.
+
+**Attendance.** Each team's Master Sheet counts that team's raids, plus raids with no team. If a raider misses one, a raid with another of their teams covers it, up to that team's raid days per week.
+
+**One score.** Overview, the **All teams** view, Discord and the addon show a single score. For a raider on several teams, that is their score with their best team.
+
+**Two teams on one night.** The raider is listed on both raids in Raid Tracking, and the mark stays on the raid where you made it. Attendance sent by the addon goes to the team with the most of those players on its roster.
         `,
       },
       {

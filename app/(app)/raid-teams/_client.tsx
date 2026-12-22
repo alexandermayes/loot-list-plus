@@ -745,29 +745,38 @@ export default function RaidTeamsPage() {
                 </Text>
               </div>
               <div className="max-h-80 overflow-y-auto space-y-1">
-                {allGuildMembers.map(char => (
-                  <label
-                    key={char.id}
-                    className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted cursor-pointer"
-                  >
-                    <Checkbox
-                      checked={selectedCharacterIds.has(char.id)}
-                      onCheckedChange={() => toggleCharacter(char.id)}
-                      variant="accent"
-                      size="sm"
-                    />
-                    <Text
-                      size="base"
-                      className="font-medium"
-                      style={{ color: classTextColor(char.class?.color_hex) }}
+                {allGuildMembers.map(char => {
+                  const otherTeams = teams.filter(team =>
+                    team.id !== addingToTeam?.id && teamMembers[team.id]?.some(m => m.character_id === char.id))
+                  return (
+                    <label
+                      key={char.id}
+                      className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted cursor-pointer"
                     >
-                      {char.name}
-                    </Text>
-                    {char.class && (
-                      <Text size="xs" color="muted">{char.class.name}</Text>
-                    )}
-                  </label>
-                ))}
+                      <Checkbox
+                        checked={selectedCharacterIds.has(char.id)}
+                        onCheckedChange={() => toggleCharacter(char.id)}
+                        variant="accent"
+                        size="sm"
+                      />
+                      <Text
+                        size="base"
+                        className="font-medium"
+                        style={{ color: classTextColor(char.class?.color_hex) }}
+                      >
+                        {char.name}
+                      </Text>
+                      {char.class && (
+                        <Text size="xs" color="muted">{char.class.name}</Text>
+                      )}
+                      {otherTeams.length > 0 && (
+                        <Text size="xs" color="muted" className="ml-auto min-w-0 break-words text-right">
+                          Also on {otherTeams.map(team => team.name).join(', ')}
+                        </Text>
+                      )}
+                    </label>
+                  )
+                })}
               </div>
             </>
           )}

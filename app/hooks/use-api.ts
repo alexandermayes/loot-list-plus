@@ -91,7 +91,6 @@ export interface GuildMember {
   discordName: string
   attendance_pct?: number | null
   submission_status?: string | null
-  raid_team?: { name: string; color: string } | null
 }
 
 // === Character Hooks ===
