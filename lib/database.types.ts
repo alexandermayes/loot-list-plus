@@ -721,6 +721,7 @@ export type Database = {
         Row: {
           created_at: string | null
           current_phase: number | null
+          deadline_hidden_phases: number[]
           fifth_raid_day: number | null
           first_raid_day: number | null
           fourth_raid_day: number | null
@@ -739,6 +740,7 @@ export type Database = {
         Insert: {
           created_at?: string | null
           current_phase?: number | null
+          deadline_hidden_phases?: number[]
           fifth_raid_day?: number | null
           first_raid_day?: number | null
           fourth_raid_day?: number | null
@@ -757,6 +759,7 @@ export type Database = {
         Update: {
           created_at?: string | null
           current_phase?: number | null
+          deadline_hidden_phases?: number[]
           fifth_raid_day?: number | null
           first_raid_day?: number | null
           fourth_raid_day?: number | null
