@@ -1,6 +1,6 @@
 {
  "source": "https://nether.wowhead.com/forever/tooltip/item/{id}",
- "fetchedAt": "2026-12-20T16:19:00.038Z",
+ "fetchedAt": "2026-12-21T20:25:13.566Z",
  "items": [
   {
    "id": 12717,
@@ -117,6 +117,38 @@
    "name": "Eskhandar's Collar",
    "itemLevel": 68,
    "slot": "Neck",
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 18257,
+   "name": "Recipe: Major Rejuvenation Potion",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 18259,
+   "name": "Formula: Enchant Weapon - Spell Power",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 18260,
+   "name": "Formula: Enchant Weapon - Healing Power",
+   "itemLevel": 60,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 18291,
+   "name": "Schematic: Force Reactive Disk",
+   "itemLevel": 65,
+   "slot": null,
    "type": null,
    "classes": []
   },
@@ -2847,8 +2879,48 @@
    "classes": []
   },
   {
+   "id": 279295,
+   "name": "Formula: Torch of Light",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279296,
+   "name": "Formula: Steadfast Libram",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279297,
+   "name": "Formula: Libram of Infusion",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
    "id": 279298,
    "name": "Formula: Totem of Urgency",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279299,
+   "name": "Formula: Idol of Swiftness",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279300,
+   "name": "Formula: Idol of the Ursine Twins",
    "itemLevel": 1,
    "slot": null,
    "type": null,
@@ -2863,8 +2935,64 @@
    "classes": []
   },
   {
+   "id": 279302,
+   "name": "Pattern: Outlaw's Collar",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279303,
+   "name": "Pattern: Elderwild Pants",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279304,
+   "name": "Pattern: Eternity Pauldrons",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279305,
+   "name": "Pattern: Tranquil Wristguards",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279306,
+   "name": "Pattern: Mourning Handguards",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279307,
+   "name": "Pattern: Wild Leather Armor Kit",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
    "id": 279308,
    "name": "Plans: Ironwood Blade",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279309,
+   "name": "Plans: Forest Defender's Axe",
    "itemLevel": 1,
    "slot": null,
    "type": null,
@@ -2887,8 +3015,80 @@
    "classes": []
   },
   {
+   "id": 279312,
+   "name": "Plans: Depleted Thorium Sabatons",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279313,
+   "name": "Plans: Heavy Thorium Gauntlets",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279314,
+   "name": "Plans: Azerothium Legplates",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279315,
+   "name": "Pattern: Robes of Fiery Devastation",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279316,
+   "name": "Pattern: Mana-infused Cord",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279317,
+   "name": "Pattern: Rime-encrusted Boots",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279318,
+   "name": "Pattern: Fel Cape",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
    "id": 279319,
    "name": "Pattern: Cloak of Earth and Sky",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279320,
+   "name": "Pattern: Felblood Soul Bag",
+   "itemLevel": 1,
+   "slot": null,
+   "type": null,
+   "classes": []
+  },
+  {
+   "id": 279321,
+   "name": "Schematic: SAF-T Ultra Precision Scope",
    "itemLevel": 1,
    "slot": null,
    "type": null,
