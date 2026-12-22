@@ -47,6 +47,11 @@ describe('computeBestTeamAttendance', () => {
     expect(score(records, [...teams].reverse(), { raidEvents })).toMatchObject({ teamId: 'blue', score: 4 })
   })
 
+  it('names the team they raid with when raids elsewhere bring another to the same score', () => {
+    const records = [...came('red', [TUESDAYS[0]]), ...came('blue', WEDNESDAYS)]
+    expect(score(records)).toMatchObject({ teamId: 'blue', score: 4, fillInEventIds: [] })
+  })
+
   it('counts only one raid when they came to both teams on one night', () => {
     const raidEvents = TUESDAYS.flatMap(date => [raid('red', date), raid('blue', date)])
     const both = [...came('red', TUESDAYS.slice(0, 2)), ...came('blue', TUESDAYS.slice(0, 2))]
@@ -71,6 +76,12 @@ describe('computeBestTeamAttendance', () => {
     // Even when the raider is not eligible on the team that has.
     const gate = { config: { ...config, minimum_raid_days_enabled: true, minimum_raid_days: 3 }, newMemberMode: 'minimum_gate' as const }
     expect(score(records, [team('new', [TUE]), team('red', [TUE])], gate)).toMatchObject({ teamId: 'red', isEligible: false })
+  })
+
+  it('gives nothing when none of their teams has a raid that counts', () => {
+    expect(score([], undefined, { raidEvents: [] })).toMatchObject({ teamId: 'red', score: 0, raidsInWindow: 0 })
+    // They joined after every raid.
+    expect(score([], undefined, { newMemberMode: 'fair', memberJoinedAt: '2026-12-20' })).toMatchObject({ teamId: 'red', score: 0, raidsInWindow: 0 })
   })
 
   it('leaves an excused raid out, and does not call it covered', () => {

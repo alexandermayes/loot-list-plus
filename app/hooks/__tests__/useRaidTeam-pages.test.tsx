@@ -713,6 +713,17 @@ describe('a raider on no team, who backs up both teams', () => {
         expect(others).toEqual(Object.fromEntries(Object.keys(others).map(place => [place, 20])))
       }, 60_000)
 
+      it('takes the team they made the minimum raids on, everywhere', async () => {
+        // Seven of eight Red raids. They cover all four Blue raids, but four is under the minimum.
+        setBoth([0, 2], null, {
+          attendance_type: 'linear', new_member_mode: 'minimum_gate', minimum_raid_days_enabled: true, minimum_raid_days: 5,
+        }, { raid_days_per_week: 1, first_raid_day: blueOne })
+        tables.attendance_records = (tables.attendance_records as Row[]).slice(1)
+        const all = await scores(['red'])
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 17.5])))
+        expect(await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'blue')).toBe(20)
+      }, 60_000)
+
       it('says which team the score is from, and which raids made up for a missed one', async () => {
         setBoth([4], null, { attendance_type: 'linear' }, { raid_days_per_week: 1, first_raid_day: blueOne })
         openOnTeam('')

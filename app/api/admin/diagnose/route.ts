@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
     // Get guild settings
     const { data: settings } = await serviceSupabase
       .from('guild_settings')
-      .select('rolling_attendance_weeks, max_attendance_bonus, max_attendance_threshold, attendance_type, new_member_mode, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_days_per_week, decimal_places, weekly_attendance_minimum')
+      .select('rolling_attendance_weeks, max_attendance_bonus, max_attendance_threshold, attendance_type, new_member_mode, minimum_raid_days, minimum_raid_days_enabled, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_days_per_week, decimal_places, weekly_attendance_minimum')
       .eq('guild_id', guildId)
       .single()
 

@@ -149,17 +149,24 @@ describe('pickAwardRaidEvent', () => {
         expect(pick([])).toEqual(unclear)
       })
 
-      it('gets the only night of their teams, unless they are marked as not there', () => {
-        const nights = [events[1], { id: 'ev-c', raid_team_id: 'team-c' }, { id: 'ev-null', raid_team_id: null }]
-        expect(pick([], nights)).toEqual({ raidEventId: 'ev-b', outcome: 'linked' })
-        expect(pick([['ev-b', false]], nights)).toEqual(unclear)
+      it('does not get the only night of their teams before anything says they were there', () => {
+        const nights = [events[1], { id: 'ev-c', raid_team_id: 'team-c' }]
+        expect(pick([], nights)).toEqual(unclear)
         expect(pick([], nights.slice(1))).toEqual({ raidEventId: null, outcome: 'no_raid_night' })
+      })
+
+      it('gets the night they filled in on, over an empty one of their own team', () => {
+        const nights = [events[1], { id: 'ev-c', raid_team_id: 'team-c' }, { id: 'ev-null', raid_team_id: null }]
+        expect(pick([['ev-c', true]], nights)).toEqual({ raidEventId: 'ev-c', outcome: 'linked' })
+        expect(pick([['ev-null', true]], nights)).toEqual({ raidEventId: 'ev-null', outcome: 'linked' })
+        expect(pick([['ev-c', true]], nights.slice(1))).toEqual({ raidEventId: 'ev-c', outcome: 'linked' })
+        expect(pick([['ev-b', true], ['ev-c', true]], nights)).toEqual(unclear)
       })
 
       it('picks between a scheduled raid and a bonus raid of one team', () => {
         const nights = [events[0], { id: 'ev-a-bonus', raid_team_id: 'team-a' }]
         expect(pick([['ev-a', false], ['ev-a-bonus', true]], nights)).toEqual({ raidEventId: 'ev-a-bonus', outcome: 'linked' })
-        expect(pick([['ev-a', false]], nights)).toEqual({ raidEventId: 'ev-a-bonus', outcome: 'linked' })
+        expect(pick([['ev-a', false]], nights)).toEqual(unclear)
       })
     })
   })
@@ -257,12 +264,13 @@ describe('findAwardRaidEvent', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect(await findAwardRaidEvent(marked.client as any, GUILD, DATE, 'char-1')).toEqual({ raidEventId: 'ev-b', outcome: 'linked' })
 
+    // One raid so far. The one they were at can still be on its way.
     const one = makeService({
       raidEvents: [{ id: 'ev-b', guild_id: GUILD, raid_date: DATE, raid_team_id: 'team-b' }],
       teamMembers,
     })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect(await findAwardRaidEvent(one.client as any, GUILD, DATE, 'char-1')).toEqual({ raidEventId: 'ev-b', outcome: 'linked' })
+    expect(await findAwardRaidEvent(one.client as any, GUILD, DATE, 'char-1')).toEqual({ raidEventId: null, outcome: 'ambiguous' })
   })
 
   it('a null characterId takes the unteamed rule', async () => {

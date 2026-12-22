@@ -26,7 +26,7 @@ export function splitRaidsForTeam<E extends RaidEvent>(raids: readonly E[], team
 
 const SAME = 1e-9
 
-type TeamScore = Pick<AttendanceResult, 'score' | 'raidsAttended' | 'raidsInWindow'> & { isEligible?: boolean }
+type TeamScore = Pick<AttendanceResult, 'score' | 'raidsAttended' | 'raidsInWindow' | 'fillInEventIds'> & { isEligible?: boolean }
 
 /** Whether `a` is the better of a raider's scores on two teams. */
 function isBetter(a: TeamScore, b: TeamScore): boolean {
@@ -34,7 +34,10 @@ function isBetter(a: TeamScore, b: TeamScore): boolean {
   if ((a.raidsInWindow > 0) !== (b.raidsInWindow > 0)) return a.raidsInWindow > 0
   if (a.isEligible !== b.isEligible) return a.isEligible !== false
   if (Math.abs(a.score - b.score) > SAME) return a.score > b.score
-  return a.raidsAttended / (a.raidsInWindow || 1) - b.raidsAttended / (b.raidsInWindow || 1) > SAME
+  const share = a.raidsAttended / (a.raidsInWindow || 1) - b.raidsAttended / (b.raidsInWindow || 1)
+  if (Math.abs(share) > SAME) return share > 0
+  // The same score on both: the team they raid with, not the one their raids elsewhere make up for.
+  return (a.fillInEventIds?.length ?? 0) < (b.fillInEventIds?.length ?? 0)
 }
 
 /** A raider's best score out of one for each of their teams. The first wins a tie. */
@@ -44,8 +47,9 @@ export function pickBestTeam<T extends TeamScore>(scores: readonly T[]): T {
 
 /**
  * Attendance for a raider on several teams, where only one number fits (GH #619):
- * their best team's. Each team is scored the way its own page scores them. On a
- * tie the first team wins, so pass the teams in the guild's order.
+ * their best team's. Each team is scored the way its own page scores them. A tie
+ * goes to the team they came to more, then the first, so pass the teams in the
+ * guild's order.
  *
  * `raidEvents` and `records` are the whole guild's raids and all of the raider's
  * marks on them. `teams` must not be empty.

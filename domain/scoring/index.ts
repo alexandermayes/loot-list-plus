@@ -39,7 +39,7 @@
 // ─── Public API ──────────────────────────────────────────────
 export { computeScore, toScoreResult } from './engine'
 export { explainScore } from './explain'
-export { computeAttendance, creditRaids, resolveStatus, getAttendanceWindowEnd, getAttendanceWindowStart, getCurrentResetWeekEnd, getNextResetWeek, resolveOwnedEvents, filterByRaidDay, findFillIns } from './attendance'
+export { computeAttendance, creditRaids, resolveStatus, getAttendanceWindowEnd, getAttendanceWindowStart, getCurrentResetWeekEnd, getNextResetWeek, resolveOwnedEvents, filterByRaidDay, findFillIns, hasMinimumRaids } from './attendance'
 export { computeBestTeamAttendance, pickBestTeam, splitRaidsForTeam } from './best-team'
 export type { RaiderTeamSchedule } from './best-team'
 export { resolveAttendanceWindow } from './attendance-window'

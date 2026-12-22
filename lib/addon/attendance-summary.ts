@@ -1,7 +1,7 @@
 import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import type { RaidDaysOverride, ScheduleHistoryEntry } from '@/domain/raid-team/types'
-import { creditRaids, filterByRaidDay, findFillIns, pickBestTeam, resolveOwnedEvents, splitRaidsForTeam, type AttendanceRecord, type RaidEvent, type ScoringConfig } from '@/domain/scoring'
+import { creditRaids, filterByRaidDay, findFillIns, hasMinimumRaids, pickBestTeam, resolveOwnedEvents, splitRaidsForTeam, type AttendanceRecord, type RaidEvent, type ScoringConfig } from '@/domain/scoring'
 
 /** One raider's attendance as the addon reads it. Its Lua engine turns this into a score. */
 export interface AddonAttendance {
@@ -127,7 +127,7 @@ export function summarizeAddonAttendance({ events, markedRaidIds, records, teams
       ? new Set(findOldNightRaids(events, { id, raidDays, history }).filter(raidId => markedRaidIds.has(raidId)))
       : undefined
     const owed = resolveOwnedEvents(filterByRaidDay(events, raidDays, marks, id, oldNightRaidIds), marks, id)
-    return creditRaids({
+    const credited = creditRaids({
       events: owed,
       records: marks,
       // As computeBestTeamAttendance: a raid with one team can make up for one missed with another.
@@ -140,6 +140,10 @@ export function summarizeAddonAttendance({ events, markedRaidIds, records, teams
       oldNightRaidIds,
       weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day,
     })
+    return {
+      ...credited,
+      isEligible: hasMinimumRaids(credited.attendedWithoutMinimum, settings ?? {}, (settings as { new_member_mode?: string | null } | null)?.new_member_mode),
+    }
   }))
   return {
     totalRaids: credited.totalRaids,

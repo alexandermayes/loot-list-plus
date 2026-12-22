@@ -504,6 +504,14 @@ export function findFillIns(
   return otherRaids.filter(e => attendedIds.has(e.id) && !attendedNights.has(e.raid_date))
 }
 
+/** Whether a raider made the raids minimum_gate asks for. Every other mode asks for none. */
+export function hasMinimumRaids(raidsAttended: number, partialConfig: Partial<ScoringConfig>, newMemberMode: string | null | undefined): boolean {
+  const config = withDefaults(partialConfig)
+  return newMemberMode !== 'minimum_gate'
+    || !config.minimum_raid_days_enabled
+    || raidsAttended >= config.minimum_raid_days
+}
+
 // ─── computeAttendance ──────────────────────────────────────
 
 /**
@@ -582,10 +590,12 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     }
   }
 
-  // Filter events to after effective start
+  // Filter events to after effective start. Whole days: with no asOfDate the
+  // window starts at this time of day, which is after a raid on its first date.
+  const effectiveStartStr = formatDate(effectiveStart)
   const effectiveEvents = (newMemberMode === 'raw')
     ? eventsInWindow
-    : eventsInWindow.filter(e => parseDateLocal(e.raid_date) >= effectiveStart)
+    : eventsInWindow.filter(e => e.raid_date >= effectiveStartStr)
 
   if (effectiveEvents.length === 0) {
     return { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }
@@ -618,9 +628,7 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
 
   // 7. Eligibility check (minimum_gate mode). The weekly minimum can count
   // fewer raids than the raider made, which must not make them ineligible.
-  const isEligible = newMemberMode !== 'minimum_gate'
-    || !config.minimum_raid_days_enabled
-    || credited.attendedWithoutMinimum >= config.minimum_raid_days
+  const isEligible = hasMinimumRaids(credited.attendedWithoutMinimum, config, newMemberMode)
 
   return {
     score: credited.score,

@@ -220,9 +220,10 @@ export interface AwardRaidNightResult {
  *   routeRecordsToTeamEvents routes a teamed record, or nothing. Never
  *   another team's night, and never the null-team night (the cross-team
  *   leak routeRecordsToTeamEvents exists to prevent).
- * - Team guild, raider on several teams (GH #619): the night of theirs they
- *   were marked present on. Without such a mark, the only night of theirs that
- *   date, unless they are marked as not there. Anything else is ambiguous.
+ * - Team guild, raider on several teams (GH #619): the night they were marked
+ *   present on, whichever team raided. Marked on none, or with two teams, is
+ *   ambiguous. A night of their team is not enough: the award can arrive before
+ *   the night they were really on, and a linked award is never moved.
  * - Team guild, raider on no team (unmatched name or unassigned):
  *   routeRecordsToTeamEvents leaves such a record where the officer put it, and
  *   with no officer here the only safe pick is the only night that date. Two or
@@ -254,16 +255,15 @@ export function pickAwardRaidEvent(
 
   if (routing.teamIds.length > 0) {
     const nights = events.filter(e => e.raid_team_id !== null && routing.teamIds.includes(e.raid_team_id))
+    if (routing.teamIds.length > 1) {
+      const attended = events.filter(e => routing.presence?.get(e.id) === true)
+      if (attended.length > 0 && attended.every(e => e.raid_team_id === attended[0].raid_team_id)) {
+        return { raidEventId: attended[0].id, outcome: 'linked' }
+      }
+      return { raidEventId: null, outcome: attended.length > 0 || nights.length > 0 ? 'ambiguous' : 'no_raid_night' }
+    }
     if (nights.length === 0) return { raidEventId: null, outcome: 'no_raid_night' }
-    if (routing.teamIds.length === 1) return { raidEventId: nights[0].id, outcome: 'linked' }
-
-    const attended = nights.filter(e => routing.presence?.get(e.id) === true)
-    const possible = attended.length > 0 ? attended : nights
-    const oneTeam = possible.every(e => e.raid_team_id === possible[0].raid_team_id)
-    const night = oneTeam ? possible.find(e => routing.presence?.get(e.id) !== false) : undefined
-    return night
-      ? { raidEventId: night.id, outcome: 'linked' }
-      : { raidEventId: null, outcome: 'ambiguous' }
+    return { raidEventId: nights[0].id, outcome: 'linked' }
   }
 
   if (events.length === 1) return { raidEventId: events[0].id, outcome: 'linked' }

@@ -94,7 +94,7 @@ export async function GET(request: Request) {
     const [settingsResult, raidEventsResult, recordsResult, expansionResult, guildTeamsResult] = await Promise.all([
       supabase
         .from('guild_settings')
-        .select('rolling_attendance_weeks, attendance_type, signup_weight, max_attendance_bonus, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, week_reset_day, late_early_penalty_enabled, late_early_penalty_value, minimum_raid_days, minimum_raid_days_enabled, middle_attendance_threshold, middle_attendance_bonus, max_attendance_threshold, weekly_attendance_minimum')
+        .select('rolling_attendance_weeks, attendance_type, signup_weight, max_attendance_bonus, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, week_reset_day, late_early_penalty_enabled, late_early_penalty_value, minimum_raid_days, minimum_raid_days_enabled, new_member_mode, middle_attendance_threshold, middle_attendance_bonus, max_attendance_threshold, weekly_attendance_minimum')
         .eq('guild_id', guild.id)
         .single(),
       supabase
@@ -177,6 +177,8 @@ export async function GET(request: Request) {
       config: { ...settings, rolling_attendance_weeks: weeksOf(team) } as Partial<ScoringConfig>,
       raidStartDate: expansion?.raid_start_date ?? undefined,
       weekResetDay: settings.week_reset_day,
+      // Whether they made the minimum raids can decide which team is their best.
+      newMemberMode: settings.new_member_mode as AttendanceInput['newMemberMode'],
     }
     const best = teams.length > 1
       ? computeBestTeamAttendance(input, (await readTeamSchedules(supabase, guildRaidDays, teams, raidEvents))
