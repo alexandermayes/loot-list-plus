@@ -1039,6 +1039,12 @@ export const SQL_FUNCTION_READERS: readonly SqlFunctionReader[] = [
     note: 'same',
   },
   {
+    name: 'merge_deleted_team_raids',
+    dispositions: ['agnostic'],
+    definedIn: '20261222130000',
+    note: 'moves loot_history and blp_credits rows to another raid event by id when a raid team is deleted; need awards move like item awards',
+  },
+  {
     name: 'recompute_blp_for_event',
     dispositions: ['ok'],
     definedIn: '20260609000001',
