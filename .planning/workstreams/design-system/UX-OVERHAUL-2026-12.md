@@ -401,7 +401,7 @@ A guild asked to hide the master list until the deadline. Ranks could already be
 
 - Applies to the Master Sheet, its data route, Next in line on Overview, and the Discord bot. Officers, `view_master_sheet` holders and the guild creator still see everything.
 - Ranks still wins: a raid with Ranks off stays hidden after the deadline. No readable deadline means still hidden. Merged phases change together and follow the first deadline in the group.
-- Deadlines used to be saved without a timezone, so each raider saw a different moment. They are now saved as one fixed moment, and turning the switch on converts that phase's old value.
+- Deadlines used to be saved without a timezone, so each raider saw a different moment. They are now saved as one fixed moment, and turning the switch on converts that phase's old value. The deadline field used to save on every key, so typing month 12 saved January first; it now waits for a pause, and saves a past date only when the officer leaves the field.
 - The officer preview banner used fixed blues that were close to unreadable in light mode. It now uses `--info` with normal text: 6.5:1 in light and 7.2:1 in dark for the smaller line.
 - Limit: a page left open needs a refresh once the deadline passes.
 - Needs migration `20261222230000` live before the app code, since the pages select the new column.

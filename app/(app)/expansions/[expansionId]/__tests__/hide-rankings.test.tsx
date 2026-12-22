@@ -144,27 +144,66 @@ describe('Hide rankings until the deadline', () => {
 describe('Submission deadline', () => {
   const deadlineField = () => document.querySelector<HTMLInputElement>('input[type="datetime-local"]')!
 
+  const type = (value: string) => fireEvent.change(deadlineField(), { target: { value } })
+  const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
   it('is saved as one moment, whatever timezone raiders are in', async () => {
     fetchMock.mockResolvedValue(answer(200, {}))
     await renderPage()
-    fireEvent.change(deadlineField(), { target: { value: '2099-12-30T20:00' } })
+    type('2099-12-30T20:00')
+    fireEvent.blur(deadlineField())
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(sentBody()).toEqual({ phaseDeadlines: { '1': new Date(2099, 11, 30, 20, 0).toISOString() } })
   })
 
-  it('is not saved while the year is still being typed', async () => {
+  it('is saved once, after a pause in typing, without leaving the field', async () => {
+    fetchMock.mockResolvedValue(answer(200, {}))
     await renderPage()
-    for (const value of ['0002-12-30T20:00', '0020-12-30T20:00', '0202-12-30T20:00']) {
-      fireEvent.change(deadlineField(), { target: { value } })
-    }
-    await new Promise(resolve => setTimeout(resolve, 20))
+    for (const value of ['2099-01-30T20:00', '2099-12-30T20:00', '2099-12-30T21:00']) type(value)
+    expect(fetchMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled(), { timeout: 3000 })
+    await pause(700)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(sentBody()).toEqual({ phaseDeadlines: { '1': new Date(2099, 11, 30, 21, 0).toISOString() } })
+  })
+
+  it('does not save a half-typed date that is in the past, which would open hidden rankings', async () => {
+    state.expansion.deadline_hidden_phases = [1]
+    state.expansion.phase_deadlines = { '1': FUTURE }
+    fetchMock.mockResolvedValue(answer(200, {}))
+    await renderPage()
+    type('2020-01-30T20:00')
+    await pause(900)
+    expect(fetchMock).not.toHaveBeenCalled()
+    // Finishing the date replaces it.
+    type('2099-12-31T20:00')
+    fireEvent.blur(deadlineField())
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(sentBody()).toEqual({ phaseDeadlines: { '1': new Date(2099, 11, 31, 20, 0).toISOString() } })
+  })
+
+  it('saves a past date once the officer leaves the field', async () => {
+    fetchMock.mockResolvedValue(answer(200, {}))
+    await renderPage()
+    type('2020-01-30T20:00')
+    fireEvent.blur(deadlineField())
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(sentBody()).toEqual({ phaseDeadlines: { '1': new Date(2020, 0, 30, 20, 0).toISOString() } })
+  })
+
+  it('never saves a year that was not finished', async () => {
+    await renderPage()
+    for (const value of ['0002-12-30T20:00', '0020-12-30T20:00', '0202-12-30T20:00']) type(value)
+    fireEvent.blur(deadlineField())
+    await pause(20)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('does not wipe the other phases when the saved deadlines cannot be read', async () => {
     await renderPage()
     state.deadlinesFail = true
-    fireEvent.change(deadlineField(), { target: { value: '2099-12-30T20:00' } })
+    type('2099-12-30T20:00')
+    fireEvent.blur(deadlineField())
     await waitFor(() => expect(state.notify).toHaveBeenCalledWith('error', "Couldn't update phase deadline. Try again."))
     expect(fetchMock).not.toHaveBeenCalled()
   })

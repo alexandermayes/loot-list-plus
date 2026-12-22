@@ -1,7 +1,7 @@
 'use client'
 
 import { createClient } from '@/utils/supabase/client'
-import { useState, useEffect, use } from 'react'
+import { useState, useEffect, useRef, use } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSWRConfig } from 'swr'
 import { useGuildContext } from '@/app/contexts/GuildContext'
@@ -196,6 +196,7 @@ interface PhaseCardProps {
   }
   onDeadlineInputChange: (value: string) => void
   onUpdateDeadline: (value: string) => void
+  onLeaveDeadline: () => void
   onToggleRankingsHold: (enabled: boolean) => void
   onToggleRaidActive: (tierId: string, currentValue: boolean) => void
   onToggleRaidRankings: (tierId: string, currentValue: boolean) => void
@@ -214,6 +215,7 @@ function PhaseCard({
   listMode,
   onDeadlineInputChange,
   onUpdateDeadline,
+  onLeaveDeadline,
   onToggleRankingsHold,
   onToggleRaidActive,
   onToggleRaidRankings,
@@ -260,6 +262,7 @@ function PhaseCard({
                 onDeadlineInputChange(e.target.value)
                 onUpdateDeadline(e.target.value)
               }}
+              onBlur={onLeaveDeadline}
               variant="rounded"
               size="sm"
               className="w-full"
@@ -326,6 +329,8 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
   const [phaseDeadlines, setPhaseDeadlines] = useState<Record<number, string | null>>({})
   const [phaseDeadlineInputs, setPhaseDeadlineInputs] = useState<Record<number, string>>({})
   const [deadlineHiddenPhases, setDeadlineHiddenPhases] = useState<number[]>([])
+  // The deadline being typed, until it is saved
+  const unsavedDeadline = useRef<{ phase: number; value: string; timer?: ReturnType<typeof setTimeout> } | null>(null)
   const [currentPhase, setCurrentPhase] = useState<number | null>(null)
   const [phaseGroupsConfig, setPhaseGroupsConfig] = useState<number[][] | null>(null)
   const [mergeMode, setMergeMode] = useState<'display' | 'selecting'>('display')
@@ -646,8 +651,7 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
   const handleUpdatePhaseDeadline = async (phase: number, value?: string) => {
     if (!activeGuild) return
     const input = value !== undefined ? value : (phaseDeadlineInputs[phase] || '')
-    // Typing a year passes through 0002, 0020 and 0202. Saving one of those
-    // would open hidden rankings, because that deadline is long past.
+    // A year that was never finished (0002, 0020, 0202) is not a deadline.
     if (input && new Date(input).getFullYear() < 2000) return
     setUpdating(`phase-${phase}`)
 
@@ -679,6 +683,23 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
     } finally {
       setUpdating(null)
     }
+  }
+
+  const saveTypedDeadline = () => {
+    const typed = unsavedDeadline.current
+    if (!typed) return
+    clearTimeout(typed.timer)
+    unsavedDeadline.current = null
+    void handleUpdatePhaseDeadline(typed.phase, typed.value)
+  }
+
+  // The field reports a value on every key: typing month 12 passes through
+  // January. A date in the past opens hidden rankings, so it is only saved once
+  // the officer leaves the field; anything else is saved after a short pause.
+  const handleDeadlineTyped = (phase: number, value: string) => {
+    clearTimeout(unsavedDeadline.current?.timer)
+    const isPast = value !== '' && new Date(value) <= new Date()
+    unsavedDeadline.current = { phase, value, timer: isPast ? undefined : setTimeout(saveTypedDeadline, 600) }
   }
 
   const handleToggleRankingsHold = async (phase: number, enabled: boolean) => {
@@ -1210,7 +1231,8 @@ export default function ExpansionDetailPage({ params }: { params: Promise<{ expa
                   ...phaseDeadlineInputs,
                   [phase]: value
                 })}
-                onUpdateDeadline={(value) => handleUpdatePhaseDeadline(phase, value)}
+                onUpdateDeadline={(value) => handleDeadlineTyped(phase, value)}
+                onLeaveDeadline={saveTypedDeadline}
                 onToggleRankingsHold={(enabled) => handleToggleRankingsHold(phase, enabled)}
                 onToggleRaidActive={handleToggleGuildActive}
                 onToggleRaidRankings={handleToggleMasterSheetVisibility}
