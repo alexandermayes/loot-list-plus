@@ -1861,3 +1861,12 @@ The list has 50 ranks with two slots each, some items can be listed twice, and t
   - Before: Battle.net integration for automatic character import coming soon
   - After: Connect Battle.net in your profile to import characters and gear
 - Counts of one now read "1 member", "1 officer", "1 item" instead of "1 members", "1 officers", "1 items": member list, raid teams, loot import, Gargul export, reserve run setup, sheet import, gear import. Text for other counts is unchanged.
+
+## Follow-up: deleting a raid team
+
+- `app/(app)/raid-teams/_client.tsx` (delete dialog)
+  - Before: Raid events assigned to **{team}** will become unassigned. Attendance records are not affected.
+  - After: Raids of **{team}** stay, with no team. If there is already a raid with no team on the same date, the two become one raid with the attendance and loot of both.
+- `lib/help-content.ts` (Raid teams, "Can someone be on multiple teams?")
+  - Before: Yes. A character can belong to more than one team; their priority is calculated separately for each. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
+  - After: Not yet. A character can be on one team at a time, and adding them to a second team takes them off the first. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.

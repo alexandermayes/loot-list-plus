@@ -859,7 +859,7 @@ export default function RaidTeamsPage() {
         </ModalHeader>
         <ModalBody>
           <Text color="secondary">
-            Raid events assigned to <strong>{deletingTeam?.name}</strong> will become unassigned. Attendance records are not affected.
+            Raids of <strong>{deletingTeam?.name}</strong> stay, with no team. If there is already a raid with no team on the same date, the two become one raid with the attendance and loot of both.
           </Text>
         </ModalBody>
         <ModalFooter>
