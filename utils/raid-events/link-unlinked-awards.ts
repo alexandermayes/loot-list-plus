@@ -25,7 +25,7 @@
  */
 import type { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { MAX_AWARD_COPIES, nextAwardCopy } from '@/domain/loot/award-copies'
-import { getGuildTeamRouting, pickAwardRaidEvent } from './team-routing'
+import { getGuildTeamRouting, loadRaiderPresence, pickAwardRaidEvent, type RaiderPresence } from './team-routing'
 
 type Service = ReturnType<typeof createServiceRoleClient>
 
@@ -57,7 +57,8 @@ export function awardCopyKey(itemId: string, characterId: string, raidEventId: s
 /**
  * Pure: decides which night each unlinked row joins and which award_copy it
  * takes there. Night choice follows pickAwardRaidEvent (the GH #295 rules),
- * with the raider's team from routing.charTeam. existingCopies holds the
+ * with the raider's teams from routing.charTeams, and for a raider on several
+ * teams the raids routing.presence says they were at. existingCopies holds the
  * highest copy already on each night for (item, raider, night), keyed by
  * awardCopyKey; copies assigned earlier in the same plan count too, so two
  * unlinked copies of one item get consecutive numbers. A row whose copy
@@ -68,7 +69,7 @@ export function awardCopyKey(itemId: string, characterId: string, raidEventId: s
 export function planAwardLinks(
   rows: readonly UnlinkedAwardRow[],
   events: ReadonlyArray<{ id: string; raid_team_id: string | null }>,
-  routing: { charTeam: ReadonlyMap<string, string>; hasTeams: boolean },
+  routing: { charTeams: ReadonlyMap<string, readonly string[]>; hasTeams: boolean; presence?: RaiderPresence },
   existingCopies: ReadonlyMap<string, number>,
 ): AwardLinkPlan {
   const highest = new Map<string, number>(existingCopies)
@@ -76,8 +77,11 @@ export function planAwardLinks(
   const skipped: Array<{ id: string; reason: string }> = []
 
   for (const row of rows) {
-    const teamId = routing.hasTeams && row.character_id ? routing.charTeam.get(row.character_id) ?? null : null
-    const night = pickAwardRaidEvent([...events], { hasTeams: routing.hasTeams, teamId })
+    const night = pickAwardRaidEvent(events, {
+      hasTeams: routing.hasTeams,
+      teamIds: row.character_id ? routing.charTeams.get(row.character_id) ?? [] : [],
+      presence: row.character_id ? routing.presence?.get(row.character_id) : undefined,
+    })
     if (night.outcome !== 'linked' || !night.raidEventId) {
       skipped.push({ id: row.id, reason: night.outcome })
       continue
@@ -114,7 +118,7 @@ export interface LinkUnlinkedAwardsResult {
  * Links the guild's unlinked addon awards dated raidDate to that date's
  * raid nights. One loot_history query first; when it finds nothing, that is
  * the only query. Otherwise the date's raid_events and the guild's team
- * routing are read once, the highest award_copy per (item, raider, night)
+ * routing are read once (and the attendance of raiders on several teams), the highest award_copy per (item, raider, night)
  * among the nights' linked rows is read in one query, and each planned link
  * is one guarded update (see the module comment). A unique violation on an
  * update skips that row; any other query error throws and the caller
@@ -153,6 +157,11 @@ export async function linkUnlinkedAddonAwards(
   }
 
   const routing = await getGuildTeamRouting(service, guildId)
+  const onSeveralTeams = [...new Set(rows.flatMap(r => r.character_id ?? []))]
+    .filter(charId => (routing.charTeams.get(charId)?.length ?? 0) > 1)
+  const presence = onSeveralTeams.length > 0
+    ? await loadRaiderPresence(service, events.map(e => e.id), onSeveralTeams)
+    : undefined
 
   const itemIds = [...new Set(rows.map(r => r.loot_item_id))]
   const { data: copyRows, error: copiesError } = await service
@@ -178,7 +187,7 @@ export async function linkUnlinkedAddonAwards(
     if (copy > (existingCopies.get(key) ?? 0)) existingCopies.set(key, copy)
   }
 
-  const plan = planAwardLinks(rows, events, routing, existingCopies)
+  const plan = planAwardLinks(rows, events, { ...routing, presence }, existingCopies)
   const itemById = new Map(rows.map(r => [r.id, r.loot_item_id]))
   const linked: string[] = []
   const skipped = [...plan.skipped]

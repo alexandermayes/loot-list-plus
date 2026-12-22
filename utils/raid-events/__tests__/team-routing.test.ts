@@ -7,10 +7,12 @@ type Call = { table: string; op: string; filters: Array<[string, unknown]> }
 interface Fixture {
   raidEvents?: Array<{ id: string; guild_id: string; raid_date: string; raid_team_id: string | null }>
   teamMembers?: Array<{ guild_id: string; character_id: string; raid_team_id: string }>
+  attendance?: Array<{ raid_event_id: string; character_id: string; status: string }>
   raidEventsError?: boolean
+  teamMembersError?: boolean
 }
 
-/** Recording fake for raid_events and raid_team_members (GH #295). */
+/** Recording fake for raid_events, raid_team_members and attendance_records (GH #295). */
 function makeService(fixture: Fixture) {
   const calls: Call[] = []
   const client = {
@@ -22,6 +24,9 @@ function makeService(fixture: Fixture) {
         select: () => builder,
         insert: () => { call.op = 'insert'; return builder },
         eq: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
+        in: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
+        order: () => builder,
+        range: () => builder,
         then: (resolve: (v: unknown) => unknown) => {
           const filter = (col: string) => call.filters.find(([c]) => c === col)?.[1]
           if (table === 'raid_events') {
@@ -33,7 +38,13 @@ function makeService(fixture: Fixture) {
               .map(e => ({ id: e.id, raid_team_id: e.raid_team_id }))
             return Promise.resolve({ data: rows, error: null }).then(resolve)
           }
+          if (table === 'attendance_records') {
+            const rows = (fixture.attendance ?? []).filter(r =>
+              (filter('raid_event_id') as string[]).includes(r.raid_event_id) && (filter('character_id') as string[]).includes(r.character_id))
+            return Promise.resolve({ data: rows, error: null }).then(resolve)
+          }
           if (table === 'raid_team_members') {
+            if (fixture.teamMembersError) return Promise.resolve({ data: null, error: { message: 'members boom' } }).then(resolve)
             const rows = (fixture.teamMembers ?? []).filter(m => m.guild_id === filter('guild_id'))
             return Promise.resolve({ data: rows, error: null }).then(resolve)
           }
@@ -74,24 +85,24 @@ describe('toRaidNightDate', () => {
 
 describe('pickAwardRaidEvent', () => {
   it('no events gives no_raid_night', () => {
-    expect(pickAwardRaidEvent([], { hasTeams: false, teamId: null })).toEqual({ raidEventId: null, outcome: 'no_raid_night' })
-    expect(pickAwardRaidEvent([], { hasTeams: true, teamId: 'team-a' })).toEqual({ raidEventId: null, outcome: 'no_raid_night' })
+    expect(pickAwardRaidEvent([], { hasTeams: false, teamIds: [] })).toEqual({ raidEventId: null, outcome: 'no_raid_night' })
+    expect(pickAwardRaidEvent([], { hasTeams: true, teamIds: ['team-a'] })).toEqual({ raidEventId: null, outcome: 'no_raid_night' })
   })
 
   describe('no-team guild', () => {
     it('links the null-team night, even when a team-tagged night exists too', () => {
       const events = [{ id: 'ev-team', raid_team_id: 'team-x' }, { id: 'ev-null', raid_team_id: null }]
-      expect(pickAwardRaidEvent(events, { hasTeams: false, teamId: null })).toEqual({ raidEventId: 'ev-null', outcome: 'linked' })
+      expect(pickAwardRaidEvent(events, { hasTeams: false, teamIds: [] })).toEqual({ raidEventId: 'ev-null', outcome: 'linked' })
     })
 
     it('links a single team-tagged night when there is no null-team night', () => {
-      expect(pickAwardRaidEvent([{ id: 'ev-team', raid_team_id: 'team-x' }], { hasTeams: false, teamId: null }))
+      expect(pickAwardRaidEvent([{ id: 'ev-team', raid_team_id: 'team-x' }], { hasTeams: false, teamIds: [] }))
         .toEqual({ raidEventId: 'ev-team', outcome: 'linked' })
     })
 
     it('is ambiguous with several team-tagged nights and no null-team night', () => {
       const events = [{ id: 'ev-1', raid_team_id: 'team-x' }, { id: 'ev-2', raid_team_id: 'team-y' }]
-      expect(pickAwardRaidEvent(events, { hasTeams: false, teamId: null })).toEqual({ raidEventId: null, outcome: 'ambiguous' })
+      expect(pickAwardRaidEvent(events, { hasTeams: false, teamIds: [] })).toEqual({ raidEventId: null, outcome: 'ambiguous' })
     })
   })
 
@@ -99,26 +110,57 @@ describe('pickAwardRaidEvent', () => {
     const events = [{ id: 'ev-a', raid_team_id: 'team-a' }, { id: 'ev-b', raid_team_id: 'team-b' }]
 
     it("links a teamed raider to their team's night", () => {
-      expect(pickAwardRaidEvent(events, { hasTeams: true, teamId: 'team-b' })).toEqual({ raidEventId: 'ev-b', outcome: 'linked' })
+      expect(pickAwardRaidEvent(events, { hasTeams: true, teamIds: ['team-b'] })).toEqual({ raidEventId: 'ev-b', outcome: 'linked' })
     })
 
     it("never links a teamed raider to another team's night", () => {
-      expect(pickAwardRaidEvent([{ id: 'ev-a', raid_team_id: 'team-a' }], { hasTeams: true, teamId: 'team-b' }))
+      expect(pickAwardRaidEvent([{ id: 'ev-a', raid_team_id: 'team-a' }], { hasTeams: true, teamIds: ['team-b'] }))
         .toEqual({ raidEventId: null, outcome: 'no_raid_night' })
     })
 
     it('never links a teamed raider to the null-team night', () => {
-      expect(pickAwardRaidEvent([{ id: 'ev-null', raid_team_id: null }], { hasTeams: true, teamId: 'team-a' }))
+      expect(pickAwardRaidEvent([{ id: 'ev-null', raid_team_id: null }], { hasTeams: true, teamIds: ['team-a'] }))
         .toEqual({ raidEventId: null, outcome: 'no_raid_night' })
     })
 
     it('links an unteamed raider to the only night that date', () => {
-      expect(pickAwardRaidEvent([{ id: 'ev-a', raid_team_id: 'team-a' }], { hasTeams: true, teamId: null }))
+      expect(pickAwardRaidEvent([{ id: 'ev-a', raid_team_id: 'team-a' }], { hasTeams: true, teamIds: [] }))
         .toEqual({ raidEventId: 'ev-a', outcome: 'linked' })
     })
 
     it('is ambiguous for an unteamed raider with two nights', () => {
-      expect(pickAwardRaidEvent(events, { hasTeams: true, teamId: null })).toEqual({ raidEventId: null, outcome: 'ambiguous' })
+      expect(pickAwardRaidEvent(events, { hasTeams: true, teamIds: [] })).toEqual({ raidEventId: null, outcome: 'ambiguous' })
+    })
+
+    describe('a raider on two teams (GH #619)', () => {
+      const pick = (presence: Array<[string, boolean]>, nights: Parameters<typeof pickAwardRaidEvent>[0] = events) =>
+        pickAwardRaidEvent(nights, { hasTeams: true, teamIds: ['team-a', 'team-b'], presence: new Map(presence) })
+      const unclear = { raidEventId: null, outcome: 'ambiguous' }
+
+      it('gets the night they were at', () => {
+        expect(pick([['ev-a', false], ['ev-b', true]])).toEqual({ raidEventId: 'ev-b', outcome: 'linked' })
+        expect(pick([['ev-a', true]])).toEqual({ raidEventId: 'ev-a', outcome: 'linked' })
+      })
+
+      it('is ambiguous when they were at both, or at neither', () => {
+        expect(pick([['ev-a', true], ['ev-b', true]])).toEqual(unclear)
+        expect(pick([['ev-a', false], ['ev-b', false]])).toEqual(unclear)
+        expect(pick([['ev-a', false]])).toEqual(unclear)
+        expect(pick([])).toEqual(unclear)
+      })
+
+      it('gets the only night of their teams, unless they are marked as not there', () => {
+        const nights = [events[1], { id: 'ev-c', raid_team_id: 'team-c' }, { id: 'ev-null', raid_team_id: null }]
+        expect(pick([], nights)).toEqual({ raidEventId: 'ev-b', outcome: 'linked' })
+        expect(pick([['ev-b', false]], nights)).toEqual(unclear)
+        expect(pick([], nights.slice(1))).toEqual({ raidEventId: null, outcome: 'no_raid_night' })
+      })
+
+      it('picks between a scheduled raid and a bonus raid of one team', () => {
+        const nights = [events[0], { id: 'ev-a-bonus', raid_team_id: 'team-a' }]
+        expect(pick([['ev-a', false], ['ev-a-bonus', true]], nights)).toEqual({ raidEventId: 'ev-a-bonus', outcome: 'linked' })
+        expect(pick([['ev-a', false]], nights)).toEqual({ raidEventId: 'ev-a-bonus', outcome: 'linked' })
+      })
     })
   })
 })
@@ -185,7 +227,7 @@ describe('findAwardRaidEvent', () => {
     expect(result).toEqual({ raidEventId: 'ev-b', outcome: 'linked' })
   })
 
-  it('a raider on two teams takes the unteamed rule', async () => {
+  it('a raider on two teams gets the raid they were at, or no raid when nothing says which', async () => {
     const teamMembers = [
       { guild_id: GUILD, character_id: 'char-1', raid_team_id: 'team-a' },
       { guild_id: GUILD, character_id: 'char-1', raid_team_id: 'team-b' },
@@ -199,6 +241,21 @@ describe('findAwardRaidEvent', () => {
     })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect(await findAwardRaidEvent(two.client as any, GUILD, DATE, 'char-1')).toEqual({ raidEventId: null, outcome: 'ambiguous' })
+
+    const marked = makeService({
+      raidEvents: [
+        { id: 'ev-a', guild_id: GUILD, raid_date: DATE, raid_team_id: 'team-a' },
+        { id: 'ev-b', guild_id: GUILD, raid_date: DATE, raid_team_id: 'team-b' },
+      ],
+      teamMembers,
+      attendance: [
+        { raid_event_id: 'ev-a', character_id: 'char-1', status: 'signed_up' },
+        { raid_event_id: 'ev-b', character_id: 'char-1', status: 'late' },
+        { raid_event_id: 'ev-a', character_id: 'char-2', status: 'attended' },
+      ],
+    })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(await findAwardRaidEvent(marked.client as any, GUILD, DATE, 'char-1')).toEqual({ raidEventId: 'ev-b', outcome: 'linked' })
 
     const one = makeService({
       raidEvents: [{ id: 'ev-b', guild_id: GUILD, raid_date: DATE, raid_team_id: 'team-b' }],
@@ -218,5 +275,14 @@ describe('findAwardRaidEvent', () => {
     })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect(await findAwardRaidEvent(client as any, GUILD, DATE, null)).toEqual({ raidEventId: null, outcome: 'ambiguous' })
+  })
+
+  it('throws when the teams cannot be read, instead of treating the guild as one without teams', async () => {
+    const { client } = makeService({
+      raidEvents: [{ id: 'ev-null', guild_id: GUILD, raid_date: DATE, raid_team_id: null }],
+      teamMembersError: true,
+    })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await expect(findAwardRaidEvent(client as any, GUILD, DATE, 'char-1')).rejects.toThrow('Failed to read raid team members: members boom')
   })
 })

@@ -1,5 +1,8 @@
 import { createHash } from 'crypto'
+import { resolveStatus } from '@/domain/scoring'
 import type { createServiceRoleClient } from '@/utils/supabase/service-role'
+import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
+import { assignAttendees } from './assign-attendees'
 import { isTeamRaidDay, loadTeamSchedule } from './team-schedule'
 
 type Service = ReturnType<typeof createServiceRoleClient>
@@ -16,33 +19,43 @@ type Service = ReturnType<typeof createServiceRoleClient>
  * night. Single-team / no-team guilds are left untouched.
  */
 
+export interface GuildTeamRouting {
+  /** The team of each character who is on exactly one. */
+  charTeam: Map<string, string>
+  /** Every team of each character who is on at least one (GH #619). */
+  charTeams: Map<string, string[]>
+  /** True when the guild has any team assignments, so it uses raid teams. */
+  hasTeams: boolean
+}
+
 /**
- * Map characters → their raid team, from the raid_team_members join table.
- * `hasTeams` is true when the guild has any team assignments (i.e. it uses raid
- * teams). Characters assigned to more than one team are omitted from `charTeam`
- * (ambiguous — we leave their records where the caller put them rather than guess).
+ * Map characters to their raid teams, from the raid_team_members join table.
+ *
+ * Throws when the read fails. Treating that as a guild without teams would put
+ * every record on a raid with no team.
  */
 export async function getGuildTeamRouting(
   service: Service,
   guildId: string,
-): Promise<{ charTeam: Map<string, string>; hasTeams: boolean }> {
-  const { data } = await service
-    .from('raid_team_members')
-    .select('character_id, raid_team_id')
-    .eq('guild_id', guildId)
+): Promise<GuildTeamRouting> {
+  const rows = await selectAllPagesOrThrow('raid team members', (start, end) =>
+    service
+      .from('raid_team_members')
+      .select('character_id, raid_team_id')
+      .eq('guild_id', guildId)
+      .order('id', { ascending: true })
+      .range(start, end))
 
-  const charTeam = new Map<string, string>()
-  const ambiguous = new Set<string>()
-  for (const m of data ?? []) {
-    const charId = m.character_id as string
-    const teamId = m.raid_team_id as string
-    const existing = charTeam.get(charId)
-    if (existing && existing !== teamId) ambiguous.add(charId)
-    charTeam.set(charId, teamId)
+  const charTeams = new Map<string, string[]>()
+  for (const { character_id, raid_team_id } of rows) {
+    const teams = charTeams.get(character_id) ?? []
+    if (!teams.includes(raid_team_id)) teams.push(raid_team_id)
+    charTeams.set(character_id, teams)
   }
-  for (const charId of ambiguous) charTeam.delete(charId)
+  const charTeam = new Map<string, string>()
+  for (const [charId, teams] of charTeams) if (teams.length === 1) charTeam.set(charId, teams[0])
 
-  return { charTeam, hasTeams: (data?.length ?? 0) > 0 }
+  return { charTeam, charTeams, hasTeams: rows.length > 0 }
 }
 
 /**
@@ -211,11 +224,13 @@ export interface AwardRaidNightResult {
  *   routeRecordsToTeamEvents routes a teamed record, or nothing. Never
  *   another team's night, and never the null-team night (the cross-team
  *   leak routeRecordsToTeamEvents exists to prevent).
- * - Team guild, raider with no single team (unmatched name, unassigned, or
- *   on two teams, which getGuildTeamRouting omits): routeRecordsToTeamEvents
- *   leaves such a record where the officer put it, and with no officer here
- *   the only safe pick is the only night that date. Two or more is
- *   ambiguous.
+ * - Team guild, raider on several teams (GH #619): the night of theirs they
+ *   were marked present on. Without such a mark, the only night of theirs that
+ *   date, unless they are marked as not there. Anything else is ambiguous.
+ * - Team guild, raider on no team (unmatched name or unassigned):
+ *   routeRecordsToTeamEvents leaves such a record where the officer put it, and
+ *   with no officer here the only safe pick is the only night that date. Two or
+ *   more is ambiguous.
  *
  * raid_events.raid_tier_id is deliberately not used: the unique index
  * allows one night per guild, date and team anyway, and the column holds
@@ -224,8 +239,13 @@ export interface AwardRaidNightResult {
  * AQ20-tagged night.
  */
 export function pickAwardRaidEvent(
-  events: Array<{ id: string; raid_team_id: string | null }>,
-  routing: { hasTeams: boolean; teamId: string | null },
+  events: ReadonlyArray<{ id: string; raid_team_id: string | null }>,
+  routing: {
+    hasTeams: boolean
+    teamIds: readonly string[]
+    /** Raid event id -> whether the raider was there. Only read for a raider on several teams. */
+    presence?: ReadonlyMap<string, boolean>
+  },
 ): AwardRaidNightResult {
   if (events.length === 0) return { raidEventId: null, outcome: 'no_raid_night' }
 
@@ -236,15 +256,53 @@ export function pickAwardRaidEvent(
     return { raidEventId: null, outcome: 'ambiguous' }
   }
 
-  if (routing.teamId) {
-    const teamNight = events.find(e => e.raid_team_id === routing.teamId)
-    return teamNight
-      ? { raidEventId: teamNight.id, outcome: 'linked' }
-      : { raidEventId: null, outcome: 'no_raid_night' }
+  if (routing.teamIds.length > 0) {
+    const nights = events.filter(e => e.raid_team_id !== null && routing.teamIds.includes(e.raid_team_id))
+    if (nights.length === 0) return { raidEventId: null, outcome: 'no_raid_night' }
+    if (routing.teamIds.length === 1) return { raidEventId: nights[0].id, outcome: 'linked' }
+
+    const attended = nights.filter(e => routing.presence?.get(e.id) === true)
+    const possible = attended.length > 0 ? attended : nights
+    const oneTeam = possible.every(e => e.raid_team_id === possible[0].raid_team_id)
+    const night = oneTeam ? possible.find(e => routing.presence?.get(e.id) !== false) : undefined
+    return night
+      ? { raidEventId: night.id, outcome: 'linked' }
+      : { raidEventId: null, outcome: 'ambiguous' }
   }
 
   if (events.length === 1) return { raidEventId: events[0].id, outcome: 'linked' }
   return { raidEventId: null, outcome: 'ambiguous' }
+}
+
+/** Character id -> raid event id -> whether they were there. */
+export type RaiderPresence = Map<string, Map<string, boolean>>
+
+/**
+ * For each raider, whether they were at each of the given raids. A raid is left
+ * out when nothing says so either way: no record, a sign-up only, or benched.
+ */
+export async function loadRaiderPresence(
+  service: Service,
+  raidEventIds: string[],
+  characterIds: string[],
+): Promise<RaiderPresence> {
+  const { data, error } = await service
+    .from('attendance_records')
+    .select('character_id, raid_event_id, status, attended, was_late, was_benched, no_call_no_show, signed_up, is_excused')
+    .in('raid_event_id', raidEventIds)
+    .in('character_id', characterIds)
+  if (error) throw new Error(`Failed to read attendance for awards: ${error.message}`)
+
+  const presence: RaiderPresence = new Map()
+  for (const record of data ?? []) {
+    if (!record.character_id || !record.raid_event_id) continue
+    const status = resolveStatus(record)
+    if (status === 'signed_up' || status === 'benched') continue
+    const raids = presence.get(record.character_id) ?? new Map<string, boolean>()
+    raids.set(record.raid_event_id, status === 'attended' || status === 'late')
+    presence.set(record.character_id, raids)
+  }
+  return presence
 }
 
 /**
@@ -281,9 +339,12 @@ export async function findAwardRaidEvent(
   const nights = (events ?? []) as Array<{ id: string; raid_team_id: string | null }>
   if (nights.length === 0) return { raidEventId: null, outcome: 'no_raid_night' }
 
-  const { charTeam, hasTeams } = await getGuildTeamRouting(service, guildId)
-  const teamId = hasTeams && characterId ? charTeam.get(characterId) ?? null : null
-  return pickAwardRaidEvent(nights, { hasTeams, teamId })
+  const { charTeams, hasTeams } = await getGuildTeamRouting(service, guildId)
+  const teamIds = characterId ? charTeams.get(characterId) ?? [] : []
+  const presence = characterId && teamIds.length > 1
+    ? (await loadRaiderPresence(service, nights.map(night => night.id), [characterId])).get(characterId)
+    : undefined
+  return pickAwardRaidEvent(nights, { hasTeams, teamIds, presence })
 }
 
 /**
@@ -338,12 +399,87 @@ function attendanceFlags(attendedInRoster: boolean, mark: AttendanceMark | undef
   }
 }
 
+/** Everyone marked as attending each of the guild's team raids on a date, by team. */
+async function loadTeamAttendance(service: Service, guildId: string, raidDate: string): Promise<Map<string, Set<string>>> {
+  const { data: events, error } = await service
+    .from('raid_events')
+    .select('id, raid_team_id')
+    .eq('guild_id', guildId)
+    .eq('raid_date', raidDate)
+  if (error) throw new Error(`Failed to read raids on ${raidDate}: ${error.message}`)
+
+  const teamOfEvent = new Map<string, string>()
+  for (const event of events ?? []) if (event.raid_team_id) teamOfEvent.set(event.id, event.raid_team_id)
+  const byTeam = new Map<string, Set<string>>()
+  if (teamOfEvent.size === 0) return byTeam
+
+  const rows = await selectAllPagesOrThrow(`attendance on ${raidDate}`, (start, end) =>
+    service
+      .from('attendance_records')
+      .select('raid_event_id, character_id')
+      .in('raid_event_id', [...teamOfEvent.keys()])
+      .eq('attended', true)
+      .order('id', { ascending: true })
+      .range(start, end))
+  for (const { raid_event_id, character_id } of rows) {
+    const teamId = raid_event_id && teamOfEvent.get(raid_event_id)
+    if (!teamId || !character_id) continue
+    byTeam.set(teamId, (byTeam.get(teamId) ?? new Set()).add(character_id))
+  }
+  return byTeam
+}
+
+/**
+ * Picks between teams that have equally many of the night's attendees on their
+ * roster: the one these players are already marked with, then one nobody is
+ * marked with yet, so a second group on the same night does not land on the
+ * first group's raid. Then a team scheduled that day, then the guild's team
+ * order.
+ */
+async function pickTiedTeam(
+  service: Service,
+  guildId: string,
+  raidDate: string,
+  teamIds: string[],
+  attendees: ReadonlySet<string>,
+  attendedByTeam: ReadonlyMap<string, ReadonlySet<string>>,
+): Promise<string> {
+  const { data: teams, error } = await service
+    .from('raid_teams')
+    .select('id')
+    .eq('guild_id', guildId)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(`Failed to read raid teams: ${error.message}`)
+  const order = (teams ?? []).map(team => team.id)
+
+  const ranked = await Promise.all(teamIds.map(async teamId => {
+    const marked = [...(attendedByTeam.get(teamId) ?? [])]
+    const same = marked.filter(charId => attendees.has(charId)).length
+    const schedule = await loadTeamSchedule(service, guildId, teamId)
+    return {
+      teamId,
+      group: marked.length === 0 ? 1 : same * 2 > marked.length ? 0 : 2,
+      unscheduled: schedule && isTeamRaidDay(schedule, raidDate) ? 0 : 1,
+      position: order.includes(teamId) ? order.indexOf(teamId) : order.length,
+    }
+  }))
+  ranked.sort((a, b) => a.group - b.group || a.unscheduled - b.unscheduled || a.position - b.position)
+  return ranked[0].teamId
+}
+
 /**
  * Import a night's attendance, routed by team. Given the night's date and the
  * full active roster (charId + lowercased name), writes each raider's
  * attended/absent record onto THEIR team's event for the date (creating it if
  * needed). Only teams that fielded an attendee get an event + absent marks;
  * a raider marked late or left_early counts as an attendee.
+ *
+ * A raider on several teams (GH #619) is recorded with one of them, chosen by
+ * assignAttendees, and gets no row for the others. When they did not come they
+ * are absent on each of their teams that raided, unless they are already marked
+ * as attending a raid that date, which the second group of one night would
+ * otherwise overwrite.
  *
  * `marks` (lowercased name -> mark, see AttendanceMark) sets late, left
  * early, benched and excused rows the way Raid Tracking stores them. A
@@ -408,7 +544,7 @@ export async function importAttendanceByTeam(
     }
   }
 
-  const { charTeam, hasTeams } = await getGuildTeamRouting(service, guildId)
+  const { charTeams, hasTeams } = await getGuildTeamRouting(service, guildId)
 
   if (!hasTeams) {
     const eventId = await findOrCreateTeamEvent(service, guildId, raidDate, null)
@@ -417,21 +553,34 @@ export async function importAttendanceByTeam(
     return { eventIds: [eventId], attendedCount, absentCount }
   }
 
-  const byTeam = new Map<string, Array<{ charId: string; name: string }>>()
-  for (const m of members) {
-    const teamId = charTeam.get(m.charId)
-    if (!teamId) continue // not on a team — don't force onto a wrong/null-team event
-    const arr = byTeam.get(teamId) ?? []
-    arr.push(m)
-    byTeam.set(teamId, arr)
+  // Members on no team are left out: never force them onto a wrong or null-team event.
+  const teamed = members.flatMap(m => {
+    const teamIds = charTeams.get(m.charId)
+    return teamIds ? [{ ...m, teamIds }] : []
+  })
+  const attendees = teamed.filter(m => presentSet.has(m.name))
+  const attendeeIds = new Set(attendees.map(m => m.charId))
+  const attendedByTeam = teamed.some(m => m.teamIds.length > 1)
+    ? await loadTeamAttendance(service, guildId, raidDate)
+    : new Map<string, Set<string>>()
+  const { raidedTeamIds, teamOf } = await assignAttendees(attendees, tied =>
+    pickTiedTeam(service, guildId, raidDate, tied, attendeeIds, attendedByTeam))
+
+  const belongsWith = (m: (typeof teamed)[number], teamId: string): boolean => {
+    const assigned = teamOf.get(m.charId)
+    if (assigned) return assigned === teamId
+    if (!m.teamIds.includes(teamId)) return false
+    if (m.teamIds.length === 1) return true
+    const mark = marks.get(m.name)
+    if (mark === 'benched') return teamId === raidedTeamIds.find(raided => m.teamIds.includes(raided))
+    return mark === 'excused' || ![...attendedByTeam.values()].some(attended => attended.has(m.charId))
   }
 
   const eventIds: string[] = []
-  for (const [teamId, roster] of byTeam) {
-    if (!roster.some(m => presentSet.has(m.name))) continue // team didn't raid tonight
+  for (const teamId of raidedTeamIds) {
     const eventId = await findOrCreateTeamEvent(service, guildId, raidDate, teamId)
     if (!eventId) continue
-    await writeRoster(eventId, roster)
+    await writeRoster(eventId, teamed.filter(m => belongsWith(m, teamId)))
     eventIds.push(eventId)
   }
 
@@ -449,6 +598,9 @@ export async function importAttendanceByTeam(
  * - A record already on an event of the character's own team stays there. A
  *   team can hold a scheduled event and a bonus event on one date, and the
  *   officer chose which one to mark.
+ * - A character on several teams is never moved (GH #619). On a raid of one of
+ *   their teams the officer chose which, and on any other raid nothing says
+ *   which of their teams it was for.
  * - The date is taken from the record's *current* raid_event_id, so loot and
  *   attendance both anchor to the real raid night regardless of awarded_date.
  * - A record marked on a bonus day for every team moves to the team's bonus day
@@ -486,7 +638,7 @@ export async function routeRecordsToTeamEvents<
   for (const r of records) {
     if (!r.character_id || !r.raid_event_id) continue
     const team = charTeam.get(r.character_id)
-    if (!team) continue // unknown or unassigned member — leave where the caller put it
+    if (!team) continue // unknown, unassigned or on several teams: leave where the caller put it
     const source = sourceByEvent.get(r.raid_event_id)
     if (!source?.raid_date) continue
     if (source.raid_team_id === team) continue // already on this team's event

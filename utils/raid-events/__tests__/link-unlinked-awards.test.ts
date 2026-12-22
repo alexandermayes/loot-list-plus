@@ -30,6 +30,7 @@ interface Fixture {
   history?: HistoryRow[]
   raidEvents?: Array<{ id: string; guild_id: string; raid_date: string; raid_team_id: string | null }>
   teamMembers?: Array<{ guild_id: string; character_id: string; raid_team_id: string }>
+  attendance?: Array<{ raid_event_id: string; character_id: string; status: string }>
   /** The first loot_history select fails. */
   selectError?: boolean
   /** Updates on these row ids answer with a 23505. */
@@ -58,6 +59,8 @@ function makeService(fixture: Fixture) {
         eq: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         in: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         is: (col: string, val: unknown) => { call.filters.push([`is:${col}`, val]); return builder },
+        order: () => builder,
+        range: () => builder,
         then: (resolve: (v: unknown) => unknown) => {
           const filter = (col: string) => call.filters.find(([c]) => c === col)?.[1]
           if (table === 'loot_history' && call.op === 'update') {
@@ -79,6 +82,9 @@ function makeService(fixture: Fixture) {
               .filter(e => e.guild_id === filter('guild_id') && e.raid_date === filter('raid_date'))
               .map(e => ({ id: e.id, raid_team_id: e.raid_team_id }))
             return Promise.resolve({ data: rows, error: null }).then(resolve)
+          }
+          if (table === 'attendance_records') {
+            return Promise.resolve({ data: (fixture.attendance ?? []).filter(r => matches(r, call.filters)), error: null }).then(resolve)
           }
           if (table === 'raid_team_members') {
             const rows = (fixture.teamMembers ?? []).filter(m => m.guild_id === filter('guild_id'))
@@ -112,7 +118,7 @@ const teamANight = { id: 'ev-a', guild_id: GUILD, raid_date: DATE, raid_team_id:
 const teamBNight = { id: 'ev-b', guild_id: GUILD, raid_date: DATE, raid_team_id: 'team-b' }
 
 describe('planAwardLinks (GH #321)', () => {
-  const noTeams = { charTeam: new Map<string, string>(), hasTeams: false }
+  const noTeams = { charTeams: new Map<string, string[]>(), hasTeams: false }
   const row = (id: string, characterId: string | null = 'char-1', itemId = ITEM) => ({
     id,
     character_id: characterId,
@@ -125,7 +131,7 @@ describe('planAwardLinks (GH #321)', () => {
   })
 
   it('P2 a team guild links a teamed raider to the team night and leaves an unassigned raider unlinked when two nights exist', () => {
-    const routing = { charTeam: new Map([['char-1', 'team-a']]), hasTeams: true }
+    const routing = { charTeams: new Map([['char-1', ['team-a']]]), hasTeams: true }
     const plan = planAwardLinks([row('h1', 'char-1'), row('h2', 'char-9')], [teamANight, teamBNight], routing, new Map())
     expect(plan.links).toEqual([{ id: 'h1', raidEventId: 'ev-a', awardCopy: 1 }])
     expect(plan.skipped).toEqual([{ id: 'h2', reason: 'ambiguous' }])
@@ -273,5 +279,25 @@ describe('linkUnlinkedAddonAwards (GH #321)', () => {
     const { service } = makeService({ selectError: true })
 
     await expect(linkUnlinkedAddonAwards(service as never, GUILD, DATE)).rejects.toThrow('Failed to read unlinked addon awards')
+  })
+
+  it('L9 a raider on two teams gets the raid they were at, and stays unlinked without a mark (GH #619)', async () => {
+    const { service, history, calls } = makeService({
+      history: [unlinked('h1'), unlinked('h2', { character_id: 'char-2' }), unlinked('h3', { character_id: 'char-3' })],
+      raidEvents: [teamANight, teamBNight],
+      teamMembers: [
+        ...['char-1', 'char-2'].flatMap(character_id => ['team-a', 'team-b'].map(raid_team_id => ({ guild_id: GUILD, character_id, raid_team_id }))),
+        { guild_id: GUILD, character_id: 'char-3', raid_team_id: 'team-a' },
+      ],
+      attendance: [
+        { raid_event_id: 'ev-a', character_id: 'char-1', status: 'absent' },
+        { raid_event_id: 'ev-b', character_id: 'char-1', status: 'attended' },
+      ],
+    })
+    const result = await linkUnlinkedAddonAwards(service as never, GUILD, DATE)
+    expect(history.map(r => r.raid_event_id)).toEqual(['ev-b', null, 'ev-a'])
+    expect(result.skipped).toEqual([{ id: 'h2', reason: 'ambiguous' }])
+    // Only the raiders on several teams need their attendance read.
+    expect(calls.find(c => c.table === 'attendance_records')?.filters).toContainEqual(['character_id', ['char-1', 'char-2']])
   })
 })
