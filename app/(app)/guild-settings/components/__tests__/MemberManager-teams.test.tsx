@@ -15,7 +15,7 @@ vi.mock('@/app/contexts/GuildContext', () => {
 vi.mock('@/app/contexts/NotificationContext', () => ({ useNotification: () => ({ showNotification }) }))
 vi.mock('@/utils/supabase/client', () => {
   const tables: Record<string, unknown> = {
-    raid_teams: [{ id: 'red', name: 'Red', color_hex: '#f00' }, { id: 'blue', name: 'Blue', color_hex: '#00f' }],
+    raid_teams: [{ id: 'red', name: 'Red', color_hex: 'red' }, { id: 'blue', name: 'Blue', color_hex: 'blue' }],
     guilds: { created_by: 'user-gm' },
     guild_roles: [{ id: '1', name: 'Member', color_hex: '#888', position: 0, is_default: true }],
   }
@@ -29,8 +29,8 @@ vi.mock('@/utils/supabase/client', () => {
   return { createClient: () => client }
 })
 
-const RED = { id: 'red', name: 'Red', color: '#f00' }
-const BLUE = { id: 'blue', name: 'Blue', color: '#00f' }
+const RED = { id: 'red', name: 'Red', color: 'red' }
+const BLUE = { id: 'blue', name: 'Blue', color: 'blue' }
 type Team = typeof RED
 const character = (id: string, name: string, is_main: boolean, raid_teams?: Team[]) => ({ id, name, is_main, role: 'Member', class: null, spec: null, raid_teams })
 const member = (name: string, characters: ReturnType<typeof character>[]) => ({
