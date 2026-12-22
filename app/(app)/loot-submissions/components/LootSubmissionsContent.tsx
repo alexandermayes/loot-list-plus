@@ -19,6 +19,7 @@ import {
   ModalBody,
   ModalFooter,
 } from '@/components/ui/modal'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useConfirm } from '@/components/ui/confirm-modal'
@@ -57,6 +58,10 @@ const OTHER_ROW_LABEL = 'Other row'
 const REVIEW_COPY = {
   listsError: "Couldn't load Loot Lists. Check your connection and try again.",
   detailsError: "Couldn't load this list, so it can't be reviewed yet. Check your connection and try again.",
+  noteBadge: 'Has a note',
+  noteBadgeError: "Notes didn't load",
+  noteFrom: (name: string) => `Note from ${name}`,
+  noteError: "Couldn't load notes from raiders, so this list may have one you can't see. Check your connection and try again.",
   noMatchTitle: 'No lists match',
   noMatchDescription: 'Lists are hidden by the status, phase, team or search you picked.',
   clearFilters: 'Show all lists',
@@ -98,6 +103,8 @@ interface Submission {
   }
   /** Null when the count could not be read. */
   item_count: number | null
+  /** The raider's note to officers: null when they sent none, undefined when notes could not be read. */
+  raider_note: string | null | undefined
 }
 
 interface SnapshotItem {
@@ -179,8 +186,18 @@ async function fetchItemCounts(ids: string[]): Promise<Record<string, number> | 
   }
 }
 
-async function toSubmissions(rows: RawSubmission[], groups: PhaseGroup[]): Promise<Submission[]> {
-  const counts = await fetchItemCounts(rows.map(row => row.id))
+/** Raiders' notes by list id. Only this route can read them; null when the read failed. */
+async function fetchRaiderNotes(guildId: string): Promise<Record<string, string> | null> {
+  try {
+    const res = await fetch(`/api/loot-submissions/notes?guild_id=${encodeURIComponent(guildId)}`)
+    return res.ok ? ((await res.json()).notes ?? {}) : null
+  } catch {
+    return null
+  }
+}
+
+async function toSubmissions(rows: RawSubmission[], groups: PhaseGroup[], guildId: string): Promise<Submission[]> {
+  const [counts, notes] = await Promise.all([fetchItemCounts(rows.map(row => row.id)), fetchRaiderNotes(guildId)])
   return rows.map((sub) => {
     const character = Array.isArray(sub.character) ? sub.character[0] : sub.character
     const charClass = Array.isArray(character?.class) ? character.class[0] : character?.class
@@ -203,6 +220,7 @@ async function toSubmissions(rows: RawSubmission[], groups: PhaseGroup[]): Promi
         },
       },
       item_count: counts ? counts[sub.id] || 0 : null,
+      raider_note: notes ? notes[sub.id] ?? null : undefined,
       user: { id: '', user_metadata: {} },
     }
   })
@@ -444,7 +462,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             // now that we have phase groups available for tier labels.
             setListsFailed(Boolean(submissionsError))
             if (!submissionsError && submissionsData) {
-              setSubmissions(await toSubmissions(submissionsData as RawSubmission[], groups))
+              setSubmissions(await toSubmissions(submissionsData as RawSubmission[], groups, activeGuild.id))
             }
             setContentLoading(false)
             initialLoadRef.current = true
@@ -499,7 +517,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     const { data: submissionsData, error } = await query
 
     if (error) console.error('Error loading submissions:', error)
-    const loaded = error ? null : await toSubmissions((submissionsData ?? []) as RawSubmission[], resolvedGroupsRef.current)
+    const loaded = error ? null : await toSubmissions((submissionsData ?? []) as RawSubmission[], resolvedGroupsRef.current, guildId)
     if (request !== listRequestRef.current) return
 
     // A failed read keeps the lists already on screen out of view: they may be
@@ -1231,6 +1249,12 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                         Resubmitted {submission.resubmission_count}x
                       </span>
                     )}
+                    {/* A list can be approved from its card, so the card says when a note is waiting or unread. */}
+                    {submission.status === 'pending' && submission.raider_note !== null && (
+                      <Badge variant="outline">
+                        {submission.raider_note === undefined ? REVIEW_COPY.noteBadgeError : REVIEW_COPY.noteBadge}
+                      </Badge>
+                    )}
                     <span className="text-muted-foreground text-13">
                       {submission.item_count !== null && `${submission.item_count} ${submission.item_count === 1 ? 'item' : 'items'} • `}Submitted {submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' }) : 'N/A'}
                     </span>
@@ -1606,6 +1630,19 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           </>
         )
 
+        const raiderNote = !viewedSubmission ? null : viewedSubmission.raider_note === undefined ? (
+          <div className="border-b border-border">
+            <ErrorState message={REVIEW_COPY.noteError} onRetry={retryLists} size="compact" />
+          </div>
+        ) : viewedSubmission.raider_note ? (
+          <section aria-labelledby="raider-note-heading" className="border-b border-border px-4 py-3">
+            <h3 id="raider-note-heading" className="text-13 font-semibold text-foreground mb-1">
+              {REVIEW_COPY.noteFrom(viewedSubmission.member.character_name)}
+            </h3>
+            <p className="whitespace-pre-wrap break-words text-13 text-foreground">{viewedSubmission.raider_note}</p>
+          </section>
+        ) : null
+
         const diffContent = (() => {
           if (!viewedSubmission || viewedSubmission.resubmission_count === 0) return null
           return (
@@ -1710,6 +1747,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               {headerContent}
             </ModalHeader>
             <ModalBody className="p-0">
+              {raiderNote}
               {bodyContent}
               {diffContent}
             </ModalBody>

@@ -1670,6 +1670,32 @@ export type Database = {
           },
         ]
       }
+      loot_submission_notes: {
+        Row: {
+          created_at: string
+          note: string
+          submission_id: string
+        }
+        Insert: {
+          created_at?: string
+          note: string
+          submission_id: string
+        }
+        Update: {
+          created_at?: string
+          note?: string
+          submission_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loot_submission_notes_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: true
+            referencedRelation: "loot_submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       loot_submission_snapshots: {
         Row: {
           id: string

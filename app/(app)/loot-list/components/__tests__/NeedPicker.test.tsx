@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { NeedPicker } from '@/app/(app)/loot-list/components/NeedPicker'
+import { NEED_PICKER_STATUS_COPY, NeedPicker } from '@/app/(app)/loot-list/components/NeedPicker'
 import { defaultNeedsFor } from '@/domain/loot/need-defaults'
 import { NEED_PICK_RANKS } from '@/domain/loot/need-picks'
 import { findNeedDefinition } from '@/domain/loot/needs'
@@ -1000,5 +1000,48 @@ describe('NeedPicker first send', () => {
     await sendDefault()
     expect(await screen.findByText("Couldn't save your 5. Try again.")).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('NeedPicker note for officers', () => {
+  const noteField = () => screen.getByRole('textbox', { name: 'Note for officers (optional)' })
+  const sent = (status: string) => ({ submission: { id: 'sub-1', status, submitted_at: '2026-12-01T00:00:00Z', review_notes: null } })
+
+  it('goes out with the save, then clears', async () => {
+    setContexts()
+    const user = userEvent.setup()
+    render(<NeedPicker />)
+    expect(screen.getByText('Only officers see it, when they review your list.')).toBeInTheDocument()
+    await user.type(noteField(), 'Trinket first')
+    await user.click(screen.getByRole('button', { name: 'Looks right' }))
+    expect(saveMock().mock.calls[0][1].note).toBe('Trinket first')
+    await waitFor(() => expect(noteField()).toHaveValue(''))
+  })
+
+  it('stays, and goes out again, when the save fails', async () => {
+    setContexts({ saveSubmission: vi.fn().mockResolvedValue({ ok: false, message: 'offline' }) })
+    const user = userEvent.setup()
+    render(<NeedPicker />)
+    await user.type(noteField(), 'Trinket first')
+    await user.click(screen.getByRole('button', { name: 'Looks right' }))
+    await user.click(await screen.findByRole('button', { name: NEED_PICKER_STATUS_COPY.retrySave }))
+    expect(saveMock().mock.calls.map(([, options]) => options.note)).toEqual(['Trinket first', 'Trinket first'])
+    expect(noteField()).toHaveValue('Trinket first')
+  })
+
+  it('asks what changed on a list officers already had', () => {
+    setContexts(sent('rejected'))
+    render(<NeedPicker />)
+    expect(screen.getByText(/^Say what changed and why\./)).toBeInTheDocument()
+  })
+
+  it('is not there while an approved list is read only', () => {
+    setContexts({
+      ...sent('approved'),
+      rankings: Object.fromEntries(MAGE_DEFAULT.flatMap((key, i) => TIERS.map((tier) => [`${50 - i}-${SLOTS[tier]}`, `row:${tier}:${key}`]))),
+    })
+    render(<NeedPicker />)
+    expect(screen.getByRole('button', { name: NEED_PICKER_STATUS_COPY.change })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 })

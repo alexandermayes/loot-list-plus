@@ -28,7 +28,7 @@ const OTHER_USER_ID = 'bbbbbbbb-0000-0000-0000-000000000005'
 
 const NOT_ACTIVE_MEMBER_ERROR = 'Your character needs to rejoin this guild.'
 
-type Call = { table: string; filters: Array<[string, unknown]>; updatePayload?: Record<string, unknown>; selectArg?: string }
+type Call = { table: string; filters: Array<[string, unknown]>; updatePayload?: Record<string, unknown>; upsertPayload?: Record<string, unknown>; deleted?: boolean; selectArg?: string }
 
 interface Fixture {
   submission: { id: string; guild_id: string; character_id: string | null; expansion_id: string; phase: number; status: string; resubmission_count: number; submitted_at: string | null } | null
@@ -37,6 +37,7 @@ interface Fixture {
   activeMemberships: Array<{ character_id: string; guild_id: string }>
   membershipError?: { message: string } | null
   statusUpdateError?: { code?: string; message: string } | null
+  noteError?: { message: string } | null
   items?: SubmissionItem[]
 }
 
@@ -65,8 +66,9 @@ interface SubmissionItem {
  * Recording fake client. Supports the loot_submissions and characters
  * single() reads, the loot_submission_items read, the guild_settings read,
  * the character_guild_memberships lookup used by findInvalidCharacterIds
- * (filtered by guild_id, is_active and character_id), and loot_submissions
- * updates whose status update result can be configured to fail.
+ * (filtered by guild_id, is_active and character_id), loot_submissions
+ * updates whose status update result can be configured to fail, and the
+ * loot_submission_notes upsert and delete, which can fail too.
  */
 function makeClient(fixture: Fixture) {
   const calls: Call[] = []
@@ -78,6 +80,8 @@ function makeClient(fixture: Fixture) {
       const builder: any = {
         select: (columns?: string) => { call.selectArg = columns; return builder },
         update: (payload: Record<string, unknown>) => { call.updatePayload = payload; return builder },
+        upsert: (payload: Record<string, unknown>) => { call.upsertPayload = payload; return builder },
+        delete: () => { call.deleted = true; return builder },
         eq: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         in: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         is: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
@@ -108,6 +112,9 @@ function makeClient(fixture: Fixture) {
           }
           if (table === 'loot_submission_items') {
             return Promise.resolve({ data: fixture.items ?? [], error: null }).then(resolve)
+          }
+          if (table === 'loot_submission_notes') {
+            return Promise.resolve({ error: fixture.noteError ?? null }).then(resolve)
           }
           if (table === 'loot_submissions' && call.updatePayload) {
             const isStatusUpdate = 'status' in call.updatePayload
@@ -220,11 +227,11 @@ function needList(keys: readonly string[], tiers: readonly number[] = [0, 1, 2])
 
 const statusUpdates = (calls: Call[]) => submissionUpdates(calls).filter(c => c.updatePayload && 'status' in c.updatePayload)
 
-async function run(fixture: Fixture, userId = OWNER_USER_ID) {
+async function run(fixture: Fixture, userId = OWNER_USER_ID, extra: Record<string, unknown> = {}) {
   const { client, calls } = makeClient(fixture)
   vi.mocked(createServiceRoleClient).mockReturnValue(client as unknown as ReturnType<typeof createServiceRoleClient>)
   vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: userId }, error: null } as unknown as Awaited<ReturnType<typeof getAuthenticatedUser>>)
-  const res = await POST(request({ submission_id: SUBMISSION_ID }))
+  const res = await POST(request({ submission_id: SUBMISSION_ID, ...extra }))
   return { res, body: await res.json(), calls }
 }
 
@@ -982,5 +989,60 @@ describe('POST /api/loot-submissions/submit need list shape (WR-01)', () => {
     const stacked = [...TEN_POINT_KEYS, 'ranged-weapon.spell-damage'].flatMap(key => needRows(key, 50))
     const { body } = await run({ ...baseFixture(), items: stacked })
     expect(body.code).toBe(NEED_BUDGET_CODE)
+  })
+})
+
+describe('POST /api/loot-submissions/submit raider note', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  const noteCalls = (calls: Call[]) => calls.filter(c => c.table === 'loot_submission_notes')
+  const send = (submission_note: unknown, fixture = baseFixture(), userId = OWNER_USER_ID) => run(fixture, userId, { submission_note })
+
+  it.each([
+    ['a first submission', { status: 'draft', submitted_at: null, resubmission_count: 0 }],
+    ['a resubmission', { status: 'rejected', submitted_at: '2026-09-01T00:00:00.000Z', resubmission_count: 1 }],
+  ])('stores the trimmed note of %s before the list becomes pending', async (_label, over) => {
+    const fixture = baseFixture()
+    fixture.submission = { ...fixture.submission!, ...over }
+    const { res, calls } = await send('  Swapping rank 50 for the staff.  ', fixture)
+    expect(res.status).toBe(200)
+    expect(noteCalls(calls).map(c => c.upsertPayload)).toEqual([
+      { submission_id: SUBMISSION_ID, note: 'Swapping rank 50 for the staff.', created_at: expect.any(String) },
+    ])
+    expect(calls.indexOf(noteCalls(calls)[0])).toBeLessThan(calls.indexOf(statusUpdates(calls)[0]))
+  })
+
+  it.each([['missing', undefined], ['null', null], ['blank', '  \n ']])('removes the note sent last time when this one is %s', async (_label, note) => {
+    const { res, calls } = await send(note)
+    expect(res.status).toBe(200)
+    expect(noteCalls(calls)).toEqual([
+      expect.objectContaining({ deleted: true, filters: [['submission_id', SUBMISSION_ID]] }),
+    ])
+  })
+
+  it('takes 500 characters and refuses 501, or a note that is not text, before any write', async () => {
+    expect((await send('x'.repeat(500))).res.status).toBe(200)
+    for (const note of ['x'.repeat(501), { text: 'hi' }, 7]) {
+      const { res, body, calls } = await send(note)
+      expect(res.status).toBe(400)
+      expect(body.error).toBe('Keep your note to 500 characters or fewer, then submit again.')
+      expect(calls).toHaveLength(0)
+    }
+  })
+
+  it("writes no note on another raider's list", async () => {
+    const { res, calls } = await send('not mine', baseFixture(), OTHER_USER_ID)
+    expect(res.status).toBe(403)
+    expect(noteCalls(calls)).toHaveLength(0)
+  })
+
+  it('submits nothing when the note cannot be saved', async () => {
+    const { res, body, calls } = await send('hello', { ...baseFixture(), noteError: { message: 'down' } })
+    expect(res.status).toBe(500)
+    expect(body.error).toBe('Failed to submit')
+    expect(submissionUpdates(calls)).toHaveLength(0)
   })
 })

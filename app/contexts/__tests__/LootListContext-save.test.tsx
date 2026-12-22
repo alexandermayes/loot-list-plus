@@ -191,6 +191,21 @@ describe('LootListContext need picker support (D-12, D-27)', () => {
     expect(hoisted.showNotification).toHaveBeenCalledWith('success', 'Loot List submitted. Officers will review it.')
   })
 
+  it('sends the trimmed note with a submit, and none when it is blank or left out', async () => {
+    const getApi = await mountProvider()
+    for (const options of [{ note: '  New staff first.  ' }, { note: '   ' }, undefined]) {
+      await act(async () => { await getApi().saveSubmission(true, options) })
+    }
+    const bodies = fetchMock.mock.calls
+      .filter(([url]) => url === '/api/loot-submissions/submit')
+      .map(([, init]) => JSON.parse(init.body))
+    expect(bodies).toEqual([
+      { submission_id: 'sub-1', submission_note: 'New staff first.' },
+      { submission_id: 'sub-1' },
+      { submission_id: 'sub-1' },
+    ])
+  })
+
   it('uses a custom success message when one is given', async () => {
     const getApi = await mountProvider()
     const options: SaveSubmissionOptions = { rankings: { '50-1': 'need-a' }, successMessage: 'Saved. Officers will review your 5.' }

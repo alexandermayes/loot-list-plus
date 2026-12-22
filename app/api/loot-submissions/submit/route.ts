@@ -16,6 +16,7 @@ import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
 import { fetchActiveSlotLocks } from '@/lib/loot/slot-locks'
 import { fetchListPrioItems } from '@/lib/loot/prio-check'
 import { findPrioViolations, prioViolationMessage, PRIO_VIOLATION_CODE } from '@/domain/loot/prio-violations'
+import { parseSubmissionNote, SUBMISSION_NOTE_ERROR } from '@/domain/loot/submission-note'
 
 // Shown to the raider when the list's character is not an active member of
 // the list's guild (the same text auto-save shows).
@@ -39,7 +40,11 @@ function oneEmbed<T>(embed: T | T[] | null | undefined): T | null {
  * to 'pending' status. The items must already be saved (via auto-save
  * or manual draft save).
  *
- * Body: { submission_id }
+ * Body: { submission_id, submission_note? }
+ *
+ * submission_note is the raider's optional note to officers (at most 500
+ * characters, 400 if longer). It belongs to this submission: it replaces the
+ * note sent last time, and sending none removes that one.
  *
  * Flow:
  * 1. Verify the user owns the character on this submission
@@ -65,7 +70,8 @@ function oneEmbed<T>(embed: T | T[] | null | undefined): T | null {
  *    pool is refused with 400 and code PRIO_VIOLATION, naming the items.
  *    The items and flags are recomputed over the list's phase-group tiers;
  *    rows held by an active award lock are never re-judged
- * 7. If valid: snapshot previous items, set status to 'pending'
+ * 7. If valid: store the raider's note, then set status to 'pending'. The note
+ *    goes first so officers never see a pending list with last time's note
  * 8. If invalid: return violations, status stays as-is
  */
 export async function POST(request: NextRequest) {
@@ -75,10 +81,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { submission_id } = await request.json()
+    const { submission_id, submission_note } = await request.json()
 
     if (!submission_id) {
       return NextResponse.json({ error: 'submission_id is required' }, { status: 400 })
+    }
+
+    const parsedNote = parseSubmissionNote(submission_note)
+    if (!parsedNote.ok) {
+      return NextResponse.json({ error: SUBMISSION_NOTE_ERROR }, { status: 400 })
     }
 
     const serviceSupabase = createServiceRoleClient()
@@ -351,6 +362,21 @@ export async function POST(request: NextRequest) {
       }, { status: 400 })
     }
 
+    // Before the promotion: if this fails nothing is submitted, and a note left
+    // on a draft is never shown and is replaced by the next submission.
+    const { error: noteError } = parsedNote.note
+      ? await serviceSupabase
+          .from('loot_submission_notes')
+          .upsert({ submission_id, note: parsedNote.note, created_at: new Date().toISOString() })
+      : await serviceSupabase
+          .from('loot_submission_notes')
+          .delete()
+          .eq('submission_id', submission_id)
+    if (noteError) {
+      console.error('Error saving the raider note:', noteError)
+      return NextResponse.json({ error: 'Failed to submit' }, { status: 500 })
+    }
+
     // Increment resubmission count if this is a resubmission
     if (submission.submitted_at) {
       const currentCount = submission.resubmission_count ?? 0
@@ -410,6 +436,7 @@ export async function POST(request: NextRequest) {
         submission_id,
         item_count: itemRows.length,
         is_resubmission: !!submission.submitted_at,
+        has_note: parsedNote.note !== null,
       },
     })
     setUserMilestone(user.id, 'first_list_submitted_at')
