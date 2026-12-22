@@ -32,7 +32,7 @@ export function TeamPicker({ characterName, teams, teamIds, saving, onToggle, cl
       >
         <span className="truncate">{label}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-72 max-w-[min(18rem,calc(100vw-2rem))] overflow-y-auto">
+      <DropdownMenuContent align="end" collisionPadding={16} className="max-h-72 max-w-[min(18rem,calc(100vw-2rem))] overflow-y-auto">
         {teams.map(team => {
           const onTeam = teamIds.includes(team.id)
           return (

@@ -570,7 +570,8 @@ export default function MemberManager() {
 
                 return (
                   <div key={member.user_id} className="space-y-px">
-                    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-background-elevated/50 transition-colors group">
+                    {/* The controls go under the name when they don't fit beside it. */}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 rounded-md hover:bg-background-elevated/50 transition-colors group">
                       {/* Chevron disclosure */}
                       {hasCharacters ? (
                         <button
@@ -603,7 +604,7 @@ export default function MemberManager() {
                       )}
 
                       {/* Name + meta */}
-                      <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
+                      <div className="flex-1 basis-36 min-w-0 flex items-center gap-1.5 flex-wrap">
                         <span
                           className="font-semibold text-13 truncate"
                           style={{ color: classTextColor(classColor) }}
@@ -636,7 +637,7 @@ export default function MemberManager() {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center gap-1 flex-shrink-0 ml-auto">
+                      <div className="flex flex-wrap items-center justify-end gap-1 ml-auto">
                         {canModify && (
                           <button
                             onClick={() => handleToggleTrialStatus(member.user_id, displayName, member.membership_status)}
@@ -662,7 +663,7 @@ export default function MemberManager() {
                             teamIds={mainChar.raid_teams.map(team => team.id)}
                             saving={savingCharacterTeam === mainChar.id}
                             onToggle={(team, onTeam) => handleTeamToggle(mainChar, team.id, onTeam)}
-                            className="w-[120px]"
+                            className="w-28"
                           />
                         )}
                         {canModify && assignableRoles.length > 0 ? (
@@ -705,7 +706,7 @@ export default function MemberManager() {
                           return (
                             <div
                               key={char.id}
-                              className="flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-background-elevated/30 transition-colors"
+                              className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 rounded-sm hover:bg-background-elevated/30 transition-colors"
                             >
                               {char.class?.name ? (
                                 <img
@@ -732,7 +733,7 @@ export default function MemberManager() {
                                   {specLabel}
                                 </span>
                               )}
-                              <div className="ml-auto flex items-center gap-1.5">
+                              <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                                 {(roleDiffers || teamDiffers) && (
                                   <span className="text-11 font-semibold text-accent uppercase tracking-wider">
                                     custom
@@ -745,7 +746,7 @@ export default function MemberManager() {
                                     teamIds={char.raid_teams.map(team => team.id)}
                                     saving={isSavingTeam}
                                     onToggle={(team, onTeam) => handleTeamToggle(char, team.id, onTeam)}
-                                    className="w-[120px]"
+                                    className="w-28"
                                   />
                                 )}
                                 {canEditCharRole ? (
