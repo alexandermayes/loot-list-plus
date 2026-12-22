@@ -8,6 +8,12 @@ export const SUBMISSION_NOTE_MAX_LENGTH = 500
 
 export const SUBMISSION_NOTE_ERROR = `Keep your note to ${SUBMISSION_NOTE_MAX_LENGTH} characters or fewer, then submit again.`
 
+/** The submit route's refusal when only the note could not be stored. The list can still go out without one. */
+export const SUBMISSION_NOTE_NOT_SAVED_CODE = 'SUBMISSION_NOTE_NOT_SAVED'
+
+export const SUBMISSION_NOTE_NOT_SAVED_ERROR =
+  "Couldn't save your note, so your list wasn't sent. Try again, or clear the note to send your list without it."
+
 export type ParsedSubmissionNote = { ok: true; note: string | null } | { ok: false }
 
 /**

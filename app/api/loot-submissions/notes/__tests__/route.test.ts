@@ -13,7 +13,10 @@ vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: vi.fn() }))
 vi.mock('@/utils/server-roles', () => ({ verifyPermission: vi.fn() }))
 vi.mock('@/utils/analytics/server', () => ({ trackApiError: vi.fn() }))
 
-type Row = { submission_id: string; note: string }
+const SENT_AT = '2026-12-20T10:00:00.123+00:00'
+type Row = { submission_id: string; note: string; submitted_at: string; loot_submissions: { submitted_at: string | null } }
+const row = (submission_id: string, note: string, listSentAt: string | null = SENT_AT): Row =>
+  ({ submission_id, note, submitted_at: SENT_AT, loot_submissions: { submitted_at: listSentAt } })
 type Page = { data: Row[] | null; error: { message: string } | null }
 
 /** Answers each .range() with the next page and records every call made on the query. */
@@ -57,8 +60,8 @@ describe('GET /api/loot-submissions/notes', () => {
   })
 
   it("returns every page of the guild's notes by list id, without drafts or caching", async () => {
-    const full = Array.from({ length: 1000 }, (_, i) => ({ submission_id: `s-${i}`, note: `n-${i}` }))
-    const ops = useClient([{ data: full, error: null }, { data: [{ submission_id: 'last', note: 'Swapped my ring' }], error: null }])
+    const full = Array.from({ length: 1000 }, (_, i) => row(`s-${i}`, `n-${i}`))
+    const ops = useClient([{ data: full, error: null }, { data: [row('last', 'Swapped my ring')], error: null }])
     const res = await get()
     expect(res.status).toBe(200)
     expect(res.headers.get('Cache-Control')).toBe('private, no-store')
@@ -68,6 +71,21 @@ describe('GET /api/loot-submissions/notes', () => {
     expect(ops).toContainEqual(['eq', 'loot_submissions.guild_id', 'guild-1'])
     expect(ops).toContainEqual(['neq', 'loot_submissions.status', 'draft'])
     expect(ops.filter(([method]) => method === 'range')).toEqual([['range', 0, 999], ['range', 1000, 1999]])
+  })
+
+  it('leaves out a note from an earlier submission than the one officers are reviewing', async () => {
+    useClient([{ data: [row('current', 'New'), row('stale', 'Old', '2026-12-21T09:00:00+00:00')], error: null }])
+    expect((await (await get()).json()).notes).toEqual({ current: 'New' })
+  })
+
+  it('reads one list of the same guild when asked, after the same permission check', async () => {
+    const ops = useClient([{ data: [row('list-1', 'Swapped my ring')], error: null }])
+    const res = await get('?guild_id=guild-1&submission_id=list-1')
+    expect(await res.json()).toEqual({ notes: { 'list-1': 'Swapped my ring' } })
+    expect(ops).toContainEqual(['eq', 'submission_id', 'list-1'])
+    expect(ops).toContainEqual(['eq', 'loot_submissions.guild_id', 'guild-1'])
+    vi.mocked(verifyPermission).mockResolvedValue({ hasPermission: false, error: 'Insufficient permissions' })
+    expect((await get('?guild_id=guild-1&submission_id=list-1')).status).toBe(403)
   })
 
   it('answers 500 when the read fails, never an empty set', async () => {

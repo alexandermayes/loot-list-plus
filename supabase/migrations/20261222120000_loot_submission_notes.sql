@@ -12,6 +12,10 @@
 -- the latest submission. POST /api/loot-submissions/submit writes it, or
 -- removes the old one when the raider sends none.
 --
+-- submitted_at is the loot_submissions.submitted_at of the submission the note
+-- was sent with. The notes route shows a note only while the two are equal, so
+-- a note that could not be removed is never shown beside a later submission.
+--
 -- Why a table and not a column on loot_submissions
 -- ------------------------------------------------
 -- Every active member of a guild can read that guild's loot_submissions rows
@@ -41,8 +45,9 @@
 --
 -- Deploy
 -- ------
--- The submit route needs this table, so the migration has to be applied
--- before the app change is live. Merging to main applies it.
+-- Merging to main applies this. Until the table exists, a list without a note
+-- is submitted as before, a list with one is refused with a message that says
+-- to clear the note, and the review page says notes could not be loaded.
 --
 -- Rollback
 -- --------
@@ -55,7 +60,7 @@ SET LOCAL lock_timeout = '5s';
 CREATE TABLE IF NOT EXISTS "public"."loot_submission_notes" (
     "submission_id" "uuid" NOT NULL,
     "note" "text" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "submitted_at" timestamp with time zone NOT NULL,
     CONSTRAINT "loot_submission_notes_pkey" PRIMARY KEY ("submission_id"),
     CONSTRAINT "loot_submission_notes_note_length_check" CHECK (("char_length"("note") >= 1) AND ("char_length"("note") <= 500)),
     CONSTRAINT "loot_submission_notes_submission_id_fkey" FOREIGN KEY ("submission_id") REFERENCES "public"."loot_submissions"("id") ON DELETE CASCADE

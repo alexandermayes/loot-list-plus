@@ -1010,8 +1010,10 @@ describe('POST /api/loot-submissions/submit raider note', () => {
     const { res, calls } = await send('  Swapping rank 50 for the staff.  ', fixture)
     expect(res.status).toBe(200)
     expect(noteCalls(calls).map(c => c.upsertPayload)).toEqual([
-      { submission_id: SUBMISSION_ID, note: 'Swapping rank 50 for the staff.', created_at: expect.any(String) },
+      { submission_id: SUBMISSION_ID, note: 'Swapping rank 50 for the staff.', submitted_at: expect.any(String) },
     ])
+    // The same date on both is what tells officers the note belongs to this submission.
+    expect(noteCalls(calls)[0].upsertPayload!.submitted_at).toBe(statusUpdates(calls)[0].updatePayload!.submitted_at)
     expect(calls.indexOf(noteCalls(calls)[0])).toBeLessThan(calls.indexOf(statusUpdates(calls)[0]))
   })
 
@@ -1039,10 +1041,23 @@ describe('POST /api/loot-submissions/submit raider note', () => {
     expect(noteCalls(calls)).toHaveLength(0)
   })
 
-  it('submits nothing when the note cannot be saved', async () => {
-    const { res, body, calls } = await send('hello', { ...baseFixture(), noteError: { message: 'down' } })
+  // The site can be live before the table, or the delete can simply fail.
+  const TABLE_MISSING = { code: 'PGRST205', message: "Could not find the table 'public.loot_submission_notes' in the schema cache" }
+
+  it.each([['the table is missing', TABLE_MISSING], ['the write fails', { message: 'down' }]])('still submits a list without a note when %s, and logs it', async (_label, noteError) => {
+    const { res, calls } = await send(undefined, { ...baseFixture(), noteError })
+    expect(res.status).toBe(200)
+    expect(statusUpdates(calls)).toHaveLength(1)
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('note'), noteError)
+  })
+
+  it.each([['the table is missing', TABLE_MISSING], ['the write fails', { message: 'down' }]])('refuses a list with a note when %s, and says how to send it anyway', async (_label, noteError) => {
+    const { res, body, calls } = await send('hello', { ...baseFixture(), noteError })
     expect(res.status).toBe(500)
-    expect(body.error).toBe('Failed to submit')
+    expect(body).toEqual({
+      error: "Couldn't save your note, so your list wasn't sent. Try again, or clear the note to send your list without it.",
+      code: 'SUBMISSION_NOTE_NOT_SAVED',
+    })
     expect(submissionUpdates(calls)).toHaveLength(0)
   })
 })

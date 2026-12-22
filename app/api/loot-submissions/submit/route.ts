@@ -16,7 +16,12 @@ import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
 import { fetchActiveSlotLocks } from '@/lib/loot/slot-locks'
 import { fetchListPrioItems } from '@/lib/loot/prio-check'
 import { findPrioViolations, prioViolationMessage, PRIO_VIOLATION_CODE } from '@/domain/loot/prio-violations'
-import { parseSubmissionNote, SUBMISSION_NOTE_ERROR } from '@/domain/loot/submission-note'
+import {
+  parseSubmissionNote,
+  SUBMISSION_NOTE_ERROR,
+  SUBMISSION_NOTE_NOT_SAVED_CODE,
+  SUBMISSION_NOTE_NOT_SAVED_ERROR,
+} from '@/domain/loot/submission-note'
 
 // Shown to the raider when the list's character is not an active member of
 // the list's guild (the same text auto-save shows).
@@ -44,7 +49,10 @@ function oneEmbed<T>(embed: T | T[] | null | undefined): T | null {
  *
  * submission_note is the raider's optional note to officers (at most 500
  * characters, 400 if longer). It belongs to this submission: it replaces the
- * note sent last time, and sending none removes that one.
+ * note sent last time, and sending none removes that one. A list without a note
+ * never waits on the notes table: if removing the old note fails, the list is
+ * submitted anyway. A note that cannot be stored refuses the submit with code
+ * SUBMISSION_NOTE_NOT_SAVED, and the raider can send the list without it.
  *
  * Flow:
  * 1. Verify the user owns the character on this submission
@@ -70,8 +78,9 @@ function oneEmbed<T>(embed: T | T[] | null | undefined): T | null {
  *    pool is refused with 400 and code PRIO_VIOLATION, naming the items.
  *    The items and flags are recomputed over the list's phase-group tiers;
  *    rows held by an active award lock are never re-judged
- * 7. If valid: store the raider's note, then set status to 'pending'. The note
- *    goes first so officers never see a pending list with last time's note
+ * 7. If valid: store the raider's note, then set status to 'pending'. Both get
+ *    the same submitted_at, which is how the notes route tells this
+ *    submission's note from one an earlier submission left behind
  * 8. If invalid: return violations, status stays as-is
  */
 export async function POST(request: NextRequest) {
@@ -362,19 +371,29 @@ export async function POST(request: NextRequest) {
       }, { status: 400 })
     }
 
-    // Before the promotion: if this fails nothing is submitted, and a note left
-    // on a draft is never shown and is replaced by the next submission.
-    const { error: noteError } = parsedNote.note
-      ? await serviceSupabase
-          .from('loot_submission_notes')
-          .upsert({ submission_id, note: parsedNote.note, created_at: new Date().toISOString() })
-      : await serviceSupabase
-          .from('loot_submission_notes')
-          .delete()
-          .eq('submission_id', submission_id)
-    if (noteError) {
-      console.error('Error saving the raider note:', noteError)
-      return NextResponse.json({ error: 'Failed to submit' }, { status: 500 })
+    const submittedAt = new Date().toISOString()
+
+    if (parsedNote.note) {
+      // Before the promotion, so a list never goes out without the note its
+      // raider wrote. Nothing is submitted if this fails.
+      const { error: noteError } = await serviceSupabase
+        .from('loot_submission_notes')
+        .upsert({ submission_id, note: parsedNote.note, submitted_at: submittedAt })
+      if (noteError) {
+        console.error('Error saving the raider note:', noteError)
+        return NextResponse.json(
+          { error: SUBMISSION_NOTE_NOT_SAVED_ERROR, code: SUBMISSION_NOTE_NOT_SAVED_CODE },
+          { status: 500 },
+        )
+      }
+    } else {
+      // Only tidying up: a note left behind keeps its old submitted_at, so
+      // officers never see it beside this submission.
+      const { error: noteError } = await serviceSupabase
+        .from('loot_submission_notes')
+        .delete()
+        .eq('submission_id', submission_id)
+      if (noteError) console.error('Error removing the last raider note:', noteError)
     }
 
     // Increment resubmission count if this is a resubmission
@@ -394,8 +413,8 @@ export async function POST(request: NextRequest) {
       .from('loot_submissions')
       .update({
         status: 'pending',
-        submitted_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        submitted_at: submittedAt,
+        updated_at: submittedAt,
         change_rejected_at: null,
         review_notes: null,
         // Resubmitting ends the needs-resubmit episode; reset the reminder

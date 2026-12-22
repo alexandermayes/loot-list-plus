@@ -186,10 +186,11 @@ async function fetchItemCounts(ids: string[]): Promise<Record<string, number> | 
   }
 }
 
-/** Raiders' notes by list id. Only this route can read them; null when the read failed. */
-async function fetchRaiderNotes(guildId: string): Promise<Record<string, string> | null> {
+/** Raiders' notes by list id, or one list's. Only this route can read them; null when the read failed. */
+async function fetchRaiderNotes(guildId: string, submissionId?: string): Promise<Record<string, string> | null> {
+  const params = new URLSearchParams({ guild_id: guildId, ...(submissionId ? { submission_id: submissionId } : {}) })
   try {
-    const res = await fetch(`/api/loot-submissions/notes?guild_id=${encodeURIComponent(guildId)}`)
+    const res = await fetch(`/api/loot-submissions/notes?${params}`)
     return res.ok ? ((await res.json()).notes ?? {}) : null
   } catch {
     return null
@@ -306,6 +307,9 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   const [submissionAwards, setSubmissionAwards] = useState<ListAward[]>([])
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [detailsFailed, setDetailsFailed] = useState(false)
+  // Read again with the open list's items, so the two always belong together.
+  // Null when there is none, undefined when it could not be read.
+  const [openNote, setOpenNote] = useState<string | null | undefined>(null)
   const [listsFailed, setListsFailed] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [initialAttempt, setInitialAttempt] = useState(0)
@@ -763,6 +767,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     setSubmissionLocks({})
     setSubmissionAwards([])
     setSubmissionDiff([])
+    setOpenNote(null)
     setLoadingDetails(true)
     setLoadingDiff(true)
 
@@ -774,6 +779,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       { data: snapshotData, error: snapshotError },
       { data: locksData, error: locksError },
       { data: awardsData, error: awardsError },
+      notes,
     ] = await Promise.all([
       supabase
         .from('loot_submission_items')
@@ -808,6 +814,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             .eq('guild_id', guildId)
             .eq('character_id', viewedCharacterId)
         : { data: null, error: null },
+      guildId ? fetchRaiderNotes(guildId, submissionId) : null,
     ])
 
     // Only update state if this is still the current request (prevents race conditions)
@@ -836,12 +843,25 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           setSubmissionDiff(diff)
         }
       }
+      const note = notes ? notes[submissionId] ?? null : undefined
+      setOpenNote(note)
+      // The card follows, since a list can also be approved from there.
+      if (note !== undefined) {
+        setSubmissions(lists => lists.map(list => (list.id === submissionId ? { ...list, raider_note: note } : list)))
+      }
       // Without the items, or the approved copy to compare them with, an
       // officer would be judging a list they cannot see.
       setDetailsFailed(Boolean(itemsError || snapshotError))
       setLoadingDetails(false)
       setLoadingDiff(false)
     }
+  }
+
+  /** Reads the whole list again: a newer note must not end up beside older items. */
+  const retryNotes = (submissionId: string) => {
+    void viewSubmissionDetails(submissionId)
+    // The cards say their notes are missing too.
+    if (submissions.some(list => list.raider_note === undefined)) retryLists()
   }
 
   const handleDeleteSubmissions = async () => {
@@ -1630,16 +1650,16 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           </>
         )
 
-        const raiderNote = !viewedSubmission ? null : viewedSubmission.raider_note === undefined ? (
+        const raiderNote = !viewedSubmission || loadingDetails ? null : openNote === undefined ? (
           <div className="border-b border-border">
-            <ErrorState message={REVIEW_COPY.noteError} onRetry={retryLists} size="compact" />
+            <ErrorState message={REVIEW_COPY.noteError} onRetry={() => retryNotes(viewedSubmission.id)} size="compact" />
           </div>
-        ) : viewedSubmission.raider_note ? (
+        ) : openNote ? (
           <section aria-labelledby="raider-note-heading" className="border-b border-border px-4 py-3">
             <h3 id="raider-note-heading" className="text-13 font-semibold text-foreground mb-1">
               {REVIEW_COPY.noteFrom(viewedSubmission.member.character_name)}
             </h3>
-            <p className="whitespace-pre-wrap break-words text-13 text-foreground">{viewedSubmission.raider_note}</p>
+            <p className="whitespace-pre-wrap break-words text-13 text-foreground">{openNote}</p>
           </section>
         ) : null
 

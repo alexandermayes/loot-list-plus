@@ -1672,19 +1672,19 @@ export type Database = {
       }
       loot_submission_notes: {
         Row: {
-          created_at: string
           note: string
           submission_id: string
+          submitted_at: string
         }
         Insert: {
-          created_at?: string
           note: string
           submission_id: string
+          submitted_at: string
         }
         Update: {
-          created_at?: string
           note?: string
           submission_id?: string
+          submitted_at?: string
         }
         Relationships: [
           {

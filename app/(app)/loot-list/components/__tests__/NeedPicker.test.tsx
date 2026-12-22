@@ -6,6 +6,7 @@ import { NEED_PICKER_STATUS_COPY, NeedPicker } from '@/app/(app)/loot-list/compo
 import { defaultNeedsFor } from '@/domain/loot/need-defaults'
 import { NEED_PICK_RANKS } from '@/domain/loot/need-picks'
 import { findNeedDefinition } from '@/domain/loot/needs'
+import { SUBMISSION_NOTE_NOT_SAVED_CODE, SUBMISSION_NOTE_NOT_SAVED_ERROR } from '@/domain/loot/submission-note'
 
 // The picker reads two contexts. Both are replaced with plain objects so the
 // tests state exactly what the picker is given and what it hands back.
@@ -1027,6 +1028,24 @@ describe('NeedPicker note for officers', () => {
     await user.click(await screen.findByRole('button', { name: NEED_PICKER_STATUS_COPY.retrySave }))
     expect(saveMock().mock.calls.map(([, options]) => options.note)).toEqual(['Trinket first', 'Trinket first'])
     expect(noteField()).toHaveValue('Trinket first')
+  })
+
+  it('says when only the note failed, and the retry sends the list without a cleared note', async () => {
+    setContexts({
+      saveSubmission: vi.fn()
+        .mockResolvedValueOnce({ ok: false, message: 'note', code: SUBMISSION_NOTE_NOT_SAVED_CODE })
+        .mockResolvedValue({ ok: true }),
+    })
+    const user = userEvent.setup()
+    render(<NeedPicker />)
+    await user.type(noteField(), 'Trinket first')
+    await user.click(screen.getByRole('button', { name: 'Looks right' }))
+    expect(await screen.findByText(SUBMISSION_NOTE_NOT_SAVED_ERROR)).toBeInTheDocument()
+    expect(screen.queryByText(NEED_PICKER_STATUS_COPY.saveError)).not.toBeInTheDocument()
+    await user.clear(noteField())
+    await user.click(screen.getByRole('button', { name: NEED_PICKER_STATUS_COPY.retrySave }))
+    expect(saveMock().mock.calls.map(([, options]) => options.note)).toEqual(['Trinket first', ''])
+    await waitFor(() => expect(screen.queryByText(SUBMISSION_NOTE_NOT_SAVED_ERROR)).not.toBeInTheDocument())
   })
 
   it('asks what changed on a list officers already had', () => {

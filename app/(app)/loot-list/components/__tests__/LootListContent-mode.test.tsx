@@ -1,6 +1,6 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import LootListContent from '@/app/(app)/loot-list/components/LootListContent'
@@ -350,6 +350,28 @@ describe('LootListContent submit dialog', () => {
     hoisted.lootList.current = { ...hoisted.lootList.current, selectedPhase: 2 }
     rerender(<LootListContent />)
     expect(noteField()).toHaveValue('')
+  })
+
+  it('stays open when the note is what failed, so the raider can clear it and send the list', async () => {
+    const user = userEvent.setup()
+    const save = setList({
+      ...sentBack,
+      saveSubmission: vi.fn()
+        .mockResolvedValueOnce({ ok: false, message: 'note', code: 'SUBMISSION_NOTE_NOT_SAVED' })
+        .mockResolvedValue({ ok: true }),
+    })
+    render(<LootListContent />)
+    await user.click(screen.getByRole('button', { name: 'Resubmit for review' }))
+    await user.type(noteField(), 'Moved the staff')
+    const submit = () => user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Resubmit for review' }))
+    await submit()
+    // Longer than the closing animation, which keeps a closed dialog on the page.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+    expect(noteField()).toHaveValue('Moved the staff')
+    await user.clear(noteField())
+    await submit()
+    expect(save.mock.calls.map(([, options]) => options.note)).toEqual(['Moved the staff', ''])
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('warns about an empty column in the same dialog', async () => {

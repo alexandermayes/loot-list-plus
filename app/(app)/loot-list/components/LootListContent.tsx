@@ -45,6 +45,7 @@ import { positionKey } from '@/domain/loot/list-row-updates'
 import { canRankInZone } from '@/domain/loot/prio-zones'
 import { findPrioViolations, PRIO_MARKER_LABEL, PRIO_MARKER_TEXT } from '@/domain/loot/prio-violations'
 import { lockedRankTitle, type ListSlotLock } from '@/domain/loot/slot-locks'
+import { SUBMISSION_NOTE_NOT_SAVED_CODE } from '@/domain/loot/submission-note'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { ClassificationBadge } from '@/components/ui/classification-badge'
@@ -1550,7 +1551,12 @@ export default function LootListContent({
       (!submission?.status || submission.status === 'draft') &&
       !sentThisVisit.current.has(listId)
     const result = await saveSubmission(true, { quietSuccess: firstTime, note: noteText })
-    if (!result.ok) return
+    if (!result.ok) {
+      // The raider can clear the note and send the list, and the note is only in the dialog.
+      if (result.code !== SUBMISSION_NOTE_NOT_SAVED_CODE) setSubmitOpen(false)
+      return
+    }
+    setSubmitOpen(false)
     setNote(null)
     sentThisVisit.current.add(listId)
     if (firstTime) setListSentOpen(true)
@@ -2385,10 +2391,7 @@ export default function LootListContent({
         <SubmitListDialog
           open={submitOpen}
           onClose={() => setSubmitOpen(false)}
-          onSubmit={async () => {
-            await sendForReview()
-            setSubmitOpen(false)
-          }}
+          onSubmit={sendForReview}
           sentBefore={sentBefore}
           emptyColumn={emptyColumn}
           note={noteText}

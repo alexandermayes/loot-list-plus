@@ -27,8 +27,11 @@ const PEOPLE = {
 
 let db: PGlite
 
+// The submit route writes one ISO string to the list and to its note.
+const SENT_AT = '2026-12-20T10:00:00.123Z'
+
 const addNote = (note: string) =>
-  db.query(`INSERT INTO loot_submission_notes (submission_id, note) VALUES ($1, $2)`, [LIST_ID, note])
+  db.query(`INSERT INTO loot_submission_notes (submission_id, note, submitted_at) VALUES ($1, $2, $3)`, [LIST_ID, note, SENT_AT])
 
 beforeAll(async () => {
   const files = listMigrationFiles()
@@ -53,8 +56,8 @@ beforeAll(async () => {
   await db.query(`INSERT INTO expansions (id, guild_id, name) VALUES ($1, $2, 'Classic')`, [EXPANSION_ID, GUILD_ID])
   await db.query(`INSERT INTO raid_tiers (id, expansion_id, name) VALUES ($1, $2, 'Test Tier')`, [TIER_ID, EXPANSION_ID])
   await db.query(
-    `INSERT INTO loot_submissions (id, user_id, guild_id, raid_tier_id, character_id, status) VALUES ($1, $2, $3, $4, $5, 'pending')`,
-    [LIST_ID, PEOPLE.author.user, GUILD_ID, TIER_ID, PEOPLE.author.character],
+    `INSERT INTO loot_submissions (id, user_id, guild_id, raid_tier_id, character_id, status, submitted_at) VALUES ($1, $2, $3, $4, $5, 'pending', $6)`,
+    [LIST_ID, PEOPLE.author.user, GUILD_ID, TIER_ID, PEOPLE.author.character, SENT_AT],
   )
   await addNote('Swapped my ring')
 }, 180000)
@@ -75,7 +78,7 @@ describe('loot_submission_notes', () => {
       `SELECT note FROM loot_submission_notes`,
       `UPDATE loot_submission_notes SET note = 'changed'`,
       `DELETE FROM loot_submission_notes`,
-      `INSERT INTO loot_submission_notes (submission_id, note) VALUES ('${LIST_ID}', 'mine') ON CONFLICT (submission_id) DO UPDATE SET note = 'mine'`,
+      `INSERT INTO loot_submission_notes (submission_id, note, submitted_at) VALUES ('${LIST_ID}', 'mine', now()) ON CONFLICT (submission_id) DO UPDATE SET note = 'mine'`,
     ]) {
       const { code } = await expectRejected(db, async () => { await signIn(); await db.query(sql) }, 'permission denied for table loot_submission_notes')
       expect(code).toBe('42501')
@@ -91,12 +94,22 @@ describe('loot_submission_notes', () => {
     const rows = await inRolledBackTransaction(db, async () => {
       await db.exec('SET ROLE service_role')
       await db.query(
-        `INSERT INTO loot_submission_notes (submission_id, note) VALUES ($1, 'New note') ON CONFLICT (submission_id) DO UPDATE SET note = EXCLUDED.note`,
+        `INSERT INTO loot_submission_notes (submission_id, note, submitted_at) VALUES ($1, 'New note', now()) ON CONFLICT (submission_id) DO UPDATE SET note = EXCLUDED.note`,
         [LIST_ID],
       )
       return query(db, `SELECT note FROM loot_submission_notes`)
     })
     expect(rows).toEqual([{ note: 'New note' }])
+  })
+
+  it('gives back the same date as its list, which is how the notes route pairs them', async () => {
+    const [row] = await query(
+      db,
+      `SELECT to_json(n.submitted_at)::text AS note, to_json(s.submitted_at)::text AS list
+       FROM loot_submission_notes n JOIN loot_submissions s ON s.id = n.submission_id`,
+    ) as Array<{ note: string; list: string }>
+    expect(row.note).toContain('10:00:00.123')
+    expect(row.note).toBe(row.list)
   })
 
   it('holds the same length limit as the app, and no empty note', async () => {
