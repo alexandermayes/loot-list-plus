@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
+import { filterItemsToEarnedPhases, readMasterSheetAccess } from '@/lib/loot/master-sheet-access'
 
 export interface BLPData {
   [key: string]: number // key is `${character_id}-${loot_item_id}`, value is times_passed
@@ -10,7 +11,9 @@ export interface BLPData {
  * GET /api/blp
  *
  * Fetches BLP (Bad Luck Protection) data for a guild.
- * Returns a map of character_id-loot_item_id to times_passed.
+ * Returns a map of character_id-loot_item_id to times_passed. A raider gets
+ * their own rows, and other raiders' only for items whose rankings they may see
+ * on the Master Sheet. Officers and Manage loot or View master sheet get all.
  *
  * Query params:
  * - guild_id: Required - The guild ID
@@ -33,28 +36,8 @@ export async function GET(request: NextRequest) {
 
     const supabase = createServiceRoleClient()
 
-    // Verify user is in the guild (check character_guild_memberships via user's characters)
-    const { data: userCharacters } = await supabase
-      .from('characters')
-      .select('id')
-      .eq('user_id', user.id)
-
-    const characterIds = userCharacters?.map(c => c.id) || []
-
-    let isMember = false
-    if (characterIds.length > 0) {
-      const { data: membership } = await supabase
-        .from('character_guild_memberships')
-        .select('id')
-        .eq('guild_id', guildId)
-        .in('character_id', characterIds)
-        .eq('is_active', true)
-        .limit(1)
-
-      isMember = membership !== null && membership.length > 0
-    }
-
-    if (!isMember) {
+    const access = await readMasterSheetAccess(supabase, user.id, guildId)
+    if (!access.isMember) {
       return NextResponse.json({ error: 'Not a member of this guild' }, { status: 403 })
     }
 
@@ -79,9 +62,21 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch BLP data' }, { status: 500 })
     }
 
+    // How often a raider was passed over for an item says they ranked it, so
+    // other raiders' rows follow the same gate as their rankings.
+    const isOwn = (record: { character_id: string }) => access.characterIds.includes(record.character_id)
+    let records = data || []
+    if (!access.seesAllRankings) {
+      const othersItemIds = [...new Set(records.filter(record => !isOwn(record)).map(record => record.loot_item_id))]
+      const allowedItemIds = othersItemIds.length > 0
+        ? new Set(await filterItemsToEarnedPhases(supabase, guildId, othersItemIds, access.characterIds))
+        : new Set<string>()
+      records = records.filter(record => isOwn(record) || allowedItemIds.has(record.loot_item_id))
+    }
+
     // Transform to map format for easy lookup
     const blpMap: BLPData = {}
-    for (const record of data || []) {
+    for (const record of records) {
       const key = `${record.character_id}-${record.loot_item_id}`
       blpMap[key] = record.times_passed
     }

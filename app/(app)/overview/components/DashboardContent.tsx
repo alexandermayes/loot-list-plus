@@ -54,6 +54,7 @@ import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { SetupGuide } from './SetupGuide'
 import { SetYourFiveCard, discoveryListStatus, shouldShowSetYourFiveCard } from './SetYourFiveCard'
 import { buildOverviewScoreExplanation, topPickRank } from './overview-score'
+import { fetchListRankings } from './list-rankings'
 import { pickLowCompetitionItems } from './low-competition'
 import { countWonListItems } from './won-count'
 import { ScoreSplit } from '@/app/components/ScoreSplit'
@@ -64,8 +65,7 @@ import { countBusiestTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/se
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
 import { paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
-import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
-import { isActiveCompetitor, buildItemCompetition } from '@/domain/loot/item-competition'
+import { buildItemCompetition } from '@/domain/loot/item-competition'
 import { itemIdentityKey, wowheadIdForDisplay } from '@/domain/loot/item-identity'
 import { heldPhases, resolveRankingsHold } from '@/domain/loot/rankings-hold'
 import { bestScoringRow, buildTierContext, toNeedLines } from '@/lib/loot/need-lines'
@@ -1431,11 +1431,10 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       setRankingsHeld(null)
 
       // Use filtered item IDs for downstream queries
-      const filteredItemIds = [...new Set(filteredItems.map((i: { id: string }) => i.id))]
+      const filteredItemIds = [...new Set<string>(filteredItems.map((i: { id: string }) => i.id))]
 
       // Fetch BLP data, competition data, and loot efficiency in parallel
       const blpData: Record<string, number> = {}
-      const competitionMap: Record<string, { totalWanting: number; userRank: number }> = {}
       // Stays false when the awards could not be read, so the page never says "Won 0" for that.
       let awardsRead = false
       // D-19: identity keys, so a need is skipped only when that exact need was
@@ -1443,7 +1442,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       const receivedIdentityKeys = new Set<string>()
       const prioritiesMap: Record<string, ItemPriority> = {}
 
-      await Promise.all([
+      const [rankings] = await Promise.all([
+        // Everyone's rank for the same items: how many others want each, and who ties.
+        fetchListRankings(activeGuild.id, filteredItemIds),
         // Priorities: fetch officer-set item priorities for score calculation
         (async () => {
           try {
@@ -1478,67 +1479,6 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             } catch {
               // BLP not critical
             }
-          }
-        })(),
-        // Competition: count others wanting the same items.
-        // Paginated — for an active guild ~40 raiders × ~50 items per submission,
-        // the cross-product can easily exceed the 1000-row PostgREST cap and the
-        // "X others want this" count silently undercounts popular items.
-        (async () => {
-          try {
-            type CompetitionRow = {
-              loot_item_id: string
-              rank: number
-              submission:
-                | { character_id: string; guild_id: string; status: string }
-                | { character_id: string; guild_id: string; status: string }[]
-                | null
-            }
-            const allSubmissionsForItems = await paginatedSelect<CompetitionRow>(
-              (start, end) =>
-                supabase
-                  .from('loot_submission_items')
-                  .select(`
-                    loot_item_id,
-                    rank,
-                    submission:loot_submissions!inner (
-                      character_id,
-                      guild_id,
-                      status
-                    )
-                  `)
-                  .in('loot_item_id', filteredItemIds)
-                  .eq('submission.guild_id', activeGuild.id)
-                  .eq('submission.status', 'approved')
-                  .is('removed_at', null)
-                  .order('id', { ascending: true })
-                  .range(start, end)
-            )
-
-            if (allSubmissionsForItems.length > 0) {
-              // Flatten to the shared entry shape and leave out raiders who no
-              // longer have an active membership in this guild (GH #326),
-              // using the same check the award routes use. The viewer's own
-              // entries always count (buildItemCompetition).
-              const entries = allSubmissionsForItems
-                .map(sub => {
-                  const submission = Array.isArray(sub.submission) ? sub.submission[0] : sub.submission
-                  if (!submission) return null
-                  return { loot_item_id: sub.loot_item_id, character_id: submission.character_id, rank: sub.rank }
-                })
-                .filter((e): e is { loot_item_id: string; character_id: string; rank: number } => e !== null)
-
-              const otherCharacterIds = [
-                ...new Set(entries.map(e => e.character_id).filter(id => id && id !== characterId)),
-              ]
-              const departedCompetitorIds = otherCharacterIds.length > 0
-                ? await findInvalidCharacterIds(supabase, activeGuild.id, otherCharacterIds)
-                : []
-
-              Object.assign(competitionMap, buildItemCompetition(entries, characterId, departedCompetitorIds))
-            }
-          } catch {
-            // Competition data not critical
           }
         })(),
         // Track which items were received (matched by wowhead_id so cross-tier
@@ -1588,118 +1528,6 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         }
       }
 
-      // Collect all item/rank pairs we need to check for ties (BATCHED - avoids N+1)
-      type LootItemData = { id: string; name: string; wowhead_id: number | null; kind?: string | null; need_key?: string | null; boss_name: string; classification: string | null; raid_tier_id: string }
-      const itemRankPairs = filteredItems
-        .map((item: LootItemData) => {
-          const rank = bestRankByItemId.get(item.id)
-          return rank !== undefined ? { itemId: item.id, rank } : null
-        })
-        .filter((pair: { itemId: string; rank: number } | null): pair is { itemId: string; rank: number } => pair !== null)
-
-      // Characters left out of the tied-raider list, from a membership check
-      // run right after the batched read below (GH #326). Empty until that
-      // check finds anyone to look up, or if the check finds nobody inactive.
-      let departedTieIds: ReadonlySet<string> = new Set()
-
-      // Batch fetch all same-rank submissions for all items in ONE query
-      // Note: Supabase returns joined relations as arrays
-      let allSameRankSubmissions: Array<{
-        loot_item_id: string
-        rank: number
-        submission: {
-          id: string
-          character_id: string
-          guild_id: string
-          status: string
-          character: {
-            id: string
-            name: string
-            class: { color_hex: string } | null
-          } | {
-            id: string
-            name: string
-            class: { color_hex: string } | null
-          }[] | null
-        } | {
-          id: string
-          character_id: string
-          guild_id: string
-          status: string
-          character: {
-            id: string
-            name: string
-            class: { color_hex: string } | null
-          } | {
-            id: string
-            name: string
-            class: { color_hex: string } | null
-          }[] | null
-        }[] | null
-      }> = []
-
-      if (itemRankPairs.length > 0) {
-        // Build OR conditions for each item/rank pair
-        const orConditions = itemRankPairs
-          .map((pair: { itemId: string; rank: number }) => `and(loot_item_id.eq.${pair.itemId},rank.eq.${pair.rank})`)
-          .join(',')
-
-        const { data: batchedSubmissions } = await supabase
-          .from('loot_submission_items')
-          .select(`
-            loot_item_id,
-            rank,
-            submission:loot_submissions!inner (
-              id,
-              character_id,
-              guild_id,
-              status,
-              character:characters (
-                id,
-                name,
-                class:wow_classes (
-                  color_hex
-                )
-              )
-            )
-          `)
-          .or(orConditions)
-          .eq('submission.guild_id', activeGuild.id)
-          .eq('submission.status', 'approved')
-          .is('removed_at', null)
-
-        allSameRankSubmissions = (batchedSubmissions || []) as typeof allSameRankSubmissions
-
-        // Leave out tied raiders without an active membership in this guild
-        // (GH #326). A failed lookup empties the tie rows for this load
-        // rather than showing an unfiltered list; it never reaches the
-        // outer catch or shows a toast.
-        const tieCharacterIds = new Set<string>()
-        for (const sub of allSameRankSubmissions) {
-          const submission = Array.isArray(sub.submission) ? sub.submission[0] : sub.submission
-          const subCharacterId = submission?.character_id
-          if (subCharacterId && subCharacterId !== characterId) tieCharacterIds.add(subCharacterId)
-        }
-        if (tieCharacterIds.size > 0) {
-          try {
-            departedTieIds = new Set(
-              await findInvalidCharacterIds(supabase, activeGuild.id, [...tieCharacterIds]),
-            )
-          } catch (err) {
-            console.error('Dashboard ties: membership check failed:', err)
-            allSameRankSubmissions = []
-          }
-        }
-      }
-
-      // Group submissions by item_id for quick lookup
-      const submissionsByItem = new Map<string, typeof allSameRankSubmissions>()
-      for (const sub of allSameRankSubmissions) {
-        const existing = submissionsByItem.get(sub.loot_item_id) || []
-        existing.push(sub)
-        submissionsByItem.set(sub.loot_item_id, existing)
-      }
-
       for (const item of filteredItems) {
         // Skip items already received (matched by wowhead_id for cross-tier awards);
         // a need is skipped only when that need was awarded (D-19)
@@ -1711,31 +1539,11 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         const charRank = bestRankByItemId.get(item.id)
 
         if (charRank !== undefined) {
-          // Get same-rank submissions from our batched results
-          const sameRankSubmissions = submissionsByItem.get(item.id) || []
-
-          // Filter out current character and build tied characters list.
-          // Team filtering is applied at render time so it responds to
-          // teamCharacterIds loading without re-running this query.
-          const tiedCharacters: TiedCharacter[] = sameRankSubmissions
-            .filter(sub => {
-              const submission = Array.isArray(sub.submission) ? sub.submission[0] : sub.submission
-              if (submission?.character_id === characterId) return false
-              return isActiveCompetitor(submission?.character_id, departedTieIds, characterId)
-            })
-            .map(sub => {
-              const submission = Array.isArray(sub.submission) ? sub.submission[0] : sub.submission
-              const char = Array.isArray(submission?.character)
-                ? submission.character[0]
-                : submission?.character
-              const classInfo = Array.isArray(char?.class) ? char.class[0] : char?.class
-
-              return {
-                character_id: submission?.character_id || '',
-                name: char?.name || 'Unknown',
-                class_color: classInfo?.color_hex || '#ffffff'
-              }
-            })
+          // The others at the raider's own rank. Team filtering is applied at
+          // render time so it responds to teamCharacterIds loading without
+          // reading the rankings again.
+          const tiedCharacters: TiedCharacter[] = rankings.filter(other =>
+            other.loot_item_id === item.id && other.rank === charRank && other.character_id !== characterId)
 
           // Calculate loot score for this item (now includes priority bonus — was hardcoded 0 before)
           const specName = activeCharacter?.spec?.name || null
@@ -1821,6 +1629,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       })
 
       // Competition data
+      const competitionMap = buildItemCompetition(rankings, characterId)
       setCompetitionData(competitionMap)
 
       // Quick Win 1: Attendance trend sparkline (weekly breakdown)

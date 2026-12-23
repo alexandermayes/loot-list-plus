@@ -434,6 +434,17 @@ A guild asked to hide the master list until the deadline. Ranks could already be
 
 Checked: type check, lint (0 errors), full `npm test`, production build, detector (66 findings, none in a file this change touches). In the browser on a temporary public route with made-up data and placeholder keys: the switch by keyboard, the raider, officer and past-deadline views, both themes, and no sideways scroll at the widths tried from 320 to 1440. Not checked: a real save against the database, a real Discord reply, 200% zoom.
 
+## Overview takes its rankings from the server, 2026-12-22
+
+"You're #N by list rank", "Same list rank" and "Low competition on your list" now come from `/api/master-sheet/visibility`, the route the Master Sheet uses, so Overview and the Master Sheet follow the same rules about when a raider may see where others rank an item.
+
+- One visible change: once a deadline had passed, Overview showed positions for a raid with Ranks off. It now lists those items with their Loot Score and no position, as the Master Sheet hides them too. Officers still see positions.
+- When positions are hidden or could not be read, "Low competition" leaves the item out. It used to say "No competition".
+- Bad luck protection for other raiders on the Master Sheet follows the same rules. A raider always sees their own.
+- No text was added or changed.
+
+Checked: type check, lint (0 errors), full `npm test`, production build. Page tests cover positions and ties from the server, hidden rankings, and a failed read. Not checked: the running app in a browser.
+
 ## Verification
 
 Run on 2026-12-16. **Final code** means `c745f248`: `main` merged in, plus the last four commits, checked in a clean copy with a fresh `npm ci`. Page widths, keyboard and numerals ran one commit earlier (`1a5ec1c0`); `c745f248` only changes when the save line shows. After that came two error messages and the score dialog (MS-08, MS-20 to MS-22), which also changed the score tiles on Overview. Those were checked in the browser on 2026-12-17. **Before the merge** means `a1a53c61` plus `5bf1ae71`. Browser checks used a local dev server and a local stand-in database.

@@ -1,94 +1,33 @@
 import { describe, it, expect } from 'vitest'
-import { isActiveCompetitor, buildItemCompetition } from '../item-competition'
+import { buildItemCompetition } from '../item-competition'
 
 const VIEWER = 'viewer-1'
-const ACTIVE_A = 'active-a'
-const DEPARTED_D = 'departed-d'
 const ITEM_X = 'item-x'
-
-describe('isActiveCompetitor', () => {
-  it('returns true for the viewer\'s own character id even when it is in the inactive set', () => {
-    expect(isActiveCompetitor(VIEWER, new Set([VIEWER]), VIEWER)).toBe(true)
-  })
-
-  it('returns false for null, undefined and empty string', () => {
-    expect(isActiveCompetitor(null, new Set(), VIEWER)).toBe(false)
-    expect(isActiveCompetitor(undefined, new Set(), VIEWER)).toBe(false)
-    expect(isActiveCompetitor('', new Set(), VIEWER)).toBe(false)
-  })
-
-  it('returns false for an id in the inactive set', () => {
-    expect(isActiveCompetitor(DEPARTED_D, new Set([DEPARTED_D]), VIEWER)).toBe(false)
-  })
-
-  it('returns true for any other id', () => {
-    expect(isActiveCompetitor(ACTIVE_A, new Set([DEPARTED_D]), VIEWER)).toBe(true)
-  })
-})
+const rank = (character_id: string, rank: number, loot_item_id = ITEM_X) => ({ loot_item_id, character_id, rank })
 
 describe('buildItemCompetition', () => {
-  it('leaves a departed raider out of totalWanting and userRank', () => {
-    const entries = [
-      { loot_item_id: ITEM_X, character_id: VIEWER, rank: 30 },
-      { loot_item_id: ITEM_X, character_id: ACTIVE_A, rank: 40 },
-      { loot_item_id: ITEM_X, character_id: DEPARTED_D, rank: 45 },
-    ]
-
-    const withDepartedFiltered = buildItemCompetition(entries, VIEWER, [DEPARTED_D])
-    expect(withDepartedFiltered[ITEM_X]).toEqual({ totalWanting: 1, userRank: 2 })
-
-    const withoutFilter = buildItemCompetition(entries, VIEWER, [])
-    expect(withoutFilter[ITEM_X]).toEqual({ totalWanting: 2, userRank: 3 })
+  it('counts the other raiders and places the viewer below those who ranked the item higher', () => {
+    const result = buildItemCompetition([rank(VIEWER, 30), rank('a', 40), rank('b', 45), rank('c', 10)], VIEWER)
+    expect(result).toEqual({ [ITEM_X]: { totalWanting: 3, userRank: 3 } })
   })
 
-  it('does not count an entry with a null or empty character id', () => {
-    const entries = [
-      { loot_item_id: ITEM_X, character_id: VIEWER, rank: 10 },
-      { loot_item_id: ITEM_X, character_id: null, rank: 20 },
-      { loot_item_id: ITEM_X, character_id: '', rank: 25 },
-    ]
-
-    const result = buildItemCompetition(entries, VIEWER, [])
-    expect(result[ITEM_X]).toEqual({ totalWanting: 0, userRank: 1 })
+  it('says nobody else wants an item only when the viewer is the one raider on it', () => {
+    expect(buildItemCompetition([rank(VIEWER, 10)], VIEWER)).toEqual({ [ITEM_X]: { totalWanting: 0, userRank: 1 } })
   })
 
-  it('GH #58 kept: the viewer listing an item twice (main spec and off spec) never counts as a competitor above themselves', () => {
-    const OTHER = 'other-raider'
-    const entries = [
-      { loot_item_id: ITEM_X, character_id: VIEWER, rank: 40 },
-      { loot_item_id: ITEM_X, character_id: VIEWER, rank: 10 },
-      { loot_item_id: ITEM_X, character_id: OTHER, rank: 20 },
-    ]
-
-    const result = buildItemCompetition(entries, VIEWER, [])
-    expect(result[ITEM_X]).toEqual({ totalWanting: 1, userRank: 1 })
+  it('shares a position at the same rank', () => {
+    expect(buildItemCompetition([rank(VIEWER, 30), rank('a', 30)], VIEWER)[ITEM_X]).toEqual({ totalWanting: 1, userRank: 1 })
   })
 
-  it('when the viewer has no entry on an item, userRank equals the number of active listers and totalWanting counts them', () => {
-    const OTHER_1 = 'other-1'
-    const OTHER_2 = 'other-2'
-    const entries = [
-      { loot_item_id: ITEM_X, character_id: OTHER_1, rank: 15 },
-      { loot_item_id: ITEM_X, character_id: OTHER_2, rank: 5 },
-      { loot_item_id: ITEM_X, character_id: DEPARTED_D, rank: 1 },
-    ]
-
-    const result = buildItemCompetition(entries, VIEWER, [DEPARTED_D])
-    expect(result[ITEM_X]).toEqual({ totalWanting: 2, userRank: 2 })
+  it('GH #58 kept: an item listed twice counts by its best rank, for the viewer and for others', () => {
+    const viewerTwice = buildItemCompetition([rank(VIEWER, 10), rank(VIEWER, 40), rank('a', 20)], VIEWER)
+    expect(viewerTwice[ITEM_X]).toEqual({ totalWanting: 1, userRank: 1 })
+    const otherTwice = buildItemCompetition([rank('a', 45), rank('a', 40), rank(VIEWER, 20)], VIEWER)
+    expect(otherTwice[ITEM_X]).toEqual({ totalWanting: 1, userRank: 2 })
   })
 
-  it('an array or a Set of inactive ids gives the same result, and the input entries array is not mutated', () => {
-    const entries = [
-      { loot_item_id: ITEM_X, character_id: VIEWER, rank: 30 },
-      { loot_item_id: ITEM_X, character_id: ACTIVE_A, rank: 40 },
-      { loot_item_id: ITEM_X, character_id: DEPARTED_D, rank: 45 },
-    ]
-    const snapshot = JSON.parse(JSON.stringify(entries))
-
-    const viaArray = buildItemCompetition(entries, VIEWER, [DEPARTED_D])
-    const viaSet = buildItemCompetition(entries, VIEWER, new Set([DEPARTED_D]))
-
-    expect(viaArray).toEqual(viaSet)
-    expect(entries).toEqual(snapshot)
+  it("gives no answer for an item without the viewer's own rank, and none for no rankings", () => {
+    expect(buildItemCompetition([rank('a', 15), rank(VIEWER, 5, 'item-y')], VIEWER)).toEqual({ 'item-y': { totalWanting: 0, userRank: 1 } })
+    expect(buildItemCompetition([], VIEWER)).toEqual({})
   })
 })
