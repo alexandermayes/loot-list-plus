@@ -466,6 +466,7 @@ Your invite code was created automatically. Find it in **Guild Settings** (gear 
 2. Set your **raid schedule** (days per week, specific days)
 3. Enable the raid tiers your guild is progressing through
 4. Toggle **Loot** to include a tier in Loot Lists and **Ranks** to show rankings on the Master Sheet
+5. Set a **submission deadline** for the phase, and turn on **Hide rankings until the deadline** if raiders shouldn't see rankings before then
 
 ## Step 4: Configure loot items
 
@@ -987,6 +988,8 @@ Officers see additional views:
 ## Visibility
 
 Officers control which raid tiers are visible on the Master Sheet using the **Loot** and **Ranks** toggles in Guild Settings. This lets you phase out old content or hide upcoming tiers.
+
+To keep raiders from changing their lists around everyone else's, turn on **Hide rankings until the deadline** for the phase. It sits under the phase's submission deadline on the same page. Raiders can't see that phase's rankings until the deadline passes, then every raid with **Ranks** on opens by itself. Officers can see the rankings the whole time.
         `,
       },
       {

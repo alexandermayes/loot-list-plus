@@ -2,23 +2,31 @@ import { describe, it, expect } from 'vitest'
 import { splitBotTiers, collectItemCandidates, orderItemCandidates } from '../bot-item-priority'
 import type { BotTier, CandidateRow, ApprovedSubmission, ItemCandidate, CharacterInfo } from '../bot-item-priority'
 
-function tier(id: string, isGuildActive: boolean | null, masterSheetVisible: boolean | null): BotTier {
-  return { id, is_guild_active: isGuildActive, master_sheet_visible: masterSheetVisible }
+const NONE_HELD = new Set<number>()
+
+function tier(id: string, isGuildActive: boolean | null, masterSheetVisible: boolean | null, phase: number | null = 1): BotTier {
+  return { id, phase, is_guild_active: isGuildActive, master_sheet_visible: masterSheetVisible }
 }
 
 describe('splitBotTiers', () => {
   it('puts a Loot-off tier in no list', () => {
-    const result = splitBotTiers([tier('t1', false, true), tier('t2', null, true)])
+    const result = splitBotTiers([tier('t1', false, true), tier('t2', null, true)], NONE_HELD)
     expect(result.lootTierIds).toEqual([])
     expect(result.rankedTierIds).toEqual([])
     expect(result.hiddenTierIds).toEqual([])
   })
 
   it('puts Ranks false or NULL in hiddenTierIds only, keeping lootTierIds order', () => {
-    const result = splitBotTiers([tier('t1', true, false), tier('t2', true, null), tier('t3', true, true)])
+    const result = splitBotTiers([tier('t1', true, false), tier('t2', true, null), tier('t3', true, true)], NONE_HELD)
     expect(result.lootTierIds).toEqual(['t1', 't2', 't3'])
     expect(result.rankedTierIds).toEqual(['t3'])
     expect(result.hiddenTierIds).toEqual(['t1', 't2'])
+  })
+
+  it('hides a Ranks-on tier whose phase is held until the deadline (GH #626)', () => {
+    const result = splitBotTiers([tier('t1', true, true, 1), tier('t2', true, true, 2), tier('t3', true, true, null)], new Set([2]))
+    expect(result.rankedTierIds).toEqual(['t1', 't3'])
+    expect(result.hiddenTierIds).toEqual(['t2'])
   })
 })
 

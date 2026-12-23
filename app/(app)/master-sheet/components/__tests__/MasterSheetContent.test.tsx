@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { ReactNode } from 'react'
 
 import MasterSheetContent from '../MasterSheetContent'
+import { formatMoment } from '@/utils/date'
 
 // What the sheet shows must belong to the phase on screen, and a read that
 // failed must never be scored, or shown, as if it came back empty.
@@ -16,6 +17,9 @@ const state = vi.hoisted(() => ({
   /** Null grants everything, as an officer has. */
   permissions: null as string[] | null,
   settings: {} as Record<string, unknown>,
+  /** Extra columns on the expansion, e.g. a rankings hold. */
+  expansion: {} as Record<string, unknown>,
+  ranksOn: true,
   /** The guild's loot history. */
   awards: [] as unknown[],
   notify: vi.fn(),
@@ -70,7 +74,7 @@ vi.mock('@/lib/loot/tier-need-rows', () => ({ fetchTierNeedRows: async () => [] 
 
 const tier = (n: number) => ({
   id: `tier-${n}`, name: n === 1 ? 'Molten Core' : 'Blackwing Lair', phase: n,
-  is_active: n === 1, is_guild_active: true, master_sheet_visible: true, expansion: { id: 'exp-1', name: 'Classic' },
+  is_active: n === 1, is_guild_active: true, master_sheet_visible: state.ranksOn, expansion: { id: 'exp-1', name: 'Classic' },
 })
 
 vi.mock('@/utils/supabase/client', () => {
@@ -80,7 +84,7 @@ vi.mock('@/utils/supabase/client', () => {
       if (state.empty.includes(table)) return []
       if (table === 'guild_settings') return { guild_id: 'guild-1', raid_days_per_week: 2, rolling_attendance_weeks: 4, ...state.settings }
       if (table === 'loot_submissions') return [{ phase: 1 }]
-      if (table === 'expansions') return { current_phase: 2, phase_groups: null }
+      if (table === 'expansions') return { current_phase: 2, phase_groups: null, ...state.expansion }
       if (table === 'raid_tiers') return [tier(1), tier(2)]
       if (table === 'loot_items') {
         return tierIds.map(id => ({ id: `item-${id}`, name: `Relic of ${id}`, boss_name: 'Boss', item_slot: 'Neck', wowhead_id: 1, raid_tier_id: id, kind: 'item' }))
@@ -117,6 +121,8 @@ beforeEach(() => {
   state.empty = []
   state.permissions = null
   state.settings = {}
+  state.expansion = {}
+  state.ranksOn = true
   state.awards = []
   state.notify.mockClear()
   state.summary.mockReset()
@@ -325,5 +331,51 @@ describe('MasterSheetContent: failed is not empty (MS-17)', () => {
     if (source) expect(state.notify).toHaveBeenCalledWith('error', "Couldn't export data. Try again.")
     else expect(state.notify).toHaveBeenCalledWith('success', expect.stringContaining('Copied'))
     expect(writeText).toHaveBeenCalledTimes(source ? 0 : 1)
+  })
+})
+
+describe('MasterSheetContent: rankings hidden until the deadline (GH #626)', () => {
+  const hold = (deadline: string | null) => ({ deadline_hidden_phases: [1], phase_deadlines: { '1': deadline } })
+  const FUTURE = '2099-12-30T20:00:00.000Z'
+  const rankingsAsked = () => vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/master-sheet/visibility')
+
+  it('tells a raider when they open and asks for no rankings before then', async () => {
+    state.permissions = []
+    state.expansion = hold(FUTURE)
+    render(<MasterSheetContent />)
+    expect(await screen.findByText('Rankings are hidden until the deadline')).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(`after ${formatMoment(FUTURE)}`))).toBeInTheDocument()
+    expect(screen.queryByText('Aldra')).not.toBeInTheDocument()
+    expect(rankingsAsked()).toBe(false)
+  })
+
+  it('says so when no deadline is set', async () => {
+    state.permissions = []
+    state.expansion = hold(null)
+    render(<MasterSheetContent />)
+    expect(await screen.findByText(/They haven't set a deadline yet/)).toBeInTheDocument()
+  })
+
+  it('shows the raider the sheet once the deadline has passed', async () => {
+    state.permissions = []
+    state.expansion = hold('2020-01-01T00:00:00.000Z')
+    render(<MasterSheetContent />)
+    expect((await screen.findAllByText('Aldra')).length).toBeGreaterThan(0)
+  })
+
+  it('promises no opening time while Ranks is off', async () => {
+    state.permissions = []
+    state.ranksOn = false
+    state.expansion = hold(FUTURE)
+    render(<MasterSheetContent />)
+    expect(await screen.findByText('Master sheet not available')).toBeInTheDocument()
+  })
+
+  it.each(['manage_loot', 'view_master_sheet'])('shows the sheet and the opening time to a role with %s', async permission => {
+    state.permissions = [permission]
+    state.expansion = hold(FUTURE)
+    render(<MasterSheetContent />)
+    expect((await screen.findAllByText('Aldra')).length).toBeGreaterThan(0)
+    expect(screen.getByText(new RegExp(`hidden from raiders until ${formatMoment(FUTURE)}`))).toBeInTheDocument()
   })
 })

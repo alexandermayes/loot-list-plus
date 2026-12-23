@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 
 import DashboardContent from '../DashboardContent'
+import { formatMoment } from '@/utils/date'
 
 // The real Overview: what "Recently received" says about the raider's own list.
 
@@ -122,5 +123,27 @@ describe('Recently received on Overview', () => {
     rerender(<DashboardContent />)
     await waitFor(() => expect(screen.queryByText(/^Won /)).not.toBeInTheDocument(), { timeout: 5000 })
     expect(screen.getByText('Your recent loot awards')).toBeInTheDocument()
+  }, 10_000)
+})
+
+describe('Next in line while rankings are hidden until the deadline (GH #626)', () => {
+  const expansion = tables.expansions as Row
+  afterEach(() => { tables.expansions = expansion })
+
+  it('says when the raider can see where they rank, not to submit a list they already have', async () => {
+    const deadline = '2099-12-30T20:00:00.000Z'
+    tables.expansions = { ...expansion, deadline_hidden_phases: [1], phase_deadlines: { '1': deadline } }
+    render(<DashboardContent />)
+    expect(await screen.findByText('Rankings are hidden until the deadline', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.getByText(`Your list is approved. See where you rank after ${formatMoment(deadline)}.`)).toBeInTheDocument()
+    expect(screen.queryByText('No priority items yet')).not.toBeInTheDocument()
+    expect(screen.queryByText(/by list rank/)).not.toBeInTheDocument()
+  }, 10_000)
+
+  it('shows the ranks again once it has passed', async () => {
+    tables.expansions = { ...expansion, deadline_hidden_phases: [1], phase_deadlines: { '1': '2020-01-01T00:00:00.000Z' } }
+    render(<DashboardContent />)
+    await waitFor(() => expect(screen.getAllByText(/Item a/).length).toBeGreaterThan(0), { timeout: 5000 })
+    expect(screen.queryByText('Rankings are hidden until the deadline')).not.toBeInTheDocument()
   }, 10_000)
 })
