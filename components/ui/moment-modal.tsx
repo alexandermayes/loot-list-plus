@@ -21,10 +21,9 @@ interface MomentModalProps {
 }
 
 /**
- * A moment worth stopping for: painted art on the lit stage, one line with one
- * word in Friz Quadrata, and a single button. Use it once per event, never for
- * a question, an error or something that happens every day; those are a toast or
- * a ConfirmModal.
+ * A moment worth stopping for: painted art, one line with one word in Friz
+ * Quadrata, and a single button. Use it once per event, never for a question, an
+ * error or something that happens every day; those are a toast or a ConfirmModal.
  */
 export function MomentModal({
   open,

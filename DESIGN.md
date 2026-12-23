@@ -435,8 +435,8 @@ squire leans on an empty podium.
   twice, unless the two screens show the same moment and are listed there.
 - The scene has to fit the words next to it. A picture that reads as a failure (a broken machine, a
   404) never goes on a success.
-- `ArtStage` puts still light and rays behind the art in a dialog. Only the art moves, and only when
-  the step changes.
+- `ArtStage` sets the height and centres the art. The art stands on the plain surface: no rays, glow
+  or other light behind it. Only the art moves, and only when the step changes.
 - Cap the height by the screen as well (`h-[min(200px,30vh)]`), so a short window keeps the words and
   the button. Never centre a dialog body that can scroll: its top is cut off and cannot be reached.
 

@@ -149,15 +149,13 @@ interface ArtStageProps {
 }
 
 /**
- * The lit stage a piece of art stands on: warm light and still rays behind it,
- * fading into the dialog surface. It holds still; only the art on it moves, and
- * only when the step changes.
+ * The space a piece of art stands in: it sets the height and centres the art,
+ * and draws nothing of its own. No light, rays or glow behind the art. Only the
+ * art moves, and only when the step changes.
  */
 export function ArtStage({ children, className }: ArtStageProps) {
   return (
-    <div className={cn('relative isolate flex items-center justify-center overflow-hidden', className)}>
-      <div aria-hidden="true" className="art-stage-glow absolute inset-0 -z-10" />
-      <div aria-hidden="true" className="art-stage-rays absolute inset-0 -z-10" />
+    <div className={cn('relative flex items-center justify-center overflow-hidden', className)}>
       {children}
     </div>
   )
