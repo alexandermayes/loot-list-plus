@@ -56,6 +56,10 @@ function groupIdsByMergedStatus(
   return groups
 }
 
+// Shown to the officer when the database refuses. The real error goes to the server log.
+const ATTENDANCE_SAVE_ERROR = "Couldn't save attendance. Try again."
+const ATTENDANCE_REMOVE_ERROR = "Couldn't remove attendance. Try again."
+
 const ATTENDANCE_FLAG_COLUMNS = 'id, signed_up, attended, no_call_no_show, was_late, was_benched, is_excused'
 
 /**
@@ -151,7 +155,8 @@ export const POST = withPermission<{
         .select()
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error upserting attendance for POST /api/attendance/bulk:', error)
+        return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
       }
 
       const count = data?.length || 0
@@ -197,7 +202,8 @@ export const POST = withPermission<{
         .select()
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error inserting attendance for POST /api/attendance/bulk:', error)
+        return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
       }
 
       const count = data?.length || 0
@@ -340,7 +346,8 @@ export const PATCH = withPermission<{
           .select(ATTENDANCE_FLAG_COLUMNS)
           .in('id', idsChunk)
         if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 })
+          console.error('Error reading attendance rows for PATCH /api/attendance/bulk:', error)
+          return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
         }
         flagRows.push(...((data ?? []) as Array<AttendanceFlags & { id: string }>))
       }
@@ -354,7 +361,8 @@ export const PATCH = withPermission<{
       }
       const { data, error } = await selectQuery
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error reading raid attendance for PATCH /api/attendance/bulk:', error)
+        return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
       }
       flagRows = (data ?? []) as Array<AttendanceFlags & { id: string }>
     }
@@ -388,7 +396,8 @@ export const PATCH = withPermission<{
         }
         const { error } = await updateQuery
         if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 })
+          console.error('Error updating attendance for PATCH /api/attendance/bulk:', error)
+          return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
         }
       }
     }
@@ -515,7 +524,8 @@ export const DELETE = withPermission<{
           .in('raid_event_id', scopedEventIds)
 
         if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 })
+          console.error('Error deleting attendance rows for DELETE /api/attendance/bulk:', error)
+          return NextResponse.json({ error: ATTENDANCE_REMOVE_ERROR }, { status: 500 })
         }
       }
     } else if (raid_event_id) {
@@ -539,7 +549,8 @@ export const DELETE = withPermission<{
       const { error } = await query
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error deleting raid attendance for DELETE /api/attendance/bulk:', error)
+        return NextResponse.json({ error: ATTENDANCE_REMOVE_ERROR }, { status: 500 })
       }
     }
 

@@ -38,7 +38,7 @@ type Call = { table: string; op: Op; filters: Array<[string, unknown]>; payload?
  * Recording fake client for PATCH: the loot_items ownership read, the
  * raid_tiers and expansions guild check, and the loot_items update.
  */
-function makeClient(item: Record<string, unknown>) {
+function makeClient(item: Record<string, unknown>, updateError: { message: string } | null = null) {
   const calls: Call[] = []
   const client = {
     from(table: string) {
@@ -56,7 +56,7 @@ function makeClient(item: Record<string, unknown>) {
           return Promise.resolve({ data: null, error: null })
         },
         then: (resolve: (v: unknown) => unknown) =>
-          Promise.resolve({ data: [{ ...item, ...(call.payload as object) }], error: null }).then(resolve),
+          Promise.resolve(updateError ? { data: null, error: updateError } : { data: [{ ...item, ...(call.payload as object) }], error: null }).then(resolve),
       }
       return builder
     },
@@ -73,8 +73,8 @@ function request(body: unknown) {
 
 const updates = (calls: Call[]) => calls.filter((c) => c.op === 'update')
 
-async function run(item: Record<string, unknown>, opts: { permitted?: boolean } = {}) {
-  const { client, calls } = makeClient(item)
+async function run(item: Record<string, unknown>, opts: { permitted?: boolean; updateError?: { message: string } } = {}) {
+  const { client, calls } = makeClient(item, opts.updateError)
   vi.mocked(createServiceRoleClient).mockReturnValue(client as unknown as ReturnType<typeof createServiceRoleClient>)
   vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: OFFICER_USER_ID }, error: null } as unknown as Awaited<ReturnType<typeof getAuthenticatedUser>>)
   vi.mocked(verifyPermission).mockResolvedValue({
@@ -105,6 +105,14 @@ describe('PATCH /api/loot-items', () => {
     const written = updates(calls)
     expect(written).toHaveLength(1)
     expect(written[0].payload).toEqual({ allocation_cost: 3 })
+  })
+
+  it('returns 500 with our message and logs the real error when the update fails', async () => {
+    const updateError = { message: 'new row violates check constraint "loot_items_classification_check"' }
+    const { res, json } = await run({ id: ITEM_ID, raid_tier_id: 'tier-1', kind: 'item' }, { updateError })
+    expect(res.status).toBe(500)
+    expect(json).toEqual({ error: "Couldn't save changes. Try again." })
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), updateError)
   })
 
   it('returns 403 without manage_loot', async () => {

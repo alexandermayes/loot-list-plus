@@ -8,6 +8,8 @@ import { NEED_ROW_FIXED_ERROR, isNeedRow } from '@/domain/loot/item-identity'
 
 export const dynamic = 'force-dynamic'
 
+const SPEC_SAVE_ERROR = "Couldn't save spec change. Try again."
+
 /**
  * POST /api/loot-items/specs
  *
@@ -110,7 +112,8 @@ export async function POST(request: NextRequest) {
         .eq('loot_item_id', item_id)
         .eq('spec_type', remove_all.spec_type)
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error clearing specs for POST /api/loot-items/specs:', error)
+        return NextResponse.json({ error: SPEC_SAVE_ERROR }, { status: 500 })
       }
     }
 
@@ -135,7 +138,8 @@ export async function POST(request: NextRequest) {
           .eq('spec_type', t)
           .in('spec_id', byType[t])
         if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 })
+          console.error('Error removing specs for POST /api/loot-items/specs:', error)
+          return NextResponse.json({ error: SPEC_SAVE_ERROR }, { status: 500 })
         }
       }
     }
@@ -160,7 +164,8 @@ export async function POST(request: NextRequest) {
       // 23505 = unique_violation. Concurrent edits or retries can race —
       // the client treats this as a no-op success.
       if (error && error.code !== '23505') {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error adding specs for POST /api/loot-items/specs:', error)
+        return NextResponse.json({ error: SPEC_SAVE_ERROR }, { status: 500 })
       }
     }
 
@@ -189,7 +194,7 @@ export async function POST(request: NextRequest) {
       error instanceof Error ? error : new Error(String(error)),
     )
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
+      { error: SPEC_SAVE_ERROR },
       { status: 500 },
     )
   }

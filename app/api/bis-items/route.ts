@@ -96,7 +96,7 @@ export async function GET(request: NextRequest) {
 
     if (charError || !character) {
       console.error('Character lookup failed:', { characterId, charError })
-      return NextResponse.json({ error: 'Character not found', details: charError?.message }, { status: 404 })
+      return NextResponse.json({ error: 'Character not found' }, { status: 404 })
     }
 
     // Verify user owns this character

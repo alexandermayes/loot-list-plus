@@ -1885,3 +1885,49 @@ The list has 50 ranks with two slots each, some items can be listed twice, and t
   - Before: Failed to assign events / Internal server error / the database's own message
   - After: Couldn't move the events. Try again.
 - `app/(app)/raid-teams/_client.tsx` (notification): a count of one now reads "1 event moved to", not "1 events moved to".
+
+## Follow-up: errors that showed the database's own message
+
+Before, each of these showed whatever the database said, for example: loot_history.character_id is not an active member of this guild. The real error now goes to the server log.
+
+- `app/api/raid-teams/route.ts` and `app/api/raid-teams/[id]/route.ts` (Raid Teams notifications)
+  - Before: the database's own message
+  - After, creating a team: Couldn't create the team. Try again.
+  - After, editing a team or making it the default: Couldn't update the team. Try again.
+  - After, deleting a team: Couldn't delete the team. Try again.
+  - After, loading teams: Couldn't load raid teams. Try again. (the page shows its own message, so this is only in the response)
+- `app/api/attendance/bulk/route.ts` (Raid Tracking, marking a raider)
+  - Before: the database's own message
+  - After: Couldn't save attendance. Try again.
+  - After, removing: Couldn't remove attendance. Try again. (the page shows its own message, so this is only in the response)
+- `app/(app)/raid-tracking/components/attendance-save.ts` (notification after an import, when the server failed)
+  - Before: Some attendance from this import wasn't saved. (then the database's own message, or "Internal server error")
+  - After: Some attendance from this import wasn't saved. Refresh the page, then import again.
+- `app/api/loot-history/bulk/route.ts`
+  - Before: the database's own message in every case below
+  - After, awarding loot: The award wasn't saved. Try again.
+    - Master Sheet shows: Failed to award: The award wasn't saved. Try again.
+    - Record loot shows it on its own. The loot import only counts failures, so it does not show it.
+  - After, removing one award: The loot entry wasn't removed. Try again.
+    - Master Sheet shows: Failed to undo: The loot entry wasn't removed. Try again.
+  - After, clearing a raid's loot: Couldn't clear loot data. Try again. (the page already says the same)
+  - After, reassigning: Couldn't reassign loot. Try again.
+- `app/api/loot-items/route.ts` (Loot settings, changing an item)
+  - Before: the database's own message
+  - After: Couldn't save changes. Try again.
+- `app/api/loot-items/specs/route.ts` (Loot settings, changing an item's specs)
+  - Before: the database's own message
+  - After: Couldn't save spec change. Try again.
+- `app/api/raid-tiers/route.ts` (expansion page)
+  - Before: the database's own message
+  - After, showing or hiding a raid or its rankings: Couldn't update raid. Try again.
+  - After, changing the list mode: Couldn't change the list mode. Try again.
+- `app/api/guild-roles/route.ts` (Guild settings, editing a role)
+  - Before: the database's own message
+  - After: Couldn't save role. Try again.
+- `app/api/raid-events/bonus/route.ts` (Raid Tracking, bonus raid day)
+  - Before: the database's own message / Insert failed
+  - After: Couldn't add bonus raid day. Try again.
+- `app/api/raid-events/ensure/route.ts` (the page shows its own message, so this is only in the response)
+  - Before: the database's own message
+  - After: Couldn't load raid days. Try again.
