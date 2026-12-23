@@ -34,7 +34,8 @@ function chunkIds(ids: string[]): string[][] {
 
 /**
  * Narrow `itemIds` to those whose raid tier is in a phase the caller has
- * earned: the tier must be `master_sheet_visible`, and one of the caller's
+ * earned: the tier must be `master_sheet_visible`, the phase must not be
+ * hidden until a deadline that is still ahead (GH #626), and one of the caller's
  * characters with an active membership in this guild must already have an
  * approved submission for that phase (or any phase merged into the same
  * group). A character that has left the guild does not count, using the
@@ -104,7 +105,7 @@ async function filterItemsToEarnedPhases(
   ]
 
   const gateResults = await Promise.all([
-    supabase.from('expansions').select('id, phase_groups').in('id', expansionIds),
+    supabase.from('expansions').select('id, phase_groups, phase_deadlines, deadline_hidden_phases').in('id', expansionIds),
     supabase
       .from('loot_submissions')
       .select('phase, expansion_id')
@@ -128,12 +129,14 @@ async function filterItemsToEarnedPhases(
     approvedByExpansion.get(sub.expansion_id)!.push(sub.phase)
   }
 
+  const expansionById = new Map<string, { phase_groups: unknown; phase_deadlines: unknown; deadline_hidden_phases: number[] | null }>(
+    (expansions || []).map((e: { id: string; phase_groups: unknown; phase_deadlines: unknown; deadline_hidden_phases: number[] | null }) => [e.id, e]),
+  )
   const gateExpansions: GateExpansion[] = expansionIds.map(expansionId => ({
     id: expansionId,
-    phaseGroups:
-      ((expansions || []).find((e: { id: string }) => e.id === expansionId)?.phase_groups as
-        | number[][]
-        | null) || null,
+    phaseGroups: (expansionById.get(expansionId)?.phase_groups as number[][] | null | undefined) || null,
+    phaseDeadlines: expansionById.get(expansionId)?.phase_deadlines ?? null,
+    deadlineHiddenPhases: expansionById.get(expansionId)?.deadline_hidden_phases ?? null,
     availablePhases: [
       ...new Set(
         (allTiers || [])
@@ -178,7 +181,8 @@ async function filterItemsToEarnedPhases(
  * one of their characters with an active membership in this guild already
  * has an approved submission, so nobody can scout the field before
  * committing their own list, and an alt that left the guild no longer
- * unlocks a phase (GH #326). Officers (`manage_loot`) and holders of
+ * unlocks a phase (GH #326). A phase set to hide its rankings until the
+ * submission deadline answers nothing before that moment (GH #626). Officers (`manage_loot`) and holders of
  * `view_master_sheet` bypass the gate. This is enforced here rather than
  * relying on the page's checks alone — the client gate is a UX affordance,
  * not a boundary.

@@ -19,6 +19,7 @@ import dynamic from 'next/dynamic'
 
 import { NeedPickerRow } from '@/app/(app)/loot-list/components/NeedPickerRow'
 import { ListSentMoment } from '@/app/components/ListSentMoment'
+import { SubmissionNoteField } from '@/app/components/SubmissionNoteField'
 import { BudgetLine } from '@/app/components/need-picker/BudgetLine'
 import { NeedQuestionSheet } from '@/app/components/need-picker/NeedQuestionSheet'
 import type { NeedOptionContext } from '@/app/components/need-picker/NeedQuestionFlow'
@@ -58,6 +59,7 @@ import {
 import type { NeedQuestion, NeedOptionKey } from '@/domain/loot/need-questions'
 import type { NeedDefinition, NeedSlotKey } from '@/domain/loot/needs'
 import { lockedRankTitle } from '@/domain/loot/slot-locks'
+import { SUBMISSION_NOTE_NOT_SAVED_CODE, SUBMISSION_NOTE_NOT_SAVED_ERROR } from '@/domain/loot/submission-note'
 import {
   forgetUnsentNeeds,
   keepUnsentNeeds,
@@ -399,8 +401,12 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
   const [footerRefusal, setFooterRefusal] = useState<string | null>(null)
   const [refusedNeeds, setRefusedNeeds] = useState<readonly string[]>([])
   const [failedPayload, setFailedPayload] = useState<Record<string, string> | null>(null)
+  // The server had no trouble with the list, only with the note sent along.
+  const [noteFailed, setNoteFailed] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
   const [rowsMissing, setRowsMissing] = useState(false)
+  // Goes out with the next save, and only that one.
+  const [note, setNote] = useState('')
 
   // Unlocking is a local choice; a server call happens only at save time.
   const { confirm, ConfirmDialog } = useConfirm()
@@ -547,6 +553,7 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
   const clearOutcome = () => {
     setFooterRefusal(null)
     setFailedPayload(null)
+    setNoteFailed(false)
     setJustSaved(false)
   }
 
@@ -597,8 +604,10 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
     const sent = positions
     editedWhileSaving.current = null
     const neverSent = !submission?.submitted_at && (status === null || status === 'draft')
-    const result = await saveSubmission(true, { rankings: payload, quiet: true })
+    const result = await saveSubmission(true, { rankings: payload, quiet: true, note })
     if (result.ok) {
+      // The field stays usable during a save, so text typed since then is kept.
+      setNote((current) => (current === note ? '' : current))
       // The saved list is pending now; the next approval starts locked again.
       setUnlocked(false)
       const newer = editedWhileSaving.current
@@ -626,6 +635,7 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
     }
     // Anything else, or a refusal that names no row: a fixed sentence and a
     // retry of exactly this list. The server's text is never shown.
+    setNoteFailed(result.code === SUBMISSION_NOTE_NOT_SAVED_CODE)
     setFailedPayload(payload)
   }
 
@@ -746,6 +756,15 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
         </ol>
 
         <p className="mt-4 text-12 text-muted-foreground">{scopeLine(raidCount)}</p>
+        {readOnly ? null : (
+          <SubmissionNoteField
+            className="mt-4"
+            value={note}
+            onChange={setNote}
+            // Right after a save the loaded copy can still lack its sent date.
+            sentBefore={Boolean(submission?.submitted_at) || (status !== null && status !== 'draft')}
+          />
+        )}
         <p role="status" aria-live="polite" className="sr-only">
           {announcement}
         </p>
@@ -757,7 +776,7 @@ function NeedPickerBody({ character, unsentKey }: { character: Character; unsent
       >
         {failedPayload ? (
           <Alert variant="destructive" className="mb-4 flex flex-col items-start gap-2 text-foreground">
-            <p className="text-md">{NEED_PICKER_STATUS_COPY.saveError}</p>
+            <p className="text-md">{noteFailed ? SUBMISSION_NOTE_NOT_SAVED_ERROR : NEED_PICKER_STATUS_COPY.saveError}</p>
             <Button type="button" variant="outline" disabled={isSaving} onClick={() => send(failedPayload)}>
               {NEED_PICKER_STATUS_COPY.retrySave}
             </Button>

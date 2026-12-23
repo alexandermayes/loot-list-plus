@@ -721,6 +721,7 @@ export type Database = {
         Row: {
           created_at: string | null
           current_phase: number | null
+          deadline_hidden_phases: number[]
           fifth_raid_day: number | null
           first_raid_day: number | null
           fourth_raid_day: number | null
@@ -739,6 +740,7 @@ export type Database = {
         Insert: {
           created_at?: string | null
           current_phase?: number | null
+          deadline_hidden_phases?: number[]
           fifth_raid_day?: number | null
           first_raid_day?: number | null
           fourth_raid_day?: number | null
@@ -757,6 +759,7 @@ export type Database = {
         Update: {
           created_at?: string | null
           current_phase?: number | null
+          deadline_hidden_phases?: number[]
           fifth_raid_day?: number | null
           first_raid_day?: number | null
           fourth_raid_day?: number | null
@@ -1670,6 +1673,32 @@ export type Database = {
           },
         ]
       }
+      loot_submission_notes: {
+        Row: {
+          note: string
+          submission_id: string
+          submitted_at: string
+        }
+        Insert: {
+          note: string
+          submission_id: string
+          submitted_at: string
+        }
+        Update: {
+          note?: string
+          submission_id?: string
+          submitted_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loot_submission_notes_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: true
+            referencedRelation: "loot_submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       loot_submission_snapshots: {
         Row: {
           id: string
@@ -2537,6 +2566,15 @@ export type Database = {
           p_guild_id: string
           p_merged_groups: Json
           p_phase_groups: Json
+        }
+        Returns: Json
+      }
+      move_raids_to_team: {
+        Args: {
+          p_days?: number[]
+          p_event_ids?: string[]
+          p_from_team_id?: string
+          p_team_id: string
         }
         Returns: Json
       }

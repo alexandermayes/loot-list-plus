@@ -16,7 +16,7 @@ export interface AttendanceSaveFailure {
 /** Start of the error toast shown after a raid-tracking import in which an attendance or signup save failed (COPY C-4). */
 export const IMPORT_SAVE_FAILED_MESSAGE = "Some attendance from this import wasn't saved."
 
-/** End of that toast when the server gave no error text (COPY C-5). */
+/** End of that toast when no failure says more than that the save failed (COPY C-5). */
 export const IMPORT_SAVE_FAILED_FALLBACK = 'Refresh the page, then import again.'
 
 /**
@@ -58,10 +58,11 @@ export async function sendAttendanceBulk(
  * Builds the single error toast message for a raid-tracking import that had
  * one or more failed saves. Null when there were no failures. Otherwise
  * IMPORT_SAVE_FAILED_MESSAGE, a space, then the error text of the first
- * failure that has one, or IMPORT_SAVE_FAILED_FALLBACK when none does.
+ * refused request (4xx) that has one, or IMPORT_SAVE_FAILED_FALLBACK when none
+ * does. A 5xx text only repeats that the save failed, so it is left out.
  */
 export function importSaveFailureMessage(failures: readonly AttendanceSaveFailure[]): string | null {
   if (failures.length === 0) return null
-  const withText = failures.find(f => f.error)
+  const withText = failures.find(f => f.error && (f.status ?? 0) < 500)
   return `${IMPORT_SAVE_FAILED_MESSAGE} ${withText?.error ?? IMPORT_SAVE_FAILED_FALLBACK}`
 }

@@ -24,9 +24,10 @@ interface Call {
 /**
  * Recording Supabase stand-in. Every chain records its table, operation,
  * payload and eq filters. maybeSingle() on a guild_roles select resolves
- * `storedRole`; every other awaited chain resolves { data: null, error: null }.
+ * `storedRole`; a guild_roles update resolves `updateError`; every other
+ * awaited chain resolves { data: null, error: null }.
  */
-function createFakeClient(storedRole: { data: unknown; error: unknown }) {
+function createFakeClient(storedRole: { data: unknown; error: unknown }, updateError: unknown = null) {
   const calls: Call[] = []
   function from(table: string) {
     const call: Call = { table, op: 'select', filters: [] }
@@ -61,7 +62,7 @@ function createFakeClient(storedRole: { data: unknown; error: unknown }) {
         Promise.resolve(table === 'guild_roles' && call.op === 'select' ? storedRole : { data: null, error: null }),
       single: () => Promise.resolve({ data: null, error: null }),
       then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-        Promise.resolve({ data: null, error: null }).then(resolve, reject),
+        Promise.resolve({ data: null, error: table === 'guild_roles' && call.op === 'update' ? updateError : null }).then(resolve, reject),
     }
     return builder
   }
@@ -159,6 +160,21 @@ describe('PUT /api/guild-roles rename propagation follows the stored role name',
     expect(res.status).toBe(500)
     expect(await res.json()).toEqual({ success: false })
     expect(fake.writes()).toEqual([])
+    errorSpy.mockRestore()
+  })
+
+  it('returns 500 with our message, logs the real error and moves nobody when the role update fails', async () => {
+    const updateError = { message: 'permission denied for table guild_roles' }
+    const fake = createFakeClient({ data: { name: 'Raider' }, error: null }, updateError)
+    vi.mocked(createServiceRoleClient).mockReturnValue(fake.client as never)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await PUT(request({ role_id: ROLE, guild_id: GUILD, name: 'Core', permissions: [] }))
+
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: "Couldn't save role. Try again." })
+    expect(errorSpy).toHaveBeenCalledWith(expect.any(String), updateError)
+    expect(fake.writes().filter(c => c.table === 'character_guild_memberships')).toEqual([])
     errorSpy.mockRestore()
   })
 

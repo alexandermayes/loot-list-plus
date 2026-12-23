@@ -250,7 +250,8 @@ export async function PATCH(request: NextRequest) {
         .eq('list_mode', 'known')
         .select()
       if (switchError) {
-        return NextResponse.json({ error: switchError.message }, { status: 500 })
+        console.error('Error switching raid tier to Discovery for PATCH /api/raid-tiers:', switchError)
+        return NextResponse.json({ error: "Couldn't change the list mode. Try again." }, { status: 500 })
       }
       if (!switched || switched.length === 0) {
         return NextResponse.json({ error: 'Raid tier changed. Try again.' }, { status: 409 })
@@ -301,7 +302,8 @@ export async function PATCH(request: NextRequest) {
         .select()
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error updating raid tier for PATCH /api/raid-tiers:', error)
+        return NextResponse.json({ error: "Couldn't update raid. Try again." }, { status: 500 })
       }
       updatedTier = data?.[0]
     }

@@ -508,6 +508,17 @@ describe('POST /api/raid-events/ensure', () => {
     expect(eventInserts(calls)).toHaveLength(0)
   })
 
+  it('E-6: a failed reload of the raid days gives 500 with our message and logs the real one', async () => {
+    const fixture = baseFixture()
+    // With no tier nothing is created, so the reload is what the error reaches.
+    fixture.raidTiers = []
+    fixture.errors = { 'raid_events:select': 'relation "raid_events" does not exist' }
+    const { res, json } = await run(fixture, { dates: [DATE_1], expansion_id: XA })
+    expect(res.status).toBe(500)
+    expect(json.error).toBe("Couldn't load raid days. Try again.")
+    expect(console.error).toHaveBeenCalledWith('Failed to load raid events:', expect.objectContaining({ message: 'relation "raid_events" does not exist' }))
+  })
+
   it('E-7: with no XA tier there is no insert, and the response is 200 { events }', async () => {
     const fixture = baseFixture()
     fixture.raidTiers = []

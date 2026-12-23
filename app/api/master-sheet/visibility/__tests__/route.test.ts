@@ -754,6 +754,31 @@ describe('need row (past the D-22 hold)', () => {
     expect(res.status).toBe(200)
     expect(body).toEqual({ rankings: [], submissions: [], characters: [], memberships: [] })
   })
+
+  it.each([
+    ['before the deadline', '2099-12-30T20:00:00.000Z', 0],
+    ['with no deadline set', null, 0],
+    ['after the deadline', '2020-01-01T00:00:00.000Z', 1],
+  ])('GH #626: a phase hidden until its deadline, %s', async (_name, deadline, rows) => {
+    const tables = raiderTables(1)
+    tables.expansions = [{ id: EXP_ID, phase_groups: null, phase_deadlines: { '1': deadline }, deadline_hidden_phases: [1] }]
+    const { client, calls } = makeClient(tables)
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+
+    const res = await POST(request({ guild_id: GUILD, item_ids: [NEED_ID] }))
+    expect(res.status).toBe(200)
+    expect((await res.json()).rankings).toHaveLength(rows)
+    if (rows === 0) expect(calls.find(c => c.table === 'loot_submission_items')).toBeUndefined()
+  })
+
+  it('GH #626: an officer still sees a phase that is hidden until its deadline', async () => {
+    const tables = needTables()
+    tables.expansions = [{ id: EXP_ID, phase_groups: null, phase_deadlines: {}, deadline_hidden_phases: [1] }]
+    const { client } = makeClient(tables)
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+    const res = await POST(request({ guild_id: GUILD, item_ids: [NEED_ID] }))
+    expect((await res.json()).rankings).toHaveLength(1)
+  })
 })
 
 // regression for WR-06 (Phase 4 review): the chunked reads turned one failing

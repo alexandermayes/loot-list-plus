@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import LootSubmissionsContent from '../LootSubmissionsContent'
@@ -14,6 +14,9 @@ const hoisted = vi.hoisted(() => {
     tables: {} as Record<string, Result | Promise<Result>>,
     review: { ok: true, body: {} as Record<string, unknown> },
     countsOk: true,
+    notes: {} as Record<string, string> | null,
+    /** Set to hold back the answer for one list's note. */
+    noteGates: {} as Record<string, Promise<void>>,
     team: { activeTeamId: null as string | null },
   }
   const supabase = {
@@ -62,6 +65,8 @@ beforeEach(() => {
   hoisted.setTeam.mockClear()
   state.review = { ok: true, body: {} }
   state.countsOk = true
+  state.notes = {}
+  state.noteGates = {}
   state.team.activeTeamId = null
   state.tables = {
     expansions: { data: { id: 'exp-1', name: 'Classic', phase_groups: null }, error: null },
@@ -71,6 +76,11 @@ beforeEach(() => {
   }
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   hoisted.fetch.mockReset().mockImplementation(async (url: string) => {
+    if (url.includes('/notes')) {
+      const notes = state.notes
+      await state.noteGates[new URL(url, 'http://localhost').searchParams.get('submission_id') ?? '']
+      return { ok: notes !== null, json: async () => ({ notes }) }
+    }
     if (url.includes('item-counts')) return { ok: state.countsOk, json: async () => ({ a: 3, b: 4 }) }
     return { ok: state.review.ok, json: async () => state.review.body }
   })
@@ -238,5 +248,76 @@ describe('LootSubmissionsContent won items', () => {
     const dialog = await openList('Aldra')
     expect(within(dialog).getAllByText('Test Blade').length).toBeGreaterThan(0)
     expect(within(dialog).queryByText(/^Won/)).not.toBeInTheDocument()
+  })
+})
+
+describe('LootSubmissionsContent note from the raider', () => {
+  it('marks the list and shows the note in its review dialog only', async () => {
+    state.notes = { a: 'Swapped my ring.\nBiS changed.' }
+    render(<LootSubmissionsContent />)
+    await screen.findByText('Aldra')
+    expect(screen.getAllByText('Has a note')).toHaveLength(1)
+    let dialog = await openList('Aldra')
+    const note = within(dialog).getByRole('region', { name: 'Note from Aldra' })
+    expect(note).toHaveTextContent('Swapped my ring. BiS changed.')
+    expect(within(note).getByText(/Swapped/)).toHaveClass('whitespace-pre-wrap', 'break-words')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    dialog = await openList('Borin')
+    expect(within(dialog).queryByText(/Note from|Couldn't load notes/)).not.toBeInTheDocument()
+  })
+
+  it.each([['another note', 'Second note'], ['no note', null]])('shows what came with a resubmission sent while the page was open: %s', async (_label, resent) => {
+    state.notes = { a: 'First note' }
+    render(<LootSubmissionsContent />)
+    await screen.findByText('Aldra')
+    state.notes = resent ? { a: resent } : {}
+    const dialog = await openList('Aldra')
+    expect(within(dialog).queryByText('First note')).not.toBeInTheDocument()
+    if (resent) expect(within(dialog).getByText(resent)).toBeInTheDocument()
+    // The card follows, since a list can be approved from it.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryAllByText('Has a note')).toHaveLength(resent ? 1 : 0)
+  })
+
+  it('ignores a late note for a list that is no longer open', async () => {
+    let release = () => {}
+    state.noteGates.a = new Promise(resolve => { release = resolve })
+    render(<LootSubmissionsContent />)
+    await screen.findByText('Aldra')
+    state.notes = { a: 'From Aldra', b: 'From Borin' }
+    await userEvent.click(screen.getByText('Aldra'))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }))
+    const dialog = await openList('Borin')
+    expect(within(dialog).getByText('From Borin')).toBeInTheDocument()
+    await act(async () => { release() })
+    expect(within(dialog).getByText('From Borin')).toBeInTheDocument()
+    expect(within(dialog).queryByText('From Aldra')).not.toBeInTheDocument()
+  })
+
+  it('never falls back to the note the page loaded with when the current one cannot be read', async () => {
+    state.notes = { a: 'First note' }
+    render(<LootSubmissionsContent />)
+    await screen.findByText('Aldra')
+    state.notes = null
+    const dialog = await openList('Aldra')
+    expect(within(dialog).getByText(/^Couldn't load notes from raiders/)).toBeInTheDocument()
+    expect(within(dialog).queryByText('First note')).not.toBeInTheDocument()
+    state.notes = { a: 'Second note' }
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }))
+    expect(await within(dialog).findByText('Second note')).toBeInTheDocument()
+  })
+
+  it('says when notes could not be read, still allows a decision, and retries', async () => {
+    state.notes = null
+    render(<LootSubmissionsContent />)
+    await screen.findByText('Aldra')
+    expect(screen.getAllByText("Notes didn't load")).toHaveLength(2)
+    const dialog = await openList('Aldra')
+    expect(within(dialog).getByText(/^Couldn't load notes from raiders/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Approve' })).toBeEnabled()
+    state.notes = { a: 'Swapped my ring.' }
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }))
+    expect(await within(dialog).findByText('Swapped my ring.')).toBeInTheDocument()
+    expect(screen.queryByText("Notes didn't load")).not.toBeInTheDocument()
   })
 })

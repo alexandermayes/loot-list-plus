@@ -360,10 +360,11 @@ export async function POST(request: NextRequest) {
         .single()
 
       if (error) {
+        if (error.code !== '23505') console.error('Error saving an award for POST /api/loot-history/bulk:', error)
         const failure: (typeof results)[number] = {
           index: i,
           success: false,
-          error: error.code === '23505' ? 'duplicate' : error.message,
+          error: error.code === '23505' ? 'duplicate' : "The award wasn't saved. Try again.",
         }
         if (error.code === '23505' && item.raid_event_id && item.character_id) {
           try {
@@ -524,7 +525,8 @@ export async function DELETE(request: NextRequest) {
         .eq('guild_id', guild_id)
 
       if (readError) {
-        return NextResponse.json({ error: readError.message }, { status: 500 })
+        console.error('Error reading raid loot for DELETE /api/loot-history/bulk:', readError)
+        return NextResponse.json({ error: "Couldn't clear loot data. Try again." }, { status: 500 })
       }
 
       const { error } = await serviceSupabase
@@ -534,7 +536,8 @@ export async function DELETE(request: NextRequest) {
         .eq('guild_id', guild_id)
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error deleting raid loot for DELETE /api/loot-history/bulk:', error)
+        return NextResponse.json({ error: "Couldn't clear loot data. Try again." }, { status: 500 })
       }
 
       // Audit log each deleted entry
@@ -566,7 +569,8 @@ export async function DELETE(request: NextRequest) {
         .eq('guild_id', guild_id)
 
       if (readError) {
-        return NextResponse.json({ error: readError.message }, { status: 500 })
+        console.error('Error reading loot entries for DELETE /api/loot-history/bulk:', readError)
+        return NextResponse.json({ error: "The loot entry wasn't removed. Try again." }, { status: 500 })
       }
 
       const { error } = await serviceSupabase
@@ -576,7 +580,8 @@ export async function DELETE(request: NextRequest) {
         .eq('guild_id', guild_id)
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error deleting loot entries for DELETE /api/loot-history/bulk:', error)
+        return NextResponse.json({ error: "The loot entry wasn't removed. Try again." }, { status: 500 })
       }
 
       // Audit log each deleted entry
@@ -686,7 +691,8 @@ export async function PATCH(request: NextRequest) {
     // today's 200. Any other read failure stops before the write, since the
     // BLP recompute below depends on this row.
     if (beforeError && beforeError.code !== 'PGRST116') {
-      return NextResponse.json({ error: beforeError.message }, { status: 500 })
+      console.error('Error reading the loot entry for PATCH /api/loot-history/bulk:', beforeError)
+      return NextResponse.json({ error: "Couldn't reassign loot. Try again." }, { status: 500 })
     }
     const before = beforeRow
       ? { character_id: beforeRow.character_id, character_name: beforeRow.character_name, notes: beforeRow.notes }
@@ -716,7 +722,8 @@ export async function PATCH(request: NextRequest) {
       .eq('guild_id', guild_id)
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error updating the loot entry for PATCH /api/loot-history/bulk:', error)
+      return NextResponse.json({ error: "Couldn't reassign loot. Try again." }, { status: 500 })
     }
 
     // Audit log the reassignment

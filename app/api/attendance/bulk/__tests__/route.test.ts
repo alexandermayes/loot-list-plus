@@ -498,14 +498,15 @@ describe('attendance bulk route', () => {
       expect(writeCalls(calls)).toHaveLength(0)
     })
 
-    it('P-8: a write error on the upsert returns 500 with the database message', async () => {
-      const fixture = { ...baseFixture(), errors: { 'attendance_records:upsert': 'constraint violation' } }
+    it.each(['upsert', 'insert'])('P-8: a write error on the %s returns 500 with our message and logs the real one', async action => {
+      const fixture = { ...baseFixture(), errors: { [`attendance_records:${action}`]: 'constraint violation' } }
       const { res, json } = await run(POST, 'POST', fixture, {
-        action: 'upsert',
+        action,
         records: [{ raid_event_id: EA, character_id: CA1 }],
       })
       expect(res.status).toBe(500)
-      expect(json.error).toBe('constraint violation')
+      expect(json.error).toBe("Couldn't save attendance. Try again.")
+      expect(console.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: 'constraint violation' }))
     })
   })
 
@@ -638,6 +639,17 @@ describe('attendance bulk route', () => {
       expect(updateCalls(calls)).toHaveLength(0)
     })
 
+    it.each(['select', 'update'])('Q-6: an attendance_records %s error for a whole raid returns 500 with our message', async op => {
+      const fixture = { ...baseFixture(), errors: { [`attendance_records:${op}`]: 'constraint violation' } }
+      const { res, json } = await run(PATCH, 'PATCH', fixture, {
+        updates: { signed_up: true },
+        filters: { raid_event_id: EA },
+      })
+      expect(res.status).toBe(500)
+      expect(json.error).toBe("Couldn't save attendance. Try again.")
+      expect(console.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: 'constraint violation' }))
+    })
+
     it('Q-6: a raid_events lookup error returns 500 with no update', async () => {
       const fixture = { ...baseFixture(), errors: { 'raid_events:select': 'db down' } }
       const { res, json, calls } = await run(PATCH, 'PATCH', fixture, {
@@ -767,11 +779,15 @@ describe('attendance bulk route', () => {
       expect(deleteCalls(calls)).toHaveLength(0)
     })
 
-    it('D-5: a delete error returns 500 with the database message', async () => {
+    it.each([
+      ['raid_event_id', { raid_event_id: EA, character_id: CA1 }],
+      ['ids', { ids: [RA1] }],
+    ])('D-5: a delete error by %s returns 500 with our message and logs the real one', async (_name, body) => {
       const fixture = { ...baseFixture(), errors: { 'attendance_records:delete': 'constraint violation' } }
-      const { res, json } = await run(DELETE, 'DELETE', fixture, { raid_event_id: EA, character_id: CA1 })
+      const { res, json } = await run(DELETE, 'DELETE', fixture, body)
       expect(res.status).toBe(500)
-      expect(json.error).toBe('constraint violation')
+      expect(json.error).toBe("Couldn't remove attendance. Try again.")
+      expect(console.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: 'constraint violation' }))
     })
   })
 })

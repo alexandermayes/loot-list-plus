@@ -30,7 +30,7 @@ const GuardianConversionModal = dynamic(() => import('@/app/components/GuardianC
 const GuardianConversionBanner = dynamic(() => import('@/app/components/GuardianConversionBanner'), {
   loading: () => null
 })
-import { parseDate, parseDay, toDateString } from '@/utils/date'
+import { formatMoment, parseDate, parseDay, toDateString } from '@/utils/date'
 import { usePendingSubmissionCount } from '@/app/hooks/usePendingSubmissionCount'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -67,6 +67,7 @@ import { paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginat
 import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
 import { isActiveCompetitor, buildItemCompetition } from '@/domain/loot/item-competition'
 import { itemIdentityKey, wowheadIdForDisplay } from '@/domain/loot/item-identity'
+import { heldPhases, resolveRankingsHold } from '@/domain/loot/rankings-hold'
 import { bestScoringRow, buildTierContext, toNeedLines } from '@/lib/loot/need-lines'
 import { classTextColor } from '@/lib/class-text-color'
 import { getRaidState, RAID_STATES, type RaidState } from '@/app/(app)/attendance/components/your-raids'
@@ -414,6 +415,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
   const [listsFailed, setListsFailed] = useState(false)
   const { count: pendingReviewCount } = usePendingSubmissionCount(activeGuild?.id ?? null, hasPermission('manage_submissions'))
   const [lootPriority, setLootPriority] = useState<LootPriorityItem[]>([])
+  // Set when the raider has a list, but its phase hides rankings until the
+  // deadline (GH #626). opensAt is null when no deadline is set.
+  const [rankingsHeld, setRankingsHeld] = useState<{ opensAt: string | null } | null>(null)
   const [receivedItems, setReceivedItems] = useState<ReceivedItem[]>([])
   const [actionsNeeded, setActionsNeeded] = useState<LootSubmission[]>([])
   const [dismissedActions, setDismissedActions] = useState<Set<string>>(new Set())
@@ -889,6 +893,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
 
   // A character without a list to show must not keep the last character's cards.
   const clearListCards = () => {
+    setRankingsHeld(null)
     setLootPriority([])
     setLootEfficiency(null)
     setLowCompetitionItems([])
@@ -1348,8 +1353,10 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         return
       }
 
-      // Filter items to tiers that are visible OR whose phase deadline has passed
+      // Filter items to tiers that are visible OR whose phase deadline has passed,
+      // leaving out phases that hide their rankings until the deadline (GH #626)
       let filteredItems = items
+      let heldRankings: { opensAt: string | null } | null = null
       // The tiers and names a Discovery list is shown against (D-28). Filled
       // from the tier read below, from the tiers the raider's need rows sit in.
       let needTierContext = buildTierContext([])
@@ -1365,7 +1372,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           expansionId
             ? supabase
                 .from('expansions')
-                .select('phase_deadlines')
+                .select('phase_deadlines, phase_groups, deadline_hidden_phases')
                 .eq('id', expansionId)
                 .single()
             : Promise.resolve({ data: null })
@@ -1389,9 +1396,22 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           }
 
           const now = new Date().toISOString()
+          const holdConfig = {
+            hiddenPhases: phaseDeadlinesResult.data?.deadline_hidden_phases,
+            phaseDeadlines,
+            phaseGroups: phaseDeadlinesResult.data?.phase_groups as number[][] | null | undefined,
+          }
+          const held = heldPhases(holdConfig)
+          // Only a raid with Ranks on opens at the deadline, so only that one is promised.
+          const heldTier = tierDetails.find((t: { phase: number | null; master_sheet_visible: boolean | null }) =>
+            t.master_sheet_visible && t.phase != null && held.has(t.phase))
+          if (heldTier) {
+            heldRankings = { opensAt: resolveRankingsHold(heldTier.phase, holdConfig)?.deadline ?? null }
+          }
           const accessibleTierIds = new Set(
             tierDetails
               .filter((t: { id: string; phase: number | null; master_sheet_visible: boolean | null }) => {
+                if (t.phase != null && held.has(t.phase)) return false
                 // Tier is accessible if rankings are visible
                 if (t.master_sheet_visible) return true
                 // Or if the tier's phase deadline has passed
@@ -1409,8 +1429,10 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
 
       if (filteredItems.length === 0) {
         clearListCards()
+        setRankingsHeld(heldRankings)
         return
       }
+      setRankingsHeld(null)
 
       // Use filtered item IDs for downstream queries
       const filteredItemIds = [...new Set(filteredItems.map((i: { id: string }) => i.id))]
@@ -2399,7 +2421,16 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                   <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 sm:mt-1">Your highest priority items</p>
                 </div>
               </div>
-              {lootPriority.length === 0 ? (
+              {rankingsHeld ? (
+                <EmptyState
+                  art="crayons"
+                  title="Rankings are hidden until the deadline"
+                  description={rankingsHeld.opensAt
+                    ? `Your list is approved. See where you rank after ${formatMoment(rankingsHeld.opensAt)}.`
+                    : "Your list is approved. Your officers haven't set a deadline yet."}
+                  size="compact"
+                />
+              ) : lootPriority.length === 0 ? (
                 <EmptyState
                   art="crayons"
                   title="No priority items yet"
