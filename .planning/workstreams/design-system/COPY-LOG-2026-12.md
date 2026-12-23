@@ -1975,3 +1975,13 @@ Before, each of these showed whatever the database said, for example: loot_histo
   - After, adding people: Couldn't add members to {team}. Try again.
   - After, removing people: Couldn't remove members from {team}. Try again.
   - After, loading a team's members: Couldn't load the team's members. Try again. (the page shows its own message, so this is only in the response)
+
+## Follow-up: picking a raid team while creating a character
+
+- `app/components/CreateCharacterModal.tsx` (Create character, "Raid team" menu)
+  - Before: shown to everyone in a guild with raid teams, although the server refuses the pick from anyone who can't manage the roster
+  - After: shown only to people who can manage the roster. The words in the menu are unchanged.
+- `app/components/CreateCharacterModal.tsx` (notification when the character is created but not put on the team)
+  - Before, when the server refused or failed: nothing
+  - Before, when the request never got through: Character created but couldn't add to raid team. (the page reloaded at once, so nobody could read it)
+  - After, in every case: Character created, but not added to {team}. Add them on the Raid Teams page.
