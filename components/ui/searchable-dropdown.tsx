@@ -34,7 +34,7 @@ const dropdownButtonVariants = cva(
     'flex items-center justify-between w-full border text-foreground transition-colors',
     'bg-background-elevated',
     'hover:bg-muted',
-    'focus:outline-none focus:border-accent',
+    'focus:outline-none focus-visible:border-accent',
     'disabled:cursor-not-allowed disabled:opacity-50',
   ],
   {
@@ -282,7 +282,7 @@ export function SearchableDropdown({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="w-full px-3 py-2 bg-background-subtle border border-border rounded-md text-foreground text-13 focus:outline-none focus:border-accent"
+                className="w-full px-3 py-2 bg-background-subtle border border-border rounded-md text-foreground text-13 focus:outline-none focus-visible:border-accent"
               />
             </div>
           )}
@@ -573,7 +573,7 @@ export function ComboDropdown({
           onClick={() => !disabled && setPrefixOpen(!prefixOpen)}
           disabled={disabled}
           className={cn(
-            'px-4 bg-background-elevated border border-border-strong border-r-0 text-foreground font-medium flex items-center gap-2 hover:bg-muted disabled:opacity-50 min-w-[100px] justify-between focus:outline-none focus:border-accent transition-colors',
+            'px-4 bg-background-elevated border border-border-strong border-r-0 text-foreground font-medium flex items-center gap-2 hover:bg-muted disabled:opacity-50 min-w-[100px] justify-between focus:outline-none focus-visible:border-accent transition-colors',
             variant === 'rounded' ? 'rounded-l-xl' : 'rounded-l-[52px]',
             sizeStyles[currentSize]
           )}
@@ -612,7 +612,7 @@ export function ComboDropdown({
           onClick={() => !disabled && prefixValue && setMainOpen(!mainOpen)}
           disabled={disabled || !prefixValue}
           className={cn(
-            'w-full px-4 bg-background-elevated border border-border-strong text-foreground text-left flex items-center justify-between disabled:opacity-50 disabled:cursor-not-allowed hover:bg-muted focus:outline-none focus:border-accent transition-colors',
+            'w-full px-4 bg-background-elevated border border-border-strong text-foreground text-left flex items-center justify-between disabled:opacity-50 disabled:cursor-not-allowed hover:bg-muted focus:outline-none focus-visible:border-accent transition-colors',
             variant === 'rounded' ? 'rounded-r-xl' : 'rounded-r-[52px]',
             sizeStyles[currentSize]
           )}
@@ -642,7 +642,7 @@ export function ComboDropdown({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={searchPlaceholder}
-                  className="w-full px-3 py-2 bg-background-subtle border border-border rounded-md text-foreground text-13 focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-2 bg-background-subtle border border-border rounded-md text-foreground text-13 focus:outline-none focus-visible:border-accent"
                 />
               </div>
             )}

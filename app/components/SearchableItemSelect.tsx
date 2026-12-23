@@ -314,8 +314,8 @@ export default function SearchableItemSelect({
             : inert
               ? 'text-foreground border-border-strong'
               : hasError
-                ? 'text-foreground cursor-pointer border-destructive border-2 focus:border-destructive'
-                : 'text-foreground focus:border-accent cursor-pointer border-border-strong'
+                ? 'text-foreground cursor-pointer border-destructive border-2 focus-visible:border-destructive'
+                : 'text-foreground focus-visible:border-accent cursor-pointer border-border-strong'
         }`}
       >
         <span className="truncate flex items-center gap-2 min-w-0">

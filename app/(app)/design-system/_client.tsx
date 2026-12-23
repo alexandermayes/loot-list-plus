@@ -865,7 +865,7 @@ export default function DesignSystemPage() {
               {/* Focus Ring */}
               <div className="space-y-2">
                 <p className="text-xs text-muted-foreground">
-                  Every focusable primitive draws a visible ring from <code className="text-accent">--ring</code> (<code className="text-accent">focus-visible:ring-2 ring-ring ring-offset-2 ring-offset-background</code>). Tab through the controls on this page to see it.
+                  Every focusable primitive draws a visible ring from <code className="text-accent">--ring</code> (<code className="text-accent">focus-visible:ring-2 ring-ring ring-offset-2 ring-offset-background</code>). It shows for keyboard users only: press Tab to see it, click and it stays off.
                 </p>
                 <p className="text-xs text-muted-foreground">
                   In light mode the ring clears 3:1 contrast against the card surface but falls short against the page and modal surfaces (2.913 and 2.726 respectively); dark mode clears 3:1 against all three. Tracked for a future <code className="text-accent">--ring</code> value fix, not yet applied.

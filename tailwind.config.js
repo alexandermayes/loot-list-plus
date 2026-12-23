@@ -1,3 +1,18 @@
+const plugin = require("tailwindcss/plugin")
+
+// The focus ring is for keyboard users only. Browsers match :focus-visible on
+// every clicked text field and select, so the variant also checks that a
+// pointer was not used last (lib/input-modality.ts sets the attribute).
+// :where() keeps the specificity the same as Tailwind's own variant.
+const NOT_POINTER = ':where(html:not([data-input-modality="pointer"]))'
+
+const keyboardFocus = plugin(({ addVariant }) => {
+  // Replaces Tailwind's built-in focus-visible, so every use of it follows the rule.
+  addVariant("focus-visible", `${NOT_POINTER} &:focus-visible`)
+  // For a wrapper that draws the focus state of the field inside it.
+  addVariant("focus-visible-within", `${NOT_POINTER} &:focus-within`)
+})
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: ["class"],
@@ -357,5 +372,5 @@ module.exports = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [require("tailwindcss-animate"), keyboardFocus],
 }
