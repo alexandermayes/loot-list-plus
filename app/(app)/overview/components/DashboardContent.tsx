@@ -44,7 +44,7 @@ import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useResubmitCount } from '@/app/hooks/useResubmitCount'
 import ItemLink from '@/app/components/ItemLink'
-import { computeScore, computeAttendance, computeBestTeamAttendance, filterByRaidDay, resolveOwnedEvents, getRoleModifierWithLabel, calculateBadLuckBonus, resolveAttendanceWindow, splitRaidsForTeam, type ItemPriority, type AttendanceResult, type RaiderTeamSchedule, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
+import { computeScore, computeAttendance, computeBestTeamAttendance, guildToday, filterByRaidDay, resolveOwnedEvents, getRoleModifierWithLabel, calculateBadLuckBonus, resolveAttendanceWindow, splitRaidsForTeam, type ItemPriority, type AttendanceResult, type RaiderTeamSchedule, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
 import type { RaidEvent } from '@/domain/types'
 import { calculateDonationsBatch } from '@/lib/donations/batch'
 import { getSpecRoles, getRoleDisplayName, type Role } from '@/domain/loot/spec-role-mapping'
@@ -982,7 +982,9 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
       const maxRollingWeeks = 52
       const eagerPeriodStart = new Date()
       eagerPeriodStart.setDate(eagerPeriodStart.getDate() - (maxRollingWeeks * 7))
-      const todayStr = toDateString(new Date())
+      // This browser's date bounds the read. The scored window ends at least a
+      // day before the guild's date, which is at most a day ahead of it.
+      const readUpTo = toDateString(new Date())
 
       // Fetch team events + unassigned events for denominator.
       // Fill-in credit is handled separately via all guild events.
@@ -995,7 +997,7 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
             .eq('guild_id', activeGuild.id)
             .eq('is_skipped', false)
             .gte('raid_date', toDateString(eagerPeriodStart))
-            .lte('raid_date', todayStr)
+            .lte('raid_date', readUpTo)
             .or(`raid_team_id.eq.${activeTeam.id},raid_team_id.is.null`)
         : supabase
             .from('raid_events')
@@ -1003,7 +1005,7 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
             .eq('guild_id', activeGuild.id)
             .eq('is_skipped', false)
             .gte('raid_date', toDateString(eagerPeriodStart))
-            .lte('raid_date', todayStr)
+            .lte('raid_date', readUpTo)
 
       // A guild that leaves Premium keeps its raiders' teams. Overview shows no
       // team then, but Loot Rankings and Attendance still score by it.
@@ -1038,6 +1040,8 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
         : []
       const raiderTeamId = activeTeam?.id ?? (severalTeams.length > 0 ? null : keptTeamIds[0] ?? null)
       const raiderTeam = activeTeam ?? guildTeams.find(team => team.id === raiderTeamId)
+      // The guild's date, as the bot and the addon read it, not this browser's.
+      const todayStr = guildToday((expansionDataResult.data as { timezone?: string | null } | null)?.timezone)
 
       // Try to get guild settings and attendance (may not be set up yet)
       try {

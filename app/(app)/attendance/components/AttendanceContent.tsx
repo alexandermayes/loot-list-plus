@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { AttendanceContentSkeleton } from '@/components/ui/skeletons'
 import { ErrorState } from '@/components/ui/error-state'
 import { Heading } from '@/components/ui/typography'
-import { computeAttendance, computeBestTeamAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart } from '@/domain/scoring'
+import { computeAttendance, computeBestTeamAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart, guildToday } from '@/domain/scoring'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getWclReportUrl } from '@/lib/warcraftlogs'
@@ -209,7 +209,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
   const mostRecentTrackedWeek = useMemo(() => {
     // Use expansion's first raid day, fallback to guild settings
     const firstRaidDay = expansionRaidSchedule?.first_raid_day ?? guildSettings?.first_raid_day ?? 0
-    const today = new Date()
+    const today = parseDate(guildToday(expansionRaidSchedule?.timezone))
     const currentDay = today.getDay()
     const daysToSubtract = (currentDay - firstRaidDay + 7) % 7
     const currentWeekStartDate = new Date(today)
@@ -249,8 +249,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
     // Generate 1 upcoming week of placeholder raid dates
     if (configuredRaidDays.length > 0) {
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
+      const today = parseDate(guildToday(expansionRaidSchedule?.timezone))
       const tomorrow = new Date(today)
       tomorrow.setDate(tomorrow.getDate() + 1)
 
@@ -330,7 +329,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     if (Object.keys(grouped).length === 0) return []
 
     // Sort weeks descending (most recent first) and raids within each week ascending
-    const todayStr = toDateString(new Date())
+    const todayStr = guildToday(expansionRaidSchedule?.timezone)
     // Match the engine's window so the dashboard counts and dim/bright shading
     // line up with what computeAttendance actually scores (GH #80). Previously
     // the UI used a naive `today - rollingWeeks*7` start that shifted the
@@ -517,8 +516,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // Use expansion's first raid day, fallback to guild settings, then default to 0
         const firstRaidDay = expansionRaidDays?.first_raid_day ?? settingsData?.first_raid_day ?? 0
 
-        // Calculate the start of the current week
-        const today = new Date()
+        // Calculate the start of the current week. Today is the guild's date,
+        // as the bot and the addon read it, not this browser's.
+        const todayStr = guildToday(expansionRaidDays?.timezone)
+        const today = parseDate(todayStr)
         const currentDay = today.getDay()
         const daysToSubtract = (currentDay - firstRaidDay + 7) % 7
         const currentWeekStartDate = new Date(today)
@@ -712,8 +713,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // events that actually hold attendance, so we never warn about a raid that
         // genuinely counts (team overrides, a team's old nights) or about empty
         // off-schedule auto-events nobody recorded.
-        const winStart = getAttendanceWindowStart(undefined, weeks, settingsData?.week_reset_day)
-        const winEnd = getAttendanceWindowEnd(undefined, settingsData?.week_reset_day)
+        const winStart = getAttendanceWindowStart(todayStr, weeks, settingsData?.week_reset_day)
+        const winEnd = getAttendanceWindowEnd(todayStr, settingsData?.week_reset_day)
         const trackedInWindow = deduplicatedRaidEvents.filter(e =>
           e.raid_date >= winStart && e.raid_date <= winEnd && raidIdsWithAttendance.has(e.id) && !isOnSchedule(e)
         )
@@ -730,7 +731,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         // Load guild-wide attendance data (includes score for all characters)
         // Pass filteredRaidEvents (schedule-filtered) so computeAttendance matches the overview
-        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, guildTeams, raidDays as number[], oldNightRaidIds, raidStartDate, weeks, isStale)
+        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, guildTeams, raidDays as number[], oldNightRaidIds, raidStartDate, weeks, todayStr, isStale)
       } catch (error) {
         if (isStale()) return
         console.error('Failed to load attendance data:', error)
@@ -748,7 +749,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     return () => { stale = true }
   }, [user, activeTeamId, teamsLoading, teamsFailed, reloadKey])
 
-  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId: string, guildRaidDays: RaidDaySettings, guildTeams: TeamSchedule[], raidDays: number[], oldNightRaidIds: ReadonlyMap<string, ReadonlySet<string>>, raidStartDate: string | null, rollingWeeks: number, isStale: () => boolean) => {
+  const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId: string, guildRaidDays: RaidDaySettings, guildTeams: TeamSchedule[], raidDays: number[], oldNightRaidIds: ReadonlyMap<string, ReadonlySet<string>>, raidStartDate: string | null, rollingWeeks: number, todayStr: string, isStale: () => boolean) => {
       const raidEventIds = raidEvents.map(r => r.id)
       const raidDaysPerWeek = raidDays.length || settings?.raid_days_per_week || 2
       // The engine must score the same rolling window this page fetched with.
@@ -942,7 +943,6 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
       // Calculate attendance score for each raider using the engine
       const newMemberMode = (settings?.new_member_mode || 'raw') as 'raw' | 'fair' | 'minimum_gate'
-      const todayStr = toDateString(new Date())
 
       // One raider's score, and the raids they are expected at. In All teams, a
       // raider on several teams has their best team's score.
@@ -1068,7 +1068,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     trackClientEvent('attendance_tab_changed', { tab_name: column })
   }
 
-  const todayStr = toDateString(new Date())
+  const todayStr = guildToday(expansionRaidSchedule?.timezone)
   const bestTeam = teams.find(t => t.id === bestTeamId)
 
   return (

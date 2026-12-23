@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { verifyPermission } from '@/utils/server-roles'
-import { computeAttendance, computeBestTeamAttendance } from '@/domain/scoring'
+import { computeAttendance, computeBestTeamAttendance, guildToday } from '@/domain/scoring'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
 import { countBusiestTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
@@ -112,11 +112,11 @@ export async function GET(request: NextRequest) {
       .eq('id', guildId)
       .single()
 
-    let expansionRaidDays: RaidScheduleRow & { raid_start_date?: string | null } | null = null
+    let expansionRaidDays: RaidScheduleRow & { raid_start_date?: string | null; timezone?: string | null } | null = null
     if (guild?.active_expansion_id) {
       const { data: exp } = await serviceSupabase
         .from('expansions')
-        .select('first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_days_per_week, raid_start_date')
+        .select('first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_days_per_week, raid_start_date, timezone')
         .eq('id', guild.active_expansion_id)
         .single()
       expansionRaidDays = exp
@@ -126,7 +126,8 @@ export async function GET(request: NextRequest) {
     const weeks = settings?.rolling_attendance_weeks || 4
     const raidDaysSource = expansionRaidDays || settings
     const firstRaidDay = raidDaysSource?.first_raid_day ?? 0
-    const today = new Date()
+    // The guild's date, as the website and the bot score it, not this server's.
+    const today = parseDate(guildToday(expansionRaidDays?.timezone))
     const currentDay = today.getDay()
     const daysToSubtract = (currentDay - firstRaidDay + 7) % 7
     const windowStart = new Date(today)

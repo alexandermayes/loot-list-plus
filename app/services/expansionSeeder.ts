@@ -195,6 +195,8 @@ async function rollbackSyncedExpansion(
  * @param expansionName - The expansion to seed (e.g., "Classic", "The Burning Crusade")
  * @param setAsCurrent - Whether to set this expansion as the guild's current expansion (default: true)
  * @param useServiceRole - Whether to use direct inserts (for service role client) instead of RPC
+ * @param timeZone - The guild's time zone, which decides when its weeks change. Null keeps the
+ *   column default (America/New_York). Direct inserts only: the RPC takes no zone.
  * @returns The created expansion ID or an error message
  */
 export async function seedExpansionForGuild(
@@ -202,7 +204,8 @@ export async function seedExpansionForGuild(
   guildId: string,
   expansionName: string,
   setAsCurrent: boolean = true,
-  useServiceRole: boolean = false
+  useServiceRole: boolean = false,
+  timeZone: string | null = null
 ): Promise<{ expansionId: string; error?: string }> {
   const expansionData = getExpansionDefinition(expansionName)
 
@@ -234,7 +237,8 @@ export async function seedExpansionForGuild(
         .insert({
           guild_id: guildId,
           name: expansionData.displayName,
-          current_phase: 1
+          current_phase: 1,
+          ...(timeZone ? { timezone: timeZone } : {})
         })
         .select()
         .single()

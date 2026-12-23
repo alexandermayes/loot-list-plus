@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import MasterSheetContent from '../MasterSheetContent'
@@ -59,8 +59,9 @@ vi.mock('@/app/components/ItemLink', () => ({ default: ({ name }: { name: string
 vi.mock('next/dynamic', () => {
   const Summary = ({ items, loading }: { items: { item_name: string }[]; loading: boolean }) =>
     loading ? null : <div>{items.length === 0 ? 'No ranked items' : items.map(i => i.item_name).join(', ')}</div>
-  const AwardDialog = ({ onAwardComplete, awardRaid }: { onAwardComplete: () => void; awardRaid: { id: string; guessed: boolean } | null }) =>
-    <button onClick={onAwardComplete} data-raid={awardRaid ? `${awardRaid.id}${awardRaid.guessed ? ' (guessed)' : ''}` : 'none'}>Record award</button>
+  const AwardDialog = ({ onAwardComplete, awardRaid, asOfDate }: {
+    onAwardComplete: () => void; awardRaid: { id: string; guessed: boolean } | null; asOfDate?: string
+  }) => <button onClick={onAwardComplete} data-raid={awardRaid ? `${awardRaid.id}${awardRaid.guessed ? ' (guessed)' : ''}` : 'none'} data-scored-on={asOfDate}>Record award</button>
   const Nothing = () => null
   return {
     default: (loader: () => Promise<unknown>) => {
@@ -423,6 +424,46 @@ describe('MasterSheetContent: failed is not empty (MS-17)', () => {
     if (source) expect(state.notify).toHaveBeenCalledWith('error', "Couldn't export data. Try again.")
     else expect(state.notify).toHaveBeenCalledWith('success', expect.stringContaining('Copied'))
     expect(writeText).toHaveBeenCalledTimes(source ? 0 : 1)
+  })
+})
+
+describe("MasterSheetContent: the guild's date", () => {
+  const runZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const clock = (now: string, zone: string) => {
+    process.env.TZ = zone
+    // Only Date is faked so Testing Library timers stay real.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(now))
+  }
+  afterEach(() => {
+    vi.useRealTimers()
+    // Assigned, not deleted: on Windows, Node keeps a deleted zone.
+    process.env.TZ = runZone
+  })
+
+  it("saves a Monday night award to Monday's raid when New York is already on Tuesday", async () => {
+    // 21:30 in a Pacific guild still on the New York default, with Tuesday's raid already created.
+    clock('2026-12-22T05:30:00Z', 'America/Los_Angeles')
+    state.raids = [['raid-tue', '2026-12-22'], ['raid-mon', '2026-12-21'], ['raid-old', '2026-12-15']]
+      .map(([id, raid_date]) => ({ id, raid_date, is_bonus: false, raid_team_id: null }))
+    render(<MasterSheetContent />)
+    await screen.findAllByText('Aldra')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Record award' })).toHaveAttribute('data-raid', 'raid-mon (guessed)'))
+  })
+
+  it('gives the reason for a bonus the score counts, to an officer already on the next day', async () => {
+    // 21:00 on Monday in New York; Tuesday in Paris. The bonus ends on Monday.
+    clock('2026-12-22T02:00:00Z', 'Europe/Paris')
+    state.expansion = { timezone: 'America/New_York' }
+    state.settings = {
+      single_raider_overall_bonus: true,
+      single_raider_modifiers: { 'char-1': [{ amount: 5, expires_at: '2026-12-21', label: 'Full enchants' }] },
+    }
+    const { container } = render(<MasterSheetContent />)
+    await waitFor(() => expect(container.querySelector('table')).toHaveTextContent('55.00'))
+    fireEvent.mouseEnter(within(container.querySelector('table')!).getByText('Aldra').parentElement!)
+    expect(await screen.findByText('Full enchants: +5 until Dec 21')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Record award' })).toHaveAttribute('data-scored-on', '2026-12-21')
   })
 })
 

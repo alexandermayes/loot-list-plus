@@ -3,8 +3,7 @@ import { authenticateAddonRequest, authorizeAddonGuild } from '@/lib/addon/sync-
 import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-role'
 import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { trackApiError } from '@/utils/analytics/server'
-import { getAttendanceWindowEnd, resolveActiveRaiderModifiers } from '@/domain/scoring'
-import { toDateString } from '@/utils/date'
+import { getAttendanceWindowEnd, guildToday, resolveActiveRaiderModifiers } from '@/domain/scoring'
 import { withFactionVariants } from '@/domain/loot/faction-item-aliases'
 import { buildMemberRankedItems, fetchReceivedCounts, inExportExpansion } from '@/lib/addon/member-ranked-items'
 import { isNeedRow } from '@/domain/loot/item-identity'
@@ -100,7 +99,7 @@ export async function GET(request: NextRequest) {
     ] = await Promise.all([
       supabase.from('guild_settings').select('*').eq('guild_id', guildId).maybeSingle(),
       activeExpansionId
-        ? supabase.from('expansions').select('id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day').eq('id', activeExpansionId).maybeSingle()
+        ? supabase.from('expansions').select('id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, timezone').eq('id', activeExpansionId).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       activeExpansionId
         ? supabase.from('raid_tiers').select('id, name, phase').eq('expansion_id', activeExpansionId).order('phase')
@@ -115,6 +114,10 @@ export async function GET(request: NextRequest) {
     const settingsRow = readOrThrow('guild_settings', settingsResult)
     const settings = settingsRow ? withoutLootStyle(settingsRow) : null
     const expansion = readOrThrow('expansions', expansionResult)
+    // The guild's date, as the website reads it: the active expansion's time
+    // zone, not this server's UTC clock, where a US Monday evening is already
+    // the Tuesday reset. It dates both the attendance window and the bonuses.
+    const today = guildToday(expansion?.timezone)
     const raidTiers = readRowsOrThrow('raid_tiers', raidTiersResult)
     const memberships = readRowsOrThrow('character_guild_memberships', membershipsResult)
     // Owner decision 7: a failed received-count read is a 500 like every other
@@ -182,7 +185,7 @@ export async function GET(request: NextRequest) {
       // on the web side; the addon consumes a pre-summarized payload, so the
       // filter has to happen here before we count and emit records.
       supabase.from('raid_events').select('id, raid_date, raid_team_id, is_bonus').eq('guild_id', guildId).eq('is_skipped', false)
-        .lte('raid_date', getAttendanceWindowEnd(toDateString(new Date()), settings?.week_reset_day))
+        .lte('raid_date', getAttendanceWindowEnd(today, settings?.week_reset_day))
         .order('raid_date', { ascending: false }).limit(settings?.rolling_attendance_weeks ? settings.rolling_attendance_weeks * 7 : 28),
     ])
 
@@ -346,7 +349,7 @@ export async function GET(request: NextRequest) {
           single_raider_modifiers: resolveActiveRaiderModifiers(
             // Json column: narrowed at the mapping point, value unchanged.
             settings.single_raider_modifiers as Parameters<typeof resolveActiveRaiderModifiers>[0],
-            toDateString(new Date()),
+            today,
           ),
         }
       : {}

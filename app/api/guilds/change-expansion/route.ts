@@ -9,6 +9,7 @@ import {
   gameMismatchError,
 } from '@/app/services/expansionSeeder'
 import { getGuildGame } from '@/domain/expansion/game'
+import { guildRaidTimeZone } from '@/lib/addon/raid-night'
 import { verifyPermission } from '@/utils/server-roles'
 
 /**
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
     // switching or deleting anything.
     const { data: guildRow, error: guildError } = await serviceSupabase
       .from('guilds')
-      .select('game')
+      .select('game, active_expansion_id')
       .eq('id', guild_id)
       .single()
 
@@ -115,7 +116,9 @@ export async function POST(request: NextRequest) {
         guild_id,
         expansion,
         false, // setAsCurrent: switched below, only after seeding succeeds
-        true // useServiceRole: direct inserts; the RPC path needs a signed-in officer session
+        true, // useServiceRole: direct inserts; the RPC path needs a signed-in officer session
+        // The guild keeps the time zone it already raids in.
+        guildRow.active_expansion_id ? await guildRaidTimeZone(serviceSupabase, guild_id) : null
       )
 
       if (seedError || !seededId) {
