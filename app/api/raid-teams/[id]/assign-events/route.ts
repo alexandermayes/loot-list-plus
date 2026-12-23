@@ -4,7 +4,6 @@ import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { verifyPermission } from '@/utils/server-roles'
 import { requirePro } from '@/utils/feature-gate'
 import { logAudit } from '@/utils/audit/log'
-import { revalidateGuildRaidEvents } from '@/lib/cache/dashboard-attendance'
 
 const MOVE_FAILED = "Couldn't move the events. Try again."
 
@@ -84,7 +83,6 @@ export async function POST(
     const { moved, kept_dates: keptDates } = data as { moved: number; kept_dates: string[] }
 
     if (moved > 0) {
-      revalidateGuildRaidEvents(team.guild_id)
       await logAudit({
         supabase: serviceSupabase,
         guildId: team.guild_id,

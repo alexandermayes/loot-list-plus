@@ -7,7 +7,6 @@ import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { verifyPermission } from '@/utils/server-roles'
 import { logAudit } from '@/utils/audit/log'
-import { revalidateCharacterAttendance } from '@/lib/cache/dashboard-attendance'
 import { recomputeBlpForEvents, recomputeBlpForItems } from '@/utils/blp/recompute'
 import { linkUnlinkedAddonAwards } from '@/utils/raid-events/link-unlinked-awards'
 import { trackApiError } from '@/utils/analytics/server'
@@ -22,7 +21,6 @@ vi.mock('@/utils/server-roles', () => ({
 vi.mock('@/utils/audit/log', () => ({ logAudit: vi.fn() }))
 vi.mock('@/utils/analytics/server', () => ({ trackEvent: vi.fn(), trackApiError: vi.fn() }))
 vi.mock('@/utils/analytics/funnel', () => ({ evaluateGuildFunnel: vi.fn() }))
-vi.mock('@/lib/cache/dashboard-attendance', () => ({ revalidateCharacterAttendance: vi.fn() }))
 vi.mock('@/utils/blp/recompute', () => ({ recomputeBlpForEvents: vi.fn(async () => {}), recomputeBlpForItems: vi.fn(async () => {}) }))
 vi.mock('@/utils/raid-events/link-unlinked-awards', () => ({
   linkUnlinkedAddonAwards: vi.fn(async () => ({ linked: [], itemIds: [], skipped: [] })),
@@ -351,7 +349,6 @@ describe('attendance bulk route', () => {
       expect(memberLookupIndex).toBeLessThan(routingIndex)
 
       expect(recomputeBlpForEvents).toHaveBeenCalledWith(expect.anything(), GUILD_A, [EA])
-      expect(revalidateCharacterAttendance).toHaveBeenCalledWith(CA1)
     })
 
     it("P-2: refuses another guild's raid event with C-1 and makes no write", async () => {
