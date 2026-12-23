@@ -249,7 +249,7 @@ Rank items from **50 (highest priority) to 1 (lowest priority)**. Each rank has 
 2. Select the phase you want to submit for
 3. Browse items organized into bracket sections
 4. Use the item dropdowns to place items into rank slots
-5. Click **Submit for Review** when you're done
+5. Click **Submit for Review** when you're done. You can add a note that tells officers what you changed and why
 
 Your list auto-saves as a draft while you work.
 
@@ -556,6 +556,7 @@ A Loot List doesn't count on the Master Sheet until an officer approves it.
 
 ## What to check
 
+- **The raider's note** - If they left one, it's at the top of the list. Only officers can see it
 - **Rankings make sense for the class/spec** - A holy priest ranking a melee weapon is suspicious
 - **Item classifications respected** - Reserved items should be high-priority picks
 - **Reasonable spread** - Are they ranking enough items or only going for one thing?

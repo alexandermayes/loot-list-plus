@@ -1045,6 +1045,12 @@ export const SQL_FUNCTION_READERS: readonly SqlFunctionReader[] = [
     note: 'moves loot_history and blp_credits rows to another raid event by id when a raid team is deleted; need awards move like item awards',
   },
   {
+    name: 'move_raids_to_team',
+    dispositions: ['agnostic'],
+    definedIn: '20261222150000',
+    note: 'only checks whether a raid event has any loot_history row before replacing a blank one; a need award counts like an item award',
+  },
+  {
     name: 'recompute_blp_for_event',
     dispositions: ['ok'],
     definedIn: '20260609000001',

@@ -134,6 +134,11 @@ interface BisImportResult {
 export interface SaveSubmissionOptions {
   /** The list to save instead of the editor state; becomes the new state on success. */
   rankings?: Record<string, string>
+  /**
+   * The raider's note to officers, sent only with a submit. It belongs to that
+   * one submission: leaving it out removes the note sent last time.
+   */
+  note?: string
   /** Replaces the success notification text. */
   successMessage?: string
   /**
@@ -1251,7 +1256,10 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         const response = await fetch('/api/loot-submissions/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ submission_id: submissionId })
+          body: JSON.stringify({
+            submission_id: submissionId,
+            submission_note: options?.note?.trim() || undefined,
+          })
         })
 
         if (!response.ok) {
