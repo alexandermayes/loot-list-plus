@@ -38,7 +38,10 @@ const state = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
 }))
 
-vi.mock('@/app/contexts/GuildContext', () => {
+vi.mock('@/app/contexts/GuildContext', async () => {
+  const { toDateString } = await import('@/utils/date')
+  const start = new Date()
+  start.setDate(start.getDate() - 14)
   const value = {
     user: { id: 'user-a' },
     isOfficer: true,
@@ -49,7 +52,8 @@ vi.mock('@/app/contexts/GuildContext', () => {
     activeCharacter: { id: 'char-a', name: 'Aldra', class: null },
     currentExpansion: {
       expansion_id: 'exp-1', expansion_name: 'Classic', raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4,
-      raid_start_date: new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10),
+      // The local day, as the pages read it. A UTC day is already tomorrow on a US evening.
+      raid_start_date: toDateString(start),
     },
     loading: false,
     hasPermission: () => true,
@@ -122,6 +126,12 @@ vi.mock('@/utils/analytics/server', () => ({ trackEvent: vi.fn(), trackApiError:
 
 const WEDNESDAY = 3
 const today = toDateString(new Date())
+/** The local day this many days before today. Steps whole days, so a daylight-saving change never moves it. */
+const localDaysAgo = (days: number) => {
+  const date = new Date()
+  date.setDate(date.getDate() - days)
+  return toDateString(date)
+}
 const mage = { name: 'Mage', color_hex: '#3FC7EB' }
 const list = (id: string, name: string) => ({
   id: `list-${id}`, status: 'pending', resubmission_count: 0, submitted_at: '2026-12-01T00:00:00Z', review_notes: null,
@@ -331,7 +341,7 @@ describe.each([
 describe('the weeks Attendance says it counts', () => {
   // In 4 weeks but not in 2, and in 8 weeks but not in 4, on any day of the week.
   const raids = [24, 42].map(days => ({
-    id: `event-${days}`, raid_date: toDateString(new Date(Date.now() - days * 86_400_000)), is_skipped: false, is_bonus: true, raid_team_id: null,
+    id: `event-${days}`, raid_date: localDaysAgo(days), is_skipped: false, is_bonus: true, raid_team_id: null,
   }))
   beforeEach(() => { tables.raid_events = raids })
 
@@ -402,7 +412,7 @@ describe('the first raid day Attendance creates and loads for an expansion', () 
 })
 
 describe('a raider on no team, who backs up both teams', () => {
-  const daysAgo = (days: number) => toDateString(new Date(Date.now() - days * 86_400_000))
+  const daysAgo = localDaysAgo
   // Always inside the 4 weeks that count, on any day of the week. The teams share the first two nights.
   const raid = (team: string, days: number) => ({ id: `${team}-${days}`, raid_date: daysAgo(days), is_skipped: false, is_bonus: true, raid_team_id: team })
   const raids = [raid('red', 26), raid('blue', 26), raid('red', 20), raid('blue', 20), raid('red', 14), raid('red', 8)]
