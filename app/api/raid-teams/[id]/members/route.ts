@@ -83,7 +83,8 @@ export async function GET(
       .order('joined_at', { ascending: true })
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error loading members for GET /api/raid-teams/[id]/members:', error)
+      return NextResponse.json({ error: "Couldn't load the team's members. Try again." }, { status: 500 })
     }
 
     return NextResponse.json({ members: members || [] })
@@ -171,7 +172,8 @@ export async function POST(
       .select('id, character_id')
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error adding members for POST /api/raid-teams/[id]/members:', error)
+      return NextResponse.json({ error: `Couldn't add members to ${team.name}. Try again.` }, { status: 500 })
     }
 
     await logAudit({
@@ -244,7 +246,8 @@ export async function DELETE(
       .in('character_id', character_ids)
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error removing members for DELETE /api/raid-teams/[id]/members:', error)
+      return NextResponse.json({ error: `Couldn't remove members from ${team.name}. Try again.` }, { status: 500 })
     }
 
     await logAudit({

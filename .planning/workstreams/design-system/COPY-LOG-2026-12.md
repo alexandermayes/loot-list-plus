@@ -1970,3 +1970,8 @@ Before, each of these showed whatever the database said, for example: loot_histo
 - `app/api/raid-events/ensure/route.ts` (the page shows its own message, so this is only in the response)
   - Before: the database's own message
   - After: Couldn't load raid days. Try again.
+- `app/api/raid-teams/[id]/members/route.ts` (Raid Teams, Manage roster, and the team menu in Guild settings)
+  - Before: the database's own message
+  - After, adding people: Couldn't add members to {team}. Try again.
+  - After, removing people: Couldn't remove members from {team}. Try again.
+  - After, loading a team's members: Couldn't load the team's members. Try again. (the page shows its own message, so this is only in the response)
