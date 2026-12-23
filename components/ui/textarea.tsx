@@ -20,7 +20,7 @@ const textareaVariants = cva(
     "flex w-full bg-background-elevated border text-foreground transition-colors resize-none",
     "placeholder:text-muted-foreground",
     "hover:border-border-strong",
-    "focus:outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+    "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
     "disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-background",
   ],
   {

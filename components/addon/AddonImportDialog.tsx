@@ -92,7 +92,7 @@ export function AddonImportDialog({ open, onClose, onImportComplete }: AddonImpo
         {!results ? (
           <div className="space-y-4">
             <textarea
-              className="w-full h-40 p-3 bg-background-subtle border border-border rounded-md text-xs font-mono text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full h-40 p-3 bg-background-subtle border border-border rounded-md text-xs font-mono text-foreground resize-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Text from the addon"
               placeholder="Paste the text from the addon here"
               autoFocus
