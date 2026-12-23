@@ -661,6 +661,25 @@ describe('POST /api/loot-history/bulk award copies (FU-1 of #331, #293)', () => 
     expect(body.results[0]).toMatchObject({ success: true, raid_event_id: 'team-b-night' })
   })
 
+  it('GH #619: a guessed raid reaches routing as a guess, is never stored, and can end up as no raid', async () => {
+    const { client, calls } = makeClient(singleItemFixture())
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+    let guessed: unknown
+    vi.mocked(routeRecordsToTeamEvents).mockImplementation(async (_s, _g, records) => {
+      guessed = records[0].raid_event_guessed
+      records[0].raid_event_id = null
+      return records
+    })
+
+    const res = await POST(request({ guild_id: GUILD_ID, items: [linked({ raid_event_guessed: true })] }))
+    const body = await res.json()
+
+    expect(guessed).toBe(true)
+    expect(body.results[0]).toMatchObject({ success: true, raid_event_id: null })
+    expect(lootHistoryInserts(calls)[0].insertPayload).toMatchObject({ raid_event_id: null })
+    expect(lootHistoryInserts(calls)[0].insertPayload).not.toHaveProperty('raid_event_guessed')
+  })
+
   it('B2 two items with one item, raider and night insert copies 1 and 2, both successful', async () => {
     const { client, calls } = makeClient(singleItemFixture())
     vi.mocked(createServiceRoleClient).mockReturnValue(client as never)

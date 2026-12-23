@@ -51,10 +51,11 @@ function reply(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body }
 }
 
-type Attach = { status: number; body: unknown } | 'reject'
+type Answer = { status: number; body: unknown } | 'reject'
 
 interface Harness {
-  attach?: Attach
+  attach?: Answer
+  teamAdd?: Answer
   raidTeams?: Array<{ id: string; name: string; color_hex: string }>
 }
 
@@ -65,13 +66,14 @@ interface Recorded {
 }
 
 let requests: Recorded[] = []
+let permissions: string[] = []
 let showNotification: Mock<(type: string, message: string, duration?: number) => void>
 let refreshCharacters: Mock<() => Promise<void>>
 let onClose: Mock<() => void>
 let reload: Mock<() => void>
 const originalLocation = window.location
 
-/** Routes fetch by URL and method; the guild attach answer is per test. */
+/** Routes fetch by URL and method; the guild attach and raid team answers are per test. */
 function routeFetch(h: Harness) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -88,7 +90,11 @@ function routeFetch(h: Harness) {
       return reply(attach.status, attach.body)
     }
     if (url === '/api/user/active-character' && method === 'PUT') return reply(200, {})
-    if (url.startsWith('/api/raid-teams/') && method === 'POST') return reply(201, {})
+    if (url.startsWith('/api/raid-teams/') && method === 'POST') {
+      const teamAdd = h.teamAdd ?? { status: 200, body: { success: true, added: 1 } }
+      if (teamAdd === 'reject') throw new TypeError('Failed to fetch')
+      return reply(teamAdd.status, teamAdd.body)
+    }
     return reply(404, { error: 'unrouted in test' })
   })
 }
@@ -120,6 +126,7 @@ async function submit(options: { raidTeam?: string } = {}) {
 
 beforeEach(() => {
   requests = []
+  permissions = ['manage_roster']
   showNotification = vi.fn()
   refreshCharacters = vi.fn(async () => {})
   onClose = vi.fn()
@@ -130,6 +137,7 @@ beforeEach(() => {
     refreshCharacters,
     switchCharacter: vi.fn(),
     currentExpansion: null,
+    hasPermission: (permission: string) => permissions.includes(permission),
   } as never)
   vi.mocked(useNotification).mockReturnValue({ showNotification } as never)
   vi.mocked(hasFeature).mockReturnValue(false)
@@ -262,5 +270,48 @@ describe('CreateCharacterModal when the guild attach is refused or fails', () =>
 
     const [teamPost] = requestsTo('/api/raid-teams/team-1/members', 'POST')
     expect(teamPost.body).toEqual({ character_ids: [CHARACTER.id] })
+  })
+})
+
+describe('CreateCharacterModal raid team', () => {
+  const raidTeams = [{ id: 'team-1', name: 'Team One', color_hex: '#fff' }]
+
+  beforeEach(() => {
+    vi.mocked(hasFeature).mockReturnValue(true)
+  })
+
+  it('offers no raid team to someone who cannot manage the roster, and still creates the character', async () => {
+    permissions = []
+    renderModal({ raidTeams })
+
+    await submit()
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+
+    expect(screen.queryByText('Raid team')).not.toBeInTheDocument()
+    expect(requests.some(r => r.url.startsWith('/api/raid-teams'))).toBe(false)
+    expect(showNotification).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['is refused', { status: 403, body: { error: 'Officers only' } }],
+    ['fails on the server', { status: 500, body: { error: "Couldn't add members to Team One. Try again." } }],
+    ['never reaches the server', 'reject'],
+  ] as const)('says so and does not reload when the team add %s', async (_case, teamAdd) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderModal({ raidTeams, teamAdd })
+
+    await submit({ raidTeam: 'Team One' })
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+
+    // A reload would wipe the warning before anyone could read it.
+    expect(reload).not.toHaveBeenCalled()
+    expect(showNotification.mock.calls).toEqual([
+      ['warning', 'Character created, but not added to Team One. Add them on the Raid Teams page.', 10000],
+    ])
+    // The character is in the guild, so it still becomes the active one there.
+    const [put] = requestsTo('/api/user/active-character', 'PUT')
+    expect(put.body).toEqual({ character_id: CHARACTER.id, guild_id: GUILD.id })
+    expect(refreshCharacters).toHaveBeenCalledTimes(1)
+    expect(trackClientEvent).toHaveBeenCalledWith('character_created')
   })
 })

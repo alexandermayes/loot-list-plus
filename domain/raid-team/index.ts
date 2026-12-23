@@ -1,5 +1,6 @@
 export * from './types'
 export * from './settings'
+export * from './membership'
 export * from './schedule-history'
 export * from './old-nights'
 export * from './pick-schedule-source'

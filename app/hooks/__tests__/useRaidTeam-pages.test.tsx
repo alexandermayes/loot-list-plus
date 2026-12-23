@@ -128,9 +128,11 @@ const list = (id: string, name: string) => ({
   character_id: `char-${id}`, expansion_id: 'exp-1', phase: 1, character: { name, class: mage },
 })
 const settings = { guild_id: 'guild-1', raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4, rolling_attendance_weeks: 4 }
+// Yesterday here is never after the guild's today, which the pages read raids up to.
+const yesterday = toDateString(new Date(Date.now() - 86_400_000))
 const events = [
-  { id: 'event-red', raid_date: today, is_skipped: false, is_bonus: true, raid_team_id: 'red' },
-  { id: 'event-blue', raid_date: today, is_skipped: false, is_bonus: true, raid_team_id: 'blue' },
+  { id: 'event-red', raid_date: yesterday, is_skipped: false, is_bonus: true, raid_team_id: 'red' },
+  { id: 'event-blue', raid_date: yesterday, is_skipped: false, is_bonus: true, raid_team_id: 'blue' },
 ]
 const expansion = { id: 'exp-1', name: 'Classic', current_phase: 1, phase_groups: null, raid_start_date: null }
 const tables: Record<string, Row | Row[]> = {
@@ -164,6 +166,8 @@ vi.mock('@/utils/supabase/client', () => {
     for (const method of ['select', 'neq', 'gte', 'lte', 'lt', 'is', 'not', 'or', 'order', 'range', 'limit']) chain[method] = () => chain
     chain.single = chain.maybeSingle = () => { if (Array.isArray(rows)) rows = rows[0] ?? null; return chain }
     if (table === 'raid_events') chain.gte = (_column: string, value: unknown) => { state.raidsFrom.push(value); return chain }
+    // The addon leaves out the reset week in progress by this bound alone.
+    if (table === 'raid_events') chain.lte = (column: string, value: string) => { filter(row => !(column in row) || String(row[column]) <= value); return chain }
     chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
     // The one `or` that decides which raids are scored: one team's, and those with no team.
     if (table === 'raid_events') chain.or = (either: string) => {
@@ -615,14 +619,17 @@ describe('a raider on no team, who backs up both teams', () => {
       unmount()
       return points
     }
-    const scores = async (teams = ['red', 'blue']) => {
+    /** `zones` runs the routes on a server clock in one zone and the pages on a browser clock in another. */
+    const scores = async (teams = ['red', 'blue'], zones?: { server: string; browser: string }) => {
       vi.stubEnv('BOT_API_KEY', 'key')
       vi.spyOn(console, 'log').mockImplementation(() => {})
       const pro = state.tier === 'pro'
+      if (zones) process.env.TZ = zones.server
       const bot = pro && await (await getBotScore(request('/api/bot/score?discord_guild_id=discord-1&character_name=Aldra', 'Bot key'))).json()
       const guildData = await (await getAddonGuildData(request('/api/addon/guild-data?guild_id=guild-1'))).json()
       const { exportString } = await (await getAddonExport(request('/api/addon/export-string?guild_id=guild-1'))).json()
       const exported = JSON.parse(inflateRawSync(Buffer.from(exportString.replace('LLP1:1:', ''), 'base64')).toString())
+      if (zones) process.env.TZ = zones.browser
       const all: Record<string, number> = {
         overview: await readPage(DashboardContent, /Standing [\d.]+: attendance ([\d.]+) of 20/),
         ...Object.fromEntries(await (pro ? ['', ...teams] : [null]).reduce<Promise<[string, number][]>>(async (read, team) => [
@@ -650,6 +657,56 @@ describe('a raider on no team, who backs up both teams', () => {
       expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
     }, 60_000)
 
+    // The servers keep UTC, so a Monday evening in the US is already Tuesday,
+    // the reset day, there. Every place must still count the guild's weeks.
+    describe("on the evening before the guild's reset", () => {
+      const runZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+      afterEach(() => {
+        vi.useRealTimers()
+        // Assigned, not deleted: on Windows, Node keeps a deleted zone.
+        process.env.TZ = runZone
+      })
+
+      // Red raids Tuesday and Thursday. Aldra, on no team, missed the week of 17 November and made every Red raid after it.
+      const NIGHTS = [
+        '2026-11-17', '2026-11-19', '2026-11-24', '2026-11-26', '2026-12-01',
+        '2026-12-03', '2026-12-08', '2026-12-10', '2026-12-15', '2026-12-17',
+      ]
+      const pacificGuild = () => {
+        set([], 2)
+        const redTueThu = { raid_days_per_week: 2, first_raid_day: 2, second_raid_day: 4 }
+        state.redDays = redTueThu
+        state.blueDays = { raid_days_per_week: 2, first_raid_day: 3, second_raid_day: 6 }
+        tables.expansions = {
+          ...expansion, raid_days_per_week: 4, first_raid_day: 2, second_raid_day: 4, third_raid_day: 3, fourth_raid_day: 6,
+          timezone: 'America/Los_Angeles',
+        }
+        const raids = NIGHTS.map(date => ({
+          id: `red-${date}`, guild_id: 'guild-1', raid_date: date, is_skipped: false, is_bonus: false, raid_team_id: 'red',
+        }))
+        tables.raid_events = raids
+        tables.attendance_records = raids.slice(2).map(raid => mark('a', raid.id, { status: 'attended' }))
+        tables.raid_team_members = [
+          { guild_id: 'guild-1', character_id: 'char-b', raid_team_id: 'blue', raid_teams: { raid_days_override: state.blueDays } },
+          { guild_id: 'guild-1', character_id: 'char-c', raid_team_id: 'red', raid_teams: { raid_days_override: redTueThu } },
+        ]
+      }
+
+      it.each([
+        // The week of 15 December is not over yet in Los Angeles: 3 weeks of 2 raids.
+        ['at 20:00 on Monday in Los Angeles, with the server on UTC', '2026-12-22T04:00:00Z', 'UTC', 'America/Los_Angeles', 6],
+        ['at 23:30 on Monday in New York, for a raider there', '2026-12-22T04:30:00Z', 'UTC', 'America/New_York', 6],
+        ['at 20:00 on Monday in Los Angeles, for a raider in Auckland', '2026-12-22T04:00:00Z', 'UTC', 'Pacific/Auckland', 6],
+        // Midnight in Los Angeles: that week counts, and the one of 17 November drops out.
+        ['at 00:30 on Tuesday in Los Angeles', '2026-12-22T08:30:00Z', 'UTC', 'America/Los_Angeles', 8],
+      ])('gives the same points everywhere %s', async (_when, now, server, browser, points) => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+        pacificGuild()
+        const all = await scores(['red', 'blue'], { server, browser })
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+      }, 60_000)
+    })
+
     it('gives the same points everywhere in a Free guild that kept its teams', async () => {
       state.tier = 'free'
       set([0, 2], 2)
@@ -663,6 +720,92 @@ describe('a raider on no team, who backs up both teams', () => {
       const all = await scores()
       expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 12])))
     }, 60_000)
+
+    // GH #619. Aldra is on Red and on Blue.
+    describe('and Aldra is on both teams', () => {
+      const setBoth = (made: number[], minimum: number | null, over: Row = {}, blueDays: RaidDaysOverride = blueNights) => {
+        set(made, minimum, over)
+        state.blueDays = blueDays
+        tables.raid_team_members = [
+          ...(tables.raid_team_members as Row[]),
+          { guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'red', raid_teams: { id: 'red', name: 'Red', sort_order: 0, raid_days_override: redNights } },
+          { guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'blue', raid_teams: { id: 'blue', name: 'Blue', sort_order: 1, raid_days_override: blueDays } },
+        ]
+      }
+      const scoresOnBoth = async (): Promise<Record<string, number>> => ({
+        ...await scores(),
+        ...(state.tier === 'pro' && {
+          'attendance red': await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'red'),
+          'attendance blue': await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'blue'),
+        }),
+      })
+
+      it.each([
+        ['one raid with each team', [0, 4], null, 'points-per-raid', 8],
+        ['only Red raids', [0, 2], null, 'points-per-raid', 8],
+        ['more raids than either team holds', [0, 2, 4], null, 'points-per-raid', 8],
+        ['one raid a week', [4], null, 'points-per-raid', 4],
+        ['one raid a week, when one is enough', [4], 1, 'points-per-raid', 8],
+        ['one raid with each team', [0, 4], null, 'linear', 20],
+        ['one raid a week', [4], null, 'linear', 10],
+        ['one raid with each team, when one is enough', [0, 4], 1, 'linear', 20],
+      ])('gives the same points everywhere for %s a week (%#)', async (_name, made, minimum, attendance_type, points) => {
+        setBoth(made, minimum, { attendance_type })
+        const all = await scoresOnBoth()
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+      }, 60_000)
+
+      it('gives the same points everywhere in a Free guild that kept its teams', async () => {
+        state.tier = 'free'
+        setBoth([0, 4], null)
+        const all = await scoresOnBoth()
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 8])))
+      }, 60_000)
+
+      it("uses the better team's score where there is room for one, and each team's own on its page", async () => {
+        // Blue raids once a week, so a Blue raid is all of its week and half of Red's.
+        setBoth([4], null, { attendance_type: 'linear' }, { raid_days_per_week: 1, first_raid_day: blueOne })
+        const { 'loot rankings red': rankedRed, 'attendance red': red, ...others } = await scoresOnBoth()
+        expect([rankedRed, red]).toEqual([10, 10])
+        expect(others).toEqual(Object.fromEntries(Object.keys(others).map(place => [place, 20])))
+      }, 60_000)
+
+      it('takes the team they made the minimum raids on, everywhere', async () => {
+        // Seven of eight Red raids. They cover all four Blue raids, but four is under the minimum.
+        setBoth([0, 2], null, {
+          attendance_type: 'linear', new_member_mode: 'minimum_gate', minimum_raid_days_enabled: true, minimum_raid_days: 5,
+        }, { raid_days_per_week: 1, first_raid_day: blueOne })
+        tables.attendance_records = (tables.attendance_records as Row[]).slice(1)
+        const all = await scores(['red'])
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 17.5])))
+        expect(await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'blue')).toBe(20)
+      }, 60_000)
+
+      it('says which team the score is from, and which raids made up for a missed one', async () => {
+        setBoth([4], null, { attendance_type: 'linear' }, { raid_days_per_week: 1, first_raid_day: blueOne })
+        openOnTeam('')
+        const allTeams = render(<AttendanceContent />)
+        expect(await screen.findByText(/Your attendance with Blue, your best team/, undefined, { timeout: 5000 })).toBeInTheDocument()
+        allTeams.unmount()
+
+        const overview = render(<DashboardContent />)
+        expect(await screen.findByText('With Blue, your best team', undefined, { timeout: 5000 })).toBeInTheDocument()
+        expect(screen.queryByText('Missed raids')).not.toBeInTheDocument()
+        overview.unmount()
+
+        // On Red's page, each Blue raid makes up for one of the two Red raids they missed that week.
+        openOnTeam('red')
+        render(<AttendanceContent />)
+        const toggle = await screen.findByRole('button', { name: 'Which raids counted?' }, { timeout: 5000 })
+        expect(screen.queryByText(/your best team/)).not.toBeInTheDocument()
+        fireEvent.click(toggle)
+        const reasons = within(document.getElementById(toggle.getAttribute('aria-controls')!)!).getAllByRole('listitem')
+          .map(item => item.textContent!.replace(/^.*\d · /, ''))
+        expect(reasons.filter(reason => reason === 'Blue' + 'Attended · Counts')).toHaveLength(4)
+        expect(reasons.filter(reason => reason === 'Red' + 'No record · Covered by another raid')).toHaveLength(4)
+        expect(reasons.filter(reason => reason === 'Red' + 'No record · Counts')).toHaveLength(4)
+      }, 60_000)
+    })
 
     // Blue raided on the guild's nights for two weeks, then moved to nights of its own.
     describe('and Blue changed its nights after two weeks', () => {

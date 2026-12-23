@@ -55,7 +55,7 @@ interface CreateCharacterModalProps {
 }
 
 export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName, required = false }: CreateCharacterModalProps) {
-  const { activeGuild, userCharacters, refreshCharacters, switchCharacter, currentExpansion } = useGuildContext()
+  const { activeGuild, userCharacters, refreshCharacters, switchCharacter, currentExpansion, hasPermission } = useGuildContext()
   const { showNotification } = useNotification()
   const supabase = createClient()
 
@@ -127,7 +127,9 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
   }
 
   const loadRaidTeams = async () => {
-    if (!activeGuild || !hasFeature(activeGuild, 'raid_teams')) {
+    // Only someone who can manage the roster may put a character on a team, so
+    // nobody else is offered a choice the server would refuse.
+    if (!activeGuild || !hasFeature(activeGuild, 'raid_teams') || !hasPermission('manage_roster')) {
       setRaidTeams([])
       return
     }
@@ -148,6 +150,15 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
   const handleClassChange = (newClassId: string) => {
     setClassId(newClassId)
     setSpecId('')
+  }
+
+  // Ends a creation that left a warning to read. The usual reload would wipe it.
+  const finishWithoutReload = async () => {
+    trackClientEvent('character_created')
+    await refreshCharacters()
+    onSuccess?.()
+    onClose()
+    setLoading(false)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -273,7 +284,6 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
         // The character exists but is not in the guild, so the raid team step
         // would be refused and a guild_id on the active-character PUT would be
         // rejected with 400. Omitting guild_id keeps the current active guild.
-        // No hard reload here: it would wipe the in-memory warning.
         try {
           const activeCharResponse = await fetch('/api/user/active-character', {
             method: 'PUT',
@@ -291,25 +301,31 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
           showNotification('warning', 'Character created but couldn\'t set as active. Switch to it manually.')
         }
 
-        trackClientEvent('character_created')
-        await refreshCharacters()
-        onSuccess?.()
-        onClose()
-        setLoading(false)
+        await finishWithoutReload()
         return
       }
 
       // Add to raid team if selected
+      let teamAddFailed = false
       if (selectedTeamId && data.character) {
         try {
-          await fetch(`/api/raid-teams/${selectedTeamId}/members`, {
+          const teamResponse = await fetch(`/api/raid-teams/${selectedTeamId}/members`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ character_ids: [data.character.id] }),
           })
+          if (!teamResponse.ok) {
+            console.error('Error adding character to raid team:', await teamResponse.json().catch(() => null))
+            teamAddFailed = true
+          }
         } catch (teamErr) {
           console.error('Error adding character to raid team:', teamErr)
-          showNotification('warning', 'Character created but couldn\'t add to raid team.')
+          teamAddFailed = true
+        }
+
+        if (teamAddFailed) {
+          const teamName = raidTeams.find(team => team.id === selectedTeamId)?.name ?? 'the raid team'
+          showNotification('warning', `Character created, but not added to ${teamName}. Add them on the Raid Teams page.`, 10000)
         }
       }
 
@@ -335,6 +351,11 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
           console.error('Error setting active character:', activeCharErr)
           showNotification('warning', 'Character created but couldn\'t set as active. Switch to it manually.')
         }
+      }
+
+      if (teamAddFailed) {
+        await finishWithoutReload()
+        return
       }
 
       // If user has no guild, send them to the welcome screen
@@ -497,7 +518,7 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
             />
           </div>
 
-          {/* Raid Team (optional, Pro guilds only) */}
+          {/* Raid team (optional, only for people who can manage the roster) */}
           {raidTeams.length > 0 && (
             <div>
               <Label className="mb-2">Raid team</Label>

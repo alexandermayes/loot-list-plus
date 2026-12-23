@@ -33,6 +33,7 @@ import { GAME_VERSION_LABELS, resolveSignupExpansion, DEFAULT_SIGNUP_GAME } from
 import type { GameVersion } from '@/domain/expansion/game'
 import { LOOT_STYLE_PRESETS, isLootStyleId, type LootStyleId } from '@/domain/guild/loot-style-presets'
 import { createGuildModalPath } from '@/lib/guild-modal-url'
+import { browserTimeZone } from '@/utils/time-zone'
 
 interface DiscordGuild {
   id: string
@@ -412,6 +413,8 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
           discord_server_id: discordServerId,
           expansion,
           game,
+          // The guild's weeks change at midnight here until an officer picks another zone.
+          timezone: browserTimeZone(),
           // Sent with the create call, not as a settings PUT afterwards: a PUT
           // here would mark the loot settings milestone before the officer
           // has opened them (research F4).

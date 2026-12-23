@@ -36,6 +36,8 @@ interface VirtualizedMasterSheetProps {
     decimal_places?: number
     minimum_raid_days?: number
   }
+  /** The date the scores were worked out on (YYYY-MM-DD, the guild's). */
+  asOfDate?: string
   onCompare?: (itemName: string, userRanking: PlayerRanking, winnerRanking: PlayerRanking) => void
   onItemClick?: (item: LootItem, rankings: PlayerRanking[]) => void
   maxRankingsCount?: number
@@ -86,6 +88,7 @@ export const VirtualizedMasterSheet = forwardRef<MasterSheetHandle, VirtualizedM
   activeCharacterId,
   isOfficer,
   guildSettings,
+  asOfDate,
   onCompare,
   onItemClick,
   maxRankingsCount,
@@ -261,6 +264,7 @@ export const VirtualizedMasterSheet = forwardRef<MasterSheetHandle, VirtualizedM
         activeCharacterId={activeCharacterId}
         isOfficer={isOfficer}
         guildSettings={guildSettings}
+        asOfDate={asOfDate}
         onCompare={onCompare}
         onItemClick={onItemClick}
         maxRankingsCount={maxRankingsCount}

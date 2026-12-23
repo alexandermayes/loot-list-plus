@@ -31,7 +31,7 @@ interface RaiderBonusCharacter {
 interface RaiderBonusesCardProps {
   characters: RaiderBonusCharacter[]
   raiderMods: RaiderBonusMap
-  /** Local YYYY-MM-DD. */
+  /** The guild's date (YYYY-MM-DD). */
   today: string
   weekResetDay: number | null
   saving: boolean

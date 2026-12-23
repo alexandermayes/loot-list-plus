@@ -39,8 +39,9 @@ function makeClient(opts: { existing: Array<{ id: string; name: string }>; updat
         eq: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         in: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         single: () => Promise.resolve(
-          table === 'guilds' ? { data: { game }, error: null } : { data: null, error: null }
+          table === 'guilds' ? { data: { game, active_expansion_id: 'old-1' }, error: null } : { data: null, error: null }
         ),
+        maybeSingle: () => Promise.resolve({ data: { active_expansion_id: 'old-1', expansions: { timezone: 'Europe/Paris' } }, error: null }),
         then: (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
           Promise.resolve(result()).then(resolve, reject),
       }
@@ -75,7 +76,7 @@ describe('POST /api/guilds/change-expansion', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ success: true, expansion_id: 'new-1' })
     // Regression: the 4th argument is setAsCurrent and the 5th is useServiceRole
-    expect(seedExpansionForGuild).toHaveBeenCalledWith(client, 'g1', 'The Burning Crusade', false, true)
+    expect(seedExpansionForGuild).toHaveBeenCalledWith(client, 'g1', 'The Burning Crusade', false, true, 'Europe/Paris')
     const update = guildsUpdate(calls)
     expect(update?.payload).toEqual({ active_expansion_id: 'new-1' })
     expect(deletes(calls)).toEqual([

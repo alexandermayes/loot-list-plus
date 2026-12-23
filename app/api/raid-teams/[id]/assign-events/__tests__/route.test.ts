@@ -16,7 +16,6 @@ vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: vi.fn() }))
 vi.mock('@/utils/server-roles', () => ({ verifyPermission: vi.fn() }))
 vi.mock('@/utils/feature-gate', () => ({ requirePro: vi.fn() }))
 vi.mock('@/utils/audit/log', () => ({ logAudit: vi.fn() }))
-vi.mock('@/lib/cache/dashboard-attendance', () => ({ revalidateGuildRaidEvents: vi.fn() }))
 
 const team = { id: 'team-a', guild_id: 'guild-1', name: 'Alpha' }
 const rpc = vi.fn()

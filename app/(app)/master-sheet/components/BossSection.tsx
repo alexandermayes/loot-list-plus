@@ -18,7 +18,6 @@ async function loadBossQuote(boss: string): Promise<string | null> {
 import type { ScoreResult, ScoreComponents, ScoringConfig } from '@/domain/types'
 import { toScoreResult } from '@/domain/scoring/engine'
 import { explainScore, RAIDER_BONUS_GENERIC_DETAIL } from '@/domain/scoring/explain'
-import { toDateString } from '@/utils/date'
 import { classTextColor } from '@/lib/class-text-color'
 import { TrialMark } from '@/app/components/TrialMark'
 import { comparedWith, sharedPlaces, tiedForLead } from '@/domain/loot/ranking-entries'
@@ -88,6 +87,7 @@ function rankingToScoreResult(r: PlayerRanking): ScoreResult {
 function ScoreBreakdownPopover({
   ranking,
   config,
+  asOfDate,
   decimalPlaces,
   onMouseEnter,
   onMouseLeave,
@@ -96,6 +96,7 @@ function ScoreBreakdownPopover({
 }: {
   ranking: PlayerRanking
   config: Partial<ScoringConfig>
+  asOfDate?: string
   decimalPlaces: number
   onMouseEnter: () => void
   onMouseLeave: () => void
@@ -116,11 +117,11 @@ function ScoreBreakdownPopover({
   if (!position) return null
 
   const result = rankingToScoreResult(ranking)
-  // Pass the character and today so the raider bonus line lists each reason and end date (GH #357).
+  // Pass the character and the score's date so the raider bonus line lists each reason and end date (GH #357).
   // Officers read a raider's score, so the sentences say "their", never "your" (UI-12).
   const explanation = explainScore(result, config, {
     characterId: ranking.character_id,
-    asOfDate: toDateString(new Date()),
+    asOfDate,
     voice: 'other',
     decimalPlaces,
   })
@@ -189,6 +190,8 @@ interface BossSectionProps {
     decimal_places?: number
     minimum_raid_days?: number
   }
+  /** The date the scores were worked out on (YYYY-MM-DD, the guild's). */
+  asOfDate?: string
   onCompare?: (itemName: string, userRanking: PlayerRanking, winnerRanking: PlayerRanking) => void
   onItemClick?: (item: LootItem, rankings: PlayerRanking[]) => void
   maxRankingsCount?: number
@@ -206,6 +209,7 @@ export const BossSection = memo(function BossSection({
   activeCharacterId,
   isOfficer,
   guildSettings,
+  asOfDate,
   onCompare,
   onItemClick,
   maxRankingsCount = 5,
@@ -372,6 +376,7 @@ export const BossSection = memo(function BossSection({
                     activeCharacterId={activeCharacterId}
                     isOfficer={isOfficer}
                     guildSettings={guildSettings}
+                    asOfDate={asOfDate}
                     decimalPlaces={decimalPlaces}
                     minimumRaidDays={minimumRaidDays}
                     onCompare={onCompare}
@@ -394,6 +399,7 @@ interface ItemRowProps {
   activeCharacterId?: string
   isOfficer?: boolean
   guildSettings?: Partial<ScoringConfig> & { decimal_places?: number; minimum_raid_days?: number }
+  asOfDate?: string
   decimalPlaces: number
   minimumRaidDays: number
   onCompare?: (itemName: string, userRanking: PlayerRanking, winnerRanking: PlayerRanking) => void
@@ -409,6 +415,7 @@ const ItemRow = memo(function ItemRow({
   activeCharacterId,
   isOfficer,
   guildSettings,
+  asOfDate,
   decimalPlaces,
   minimumRaidDays,
   onCompare,
@@ -526,6 +533,7 @@ const ItemRow = memo(function ItemRow({
                     <ScoreBreakdownPopover
                       ranking={ranking}
                       config={guildSettings}
+                      asOfDate={asOfDate}
                       decimalPlaces={decimalPlaces}
                       onMouseEnter={cancelHide}
                       onMouseLeave={scheduleHide}

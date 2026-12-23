@@ -93,7 +93,8 @@ describe('readAwardResult', () => {
       kind: 'awarded',
       raidEventId: 'night-b',
     })
-    expect(readAwardResult({ results: [{ index: 0, success: true, raid_event_id: null }] })).toEqual({ kind: 'awarded' })
+    expect(readAwardResult({ results: [{ index: 0, success: true, raid_event_id: null }] })).toEqual({ kind: 'awarded', raidEventId: null })
+    expect(readAwardResult({ results: [{ index: 0, success: true }] })).toEqual({ kind: 'awarded' })
   })
 
   it('reads a duplicate with its next copy', () => {

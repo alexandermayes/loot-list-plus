@@ -68,6 +68,8 @@ export function describeYourRaids(input: {
   raids: readonly Raid[]
   attendance: ReadonlyMap<string, Parameters<typeof resolveStatus>[0]>
   countedEventIds: readonly string[]
+  /** Counted raids they missed, that a raid with another team makes up for. */
+  coveredEventIds?: readonly string[]
   owedEventIds: ReadonlySet<string>
   today: string
   rollingWeeks: number
@@ -87,7 +89,8 @@ export function describeYourRaids(input: {
       const counts = counted.has(raid.id)
       const state = getRaidState(input.attendance.get(raid.id))
       // An excused raid is in the window, but the score leaves it out of the total.
-      const reason = counts ? (state === 'excused' ? 'Left out of your credit' : 'Counts')
+      const reason = input.coveredEventIds?.includes(raid.id) ? 'Covered by another raid'
+        : counts ? (state === 'excused' ? 'Left out of your credit' : 'Counts')
         : raid.raid_date > end ? 'Counts after the weekly reset'
         : raid.raid_date < start ? 'Too old to count'
         : "Doesn't count"

@@ -7,7 +7,7 @@ import { assertRead } from '@/utils/supabase/assert-read'
 import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { computeScore, computeAttendance, resolveAttendanceWindow, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
+import { computeScore, computeAttendance, computeBestTeamAttendance, guildToday, resolveAttendanceWindow, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
 import { calculateDonationsBatch } from '@/lib/donations/batch'
 import { getSpecRoles } from '@/domain/loot/spec-role-mapping'
 import { formatRankingsForGargul } from '@/domain/loot/gargul-dft'
@@ -16,6 +16,7 @@ import { itemIdentityKey, keepRankedNeedRows } from '@/domain/loot/item-identity
 import { fetchTierNeedRows } from '@/lib/loot/tier-need-rows'
 import { buildTeamVisibility } from '@/domain/loot/apply-team-filter'
 import { loadMasterSheetSummary } from '@/lib/loot/master-sheet-summary'
+import { newestRaid, type AwardRaid } from '@/lib/loot/newest-raid'
 import { getBossOrder, normalizeBossName } from '@/utils/bossOrder'
 import { getBossImage } from '@/utils/bossImages'
 import { getRaidIcon, getRaidShorthand } from '@/utils/raidIcons'
@@ -47,11 +48,13 @@ import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { VirtualizedMasterSheet, type MasterSheetHandle } from './VirtualizedMasterSheet'
+import { awardRaidNight } from './award-raid'
 const ItemCandidateModal = dynamic(() => import('./ItemCandidateModal').then(mod => ({ default: mod.ItemCandidateModal })), { loading: () => null })
 import { RaidModeView } from './RaidModeView'
 import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
-import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
+import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, resolveTeamSchedule } from '@/domain/raid-team/settings'
+import { teamIdsByCharacter } from '@/domain/raid-team/membership'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import type { TeamSchedule } from '@/domain/raid-team/types'
 import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
@@ -233,6 +236,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [guildId, setGuildId] = useState<string | null>(null)
   const [member, setMember] = useState<MemberInfo | null>(null)
   const [guildSettings, setGuildSettings] = useState<GuildSettings | null>(null)
+  // The active expansion's time zone, which dates the scores (see guildToday).
+  const [raidTimeZone, setRaidTimeZone] = useState<string | null>(null)
+  // The date the scores on screen were worked out on, so a breakdown explains the same day.
+  const [scoredOn, setScoredOn] = useState<string | undefined>()
   const [raidTiers, setRaidTiers] = useState<RaidTier[]>([])
   const [phases, setPhases] = useState<number[]>([])
   const [resolvedGroups, setResolvedGroups] = useState<PhaseGroup[]>([])
@@ -247,7 +254,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [itemPriorities, setItemPriorities] = useState<Record<string, ItemPriority>>({})
   const [collapsedBosses, setCollapsedBosses] = useState<Set<string>>(new Set())
   const [collapsedRaidTiers, setCollapsedRaidTiers] = useState<Set<string>>(new Set())
-  const [mostRecentRaidEventId, setMostRecentRaidEventId] = useState<string | null>(null)
+  const [awardRaid, setAwardRaid] = useState<AwardRaid | null>(null)
   const [isExporting, setIsExporting] = useState(false)
   const [showScoreBreakdown, setShowScoreBreakdown] = useState(false)
   const [showScoreComparison, setShowScoreComparison] = useState(false)
@@ -333,6 +340,17 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     return order[tierName] || 999 // Unknown tiers go to the end
   }
 
+  /** Who is on which team, for the whole guild. */
+  const readTeamRoster = () =>
+    selectAllPagesOrThrow<{ character_id: string; raid_team_id: string }>('raid team members', (start, end) =>
+      supabase
+        .from('raid_team_members')
+        .select('character_id, raid_team_id')
+        .eq('guild_id', guildId as string)
+        .order('id', { ascending: true })
+        .range(start, end)
+    )
+
   // Attendance for every raider on the sheet. A raider on no team stays on the
   // sheet when a team is selected, and is scored on any team's raids either way,
   // so their number matches Overview, Attendance and the bot.
@@ -344,40 +362,44 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       return {}
     }
 
-    const [{ data: teamMembers, error: teamError }, { data: guildTeams, error: guildTeamsError }] = await Promise.all([
-      supabase
-        .from('raid_team_members')
-        .select('character_id, raid_team_id')
-        .eq('guild_id', guildId)
-        .in('character_id', characters.map(c => c.id)),
+    const [teamMembers, { data: guildTeams, error: guildTeamsError }] = await Promise.all([
+      selectAllPagesOrThrow<{ character_id: string; raid_team_id: string }>('raid team members', (start, end) =>
+        supabase
+          .from('raid_team_members')
+          .select('character_id, raid_team_id')
+          .eq('guild_id', guildId)
+          .in('character_id', characters.map(c => c.id))
+          .order('id', { ascending: true })
+          .range(start, end)
+      ),
       // `teams` is empty in a guild that left Premium, though it keeps its teams.
       supabase
         .from('raid_teams')
         .select('id, raid_days_override, schedule_history')
-        .eq('guild_id', guildId),
+        .eq('guild_id', guildId)
+        .order('sort_order', { ascending: true }),
     ])
-    if (teamError) throw teamError
     if (guildTeamsError) throw guildTeamsError
-    const teamIdByCharacterId = new Map<string, string>()
-    for (const m of teamMembers ?? []) teamIdByCharacterId.set(m.character_id, m.raid_team_id)
+    const teamIdsByCharacterId = teamIdsByCharacter(teamMembers)
 
-    if (!activeTeam) return scoreAttendance(characters, null, teamIdByCharacterId, guildTeams ?? [], isStale)
+    if (!activeTeam) return scoreAttendance(characters, null, teamIdsByCharacterId, guildTeams ?? [], isStale)
 
-    const onTeam = characters.filter(c => teamIdByCharacterId.has(c.id))
-    const onNoTeam = characters.filter(c => !teamIdByCharacterId.has(c.id))
+    const onTeam = characters.filter(c => teamIdsByCharacterId.has(c.id))
+    const onNoTeam = characters.filter(c => !teamIdsByCharacterId.has(c.id))
     const [teamScores, noTeamScores] = await Promise.all([
-      scoreAttendance(onTeam, activeTeam, teamIdByCharacterId, guildTeams ?? [], isStale),
-      onNoTeam.length > 0 ? scoreAttendance(onNoTeam, null, teamIdByCharacterId, guildTeams ?? [], isStale) : {},
+      scoreAttendance(onTeam, activeTeam, teamIdsByCharacterId, guildTeams ?? [], isStale),
+      onNoTeam.length > 0 ? scoreAttendance(onNoTeam, null, teamIdsByCharacterId, guildTeams ?? [], isStale) : {},
     ])
     return { ...teamScores, ...noTeamScores }
   }
 
   // Bulk-fetches the raids and records for one team, or for the whole guild when
-  // `team` is null, then uses computeAttendance() per character.
+  // `team` is null, then uses computeAttendance() per character. In All teams a
+  // raider on several teams has their best team's score.
   const scoreAttendance = async (
     characters: Array<{ id: string; user_id: string }>,
     team: typeof activeTeam,
-    teamIdByCharacterId: ReadonlyMap<string, string>,
+    teamIdsByCharacterId: ReadonlyMap<string, readonly string[]>,
     guildTeams: readonly TeamSchedule[],
     isStale: () => boolean,
   ): Promise<Record<string, AttendanceResult>> => {
@@ -407,7 +429,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     const raidDayResult = activeGuild?.active_expansion_id
       ? await supabase
           .from('expansions')
-          .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day')
+          .select('raid_start_date, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, timezone')
           .eq('id', activeGuild.active_expansion_id)
           .single()
       : null
@@ -439,7 +461,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // result was attendance scores in the master sheet computing on a
     // subset of the raids the engine should have seen, producing bonuses
     // that didn't match the dashboard. GH #96.
-    const todayStr = toDateString(new Date())
+    // The guild's date, as the bot and the addon read it, not this browser's.
+    const timeZone = (raidDaySource as { timezone?: string | null } | null)?.timezone
+    const todayStr = guildToday(timeZone)
+    const awardNight = awardRaidNight(timeZone)
     const resetDay = (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? null
     // One resolution for both the query bound and the engine config — see
     // resolveAttendanceWindow. Passing the guild's rolling_attendance_weeks to
@@ -459,7 +484,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       .eq('guild_id', guildId)
       .eq('is_skipped', false)
       .gte('raid_date', periodStartStr)
-      .lte('raid_date', todayStr)
+      .lte('raid_date', awardNight > todayStr ? awardNight : todayStr)
     if (team) {
       raidEventsQuery = raidEventsQuery.or(`raid_team_id.eq.${team.id},raid_team_id.is.null`)
     }
@@ -468,14 +493,17 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     const { data: recentRaids, error: raidsError } = await raidEventsQuery
     if (raidsError) throw raidsError
 
+    // The raid an award is saved to: the newest up to tonight. With a team selected, that is the team's
+    // raid, never the guild-wide pass for raiders on no team. A team with no
+    // raids has none, and must not keep the one from the sheet shown before.
+    if (team === activeTeam && !isStale()) {
+      const newest = newestRaid((recentRaids ?? []).filter((r: { raid_date: string }) => r.raid_date <= awardNight), team?.id ?? null)
+      setAwardRaid(newest ? { id: newest.id, guessed: !team } : null)
+    }
+
     if (!recentRaids || recentRaids.length === 0) {
       return Object.fromEntries(characterIds.map(id => [id, { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }]))
     }
-
-    // Track most recent raid event for award attribution. With a team selected,
-    // that is the team's raid, never the guild-wide pass for raiders on no team.
-    const sorted = [...recentRaids].sort((a: { raid_date: string }, b: { raid_date: string }) => b.raid_date.localeCompare(a.raid_date))
-    if (team === activeTeam && !isStale()) setMostRecentRaidEventId(sorted[0].id)
 
     if (characters.length === 0) return {}
 
@@ -524,7 +552,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     }
 
     // Raids each team held before it changed its nights. They still count.
-    const teamIds = new Set(characters.map(c => teamIdByCharacterId.get(c.id)))
+    const teamIds = new Set(characters.flatMap(c => teamIdsByCharacterId.get(c.id) ?? []))
     const oldNightsByTeam = guildTeams.filter(t => teamIds.has(t.id)).map(t => ({
       teamId: t.id,
       raidIds: findOldNightRaids(recentRaids, {
@@ -589,31 +617,41 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .map(r => fillInEventMap.get(r.raid_event_id))
         .filter(Boolean) as { id: string; raid_date: string }[]
 
-      const raiderTeamId = teamIdByCharacterId.get(character.id) ?? null
-      const raiderTeamDays = guildTeams.find(t => t.id === raiderTeamId)?.raid_days_override
-
-      const result = computeAttendance({
+      const input = {
         records: characterRecords,
         raidEvents: recentRaids,
         config: { ...guildSettings, rolling_attendance_weeks: weeks },
-        // In All teams, each raider is scored on their own team's raid days.
-        raidDays: team ? raidDays : resolveRaidDays(baseSettings, raiderTeamDays),
         memberJoinedAt: membership?.joined_at ? toDateString(new Date(membership.joined_at)) : undefined,
         newMemberMode,
         asOfDate: todayStr,
         raidStartDate: raidStartDate || undefined,
+        weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
+      }
+      const raiderTeamIds = teamIdsByCharacterId.get(character.id) ?? []
+      const raiderTeams = guildTeams.filter(t => raiderTeamIds.includes(t.id))
+      if (!team && raiderTeams.length > 1) {
+        results[character.id] = computeBestTeamAttendance(input, raiderTeams.map(t => ({
+          ...resolveTeamSchedule(baseSettings, t), oldNightRaidIds: oldNightRaidIds.get(t.id),
+        })))
+        continue
+      }
+
+      const raiderTeamId = team && raiderTeamIds.includes(team.id) ? team.id : raiderTeamIds[0] ?? null
+      const raiderTeamDays = guildTeams.find(t => t.id === raiderTeamId)?.raid_days_override
+
+      results[character.id] = computeAttendance({
+        ...input,
+        // In All teams, each raider is scored on their own team's raid days.
+        raidDays: team ? raidDays : resolveRaidDays(baseSettings, raiderTeamDays),
         fillInEvents: charFillInEvents.length > 0 ? charFillInEvents : undefined,
         fillInRecords: charFillInRecords.length > 0 ? charFillInRecords : undefined,
         weeklyAttendanceCap: weeklyCap,
-        weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
         raiderTeamId,
         teamRaidDays: raiderTeamId
           ? countTeamRaidDays(baseSettings, raiderTeamDays)
           : countBusiestTeamRaidDays(baseSettings, guildTeams),
         oldNightRaidIds: raiderTeamId ? oldNightRaidIds.get(raiderTeamId) : undefined,
       })
-
-      results[character.id] = result
     }
 
     return results
@@ -660,10 +698,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           expansionId
             ? supabase
                 .from('expansions')
-                .select('current_phase, phase_groups, phase_deadlines, deadline_hidden_phases')
+                .select('current_phase, phase_groups, phase_deadlines, deadline_hidden_phases, timezone')
                 .eq('id', expansionId)
                 .single()
-            : Promise.resolve({ data: null as null | { current_phase: number | null; phase_groups: unknown; phase_deadlines: unknown; deadline_hidden_phases: number[] | null } }),
+            : Promise.resolve({ data: null as null | { current_phase: number | null; phase_groups: unknown; phase_deadlines: unknown; deadline_hidden_phases: number[] | null; timezone: string | null } }),
           // Pre-fetch the approved phases so the gate doesn't block initial
           // render. Selects every approved phase rather than a bare existence
           // check: the gate is evaluated per selected phase (GH #202).
@@ -685,6 +723,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         const settingsData = settingsResult.data
         const expansionData = expansionResult.data
 
+        setRaidTimeZone(expansionData?.timezone ?? null)
         if (settingsData) {
           setGuildSettings(settingsData)
         }
@@ -1077,13 +1116,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         // no team) are kept so new members who haven't been rostered yet don't
         // vanish; see buildTeamVisibility and issue #165.
         if (activeTeamId && charactersData.length > 0) {
-          const { data: teamMembers, error: teamError } = await supabase
-            .from('raid_team_members')
-            .select('character_id, raid_team_id')
-            .eq('guild_id', guildId)
-          if (teamError) throw teamError
+          const teamMembers = await readTeamRoster()
           if (stale) return
-          const isTeamVisible = buildTeamVisibility(teamMembers || [], activeTeamId)
+          const isTeamVisible = buildTeamVisibility(teamMembers, activeTeamId)
           charactersData = charactersData.filter(c => isTeamVisible(c.id))
           subsData = subsData.filter(s => !!s.character_id && isTeamVisible(s.character_id))
         }
@@ -1149,6 +1184,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           [...pickReceivedEntries(skipCandidates, receivedItemCounts)].map(e => e.row)
         )
 
+        // Once for the whole sheet: guildToday is slow enough to notice when run for every entry.
+        const asOfDate = guildToday(raidTimeZone)
+
         for (const item of shownRows) {
           const itemRankingsData = allRankingsData
             .filter((r: RankingData) => r.loot_item_id === item.id)
@@ -1193,7 +1231,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               itemPriority: prioritiesMap[item.id] || null,
               timesPassed: blpDataMap[blpKey] || 0,
               donationBonus: donationCache[character.id] ?? 0,
-              asOfDate: toDateString(new Date()),
+              asOfDate,
             })
 
             rankings.push({
@@ -1230,6 +1268,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         // Convert to array and sort by boss name
         const sortedItemRankings = shownRows.map((item: LootItem) => itemRankingsMap[item.id])
         setAllItemRankings(sortedItemRankings)
+        setScoredOn(asOfDate)
 
       } catch (err) {
         if (stale) return
@@ -1248,7 +1287,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
     void loadAllRankings().finally(() => { if (!stale) sheetLoadPending.current = false })
     return () => { stale = true }
-  }, [selectedPhase, phaseTiers, guildId, guildSettings, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, teamsLoading, teamsFailed, awardRefresh, sheetReload])
+  }, [selectedPhase, phaseTiers, guildId, guildSettings, raidTimeZone, masterSheetVisible, hasApprovedSubmission, canManageLoot, canViewMasterSheet, activeTeamId, teamsLoading, teamsFailed, awardRefresh, sheetReload])
 
   // Refresh Wowhead tooltips after items are loaded
   // Uses centralized debounced refresh to prevent excessive API calls
@@ -1595,12 +1634,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // raiders (on no team) so new members who haven't been rostered yet still
     // export — see buildTeamVisibility and the matching block in loadAllRankings.
     if (activeTeamId && charactersData.length > 0) {
-      const teamResult = await supabase
-        .from('raid_team_members')
-        .select('character_id, raid_team_id')
-        .eq('guild_id', guildId)
-      assertRead(teamResult)
-      const isTeamVisible = buildTeamVisibility(teamResult.data || [], activeTeamId)
+      const isTeamVisible = buildTeamVisibility(await readTeamRoster(), activeTeamId)
       charactersData = charactersData.filter(c => isTeamVisible(c.id))
       subsData = subsData.filter(s => !!s.character_id && isTeamVisible(s.character_id))
     }
@@ -1637,6 +1671,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // Create lookup maps for O(1) access (performance optimization)
     const tierSubsById = new Map<string, TierSubmissionData>(subsData.map((s: TierSubmissionData) => [s.id, s]))
     const tierCharacterById = new Map<string, CharacterWithRelations>(charactersData.map((c: CharacterWithRelations) => [c.id, c]))
+
+    const asOfDate = guildToday(raidTimeZone)
 
     for (const item of itemsData) {
       // Sort by rank descending so the caller's global receive-skip drops the
@@ -1681,7 +1717,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           itemPriority: prioritiesMap[item.id] || null,
           timesPassed: tierBlpDataMap[tierBlpKey] || 0,
           donationBonus: donationCache[character.id] ?? 0,
-          asOfDate: toDateString(new Date()),
+          asOfDate,
         })
 
         rankings.push({
@@ -2195,6 +2231,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                 activeCharacterId={activeCharacter?.id}
                 isOfficer={canManageLoot}
                 guildSettings={guildSettings ?? undefined}
+                asOfDate={scoredOn}
                 onCompare={handleCompare}
                 onItemClick={canManageLoot ? handleItemClick : undefined}
                 maxRankingsCount={maxRankingsCount}
@@ -2253,10 +2290,11 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             receivedCharacterIds={candidateReceivedIds}
             receivedCount={candidateReceivedCount}
             guildSettings={guildSettings ?? {}}
+            asOfDate={scoredOn}
             guildId={guildId}
             isOfficer={canManageLoot}
             raidTierId={candidateModalData?.item?.raid_tier_id}
-            mostRecentRaidEventId={mostRecentRaidEventId}
+            awardRaid={awardRaid}
             onAwardComplete={handleAwardComplete}
           />
         )}

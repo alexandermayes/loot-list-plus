@@ -13,12 +13,11 @@ import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { getRoleDisplayName, type Role } from '@/domain/loot/spec-role-mapping'
 import { useNotification } from '@/app/contexts/NotificationContext'
-import { normalizeRaiderModifiers, type RaiderBonusMap } from '@/domain/scoring'
+import { guildToday, normalizeRaiderModifiers, type RaiderBonusMap } from '@/domain/scoring'
 import { persistRaiderModifiers, saveRaiderBonusBatch } from './raider-bonus-save'
 import { RaiderBonusesCard } from './RaiderBonusesCard'
 import type { BulkRaiderBonusDraft } from './BulkRaiderBonusModal'
 import type { RosterAlias } from '@/domain/guild/roster-name-match'
-import { toDateString } from '@/utils/date'
 import { Card } from '@/components/ui/card'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { getGuildGame } from '@/domain/expansion/game'
@@ -146,6 +145,7 @@ export default function PriorityListTab() {
   // Raider bonuses (permanent / per-week per-character modifiers)
   const [raiderBonusEnabled, setRaiderBonusEnabled] = useState(false)
   const [weekResetDay, setWeekResetDay] = useState<number | null>(null)
+  const [raidTimeZone, setRaidTimeZone] = useState<string | null>(null)
   const [raiderMods, setRaiderMods] = useState<RaiderBonusMap>({})
   const [savingRaiderMods, setSavingRaiderMods] = useState(false)
   const [characterAliases, setCharacterAliases] = useState<RosterAlias[]>([])
@@ -172,8 +172,8 @@ export default function PriorityListTab() {
   }, [raidTiers, selectedPhase])
 
   // ── Raider bonuses ──────────────────────────────────────────
-  // Local calendar date; ended raider bonuses are tidied away on every save.
-  const today = useMemo(() => toDateString(new Date()), [])
+  // The guild's date, as every score reads it; ended raider bonuses are tidied away on every save.
+  const today = guildToday(raidTimeZone)
 
   const persistRaiderMods = async (next: RaiderBonusMap): Promise<boolean> => {
     if (!activeGuild) return false
@@ -289,6 +289,21 @@ export default function PriorityListTab() {
             setCharacters(chars.sort((a: Character, b: Character) => a.name.localeCompare(b.name)))
           }
         }
+
+        // The zone that dates raider bonuses. Without it the panel could drop a
+        // bonus that still counts, so a failed read stops before the panel shows.
+        setRaiderBonusEnabled(false)
+        let timeZone: string | null = null
+        if (activeGuild.active_expansion_id) {
+          const { data: zoneData, error: zoneError } = await supabase
+            .from('expansions')
+            .select('timezone')
+            .eq('id', activeGuild.active_expansion_id)
+            .single()
+          if (zoneError) throw zoneError
+          timeZone = zoneData?.timezone ?? null
+        }
+        setRaidTimeZone(timeZone)
 
         // Load guild settings for the raider-bonus panel (toggle lives in Loot settings)
         const settingsResponse = await fetch(`/api/guild-settings?guild_id=${activeGuild.id}`)

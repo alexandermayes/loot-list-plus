@@ -8,8 +8,8 @@ const TEAMS = ['red', 'blue']
 const raid = (id: string, team: string | null, extra: Partial<RaidEvent> = {}): RaidEvent => ({
   id, raid_date: THURSDAY, raid_team_id: team, notes: null, is_skipped: false, skip_reason: null, wcl_report_code: null, ...extra,
 })
-const member = (name: string, team: string | null): Member => ({
-  character_id: name, user_id: `user-${name}`, character_name: name, class_name: 'Mage', class_color: '#3FC7EB', role: 'Member', team_id: team,
+const member = (name: string, ...teams: string[]): Member => ({
+  character_id: name, user_id: `user-${name}`, character_name: name, class_name: 'Mage', class_color: '#3FC7EB', role: 'Member', team_ids: teams,
 })
 const ids = (raids: RaidEvent[]) => raids.map(r => r.id)
 const names = (members: Member[]) => members.map(m => m.character_name)
@@ -63,7 +63,7 @@ describe('raidDayKey and compareRaidTeams', () => {
 describe('buildRaidRosters', () => {
   const aldra = member('Aldra', 'red')
   const borin = member('Borin', 'blue')
-  const cass = member('Cass', null)
+  const cass = member('Cass')
   const everyone = [aldra, borin, cass]
 
   it("lists each team on its own raid, and raiders on no team under both", () => {
@@ -85,6 +85,27 @@ describe('buildRaidRosters', () => {
     expect(names(rosters.r.others)).toEqual(['Cass'])
   })
 
+  describe('for a raider on both teams', () => {
+    const dorn = member('Dorn', 'red', 'blue')
+
+    it("lists them with each team that raids that night", () => {
+      const rosters = buildRaidRosters([raid('r', 'red'), raid('b', 'blue')], [...everyone, dorn])
+      expect(names(rosters.r.raiders)).toEqual(['Aldra', 'Dorn'])
+      expect(names(rosters.b.raiders)).toEqual(['Borin', 'Dorn'])
+      expect(names([...rosters.r.others, ...rosters.b.others])).toEqual(['Cass', 'Cass'])
+    })
+
+    it('leaves them off the cards of other teams when one of theirs raids', () => {
+      const rosters = buildRaidRosters([raid('r', 'red'), raid('g', 'green'), raid('none', null)], [...everyone, dorn])
+      expect(names(rosters.r.raiders)).toEqual(['Aldra', 'Dorn'])
+      expect(names([...rosters.g.raiders, ...rosters.g.others, ...rosters.none.raiders])).not.toContain('Dorn')
+    })
+
+    it('keeps them markable on another team\'s card when neither of theirs raids', () => {
+      expect(names(buildRaidRosters([raid('g', 'green')], [dorn]).g.others)).toEqual(['Dorn'])
+    })
+  })
+
   it('never leaves a raider off every card of a night', () => {
     for (const raids of [
       [raid('r', 'red')], [raid('none', null)], [raid('r', 'red'), raid('b', 'blue')],
@@ -99,7 +120,7 @@ describe('buildRaidRosters', () => {
 describe('withRecordedRaiders', () => {
   const aldra = member('Aldra', 'red')
   const borin = member('Borin', 'blue')
-  const roster = { raiders: [aldra], others: [member('Cass', null)] }
+  const roster = { raiders: [aldra], others: [member('Cass')] }
   const members = [aldra, borin, roster.others[0]]
   const mark = (extra: Partial<AttendanceStatus>): AttendanceStatus => ({
     signed_up: false, attended: false, no_call_no_show: false, was_late: false, was_benched: false, ...extra,

@@ -205,6 +205,24 @@ describe('two teams raiding on the same night, in the All teams view', () => {
     await waitFor(() => expect(bulkSaves()).toEqual(['cass on event-blue']))
   })
 
+  it('lists a raider on both teams on both cards, and keeps a mark on the card it was made on', async () => {
+    db.tables.raid_team_members.push(
+      { guild_id: 'guild-1', character_id: 'cass', raid_team_id: 'red' }, { guild_id: 'guild-1', character_id: 'cass', raid_team_id: 'blue' },
+    )
+    const { unmount } = render(<RaidTrackingPage />)
+    expect(raidersOn(await openCard('Red'))).toEqual(['Aldra', 'Cass'])
+    const blue = await openCard('Blue')
+    expect(raidersOn(blue)).toEqual(['Borin', 'Cass'])
+    expect(screen.queryByText('Not on this team')).not.toBeInTheDocument()
+    fireEvent.click(within(blue).getByRole('button', { name: 'Cass' }))
+    await waitFor(() => expect(bulkSaves()).toEqual(['cass on event-blue']))
+
+    unmount()
+    render(<RaidTrackingPage />)
+    expect(await within(await openCard('Blue')).findByText(/1 attended/)).toBeInTheDocument()
+    expect(within(await openCard('Red')).queryByText(/1 attended/)).not.toBeInTheDocument()
+  })
+
   it("shows the second team's raid once an import files raiders under it", async () => {
     db.tables.raid_events = [event('event-red', 'red')]
     render(<RaidTrackingPage />)

@@ -5,11 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { POST } from '../route'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
-import { revalidateGuildRaidEvents } from '@/lib/cache/dashboard-attendance'
 
 vi.mock('@/utils/supabase/service-role', () => ({ createServiceRoleClient: vi.fn() }))
 vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: vi.fn() }))
-vi.mock('@/lib/cache/dashboard-attendance', () => ({ revalidateGuildRaidEvents: vi.fn() }))
 
 // ─── Fixture ids (valid UUIDs) ──────────────────────────────
 
@@ -321,7 +319,6 @@ describe('POST /api/raid-events/ensure', () => {
       expect(row.is_skipped).toBe(false)
       expect(row.skip_reason).toBeNull()
     }
-    expect(revalidateGuildRaidEvents).toHaveBeenCalledWith(GUILD_A)
 
     // expansion check happens after membership, before the team count
     const membershipIndex = calls.indexOf(membershipLookups(calls)[0])

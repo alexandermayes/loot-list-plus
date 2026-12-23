@@ -4,7 +4,7 @@
  * marks). Not a test file itself.
  *
  * Supports select, eq, in, is, gte, lte, lt, order, limit, range, single,
- * maybeSingle, insert, update and plain await. Embeds are not resolved:
+ * maybeSingle, insert, update, delete and plain await. Embeds are not resolved:
  * fixture rows carry them already, but one the schema does not have throws. Only the tables listed in the fixture
  * may be read; any other table throws, so a misspelled table fails the
  * test. failOn makes every query on a table resolve { data: null, error }.
@@ -19,7 +19,7 @@ type Op = 'eq' | 'in' | 'is' | 'gte' | 'lte' | 'lt'
 
 export interface QueryCall {
   table: string
-  kind: 'select' | 'insert' | 'update'
+  kind: 'select' | 'insert' | 'update' | 'delete'
   columns?: string
   filters: Array<{ col: string; op: Op; val: unknown }>
   orders: Array<{ col: string; ascending: boolean }>
@@ -58,7 +58,8 @@ function matches(row: Row, filters: QueryCall['filters']): boolean {
     switch (op) {
       case 'eq': return cell === v
       case 'in': return (val as unknown[]).map(normalize).includes(cell)
-      case 'is': return row[col] === val
+      // A column the row was inserted without is null, as in Postgres.
+      case 'is': return (row[col] ?? null) === val
       case 'gte': return compare(cell, v) >= 0
       case 'lte': return compare(cell, v) <= 0
       case 'lt': return compare(cell, v) < 0
@@ -99,6 +100,11 @@ export function makeFakeQueryDb(
         for (const r of hit) Object.assign(r, call.payload)
         return { data: hit, error: null }
       }
+      if (call.kind === 'delete') {
+        const hit = tables[table].filter(r => matches(r, call.filters))
+        tables[table] = tables[table].filter(r => !hit.includes(r))
+        return { data: hit, error: null }
+      }
       let rows = tables[table].filter(r => matches(r, call.filters))
       for (const { col, ascending } of [...call.orders].reverse()) {
         rows = [...rows].sort((a, b) => (ascending ? 1 : -1) * compare(a[col], b[col]))
@@ -113,6 +119,7 @@ export function makeFakeQueryDb(
       select: (columns?: string) => { assertEmbedsExist(table, columns); if (call.kind === 'select') call.columns = columns; return builder },
       insert: (payload: Row | Row[]) => { call.kind = 'insert'; call.payload = payload; return builder },
       update: (payload: Row) => { call.kind = 'update'; call.payload = payload; return builder },
+      delete: () => { call.kind = 'delete'; return builder },
       eq: (col: string, val: unknown) => { call.filters.push({ col, op: 'eq', val }); return builder },
       in: (col: string, val: unknown) => { call.filters.push({ col, op: 'in', val }); return builder },
       is: (col: string, val: unknown) => { call.filters.push({ col, op: 'is', val }); return builder },

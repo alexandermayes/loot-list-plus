@@ -87,6 +87,20 @@ describe('RaidTeamsPage', () => {
     expect(await within(dialog).findByText('2 selected')).toBeInTheDocument()
   })
 
+  it("says which other teams a character is on, and leaves those alone when it adds them", async () => {
+    const user = userEvent.setup()
+    render(<RaidTeamsPage />)
+    await user.click((await screen.findAllByRole('button', { name: 'Members' }))[0])
+    const dialog = await screen.findByRole('dialog')
+    const corva = await within(dialog).findByRole('checkbox', { name: /Corva.*Also on Bravo/ })
+    expect(within(dialog).getAllByText(/Also on/)).toHaveLength(1)
+
+    await user.click(corva)
+    await user.click(within(dialog).getByRole('button', { name: 'Save roster' }))
+    await waitFor(() => expect(showNotification).toHaveBeenCalledWith('success', 'Roster updated for Alpha'))
+    expect(writes).toEqual(['POST /api/raid-teams/a/members {"character_ids":["3"]}'])
+  })
+
   async function pressMove(name: string) {
     const user = userEvent.setup()
     render(<RaidTeamsPage />)

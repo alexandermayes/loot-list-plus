@@ -220,6 +220,12 @@ describe('getAvailableExpansions', () => {
 })
 
 describe('seedExpansionForGuild', () => {
+  it("stores the guild's time zone on the new expansion", async () => {
+    const { supabase, calls } = createMockSupabase()
+    await seedExpansionForGuild(supabase, 'g1', 'Forever', true, true, 'Australia/Sydney')
+    expect(calls.find(c => c.table === 'expansions' && c.method === 'insert')?.args[0]).toMatchObject({ timezone: 'Australia/Sydney' })
+  })
+
   it('seeds Forever with three raids on ranked items in one insert, then their drops and no gear needs', async () => {
     const { supabase, fromCalls, calls } = createMockSupabase()
 
@@ -234,6 +240,8 @@ describe('seedExpansionForGuild', () => {
     const insertCall = calls.find(c => c.table === 'expansions' && c.method === 'insert')
     expect(insertCall).toBeDefined()
     expect(insertCall?.args[0]).toMatchObject({ name: 'Forever', current_phase: 1 })
+    // No zone given, so the column keeps its default.
+    expect(insertCall?.args[0]).not.toHaveProperty('timezone')
 
     const tierCalls = calls.filter(c => c.table === 'raid_tiers')
     expect(tierCalls.filter(c => c.method === 'select')).toEqual([

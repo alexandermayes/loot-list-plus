@@ -13,7 +13,7 @@ describe('summarizeAddonAttendance', () => {
     const summary = summarizeAddonAttendance({
       events,
       markedRaidIds: new Set(events.map(event => event.id)),
-      team: undefined,
+      teams: [{ id: null, raidDays: [], raidsPerWeek: undefined }],
       settings,
       records: [
         { ...plain, raid_event_id: 'ev1' },

@@ -5,6 +5,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { seedExpansionForGuild, getGuildExpansions, getAvailableExpansions, getExpansionGame, gameMismatchError } from '@/app/services/expansionSeeder'
 import { getExpansionDisplayName } from '@/utils/expansionVisuals'
 import { getGuildGame } from '@/domain/expansion/game'
+import { guildRaidTimeZone } from '@/lib/addon/raid-night'
+import { readTimeZone } from '@/utils/time-zone'
 
 /**
  * GET /api/guilds/[id]/expansions
@@ -76,6 +78,7 @@ export async function GET(
  * Body: {
  *   expansionName: string (e.g., "Classic", "The Burning Crusade")
  *   setAsCurrent: boolean (default: true)
+ *   timezone?: string (the officer's own, used only when the guild has no expansion yet)
  * }
  */
 export async function POST(
@@ -85,7 +88,7 @@ export async function POST(
   try {
     const { id: guildId } = await params
     const body = await request.json()
-    const { expansionName, setAsCurrent = true } = body
+    const { expansionName, setAsCurrent = true, timezone } = body
 
     if (!expansionName) {
       return NextResponse.json({ error: 'expansionName is required' }, { status: 400 })
@@ -107,7 +110,7 @@ export async function POST(
     // cross-game expansion is refused before the seeder ever runs.
     const { data: guildRow, error: guildError } = await serviceSupabase
       .from('guilds')
-      .select('game')
+      .select('game, active_expansion_id')
       .eq('id', guildId)
       .single()
 
@@ -120,13 +123,19 @@ export async function POST(
       return NextResponse.json({ error: gameMismatchError(expansionName) }, { status: 400 })
     }
 
+    // The guild keeps the time zone it already raids in.
+    const timeZone = guildRow.active_expansion_id
+      ? await guildRaidTimeZone(serviceSupabase, guildId)
+      : readTimeZone(timezone)
+
     // Seed the expansion using service role to bypass RLS
     const result = await seedExpansionForGuild(
       serviceSupabase,
       guildId,
       expansionName,
       setAsCurrent,
-      true // using service role to bypass RLS
+      true, // using service role to bypass RLS
+      timeZone
     )
 
     if (result.error) {

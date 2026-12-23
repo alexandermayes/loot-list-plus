@@ -30,7 +30,7 @@ export interface Member {
   class_name: string
   class_color: string
   role: string
-  team_id?: string | null // the raider's raid team; only read in the All teams view
+  team_ids?: string[] // the raider's raid teams, which can be several; none for a backup
 }
 
 export interface RaidLootEntry {

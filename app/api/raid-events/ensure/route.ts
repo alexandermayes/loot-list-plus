@@ -3,7 +3,6 @@ import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { toDateString } from '@/utils/date'
 import { isTeamRaidDay, loadTeamSchedule } from '@/utils/raid-events/team-schedule'
-import { revalidateGuildRaidEvents } from '@/lib/cache/dashboard-attendance'
 import {
   findGuildExpansion,
   resolveGuildRaidTierId,
@@ -155,16 +154,12 @@ export async function POST(request: NextRequest) {
           .from('raid_events')
           .insert(newEvents)
 
-        if (insertError) {
-          // 23505 = unique violation on (guild_id, raid_date, raid_team_id):
-          // a concurrent ensure request (e.g. raid-tracking and attendance
-          // pages racing) created the event between our existence check and
-          // this insert. The reload below returns the winner, so it's benign.
-          if (insertError.code !== '23505') {
-            console.error('Failed to create raid events:', insertError)
-          }
-        } else {
-          revalidateGuildRaidEvents(guild_id)
+        // 23505 = unique violation on (guild_id, raid_date, raid_team_id):
+        // a concurrent ensure request (e.g. raid-tracking and attendance
+        // pages racing) created the event between our existence check and
+        // this insert. The reload below returns the winner, so it's benign.
+        if (insertError && insertError.code !== '23505') {
+          console.error('Failed to create raid events:', insertError)
         }
       } else {
         console.error('No raid tier found for expansion:', { expansion_id: expansion.id, phase: expansion.current_phase || 1 })

@@ -149,6 +149,21 @@ describe('POST /api/guilds game-version derivation and enforcement', () => {
     expect(insertPayloads.guilds?.[0]).toMatchObject({ game: 'forever' })
   })
 
+  it.each([
+    ["the creator's zone", 'Australia/Sydney', 'Australia/Sydney'],
+    ['no zone when none was sent', undefined, null],
+    ['no zone for a name that does not exist', 'Azeroth/Orgrimmar', null],
+  ])('seeds the expansion with %s', async (_name, timezone, stored) => {
+    const { supabase } = createMockSupabase()
+    vi.mocked(createClient).mockResolvedValue(supabase as never)
+    vi.mocked(createServiceRoleClient).mockReturnValue(supabase as never)
+
+    const res = await POST(request({ ...baseBody, expansion: 'Forever', realm: 'PvP (EU)', timezone }))
+
+    expect(res.status).toBe(200)
+    expect(seedExpansionForGuild).toHaveBeenCalledWith(expect.anything(), 'g1', 'Forever', true, true, stored)
+  })
+
   it('derives game "classic" for The Burning Crusade and writes it to the guilds insert', async () => {
     const { supabase, insertPayloads } = createMockSupabase()
     vi.mocked(createClient).mockResolvedValue(supabase as never)

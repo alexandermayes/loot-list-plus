@@ -36,6 +36,7 @@ import {
   type EquippedCharacterLevels,
 } from '@/domain/loot/equipped-item-level'
 import { classTextColor } from '@/lib/class-text-color'
+import type { AwardRaid } from '@/lib/loot/newest-raid'
 
 interface ItemPriority {
   role_priorities: Record<string, number | null>
@@ -173,10 +174,13 @@ interface ItemCandidateModalProps {
   /** Ranked entries no longer listed because that raider already received the item. */
   receivedCount?: number
   guildSettings: Partial<ScoringConfig> & { decimal_places?: number; minimum_raid_days?: number }
+  /** The date the scores were worked out on (YYYY-MM-DD, the guild's). */
+  asOfDate?: string
   guildId: string | null
   isOfficer?: boolean
   raidTierId?: string | null
-  mostRecentRaidEventId?: string | null
+  /** The raid an award is saved to, or null when there is none. */
+  awardRaid?: AwardRaid | null
   onAwardComplete?: () => void
 }
 
@@ -186,12 +190,12 @@ function formatDate(dateStr: string): string {
 }
 
 /** Reconstruct ScoreResult from flat PlayerRanking for explainScore() */
-function rankingToExplanation(r: PlayerRanking, config: Partial<ScoringConfig> | undefined, decimalPlaces: number) {
-  // Pass the character and today so the raider bonus line lists each reason and end date (GH #357).
+function rankingToExplanation(r: PlayerRanking, config: Partial<ScoringConfig> | undefined, decimalPlaces: number, asOfDate?: string) {
+  // Pass the character and the score's date so the raider bonus line lists each reason and end date (GH #357).
   // Officers read a raider's score, so the sentences say "their", never "your" (UI-12).
   return explainScore({ total: r.loot_score, components: rankingToComponents(r) }, config, {
     characterId: r.character_id,
-    asOfDate: toDateString(new Date()),
+    asOfDate,
     voice: 'other',
     decimalPlaces,
   })
@@ -211,10 +215,11 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   receivedCharacterIds,
   receivedCount = 0,
   guildSettings,
+  asOfDate,
   guildId,
   isOfficer,
   raidTierId,
-  mostRecentRaidEventId,
+  awardRaid,
   onAwardComplete,
 }: ItemCandidateModalProps) {
   const decimalPlaces = guildSettings?.decimal_places ?? 2
@@ -402,7 +407,8 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
           items: [{
             loot_item_id: item.id,
             raid_tier_id: raidTierId || null,
-            raid_event_id: mostRecentRaidEventId || null,
+            raid_event_id: awardRaid?.id ?? null,
+            ...(awardRaid?.guessed ? { raid_event_guessed: true } : {}),
             awarded_date: toDateString(new Date()),
             character_id: awardingCandidate.character_id,
             // Server composes `loot_history.notes` from reason + note when these are present.
@@ -437,7 +443,13 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       }
       if (result.kind === 'failed') throw new Error(result.message)
 
-      showNotification('success', `${item.name} awarded to ${awardingCandidate.player_name}`)
+      const awarded = `${item.name} awarded to ${awardingCandidate.player_name}`
+      // Only a guess can come back as no raid: see routeRecordsToTeamEvents.
+      if (awardRaid?.guessed && result.kind === 'awarded' && result.raidEventId === null) {
+        showNotification('success', `${awarded}, with no raid set. They're on several teams, so choose a team on this page before you award.`, 10000)
+      } else {
+        showNotification('success', awarded)
+      }
       // The dialog may be closed or on another item by the time this answers.
       if (openItemIdRef.current === item.id) {
         // The raider's row can leave the table with this award, so focus goes to the dialog.
@@ -457,7 +469,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       awardInFlight.current = false
       setAwarding(false)
     }
-  }, [awardingCandidate, item, guildId, raidTierId, mostRecentRaidEventId, awardReason, awardNote, noteMissing, extraCopy, bestRankings, receivedCharacterIds, showNotification, onAwardComplete, loadRecentAwards])
+  }, [awardingCandidate, item, guildId, raidTierId, awardRaid, awardReason, awardNote, noteMissing, extraCopy, bestRankings, receivedCharacterIds, showNotification, onAwardComplete, loadRecentAwards])
 
   // Focus moves into the award prompt when it opens, so Enter confirms from
   // there and never from an unrelated control such as Cancel.
@@ -524,10 +536,10 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   const topExplanations = useMemo(() => {
     const map = new Map<string, ReturnType<typeof rankingToExplanation>>()
     for (let i = 0; i < Math.min(3, sortedRankings.length); i++) {
-      map.set(rankingEntryKey(sortedRankings[i]), rankingToExplanation(sortedRankings[i], guildSettings, decimalPlaces))
+      map.set(rankingEntryKey(sortedRankings[i]), rankingToExplanation(sortedRankings[i], guildSettings, decimalPlaces, asOfDate))
     }
     return map
-  }, [sortedRankings, guildSettings, decimalPlaces])
+  }, [sortedRankings, guildSettings, decimalPlaces, asOfDate])
 
   // Close-score analysis: group tied candidates and identify close contests
   // Eligible raiders are compared by their best entry (bestRankings). A raider who
@@ -551,7 +563,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
     let keyDiffs: { key: string; label: string; diff: number }[] = []
     if (!isTied && nextAfterTied) {
       const explain = (r: PlayerRanking) =>
-        topExplanations.get(rankingEntryKey(r)) ?? rankingToExplanation(r, guildSettings, decimalPlaces)
+        topExplanations.get(rankingEntryKey(r)) ?? rankingToExplanation(r, guildSettings, decimalPlaces, asOfDate)
       const firstExp = explain(leader)
       const secondExp = explain(nextAfterTied)
       if (firstExp && secondExp) {

@@ -18,6 +18,7 @@ import { getGuildGame, getExpansionGame } from '@/domain/expansion/game'
 import { Card } from '@/components/ui/card'
 import { LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeleton'
 import { parseDay } from '@/utils/date'
+import { browserTimeZone } from '@/utils/time-zone'
 
 interface GuildExpansion {
   expansion_id: string
@@ -56,14 +57,6 @@ const COMMON_TIMEZONES = [
   { value: 'Asia/Singapore', label: 'Singapore' },
   { value: 'UTC', label: 'UTC' },
 ]
-
-const getBrowserTimezone = (): string => {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone
-  } catch {
-    return 'America/New_York'
-  }
-}
 
 const getDayName = (dayIndex: number | null): string => {
   if (dayIndex === null || dayIndex < 0 || dayIndex > 6) return ''
@@ -151,7 +144,7 @@ export default function ExpansionManager() {
             raidDays
           }
           // Initialize timezone
-          tzs[exp.expansion_id] = exp.timezone || getBrowserTimezone()
+          tzs[exp.expansion_id] = exp.timezone || browserTimeZone() || 'America/New_York'
         })
         setRaidStartDates(dates)
         setOriginalRaidStartDates(JSON.parse(JSON.stringify(dates)))
@@ -218,7 +211,8 @@ export default function ExpansionManager() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           expansionName,
-          setAsCurrent: guildExpansions.length === 0 // Set as current if it's the first expansion
+          setAsCurrent: guildExpansions.length === 0, // Set as current if it's the first expansion
+          timezone: browserTimeZone()
         })
       })
 
