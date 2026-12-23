@@ -426,6 +426,20 @@ describe('PATCH /api/raid-tiers list_mode: guards', () => {
     expect(logAudit).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [{ list_mode: 'discovery' }, "Couldn't change the list mode. Try again."],
+    [{ is_guild_active: false }, "Couldn't update raid. Try again."],
+  ])('a failing update for %j answers 500 with our message and logs the real one', async (updates, message) => {
+    const fixture = baseFixture()
+    fixture.errors = { 'raid_tiers:update': 'update exploded' }
+    const { res, json } = await run(fixture, { tier_id: T1, updates })
+
+    expect(res.status).toBe(500)
+    expect(json).toEqual({ error: message })
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), { message: 'update exploded' })
+    expect(logAudit).not.toHaveBeenCalled()
+  })
+
   it('a failing tier read answers 500 and writes nothing', async () => {
     const fixture = baseFixture()
     fixture.errors = { 'raid_tiers:select': 'read exploded' }

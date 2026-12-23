@@ -78,6 +78,8 @@ interface Fixture {
   memberships?: MembershipRow[]
   blpEnabled?: boolean
   duplicateLootItemIds?: Set<string>
+  /** Every award insert fails with this error. */
+  insertError?: { code: string; message: string }
   patchBefore?: Record<string, unknown>
   /** FU-1 of #331, #293: highest stored award_copy per character_id, read
    * by the next_award_copy and reassign lookups (absent: none stored). */
@@ -136,6 +138,7 @@ function makeClient(fixture: Fixture) {
               if (fixture.duplicateLootItemIds?.has(payload.loot_item_id)) {
                 return Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key value' } })
               }
+              if (fixture.insertError) return Promise.resolve({ data: null, error: fixture.insertError })
               insertCounter += 1
               return Promise.resolve({ data: { id: `hist-${insertCounter}` }, error: null })
             }
@@ -250,6 +253,23 @@ describe('POST /api/loot-history/bulk', () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: USER_ID }, error: null } as never)
     vi.mocked(verifyPermission).mockResolvedValue({ hasPermission: true } as never)
     vi.mocked(routeRecordsToTeamEvents).mockImplementation(async (_s, _g, records) => records)
+  })
+
+  it('a failed insert answers with our message for that award and logs the real error', async () => {
+    const insertError = { code: '23514', message: 'loot_history.character_id is not an active member of this guild' }
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { client } = makeClient({ ...singleItemFixture(), insertError })
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+
+    const res = await POST(request({
+      guild_id: GUILD_ID,
+      items: [{ loot_item_id: ITEM_ID, raid_event_id: RAID_EVENT_ID, character_id: CHARACTER_ID, awarded_date: '2026-09-01' }],
+    }))
+
+    expect(res.status).toBe(200)
+    expect((await res.json()).results).toEqual([{ index: 0, success: false, error: "The award wasn't saved. Try again." }])
+    expect(errorSpy).toHaveBeenCalledWith(expect.any(String), insertError)
+    errorSpy.mockRestore()
   })
 
   it('GH #294: a valid item insert payload carries the server raid_tier_id and expansion_id even when the request sends a different tier or null', async () => {
@@ -1059,30 +1079,32 @@ describe('DELETE /api/loot-history/bulk (FIX-01)', () => {
   })
 
   it.each([
-    ['ids', { ids: [HIST_ID] }],
-    ['raid_event_id', { raid_event_id: RAID_EVENT_ID }],
-  ])('a failed pre-read (%s) answers 500, deletes nothing and recomputes nothing', async (_branch, selector) => {
+    ['ids', { ids: [HIST_ID] }, "The loot entry wasn't removed. Try again."],
+    ['raid_event_id', { raid_event_id: RAID_EVENT_ID }, "Couldn't clear loot data. Try again."],
+  ])('a failed pre-read (%s) answers 500 with our message, deletes nothing and recomputes nothing', async (_branch, selector, message) => {
     const { client, calls } = makeClient({ ...singleItemFixture(), deleteRows: [linkedRow()], deleteReadError: true })
     vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
 
     const res = await DELETE(deleteRequest({ guild_id: GUILD_ID, ...selector }))
 
     expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: message })
     expect(calls.some((c) => c.deleted)).toBe(false)
     expect(recomputeBlpForItems).not.toHaveBeenCalled()
     expect(logAudit).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['ids', { ids: [HIST_ID] }],
-    ['raid_event_id', { raid_event_id: RAID_EVENT_ID }],
-  ])('a failed delete (%s) answers 500 and recomputes nothing', async (_branch, selector) => {
+    ['ids', { ids: [HIST_ID] }, "The loot entry wasn't removed. Try again."],
+    ['raid_event_id', { raid_event_id: RAID_EVENT_ID }, "Couldn't clear loot data. Try again."],
+  ])('a failed delete (%s) answers 500 with our message and recomputes nothing', async (_branch, selector, message) => {
     const { client } = makeClient({ ...singleItemFixture(), deleteRows: [linkedRow()], deleteError: true })
     vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
 
     const res = await DELETE(deleteRequest({ guild_id: GUILD_ID, ...selector }))
 
     expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: message })
     expect(recomputeBlpForItems).not.toHaveBeenCalled()
   })
 
@@ -1210,6 +1232,7 @@ describe('PATCH /api/loot-history/bulk BLP recompute (FIX-01)', () => {
     const res = await PATCH(patchRequest({ guild_id: GUILD_ID, id: RECORD_ID, updates: { character_id: SECOND_CHARACTER_ID } }))
 
     expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: "Couldn't reassign loot. Try again." })
     expect(lootHistoryUpdates(calls)).toHaveLength(0)
     expect(recomputeBlpForItems).not.toHaveBeenCalled()
     expect(logAudit).not.toHaveBeenCalled()
@@ -1247,6 +1270,7 @@ describe('PATCH /api/loot-history/bulk BLP recompute (FIX-01)', () => {
     const res = await PATCH(patchRequest({ guild_id: GUILD_ID, id: RECORD_ID, updates: { character_id: SECOND_CHARACTER_ID } }))
 
     expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: "Couldn't reassign loot. Try again." })
     expect(recomputeBlpForItems).not.toHaveBeenCalled()
   })
 

@@ -190,7 +190,7 @@ export async function POST(request: NextRequest) {
 
     if (eventsError) {
       console.error('Failed to load raid events:', eventsError)
-      return NextResponse.json({ error: eventsError.message }, { status: 500 })
+      return NextResponse.json({ error: "Couldn't load raid days. Try again." }, { status: 500 })
     }
 
     return NextResponse.json({ events: allEvents || [] })

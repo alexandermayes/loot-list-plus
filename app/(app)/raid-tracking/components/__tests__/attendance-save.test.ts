@@ -95,6 +95,11 @@ describe('importSaveFailureMessage', () => {
       .toBe(`${IMPORT_SAVE_FAILED_MESSAGE} Y.`)
   })
 
+  it('leaves out the text of a 500, which only repeats that the save failed', () => {
+    expect(importSaveFailureMessage([{ status: 500, error: "Couldn't save attendance. Try again." }]))
+      .toBe(`${IMPORT_SAVE_FAILED_MESSAGE} ${IMPORT_SAVE_FAILED_FALLBACK}`)
+  })
+
   it('falls back to the fallback text when no failure has error text', () => {
     expect(importSaveFailureMessage([{ status: null, error: null }, { status: 500, error: null }]))
       .toBe(`${IMPORT_SAVE_FAILED_MESSAGE} ${IMPORT_SAVE_FAILED_FALLBACK}`)
