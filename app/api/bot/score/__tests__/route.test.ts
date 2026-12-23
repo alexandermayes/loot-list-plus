@@ -407,6 +407,16 @@ describe('GET /api/bot/score: counts the raids the Master Sheet counts', () => {
       expect(body).toMatchObject({ team_name: 'Late', rolling_weeks: 2 })
       expect(body.attendance).toMatchObject({ score_percent: 100, raids_attended: 2, raids_in_window: 2 })
     })
+
+    it("starts a new week on the guild's date, not the server's", async () => {
+      // 22:00 on Monday in New York, already the Tuesday reset on a server set to UTC.
+      vi.setSystemTime(new Date('2026-12-29T03:00:00Z'))
+      const { body } = await score({
+        expansions: [expansion({ timezone: 'America/New_York' })], guild_settings: linear, raid_team_members: both, raid_events: raids,
+        attendance_records: WEDNESDAYS.slice(0, 3).map(attendedRaid),
+      })
+      expect(body.attendance).toMatchObject({ score_percent: 100, raids_attended: 3, raids_in_window: 3 })
+    })
   })
 
   it("answers 500 when the raider's teams cannot be read, not a score for a raider on no team", async () => {

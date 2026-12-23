@@ -19,8 +19,11 @@ vi.mock('@/app/services/expansionSeeder', async (importOriginal) => ({
   seedExpansionForGuild: vi.fn(),
 }))
 
-/** Minimal Supabase stand-in: a guild with the given game version, or a missing row when game is null. */
-function makeClient(game: string | null) {
+/**
+ * Minimal Supabase stand-in: a guild with the given game version, or a missing row when game is null.
+ * `current` is the time zone of its active expansion; left out, the guild has no expansion yet.
+ */
+function makeClient(game: string | null, current?: string) {
   const client = {
     from(table: string) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,9 +32,10 @@ function makeClient(game: string | null) {
         eq: () => builder,
         single: () => Promise.resolve(
           table === 'guilds'
-            ? { data: game === null ? null : { game }, error: null }
+            ? { data: game === null ? null : { game, active_expansion_id: current ? 'exp-0' : null }, error: null }
             : { data: null, error: null }
         ),
+        maybeSingle: () => Promise.resolve({ data: { active_expansion_id: 'exp-0', expansions: { timezone: current } }, error: null }),
       }
       return builder
     },
@@ -92,13 +96,27 @@ describe('POST /api/guilds/[id]/expansions game-version enforcement', () => {
       'g1',
       'The Burning Crusade',
       true,
-      true
+      true,
+      null
     )
     expect(await res.json()).toEqual({
       success: true,
       expansionId: 'exp-1',
       message: 'The Burning Crusade has been added to your guild!',
     })
+  })
+
+  it.each([
+    ["the officer's zone for a guild's first expansion", undefined, 'Europe/Paris'],
+    ['the zone the guild already raids in, not the officer\'s', 'Australia/Sydney', 'Australia/Sydney'],
+  ])('stores %s', async (_name, current, stored) => {
+    vi.mocked(createServiceRoleClient).mockReturnValue(makeClient('classic', current) as never)
+    vi.mocked(seedExpansionForGuild).mockResolvedValue({ expansionId: 'exp-1' } as never)
+
+    const res = await post('g1', { expansionName: 'The Burning Crusade', timezone: 'Europe/Paris' })
+
+    expect(res.status).toBe(200)
+    expect(seedExpansionForGuild).toHaveBeenCalledWith(expect.anything(), 'g1', 'The Burning Crusade', true, true, stored)
   })
 
   it('returns 404 Guild not found for a missing guild row, without seeding', async () => {

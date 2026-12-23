@@ -4,8 +4,7 @@ import { authenticateAddonRequest, authorizeAddonGuild } from '@/lib/addon/sync-
 import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-role'
 import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { trackApiError } from '@/utils/analytics/server'
-import { getAttendanceWindowEnd, resolveActiveRaiderModifiers } from '@/domain/scoring'
-import { toDateString } from '@/utils/date'
+import { getAttendanceWindowEnd, guildToday, resolveActiveRaiderModifiers } from '@/domain/scoring'
 import { deflateRawSync } from 'zlib'
 import { withFactionVariants } from '@/domain/loot/faction-item-aliases'
 import { buildMemberRankedItems, fetchReceivedCounts, inExportExpansion, type MemberRankedItem } from '@/lib/addon/member-ranked-items'
@@ -63,7 +62,7 @@ function readRowsOrThrow<T>(label: string, result: { data: T[] | null; error: { 
 }
 
 /** The exported expansion, with the raid days a team follows unless it has its own. */
-const EXPANSION_COLUMNS = 'id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day'
+const EXPANSION_COLUMNS = 'id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, timezone'
 
 export async function GET(request: NextRequest) {
   try {
@@ -103,17 +102,8 @@ export async function GET(request: NextRequest) {
     )
     const settings = settingsRow ? withoutLootStyle(settingsRow) : null
 
-    // Collapse per-raider modifier entries into a flat active map so the Lua
-    // engine reads a simple { characterId: amount } map and stays date-free.
-    if (settings) {
-      settings.single_raider_modifiers = resolveActiveRaiderModifiers(
-        settings.single_raider_modifiers as Parameters<typeof resolveActiveRaiderModifiers>[0],
-        toDateString(new Date()),
-      )
-    }
-
     // Get active expansion - fall back by tracing from guild's loot items
-    let expansion: ({ id: string; name: string; current_phase: number | null } & RaidScheduleRow) | null = null
+    let expansion: ({ id: string; name: string; current_phase: number | null; timezone: string | null } & RaidScheduleRow) | null = null
     let expansionId = guild.active_expansion_id
 
     if (expansionId) {
@@ -139,6 +129,20 @@ export async function GET(request: NextRequest) {
           await supabase.from('expansions').select(EXPANSION_COLUMNS).eq('id', expansionId).maybeSingle(),
         )
       }
+    }
+
+    // The guild's date, as the website reads it: the active expansion's time
+    // zone, not this server's UTC clock, where a US Monday evening is already
+    // the Tuesday reset. It dates both the bonuses and the attendance window.
+    const today = guildToday(expansion && expansion.id === guild.active_expansion_id ? expansion.timezone : null)
+
+    // Collapse per-raider modifier entries into a flat active map so the Lua
+    // engine reads a simple { characterId: amount } map and stays date-free.
+    if (settings) {
+      settings.single_raider_modifiers = resolveActiveRaiderModifiers(
+        settings.single_raider_modifiers as Parameters<typeof resolveActiveRaiderModifiers>[0],
+        today,
+      )
     }
 
     // Fetch raid tiers and their items in one joined query. Not paged: one
@@ -276,7 +280,7 @@ export async function GET(request: NextRequest) {
         .select('id, raid_date, raid_team_id, is_bonus')
         .eq('guild_id', guildId)
         .eq('is_skipped', false)
-        .lte('raid_date', getAttendanceWindowEnd(toDateString(new Date()), (settings as { week_reset_day?: number | null } | null)?.week_reset_day))
+        .lte('raid_date', getAttendanceWindowEnd(today, (settings as { week_reset_day?: number | null } | null)?.week_reset_day))
         .order('raid_date', { ascending: false })
         .limit(settings?.rolling_attendance_weeks ? settings.rolling_attendance_weeks * 7 : 28),
     )
