@@ -101,6 +101,21 @@ function run(fixture: Fixture, phase = 2) {
   return { response: GET(bisRequest(phase)), lootItemQueries }
 }
 
+describe('GET /api/bis-items when the character is not there', () => {
+  it('answers 404 without the database error', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: USER }, error: null } as never)
+    vi.mocked(createServiceRoleClient).mockReturnValue(
+      fakeClient({ raid_tiers: [], expansions: [], loot_items: [] }).client as unknown as ReturnType<typeof createServiceRoleClient>
+    )
+    const qs = new URLSearchParams({ expansion_id: EXPANSION, phase: '2', character_id: 'no-such-character', guild_id: GUILD })
+    const res = await GET(new NextRequest(`http://localhost/api/bis-items?${qs}`))
+
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'Character not found' })
+  })
+})
+
 describe('GET /api/bis-items phase groups', () => {
   beforeEach(() => {
     vi.mocked(createServiceRoleClient).mockReset()

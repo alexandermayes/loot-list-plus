@@ -116,7 +116,8 @@ export async function PATCH(
       if (error.code === '23505') {
         return NextResponse.json({ error: 'A team with that name already exists' }, { status: 409 })
       }
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error updating the team for PATCH /api/raid-teams/[id]:', error)
+      return NextResponse.json({ error: "Couldn't update the team. Try again." }, { status: 500 })
     }
 
     await logAudit({
@@ -184,7 +185,8 @@ export async function DELETE(
       .eq('id', teamId)
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error deleting the team for DELETE /api/raid-teams/[id]:', error)
+      return NextResponse.json({ error: "Couldn't delete the team. Try again." }, { status: 500 })
     }
 
     await logAudit({
