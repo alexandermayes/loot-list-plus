@@ -45,12 +45,14 @@ import { positionKey } from '@/domain/loot/list-row-updates'
 import { canRankInZone } from '@/domain/loot/prio-zones'
 import { findPrioViolations, PRIO_MARKER_LABEL, PRIO_MARKER_TEXT } from '@/domain/loot/prio-violations'
 import { lockedRankTitle, type ListSlotLock } from '@/domain/loot/slot-locks'
+import { SUBMISSION_NOTE_NOT_SAVED_CODE } from '@/domain/loot/submission-note'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { ClassificationBadge } from '@/components/ui/classification-badge'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { Card } from '@/components/ui/card'
 import { ListSentMoment } from '@/app/components/ListSentMoment'
+import { SubmitListDialog } from '@/app/(app)/loot-list/components/SubmitListDialog'
 import { NoRaidsEmptyState } from '@/app/components/NoRaidsEmptyState'
 import { NeedPicker } from '@/app/(app)/loot-list/components/NeedPicker'
 import { SetYourFiveLinkEntry } from '@/app/(app)/loot-list/components/SetYourFiveLinkEntry'
@@ -1533,14 +1535,29 @@ export default function LootListContent({
   // A list can be submitted once it has items and clears the duplicate/bracket checks.
   const canSubmit = rankedCount > 0 && duplicateItems.length === 0 && !hasValidationErrors
 
+  // The note goes out with the next submit of the list it was written for. A
+  // submit that fails, or a closed dialog, keeps it.
+  const noteListId = `${activeGuild?.id}|${activeCharacter?.id}|${viewingExpansionId}|${selectedPhase}`
+  const [note, setNote] = useState<{ listId: string; text: string } | null>(null)
+  const noteText = note?.listId === noteListId ? note.text : ''
+  const [submitOpen, setSubmitOpen] = useState(false)
+  // Right after a submit the loaded copy can still lack its sent date.
+  const sentBefore = Boolean(submission?.submitted_at) || (submission?.status ?? 'draft') !== 'draft'
+
   const sendForReview = async () => {
     const listId = `${activeCharacter?.id}|${selectedPhase}`
     const firstTime =
       !submission?.submitted_at &&
       (!submission?.status || submission.status === 'draft') &&
       !sentThisVisit.current.has(listId)
-    const result = await saveSubmission(true, { quietSuccess: firstTime })
-    if (!result.ok) return
+    const result = await saveSubmission(true, { quietSuccess: firstTime, note: noteText })
+    if (!result.ok) {
+      // The raider can clear the note and send the list, and the note is only in the dialog.
+      if (result.code !== SUBMISSION_NOTE_NOT_SAVED_CODE) setSubmitOpen(false)
+      return
+    }
+    setSubmitOpen(false)
+    setNote(null)
     sentThisVisit.current.add(listId)
     if (firstTime) setListSentOpen(true)
   }
@@ -1548,23 +1565,6 @@ export default function LootListContent({
   // Which of the two submit buttons was pressed, so only that one shows it is
   // sending while the other just waits.
   const [submitFrom, setSubmitFrom] = useState<'banner' | 'nudge'>('banner')
-
-  // Shared submit handler so the header button and the "not submitted" nudge below
-  // run the exact same validation and confirm flow.
-  const handleSubmitForReview = () => {
-    if (emptyColumn && rankedCount > 0) {
-      confirm({
-        title: `Missing ${emptyColumn} selections`,
-        description: `Your ${emptyColumn} column is empty. Filling both columns gives you a backup if your first choice is taken.`,
-        confirmLabel: 'Submit anyway',
-        cancelLabel: 'Keep editing',
-        variant: 'default',
-        onConfirm: sendForReview,
-      })
-      return
-    }
-    void sendForReview()
-  }
 
   // True when this list was submitted before but now sits as an unsubmitted draft,
   // usually because the raider edited an already-approved list (auto-save reverts it).
@@ -2024,7 +2024,7 @@ export default function LootListContent({
                         </Button>
                       ) : (
                         <Button
-                          onClick={() => { setSubmitFrom('banner'); handleSubmitForReview() }}
+                          onClick={() => { setSubmitFrom('banner'); setSubmitOpen(true) }}
                           disabled={
                             !canSubmit ||
                             isSaving ||
@@ -2078,7 +2078,7 @@ export default function LootListContent({
                   </div>
                 </div>
                 <Button
-                  onClick={() => { setSubmitFrom('nudge'); handleSubmitForReview() }}
+                  onClick={() => { setSubmitFrom('nudge'); setSubmitOpen(true) }}
                   disabled={!canSubmit || isSaving}
                   loading={isSaving && submitFrom === 'nudge'}
                   className="shrink-0"
@@ -2387,6 +2387,16 @@ export default function LootListContent({
 
         {/* Confirm Modal */}
         {ConfirmDialog}
+
+        <SubmitListDialog
+          open={submitOpen}
+          onClose={() => setSubmitOpen(false)}
+          onSubmit={sendForReview}
+          sentBefore={sentBefore}
+          emptyColumn={emptyColumn}
+          note={noteText}
+          onNoteChange={(text) => setNote({ listId: noteListId, text })}
+        />
 
         <ListSentMoment open={listSentOpen} onClose={() => setListSentOpen(false)} mode="ranked" />
 

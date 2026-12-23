@@ -1,6 +1,6 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import LootListContent from '@/app/(app)/loot-list/components/LootListContent'
@@ -295,5 +295,95 @@ describe('LootListContent duplicate copies (GH #594)', () => {
   it('marks nothing while the item catalog has not loaded', () => {
     listWith({ '45-1': 'helm', '30-2': 'helm' }, [])
     expect(screen.queryByText(MESSAGE)).toBeNull()
+  })
+})
+
+describe('LootListContent submit dialog', () => {
+  const setList = (over: Record<string, unknown> = {}) => {
+    hoisted.linkBlocking.current = false
+    hoisted.game.current = undefined
+    setLootList(null)
+    const saveSubmission = vi.fn().mockResolvedValue({ ok: true })
+    Object.assign(hoisted.lootList.current, { rankings: { '20-1': 'item-1', '20-2': 'item-2' }, originalStatus: 'draft', saveSubmission, ...over })
+    return hoisted.lootList.current.saveSubmission as ReturnType<typeof vi.fn>
+  }
+  const noteField = () => screen.getByRole('textbox', { name: 'Note for officers (optional)' })
+  const sentBack = { originalStatus: 'rejected', submission: { id: 'sub-1', status: 'rejected', submitted_at: '2026-12-01T00:00:00Z', review_notes: 'Fix rank 50' } }
+
+  it('sends nothing until the raider confirms, and the note is optional', async () => {
+    const user = userEvent.setup()
+    const save = setList()
+    render(<LootListContent />)
+    await user.click(screen.getByRole('button', { name: 'Submit for review' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Submit for review' })
+    expect(save).not.toHaveBeenCalled()
+    expect(within(dialog).queryByText(/Missing/)).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Submit for review' }))
+    expect(save).toHaveBeenCalledWith(true, { quietSuccess: true, note: '' })
+  })
+
+  it('sends the note with a resubmit from the sent-back notice, then clears it', async () => {
+    const user = userEvent.setup()
+    const save = setList(sentBack)
+    render(<LootListContent />)
+    await user.click(screen.getByRole('button', { name: 'Resubmit for review' }))
+    expect(screen.getByText(/^Say what changed and why\./)).toBeInTheDocument()
+    await user.type(noteField(), 'Moved the staff to 50')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Resubmit for review' }))
+    expect(save).toHaveBeenCalledWith(true, { quietSuccess: false, note: 'Moved the staff to 50' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Resubmit for review' }))
+    expect(noteField()).toHaveValue('')
+  })
+
+  it('keeps the note when the submit fails, and off another phase', async () => {
+    const user = userEvent.setup()
+    setList({ ...sentBack, saveSubmission: vi.fn().mockResolvedValue({ ok: false, message: 'offline' }) })
+    const { rerender } = render(<LootListContent />)
+    const open = () => user.click(screen.getByRole('button', { name: 'Resubmit for review' }))
+    await open()
+    await user.type(noteField(), 'Moved the staff')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Resubmit for review' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await open()
+    expect(noteField()).toHaveValue('Moved the staff')
+    hoisted.lootList.current = { ...hoisted.lootList.current, selectedPhase: 2 }
+    rerender(<LootListContent />)
+    expect(noteField()).toHaveValue('')
+  })
+
+  it('stays open when the note is what failed, so the raider can clear it and send the list', async () => {
+    const user = userEvent.setup()
+    const save = setList({
+      ...sentBack,
+      saveSubmission: vi.fn()
+        .mockResolvedValueOnce({ ok: false, message: 'note', code: 'SUBMISSION_NOTE_NOT_SAVED' })
+        .mockResolvedValue({ ok: true }),
+    })
+    render(<LootListContent />)
+    await user.click(screen.getByRole('button', { name: 'Resubmit for review' }))
+    await user.type(noteField(), 'Moved the staff')
+    const submit = () => user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Resubmit for review' }))
+    await submit()
+    // Longer than the closing animation, which keeps a closed dialog on the page.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+    expect(noteField()).toHaveValue('Moved the staff')
+    await user.clear(noteField())
+    await submit()
+    expect(save.mock.calls.map(([, options]) => options.note)).toEqual(['Moved the staff', ''])
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('warns about an empty column in the same dialog', async () => {
+    const user = userEvent.setup()
+    const save = setList({ rankings: { '20-1': 'item-1' } })
+    render(<LootListContent />)
+    await user.click(screen.getByRole('button', { name: 'Submit for review' }))
+    expect(screen.getByText('Missing Item #2 selections')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(save).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Submit for review' }))
+    await user.click(screen.getByRole('button', { name: 'Submit anyway' }))
+    expect(save).toHaveBeenCalledTimes(1)
   })
 })

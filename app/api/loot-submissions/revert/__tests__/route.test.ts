@@ -169,6 +169,14 @@ describe('POST /api/loot-submissions/revert', () => {
     ])
   })
 
+  it('removes the raider note about the undone change, but keeps it on a rejection', async () => {
+    const noteWrites = (calls: Call[]) => writes(calls).filter(c => c.table === 'loot_submission_notes')
+    const restored = await run(baseFixture())
+    expect(noteWrites(restored.calls)).toEqual([{ table: 'loot_submission_notes', op: 'delete', filters: [['submission_id', SUBMISSION_ID]] }])
+    const rejected = await run({ ...baseFixture(), snapshot: null })
+    expect(noteWrites(rejected.calls)).toEqual([])
+  })
+
   it('returns 400 with the roster message and writes nothing when restoring the list of a raider who is not an active member', async () => {
     const fixture = { ...baseFixture(), activeMemberships: [] }
     const { res, json, calls } = await run(fixture)

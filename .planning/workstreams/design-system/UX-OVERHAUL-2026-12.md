@@ -369,6 +369,17 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Admin analytics, failed read | No blog data available, or nothing | Couldn't load blog data (funnel, traffic, revenue), with Retry |
 | Add results in the addon import | (no words while working) | Adding results… |
 | Raid import and sheet import, Import button while working | (spinner beside Import) | Importing… |
+| Loot Lists, note field in both list modes (note for officers, 2026-12-22) | (nothing) | Note for officers (optional) / Only officers see it, when they review your list. |
+| Loot Lists, note field on a list sent before | (nothing) | Say what changed and why. Only officers see it. Your last note isn't sent again. |
+| Loot Lists, ranked list, after pressing Submit for review | (sent at once, or the "Missing Item #2 selections" question) | A dialog: Submit for review or Resubmit for review / Officers review your list before it counts for loot. / Keep editing. The missing selections text and "Submit anyway" are unchanged, now inside it. |
+| Loot Submissions, card of a pending list with a note | (nothing) | Has a note |
+| Loot Submissions, card of a pending list when notes failed to load | (nothing) | Notes didn't load |
+| Loot Submissions, review dialog | (nothing) | Note from {name} |
+| Loot Submissions, review dialog, failed read | (nothing) | Couldn't load notes from raiders, so this list may have one you can't see. Check your connection and try again. |
+| Help, building a list, step 5 | Click **Submit for Review** when you're done | Click **Submit for Review** when you're done. You can add a note that tells officers what you changed and why |
+| Help, reviewing loot submissions, What to check | (nothing) | **The raider's note** - If they left one, it's at the top of the list. Only officers can see it |
+| Submitting a list with a note that is too long | (nothing) | Keep your note to 500 characters or fewer, then submit again. |
+| Submitting a list when its note could not be saved, both list modes | (nothing) | Couldn't save your note, so your list wasn't sent. Try again, or clear the note to send your list without it. |
 
 ## Loading pass, 2026-12-20
 
@@ -385,6 +396,21 @@ One loading system for the whole app (DESIGN.md, Components > Loading): one `Ske
 A raider asked to pick an item that is already on their list instead of removing it first. The picker no longer greys it out: it shows "On list" and can be picked. The list then marks every copy of the duplicate the way the bracket errors mark theirs (red field, red row, a line under the field), and the existing "On your list too many times" banner names it. Copies are counted per spec group for tokens, so only the copies in the group that is over get marked (`copyLimitState().overLimitPositions`). Drafts still autosave, as with bracket errors; Submit stays off and the submit route still refuses the list (`validateItemCopyLimits`). Dragging from the unranked panel is unchanged: items at their limit stay out of it.
 
 Checked: focused Vitest (copy positions, picker, list marks), `npm run typecheck`, `npm run lint`, `npm test`. Not checked in the browser, since the dev server talks to production: the widths, themes, keyboard and zoom pass of the checklist is still to do after merge.
+
+## Note for officers, 2026-12-22
+
+A raider asked, through the in-app bug form, for a place to say why they are resubmitting and what they changed. Submitting a list in either mode now takes an optional note of up to 500 characters. The ranked editor asks for it in a dialog after Submit, which also holds the old "Missing selections" warning, so a submit costs one more click. The five-need picker shows the field under the list, with no extra tap. Officers see the note at the top of the review dialog, and "Has a note" on the card, because a list can be approved from the card without opening it.
+
+- **One note per list:** each submission replaces the note, and a submission without one removes it. Rejecting changes (which puts the approved list back) removes it too, since it described the change that was undone. A plain rejection keeps it.
+- **Only officers read it:** every guild member can read `loot_submissions` rows, so the note has its own table that only the server reads, behind `manage_submissions`.
+- **Failed is not empty:** if notes cannot be read, the card and the dialog say so, with a retry in the dialog. Officers can still decide.
+- **Kept on failure:** a failed submit or a closed dialog keeps what was typed. A page reload does not.
+- **A note never blocks a list:** a list without a note is sent even when the notes table cannot be written. If a typed note cannot be saved, the list is not sent, and the message says to clear the note to send it without one. The ranked dialog stays open for that.
+- **Never an old note on a new submission:** a note carries the submitted date of its list, and officers only see it while the two match. Opening a list reads its note again together with its items.
+
+Checked in the browser on a temporary public route with made-up data and placeholder keys, so nothing reached production: submit, failed submit and retry, resubmit, the need picker, and the officer card and dialog, at 320, 390 and 1440, across both themes. Nothing wider than the screen, also with a 500 character note without spaces. Focus starts on Submit, Escape does not close while sending, and focus returns to the button after a failure. That pass found "Keep editing" cut off at 320 beside "Resubmit for review"; the buttons now wrap. The note that cannot be saved was checked in the ranked dialog at 320 and in the need picker at 390, and a resubmission sent while the review page was open at 390, in dark. Not checked: a real save, 768 and 1024, 200% zoom, a screen reader.
+
+Seen, not changed: at 320 the review dialog's "Reject changes" is cut off on the left beside "Approve changes".
 
 ## Verification
 

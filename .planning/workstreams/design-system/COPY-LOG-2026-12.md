@@ -1909,3 +1909,18 @@ The list has 50 ranks with two slots each, some items can be listed twice, and t
 - `lib/help-content.ts` (Raid teams, "Can someone be on multiple teams?")
   - Before: Not yet. A character can be on one team at a time, and adding them to a second team takes them off the first. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
   - After: Yes, with how to add them, how a missed raid is covered, which score shows where there is room for one, and what happens when two of their teams raid on one night. The full text is in the article.
+
+## Follow-up: moving raids to a team
+
+- `app/(app)/raid-teams/_client.tsx` (Assign events dialog)
+  - Before: Move raid events to this team. Attendance and loot history move with the events.
+  - After: Move raid events to this team. Attendance and loot history move with the events. If the team already has a raid with attendance, loot or notes on the same date, the event stays where it is.
+- `app/(app)/raid-teams/_client.tsx` (new, in the dialog when some events stayed, followed by the list of dates)
+  - Before: duplicate key value violates unique constraint "raid_events_guild_date_team_key" (the database's own message)
+  - After: 6 events moved to **{team}**. 2 stayed where they were, because **{team}** already has a raid on these dates:
+  - After, one stayed: 6 events moved to **{team}**. 1 stayed where it was, because **{team}** already has a raid on this date:
+  - After, none moved: No events moved, because **{team}** already has a raid on these dates:
+- `app/(app)/raid-teams/_client.tsx` and `app/api/raid-teams/[id]/assign-events/route.ts` (the move failed)
+  - Before: Failed to assign events / Internal server error / the database's own message
+  - After: Couldn't move the events. Try again.
+- `app/(app)/raid-teams/_client.tsx` (notification): a count of one now reads "1 event moved to", not "1 events moved to".
