@@ -47,6 +47,7 @@ import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { VirtualizedMasterSheet, type MasterSheetHandle } from './VirtualizedMasterSheet'
+import { awardRaidId, awardRaidNight } from './award-raid'
 const ItemCandidateModal = dynamic(() => import('./ItemCandidateModal').then(mod => ({ default: mod.ItemCandidateModal })), { loading: () => null })
 import { RaidModeView } from './RaidModeView'
 import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
@@ -235,6 +236,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [guildSettings, setGuildSettings] = useState<GuildSettings | null>(null)
   // The active expansion's time zone, which dates the scores (see guildToday).
   const [raidTimeZone, setRaidTimeZone] = useState<string | null>(null)
+  // The date the scores on screen were worked out on, so a breakdown explains the same day.
+  const [scoredOn, setScoredOn] = useState<string | undefined>()
   const [raidTiers, setRaidTiers] = useState<RaidTier[]>([])
   const [phases, setPhases] = useState<number[]>([])
   const [resolvedGroups, setResolvedGroups] = useState<PhaseGroup[]>([])
@@ -442,7 +445,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // subset of the raids the engine should have seen, producing bonuses
     // that didn't match the dashboard. GH #96.
     // The guild's date, as the bot and the addon read it, not this browser's.
-    const todayStr = guildToday((raidDaySource as { timezone?: string | null } | null)?.timezone)
+    const timeZone = (raidDaySource as { timezone?: string | null } | null)?.timezone
+    const todayStr = guildToday(timeZone)
+    const awardNight = awardRaidNight(timeZone)
     const resetDay = (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? null
     // One resolution for both the query bound and the engine config — see
     // resolveAttendanceWindow. Passing the guild's rolling_attendance_weeks to
@@ -462,7 +467,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       .eq('guild_id', guildId)
       .eq('is_skipped', false)
       .gte('raid_date', periodStartStr)
-      .lte('raid_date', todayStr)
+      .lte('raid_date', awardNight > todayStr ? awardNight : todayStr)
     if (team) {
       raidEventsQuery = raidEventsQuery.or(`raid_team_id.eq.${team.id},raid_team_id.is.null`)
     }
@@ -475,10 +480,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       return Object.fromEntries(characterIds.map(id => [id, { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }]))
     }
 
-    // Track most recent raid event for award attribution. With a team selected,
-    // that is the team's raid, never the guild-wide pass for raiders on no team.
-    const sorted = [...recentRaids].sort((a: { raid_date: string }, b: { raid_date: string }) => b.raid_date.localeCompare(a.raid_date))
-    if (team === activeTeam && !isStale()) setMostRecentRaidEventId(sorted[0].id)
+    // Track the raid an award goes to. With a team selected, that is the team's
+    // raid, never the guild-wide pass for raiders on no team.
+    if (team === activeTeam && !isStale()) setMostRecentRaidEventId(awardRaidId(recentRaids, awardNight))
 
     if (characters.length === 0) return {}
 
@@ -1153,6 +1157,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           [...pickReceivedEntries(skipCandidates, receivedItemCounts)].map(e => e.row)
         )
 
+        // Once for the whole sheet: guildToday is slow enough to notice when run for every entry.
+        const asOfDate = guildToday(raidTimeZone)
+
         for (const item of shownRows) {
           const itemRankingsData = allRankingsData
             .filter((r: RankingData) => r.loot_item_id === item.id)
@@ -1197,7 +1204,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               itemPriority: prioritiesMap[item.id] || null,
               timesPassed: blpDataMap[blpKey] || 0,
               donationBonus: donationCache[character.id] ?? 0,
-              asOfDate: guildToday(raidTimeZone),
+              asOfDate,
             })
 
             rankings.push({
@@ -1234,6 +1241,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         // Convert to array and sort by boss name
         const sortedItemRankings = shownRows.map((item: LootItem) => itemRankingsMap[item.id])
         setAllItemRankings(sortedItemRankings)
+        setScoredOn(asOfDate)
 
       } catch (err) {
         if (stale) return
@@ -1642,6 +1650,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     const tierSubsById = new Map<string, TierSubmissionData>(subsData.map((s: TierSubmissionData) => [s.id, s]))
     const tierCharacterById = new Map<string, CharacterWithRelations>(charactersData.map((c: CharacterWithRelations) => [c.id, c]))
 
+    const asOfDate = guildToday(raidTimeZone)
+
     for (const item of itemsData) {
       // Sort by rank descending so the caller's global receive-skip drops the
       // highest-ranked entries first (their top picks leave the prio).
@@ -1685,7 +1695,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           itemPriority: prioritiesMap[item.id] || null,
           timesPassed: tierBlpDataMap[tierBlpKey] || 0,
           donationBonus: donationCache[character.id] ?? 0,
-          asOfDate: guildToday(raidTimeZone),
+          asOfDate,
         })
 
         rankings.push({
@@ -2199,6 +2209,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                 activeCharacterId={activeCharacter?.id}
                 isOfficer={canManageLoot}
                 guildSettings={guildSettings ?? undefined}
+                asOfDate={scoredOn}
                 onCompare={handleCompare}
                 onItemClick={canManageLoot ? handleItemClick : undefined}
                 maxRankingsCount={maxRankingsCount}
@@ -2257,6 +2268,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             receivedCharacterIds={candidateReceivedIds}
             receivedCount={candidateReceivedCount}
             guildSettings={guildSettings ?? {}}
+            asOfDate={scoredOn}
             guildId={guildId}
             isOfficer={canManageLoot}
             raidTierId={candidateModalData?.item?.raid_tier_id}

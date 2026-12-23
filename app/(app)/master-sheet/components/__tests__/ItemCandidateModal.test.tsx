@@ -106,6 +106,7 @@ function renderModal(
       priority={null}
       receivedCharacterIds={new Set()}
       guildSettings={guildSettings}
+      asOfDate="2026-10-10"
       guildId="guild-1"
       isOfficer
       mostRecentRaidEventId="ev-1"
@@ -560,9 +561,10 @@ describe('ItemCandidateModal raider bonus reasons (GH #357)', () => {
   beforeEach(() => {
     showNotification.mockReset()
     stubFetch([])
-    // Only Date is faked so Testing Library timers stay real.
+    // Only Date is faked so Testing Library timers stay real. This clock is
+    // past the bonus on purpose: the score's own date decides, not the browser's.
     vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(2026, 9, 10, 12))
+    vi.setSystemTime(new Date(2026, 9, 13, 3))
   })
 
   afterEach(() => {
