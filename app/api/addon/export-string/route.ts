@@ -15,6 +15,8 @@ import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
 import { ADDON_ATTENDANCE_COLUMNS, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
+import { buildAddonReserveRuns, type AddonReserveRun } from '@/lib/addon/reserve-runs-export'
+import { buildAddonHistory, type AddonHistoryEntry } from '@/lib/addon/loot-history-export'
 
 /**
  * GET /api/addon/export-string
@@ -40,6 +42,13 @@ import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pic
  * (FIX-02, owner decisions 7 and 8). A missing guild_settings row, an absent
  * BLP or priority row, or a guild with no raid tiers is not an error: those
  * answer 200 with empty values.
+ *
+ * Addon 2.1 adds two optional fields, which older addons ignore:
+ * reserveRuns (the guild's open and locked soft reserve runs near today,
+ * only when the guild has reserve access; lib/addon/reserve-runs-export.ts)
+ * and history (the guild's loot awards of the last 35 days;
+ * lib/addon/loot-history-export.ts). A failed read behind either is a 500
+ * like every other read.
  */
 
 /** Unwraps a PostgREST result, throwing into the route's catch (500 plus trackApiError) on error. */
@@ -286,14 +295,13 @@ export async function GET(request: NextRequest) {
             .range(start, end))
 
     // Look up raid team membership per character for team-aware denominator.
-    // Bounded by one guild's registered characters (unique on guild and character).
-    const teamMembers = readRowsOrThrow(
-      'raid_team_members',
-      await supabase
+    const teamMembers = await selectAllPagesOrThrow('raid_team_members', (start, end) =>
+      supabase
         .from('raid_team_members')
-        .select('character_id, raid_team_id, raid_teams(raid_days_override, schedule_history)')
-        .eq('guild_id', guildId),
-    )
+        .select('character_id, raid_team_id, raid_teams(raid_days_override, schedule_history, sort_order)')
+        .eq('guild_id', guildId)
+        .order('id', { ascending: true })
+        .range(start, end))
     const guildTeams = readRowsOrThrow(
       'raid_teams',
       await supabase.from('raid_teams').select('raid_days_override').eq('guild_id', guildId),
@@ -328,7 +336,7 @@ export async function GET(request: NextRequest) {
         events: allEvents,
         markedRaidIds,
         records: recordsByCharacter.get(cid) ?? [],
-        team: teams.get(cid) ?? noTeam,
+        teams: teams.get(cid) ?? [noTeam],
         settings,
       })
     }
@@ -345,6 +353,10 @@ export async function GET(request: NextRequest) {
     console.log('[addon/export-string] Raid tiers:', raidTiers?.length, 'Items:', lootItems?.length)
     console.log('[addon/export-string] Memberships:', memberships?.length, 'Submissions:', submissions?.length)
     console.log('[addon/export-string] BLP:', blpData?.length, 'Attendance:', attendanceRecords?.length)
+
+    // Addon 2.1: soft reserve runs (reserve access only) and recent awards.
+    const reserveRuns = await buildAddonReserveRuns(supabase, guildId)
+    const history = await buildAddonHistory(supabase, guildId)
 
     // Build the export payload
     const payload = buildExportPayload({
@@ -364,6 +376,8 @@ export async function GET(request: NextRequest) {
       priorities,
       blpData,
       attendanceByCharacter,
+      reserveRuns,
+      history,
     })
 
     // Compress and encode
@@ -429,11 +443,14 @@ interface BuildPayloadArgs {
    * plus the filtered record set. The Lua score engine consumes this directly.
    */
   attendanceByCharacter: Record<string, AddonAttendance>
+  /** Undefined when the guild has no reserve access: the field is then left out. */
+  reserveRuns: AddonReserveRun[] | undefined
+  history: AddonHistoryEntry[]
 }
 
 function buildExportPayload(args: BuildPayloadArgs) {
   const { guild, settings, expansion, lootItems, raidNameMap, memberships,
-          memberItems, priorities, blpData, attendanceByCharacter } = args
+          memberItems, priorities, blpData, attendanceByCharacter, reserveRuns, history } = args
 
   // Build items array. Mirrored under the other faction's id (GH #290): the
   // addon keys items and member ranks by exact wowhead_id (see
@@ -516,6 +533,8 @@ function buildExportPayload(args: BuildPayloadArgs) {
     priorities: prioritiesMap,
     blp: blpMap,
     attendance: attendanceByCharacter,
+    ...(reserveRuns ? { reserveRuns } : {}),
+    history,
   }
 }
 // cache bust 1772786289

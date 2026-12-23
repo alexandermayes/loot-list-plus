@@ -1141,6 +1141,7 @@ describe('GH-582: a rogue sees one-handed axes only where rogues can use them', 
       'Amalgamation Splitter',
       'Deathbringer',
       'Dreadmire Hatchet',
+      'Riftbite',
     ])
   })
 

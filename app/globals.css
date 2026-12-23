@@ -134,6 +134,29 @@ img[alt=""] {
    hold one steady glow, the hero text is just there, and the hover shimmer
    stays its plain colour. Framer Motion pieces follow the same setting
    through LandingMotionConfig. The InfoTooltip fade goes too. */
+@keyframes skeleton-sweep {
+  from { background-position: -120vw 0; }
+  to { background-position: 20vw 0; }
+}
+
+@keyframes loading-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Loading with reduced motion: bones keep their fade and lose the sweep;
+   spinners turn at half speed rather than freeze, which would read as a hang. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: loading-in 200ms ease-out 150ms both;
+    background-image: none;
+  }
+
+  .animate-spinner {
+    animation-duration: 1.5s;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .breathing-glow,
   .breathing-glow:hover {
@@ -704,6 +727,28 @@ img[alt=""] {
     background: linear-gradient(90deg, hsl(var(--background-elevated)) 0%, hsl(var(--background-elevated)) 100%);
     border: 1px solid hsl(var(--border));
     border-radius: var(--radius);
+  }
+
+  /* Loading: the skeleton bone. One light sweep crosses the whole viewport
+     (the gradient is fixed to it), so every bone on a screen shines as one
+     surface. Bones wait 150ms, then fade in over 200ms, so a fast load never
+     flashes a placeholder. See DESIGN.md, Loading. */
+  .skeleton {
+    /* A foreground wash, not a fixed grey, so a bone reads the same on the
+       page, the sidebar and a card, in both themes. */
+    background-color: hsl(var(--foreground) / 0.08);
+    background-image: linear-gradient(
+      100deg,
+      transparent 40%,
+      hsl(var(--foreground) / 0.07) 50%,
+      transparent 60%
+    );
+    background-size: 200vw 100%;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    animation:
+      loading-in 200ms ease-out 150ms both,
+      skeleton-sweep 1.6s ease-in-out 150ms infinite;
   }
 
   /* TYPE-04: readable measure for long-form prose blocks. Width only -- no font-size, no color. */

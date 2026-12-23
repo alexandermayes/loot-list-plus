@@ -1861,3 +1861,112 @@ The list has 50 ranks with two slots each, some items can be listed twice, and t
   - Before: Battle.net integration for automatic character import coming soon
   - After: Connect Battle.net in your profile to import characters and gear
 - Counts of one now read "1 member", "1 officer", "1 item" instead of "1 members", "1 officers", "1 items": member list, raid teams, loot import, Gargul export, reserve run setup, sheet import, gear import. Text for other counts is unchanged.
+
+## Follow-up: deleting a raid team
+
+- `app/(app)/raid-teams/_client.tsx` (delete dialog)
+  - Before: Raid events assigned to **{team}** will become unassigned. Attendance records are not affected.
+  - After: Raids of **{team}** stay, with no team. If there is already a raid with no team on the same date, the two become one raid with the attendance and loot of both.
+- `lib/help-content.ts` (Raid teams, "Can someone be on multiple teams?")
+  - Before: Yes. A character can belong to more than one team; their priority is calculated separately for each. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
+  - After: Not yet. A character can be on one team at a time, and adding them to a second team takes them off the first. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
+
+## Follow-up: a character on several raid teams (GH 619)
+
+- `app/(app)/attendance/components/AttendanceContent.tsx` (header, All teams view, raider on several teams only)
+  - Before: • Your attendance
+  - After: • Your attendance with **{team}**, your best team
+- Attendance, "Which raids counted?" (a missed raid that another raid made up for)
+  - Before: Counts
+  - After: Covered by another raid
+- `app/(app)/overview/components/DashboardContent.tsx` (Attendance card, raider on several teams only)
+  - Before: no line
+  - After: With **{team}**, your best team
+- `app/(app)/guild-settings/components/TeamPicker.tsx` (member list; was a one-team select)
+  - Before: No team / **{team}**
+  - After: No team / **{team}** / 2 teams
+- `app/(app)/guild-settings/components/MemberManager.tsx` (messages after a change)
+  - Before: **{name}** assigned to **{team}** / **{name}** removed from team / Couldn't update **{name}**'s team. Try again.
+  - After: **{name}** added to **{team}** / **{name}** removed from **{team}** / Couldn't update **{name}**'s teams. Try again.
+- `app/(app)/guild-settings/components/MemberManager.tsx` (sorted by team, when the teams could not be read)
+  - Before: Unassigned
+  - After: Couldn't load teams
+- `app/(app)/master-sheet/components/ItemCandidateModal.tsx` (after an award with "All teams" selected that was saved with no raid, raider on several teams only)
+  - Before: **{item}** awarded to **{name}**
+  - After: **{item}** awarded to **{name}**, with no raid set. They're on several teams, so choose a team on this page before you award.
+- `app/(app)/raid-teams/_client.tsx` (Manage roster, next to a character on another team)
+  - Before: nothing
+  - After: Also on **{team}**, **{team}**
+- `lib/help-content.ts` (Raid teams, description)
+  - Before: Split a guild into teams with their own lists and scoring
+  - After: Split a guild into teams with their own raid days, attendance and Master Sheet
+- `lib/help-content.ts` (Raid teams, first paragraph)
+  - Before: Each has its own Loot Lists, attendance and Loot Score.
+  - After: Each team has its own roster, raid days, attendance and Master Sheet. A character has one Loot List, whichever teams they raid with.
+- `lib/help-content.ts` (Raid teams, "What's separate per team")
+  - Before: Loot Lists and the Master Sheet / Attendance tracking and the rolling window / Loot Score
+  - After: The roster and the raid days / Attendance and the rolling window / The Master Sheet, and the attendance part of each Loot Score. Then: Loot Lists and loot received are shared. An item won with one team counts as received on every team's Master Sheet.
+- `lib/help-content.ts` (Raid teams, "Can someone be on multiple teams?")
+  - Before: Not yet. A character can be on one team at a time, and adding them to a second team takes them off the first. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
+  - After: Yes, with how to add them, how a missed raid is covered, which score shows where there is room for one, and what happens when two of their teams raid on one night. The full text is in the article.
+
+## Follow-up: moving raids to a team
+
+- `app/(app)/raid-teams/_client.tsx` (Assign events dialog)
+  - Before: Move raid events to this team. Attendance and loot history move with the events.
+  - After: Move raid events to this team. Attendance and loot history move with the events. If the team already has a raid with attendance, loot or notes on the same date, the event stays where it is.
+- `app/(app)/raid-teams/_client.tsx` (new, in the dialog when some events stayed, followed by the list of dates)
+  - Before: duplicate key value violates unique constraint "raid_events_guild_date_team_key" (the database's own message)
+  - After: 6 events moved to **{team}**. 2 stayed where they were, because **{team}** already has a raid on these dates:
+  - After, one stayed: 6 events moved to **{team}**. 1 stayed where it was, because **{team}** already has a raid on this date:
+  - After, none moved: No events moved, because **{team}** already has a raid on these dates:
+- `app/(app)/raid-teams/_client.tsx` and `app/api/raid-teams/[id]/assign-events/route.ts` (the move failed)
+  - Before: Failed to assign events / Internal server error / the database's own message
+  - After: Couldn't move the events. Try again.
+- `app/(app)/raid-teams/_client.tsx` (notification): a count of one now reads "1 event moved to", not "1 events moved to".
+
+## Follow-up: errors that showed the database's own message
+
+Before, each of these showed whatever the database said, for example: loot_history.character_id is not an active member of this guild. The real error now goes to the server log.
+
+- `app/api/raid-teams/route.ts` and `app/api/raid-teams/[id]/route.ts` (Raid Teams notifications)
+  - Before: the database's own message
+  - After, creating a team: Couldn't create the team. Try again.
+  - After, editing a team or making it the default: Couldn't update the team. Try again.
+  - After, deleting a team: Couldn't delete the team. Try again.
+  - After, loading teams: Couldn't load raid teams. Try again. (the page shows its own message, so this is only in the response)
+- `app/api/attendance/bulk/route.ts` (Raid Tracking, marking a raider)
+  - Before: the database's own message
+  - After: Couldn't save attendance. Try again.
+  - After, removing: Couldn't remove attendance. Try again. (the page shows its own message, so this is only in the response)
+- `app/(app)/raid-tracking/components/attendance-save.ts` (notification after an import, when the server failed)
+  - Before: Some attendance from this import wasn't saved. (then the database's own message, or "Internal server error")
+  - After: Some attendance from this import wasn't saved. Refresh the page, then import again.
+- `app/api/loot-history/bulk/route.ts`
+  - Before: the database's own message in every case below
+  - After, awarding loot: The award wasn't saved. Try again.
+    - Master Sheet shows: Failed to award: The award wasn't saved. Try again.
+    - Record loot shows it on its own. The loot import only counts failures, so it does not show it.
+  - After, removing one award: The loot entry wasn't removed. Try again.
+    - Master Sheet shows: Failed to undo: The loot entry wasn't removed. Try again.
+  - After, clearing a raid's loot: Couldn't clear loot data. Try again. (the page already says the same)
+  - After, reassigning: Couldn't reassign loot. Try again.
+- `app/api/loot-items/route.ts` (Loot settings, changing an item)
+  - Before: the database's own message
+  - After: Couldn't save changes. Try again.
+- `app/api/loot-items/specs/route.ts` (Loot settings, changing an item's specs)
+  - Before: the database's own message
+  - After: Couldn't save spec change. Try again.
+- `app/api/raid-tiers/route.ts` (expansion page)
+  - Before: the database's own message
+  - After, showing or hiding a raid or its rankings: Couldn't update raid. Try again.
+  - After, changing the list mode: Couldn't change the list mode. Try again.
+- `app/api/guild-roles/route.ts` (Guild settings, editing a role)
+  - Before: the database's own message
+  - After: Couldn't save role. Try again.
+- `app/api/raid-events/bonus/route.ts` (Raid Tracking, bonus raid day)
+  - Before: the database's own message / Insert failed
+  - After: Couldn't add bonus raid day. Try again.
+- `app/api/raid-events/ensure/route.ts` (the page shows its own message, so this is only in the response)
+  - Before: the database's own message
+  - After: Couldn't load raid days. Try again.

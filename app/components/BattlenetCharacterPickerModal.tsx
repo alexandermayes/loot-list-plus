@@ -8,14 +8,14 @@ import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody, ModalFoote
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
-import { Skeleton } from '@/components/ui/skeleton'
+import { Skeleton, SkeletonText, LoadingRegion } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { UserMultiple02Icon, Download04Icon, Link01Icon } from '@hugeicons/core-free-icons'
 import type { GameVersion } from '@/lib/battlenet'
 import { getGuildGame } from '@/domain/expansion/game'
-import { Card } from '@/components/ui/card'
 import { classTextColor } from '@/lib/class-text-color'
+import { Card } from '@/components/ui/card'
 
 interface BattlenetCharacter {
   name: string
@@ -269,6 +269,7 @@ export function BattlenetCharacterPickerModal({
                     setSpecPicker(null)
                     setSelectedSpecId('')
                   }}
+                  disabled={importing !== null}
                 >
                   Back
                 </Button>
@@ -304,20 +305,26 @@ export function BattlenetCharacterPickerModal({
 
           {/* Character list */}
           {loading ? (
-            <div className="space-y-1">
+            <LoadingRegion label="Loading your Battle.net characters" className="space-y-1">
               {Array.from({ length: 5 }).map((_, i) => (
-                <Card key={i} className="flex items-center justify-between px-4 py-3">
-                  <div className="space-y-2">
+                <Card
+                  key={i}
+                  className="flex items-center justify-between px-4 py-3 rounded-lg bg-background-elevated"
+                >
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <Skeleton className="h-4 rounded-md" style={{ width: `${80 + (i % 3) * 24}px` }} />
-                      <Skeleton className="h-3 w-6 rounded-md" />
+                      <SkeletonText
+                        className="font-semibold text-14 w-auto"
+                        lineClassName={['w-20', 'w-[104px]', 'w-32'][i % 3]}
+                      />
+                      <SkeletonText className="text-12 w-auto" lineClassName="w-5" />
                     </div>
-                    <Skeleton className="h-3 w-40 rounded-md" />
+                    <SkeletonText className="text-12" lineClassName="w-40" />
                   </div>
-                  <Skeleton className="h-8 w-[86px] rounded-full" />
+                  <Skeleton className="h-9 w-[86px] rounded-pill-sm shrink-0" />
                 </Card>
               ))}
-            </div>
+            </LoadingRegion>
           ) : error ? (
             <div className="py-8 text-center">
               <p className="text-sm text-destructive">{error}</p>

@@ -5,13 +5,20 @@ import { verifyPermission } from '@/utils/server-roles'
 import { requirePro } from '@/utils/feature-gate'
 import { logAudit } from '@/utils/audit/log'
 
+const MOVE_FAILED = "Couldn't move the events. Try again."
+
 /**
  * POST /api/raid-teams/[id]/assign-events
  * Bulk assign existing raid events to a team. Officer only, Pro only.
  *
+ * A team holds one scheduled raid per date. An event whose date the team already
+ * has a raid on stays where it is and comes back in kept_dates, unless the team's
+ * raid is blank: then the event takes its place. See move_raids_to_team().
+ *
  * Body: { mode: 'all_unassigned' } — assigns all events with NULL raid_team_id
  *   OR: { mode: 'from_team', from_team_id: string } — reassigns events from another team
  *   OR: { event_ids: string[] } — assigns specific events
+ * Returns: { assigned: number, kept_dates: string[] }
  */
 export async function POST(
   request: NextRequest,
@@ -56,72 +63,40 @@ export async function POST(
       return NextResponse.json({ error: 'Officers only' }, { status: 403 })
     }
 
-    // If day filter is specified, fetch matching event IDs first then use event_ids mode
-    let filteredEventIds: string[] | null = null
-    if (days && days.length > 0) {
-      let fetchQuery = serviceSupabase
-        .from('raid_events')
-        .select('id, raid_date')
-        .eq('guild_id', team.guild_id)
-
-      if (mode === 'all_unassigned') {
-        fetchQuery = fetchQuery.is('raid_team_id', null)
-      } else if (mode === 'from_team' && from_team_id) {
-        fetchQuery = fetchQuery.eq('raid_team_id', from_team_id)
-      }
-
-      const { data: candidates } = await fetchQuery
-      filteredEventIds = (candidates || [])
-        .filter(e => {
-          const [y, m, d] = e.raid_date.split('-').map(Number)
-          return days.includes(new Date(y, m - 1, d).getDay())
-        })
-        .map(e => e.id)
-
-      if (filteredEventIds.length === 0) {
-        return NextResponse.json({ success: true, assigned: 0 })
-      }
-    }
-
-    let query = serviceSupabase
-      .from('raid_events')
-      .update({ raid_team_id: teamId })
-      .eq('guild_id', team.guild_id)
-
-    if (filteredEventIds) {
-      // Day-filtered: use specific IDs
-      query = query.in('id', filteredEventIds)
-    } else if (mode === 'all_unassigned') {
-      query = query.is('raid_team_id', null)
-    } else if (mode === 'from_team' && from_team_id) {
-      query = query.eq('raid_team_id', from_team_id)
-    } else if (event_ids && event_ids.length > 0) {
-      query = query.in('id', event_ids)
-    } else {
+    const isPick = !mode && !!event_ids?.length
+    if (mode !== 'all_unassigned' && !(mode === 'from_team' && from_team_id) && !isPick) {
       return NextResponse.json({ error: 'Provide mode or event_ids' }, { status: 400 })
     }
 
-    const { data, error, count } = await query.select('id')
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-
-    const assignedCount = data?.length ?? 0
-
-    await logAudit({
-      supabase: serviceSupabase,
-      guildId: team.guild_id,
-      tableName: 'raid_events',
-      recordId: teamId,
-      action: 'UPDATE',
-      userId: user.id,
-      newData: { team_name: team.name, mode: mode || 'specific', events_assigned: assignedCount },
+    const { data, error } = await serviceSupabase.rpc('move_raids_to_team', {
+      p_team_id: teamId,
+      p_from_team_id: mode === 'from_team' ? from_team_id : null,
+      p_event_ids: isPick ? event_ids : null,
+      p_days: days?.length ? days : null,
     })
 
-    return NextResponse.json({ success: true, assigned: assignedCount })
+    if (error) {
+      console.error('Failed to move raids to a team:', error)
+      return NextResponse.json({ error: MOVE_FAILED }, { status: 500 })
+    }
+
+    const { moved, kept_dates: keptDates } = data as { moved: number; kept_dates: string[] }
+
+    if (moved > 0) {
+      await logAudit({
+        supabase: serviceSupabase,
+        guildId: team.guild_id,
+        tableName: 'raid_events',
+        recordId: teamId,
+        action: 'UPDATE',
+        userId: user.id,
+        newData: { team_name: team.name, mode: mode || 'specific', events_assigned: moved, events_kept: keptDates.length },
+      })
+    }
+
+    return NextResponse.json({ success: true, assigned: moved, kept_dates: keptDates })
   } catch (error) {
     console.error('Error in POST /api/raid-teams/[id]/assign-events:', error)
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    return NextResponse.json({ error: MOVE_FAILED }, { status: 500 })
   }
 }

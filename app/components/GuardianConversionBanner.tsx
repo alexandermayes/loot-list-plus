@@ -23,7 +23,8 @@ export default function GuardianConversionBanner({ guildId }: GuardianConversion
   const [dismissed, setDismissed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const [updatingId, setUpdatingId] = useState<string | null>(null)
+  // The member and answer being saved, so only the pressed button spins.
+  const [updating, setUpdating] = useState<{ id: string; toGuardian: boolean } | null>(null)
   const { showNotification } = useNotification()
 
   const fetchMembers = useCallback(async () => {
@@ -46,7 +47,7 @@ export default function GuardianConversionBanner({ guildId }: GuardianConversion
   }, [fetchMembers])
 
   async function updateSpec(characterId: string, characterName: string, toGuardian: boolean) {
-    setUpdatingId(characterId)
+    setUpdating({ id: characterId, toGuardian })
     try {
       const res = await fetch(`/api/guilds/${guildId}/feral-conversion-count`, {
         method: 'POST',
@@ -66,7 +67,7 @@ export default function GuardianConversionBanner({ guildId }: GuardianConversion
     } catch {
       showNotification('error', 'Something went wrong. Try again.')
     } finally {
-      setUpdatingId(null)
+      setUpdating(null)
     }
   }
 
@@ -113,8 +114,8 @@ export default function GuardianConversionBanner({ guildId }: GuardianConversion
                   variant="outline"
                   size="sm"
                   onClick={() => updateSpec(member.id, member.name, false)}
-                  loading={updatingId === member.id}
-                  disabled={updatingId !== null}
+                  loading={updating?.id === member.id && !updating.toGuardian}
+                  disabled={updating !== null}
                 >
                   Keep Feral
                 </Button>
@@ -122,8 +123,8 @@ export default function GuardianConversionBanner({ guildId }: GuardianConversion
                   variant="primary"
                   size="sm"
                   onClick={() => updateSpec(member.id, member.name, true)}
-                  loading={updatingId === member.id}
-                  disabled={updatingId !== null}
+                  loading={updating?.id === member.id && updating.toGuardian}
+                  disabled={updating !== null}
                 >
                   Switch to Guardian
                 </Button>

@@ -11,6 +11,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/loading-spinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +39,8 @@ interface RaidCardHeaderProps {
   isLinkingWcl: boolean
   isOpeningImport: boolean
   isOpeningRecordLoot: boolean
+  /** The unskip request for this raid day is running. */
+  isUnskipping?: boolean
   onToggleExpanded: (raidId: string) => void
   onImport: (raid: RaidEvent, hasImportedData: boolean) => void | Promise<void>
   onRecordLoot: (raid: RaidEvent) => void | Promise<void>
@@ -63,6 +66,7 @@ export function RaidCardHeader({
   isLinkingWcl,
   isOpeningImport,
   isOpeningRecordLoot,
+  isUnskipping = false,
   onToggleExpanded,
   onImport,
   onRecordLoot,
@@ -161,7 +165,7 @@ export function RaidCardHeader({
             onClick={() => onRecordLoot(raid)}
             loading={isOpeningRecordLoot}
           >
-            {!isOpeningRecordLoot && <HugeiconsIcon icon={PlusSignIcon} size={16} />}
+            <HugeiconsIcon icon={PlusSignIcon} size={16} />
             <span className="hidden sm:inline">Record loot</span>
             <span className="sm:hidden">Loot</span>
           </Button>
@@ -176,7 +180,7 @@ export function RaidCardHeader({
               hasImportedData ? 'border-success/50 text-success hover:bg-success/20' : ''
             }
           >
-            {!isOpeningImport && <HugeiconsIcon icon={Upload01Icon} size={16} />}
+            <HugeiconsIcon icon={Upload01Icon} size={16} />
             <span className="hidden sm:inline">
               {hasImportedData ? 'Edit import' : 'Import data'}
             </span>
@@ -201,6 +205,7 @@ export function RaidCardHeader({
             variant="destructive"
             size="sm"
             onClick={() => onSkipDay(raid.id, raid.is_skipped)}
+            loading={isUnskipping}
             className="bg-destructive/30 hover:bg-destructive/40"
           >
             Unskip
@@ -222,8 +227,11 @@ export function RaidCardHeader({
                 <DropdownMenuItem
                   onClick={() => onLinkWcl(raid.id)}
                   disabled={isLinkingWcl}
+                  aria-busy={isLinkingWcl || undefined}
+                  className="gap-2"
                 >
-                  {isLinkingWcl ? 'Linking WCL…' : 'Link WCL'}
+                  {isLinkingWcl && <Spinner size="sm" />}
+                  Link WCL
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem

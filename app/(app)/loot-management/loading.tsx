@@ -1,5 +1,6 @@
-import { LootSettingsPageSkeleton } from '@/components/ui/skeletons'
+import { LootManagementPageSkeleton } from '@/components/ui/skeletons'
 
+// Loot Management on the Items tab.
 export default function Loading() {
-  return <LootSettingsPageSkeleton />
+  return <LootManagementPageSkeleton />
 }

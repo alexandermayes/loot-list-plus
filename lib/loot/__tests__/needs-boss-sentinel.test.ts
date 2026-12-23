@@ -316,6 +316,16 @@ export const BOSS_NAME_READERS: readonly BossNameReader[] = [
     note: 'addon session boss name',
   },
   {
+    file: 'lib/addon/loot-history-export.ts',
+    dispositions: ['items-only'],
+    note: 'export history skips need awards with isNeedRow',
+  },
+  {
+    file: 'lib/addon/reserve-runs-export.ts',
+    dispositions: ['items-only'],
+    note: 'reserve run items read with kind item only',
+  },
+  {
     file: 'lib/loot-items-query.ts',
     dispositions: ['items-only'],
     note: 'own kind filter (03-07)',

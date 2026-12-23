@@ -34,11 +34,19 @@ describe('Forever raid loot data', () => {
     expect(Object.keys(BOSS_ALSO_KNOWN_AS).filter(key => !bossKeys.has(key))).toEqual([])
   })
 
-  it('lists each item under one boss, with details and an icon', () => {
-    expect(new Set(allIds).size).toBe(allIds.length)
+  it('lists each item under one boss, in a second raid only as trash, with details and an icon', () => {
+    const raidsListing = (id: number) =>
+      Object.values(FOREVER_DROPS).filter(bosses => Object.values(bosses).some(ids => ids.includes(id))).length
+    for (const [raidName, bosses] of Object.entries(FOREVER_DROPS)) {
+      const ids = Object.values(bosses).flat()
+      expect(new Set(ids).size, raidName).toBe(ids.length)
+      // Recipes and other trash drops fall in more than one raid; a boss drop does not.
+      const bossIds = Object.entries(bosses).flatMap(([key, list]) => (key === TRASH_KEY ? [] : list))
+      expect(bossIds.filter(id => raidsListing(id) > 1), raidName).toEqual([])
+    }
     // Equal both ways: an id without details would vanish from the page, and
     // details without a boss mean the list was edited without a refresh.
-    expect(itemsFile.items.map(({ id }) => id)).toEqual([...allIds].sort((a, b) => a - b))
+    expect(itemsFile.items.map(({ id }) => id)).toEqual([...new Set(allIds)].sort((a, b) => a - b))
     expect(allIds.filter(id => !getItemIconUrl(id))).toEqual([])
   })
 

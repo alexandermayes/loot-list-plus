@@ -6,6 +6,7 @@ import { trackEvent } from '@/utils/analytics/server'
 import { evaluateGuildFunnel } from '@/utils/analytics/funnel'
 import { recomputeBlpForEvents } from '@/utils/blp/recompute'
 import { routeRecordsToTeamEvents } from '@/utils/raid-events/team-routing'
+import { settleAwardsAfterAttendance } from '@/utils/raid-events/settle-awards'
 import { findInvalidRaidEventIds } from '@/lib/loot/guild-award-refs'
 import {
   ATTENDANCE_OUTSIDE_GUILD_ERROR,
@@ -54,6 +55,10 @@ function groupIdsByMergedStatus(
   }
   return groups
 }
+
+// Shown to the officer when the database refuses. The real error goes to the server log.
+const ATTENDANCE_SAVE_ERROR = "Couldn't save attendance. Try again."
+const ATTENDANCE_REMOVE_ERROR = "Couldn't remove attendance. Try again."
 
 const ATTENDANCE_FLAG_COLUMNS = 'id, signed_up, attended, no_call_no_show, was_late, was_benched, is_excused'
 
@@ -150,7 +155,8 @@ export const POST = withPermission<{
         .select()
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error upserting attendance for POST /api/attendance/bulk:', error)
+        return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
       }
 
       const count = data?.length || 0
@@ -172,12 +178,13 @@ export const POST = withPermission<{
         properties: { guild_id, record_count: count, raid_event_id: raidEventId, action: 'upsert' },
       })
 
-      // Attendance changed — recompute BLP for the items awarded at each
-      // affected raid event so award-before-attendance credits get filled in
-      // and benched/absent edits are reflected (GH #98 race).
+      // Attendance changed: link the addon awards that were waiting for it, and
+      // recompute BLP for the items awarded at each affected raid event so
+      // award-before-attendance credits get filled in and benched/absent edits
+      // are reflected (GH #98 race).
       const blpEventIds = [...new Set(stampedRecords.map(r => r.raid_event_id).filter(Boolean))]
       if (blpEventIds.length > 0) {
-        after(() => recomputeBlpForEvents(serviceSupabase, guild_id, blpEventIds))
+        after(() => settleAwardsAfterAttendance(serviceSupabase, guild_id, blpEventIds, 'POST /api/attendance/bulk'))
       }
 
       return NextResponse.json({ success: true, count })
@@ -188,7 +195,8 @@ export const POST = withPermission<{
         .select()
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error inserting attendance for POST /api/attendance/bulk:', error)
+        return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
       }
 
       const count = data?.length || 0
@@ -210,12 +218,13 @@ export const POST = withPermission<{
         properties: { guild_id, record_count: count, raid_event_id: raidEventId, action: 'insert' },
       })
 
-      // Attendance changed — recompute BLP for the items awarded at each
-      // affected raid event so award-before-attendance credits get filled in
-      // and benched/absent edits are reflected (GH #98 race).
+      // Attendance changed: link the addon awards that were waiting for it, and
+      // recompute BLP for the items awarded at each affected raid event so
+      // award-before-attendance credits get filled in and benched/absent edits
+      // are reflected (GH #98 race).
       const blpEventIds = [...new Set(stampedRecords.map(r => r.raid_event_id).filter(Boolean))]
       if (blpEventIds.length > 0) {
-        after(() => recomputeBlpForEvents(serviceSupabase, guild_id, blpEventIds))
+        after(() => settleAwardsAfterAttendance(serviceSupabase, guild_id, blpEventIds, 'POST /api/attendance/bulk'))
       }
 
       return NextResponse.json({ success: true, count })
@@ -324,7 +333,8 @@ export const PATCH = withPermission<{
           .select(ATTENDANCE_FLAG_COLUMNS)
           .in('id', idsChunk)
         if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 })
+          console.error('Error reading attendance rows for PATCH /api/attendance/bulk:', error)
+          return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
         }
         flagRows.push(...((data ?? []) as Array<AttendanceFlags & { id: string }>))
       }
@@ -338,7 +348,8 @@ export const PATCH = withPermission<{
       }
       const { data, error } = await selectQuery
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error reading raid attendance for PATCH /api/attendance/bulk:', error)
+        return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
       }
       flagRows = (data ?? []) as Array<AttendanceFlags & { id: string }>
     }
@@ -372,7 +383,8 @@ export const PATCH = withPermission<{
         }
         const { error } = await updateQuery
         if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 })
+          console.error('Error updating attendance for PATCH /api/attendance/bulk:', error)
+          return NextResponse.json({ error: ATTENDANCE_SAVE_ERROR }, { status: 500 })
         }
       }
     }
@@ -405,14 +417,14 @@ export const PATCH = withPermission<{
     })
     evaluateGuildFunnel(serviceSupabase, guild_id)
 
-    // Recompute BLP for the affected raid events (attendance edits change
-    // who was eligible for that night's awards), from the scope's own raid
-    // event ids rather than an unscoped re-read.
+    // Link waiting addon awards and recompute BLP for the affected raid events
+    // (attendance edits change who was eligible for that night's awards), from
+    // the scope's own raid event ids rather than an unscoped re-read.
     const affectedEventIds = filters.raid_event_id
       ? [filters.raid_event_id]
       : [...new Set(resolvedRows.map(r => r.raid_event_id))]
     if (affectedEventIds.length > 0) {
-      after(() => recomputeBlpForEvents(serviceSupabase, guild_id, affectedEventIds))
+      after(() => settleAwardsAfterAttendance(serviceSupabase, guild_id, affectedEventIds, 'PATCH /api/attendance/bulk'))
     }
 
     return NextResponse.json({ success: true })
@@ -499,7 +511,8 @@ export const DELETE = withPermission<{
           .in('raid_event_id', scopedEventIds)
 
         if (error) {
-          return NextResponse.json({ error: error.message }, { status: 500 })
+          console.error('Error deleting attendance rows for DELETE /api/attendance/bulk:', error)
+          return NextResponse.json({ error: ATTENDANCE_REMOVE_ERROR }, { status: 500 })
         }
       }
     } else if (raid_event_id) {
@@ -523,7 +536,8 @@ export const DELETE = withPermission<{
       const { error } = await query
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error deleting raid attendance for DELETE /api/attendance/bulk:', error)
+        return NextResponse.json({ error: ATTENDANCE_REMOVE_ERROR }, { status: 500 })
       }
     }
 

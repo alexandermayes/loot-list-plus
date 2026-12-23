@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { useGuildContext, type GuildMember } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { ExpansionGuard } from '@/app/components/ExpansionGuard'
-import { LootSettingsPageSkeleton } from '@/components/ui/skeletons'
+import { LootSettingsPageSkeleton, LootManagementPageSkeleton } from '@/components/ui/skeletons'
 import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/typography'
 import { Select } from '@/components/ui/select'
@@ -24,7 +24,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { ItemRow } from './ItemRow'
-import { Skeleton } from '@/components/ui/skeletons'
+import { DonationsTabSkeleton, PriorityListTabSkeleton } from './LootTabSkeletons'
 import { Card } from '@/components/ui/card'
 
 // Modals are lazy-loaded so their JS doesn't ship in the initial bundle.
@@ -44,20 +44,14 @@ import { InfoTooltip } from '@/components/ui/info-tooltip'
 
 // Lazy-load the two off-default tabs so the Items tab (default) doesn't pay
 // for their JS on first paint. PriorityListTab (~933 lines) and DonationsTab
-// (~521 lines) only load when the user clicks their tab.
-function TabLoadingSkeleton() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-64 w-full rounded-xl" />
-    </div>
-  )
-}
+// (~521 lines) only load when the user clicks their tab. While the code loads
+// they show the same skeleton the tab shows while its data loads, so the
+// placeholder never swaps for another one.
 const PriorityListTab = nextDynamic(() => import('./PriorityListTab'), {
-  loading: () => <TabLoadingSkeleton />,
+  loading: () => <PriorityListTabSkeleton />,
 })
 const DonationsTab = nextDynamic(() => import('./DonationsTab'), {
-  loading: () => <TabLoadingSkeleton />,
+  loading: () => <DonationsTabSkeleton />,
 })
 
 interface LootItem {
@@ -1420,7 +1414,7 @@ export default function LootSettingsContent({
   }
 
   return (
-    <ExpansionGuard>
+    <ExpansionGuard fallback={<LootManagementPageSkeleton />}>
       <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
         {/* Header with Tabs and Settings Button */}
         <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4">

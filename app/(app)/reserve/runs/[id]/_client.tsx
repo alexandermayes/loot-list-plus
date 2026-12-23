@@ -14,6 +14,8 @@ import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Heading, Text } from '@/components/ui/typography'
+import { ReserveRunPageSkeleton, ReserveAuditLogSkeleton } from '@/components/ui/skeletons'
+import { Spinner } from '@/components/ui/loading-spinner'
 import ItemLink from '@/app/components/ItemLink'
 import {
   encodeGargulExport,
@@ -141,7 +143,14 @@ export default function ReserveRunPage() {
   const [run, setRun] = useState<ReserveRun | null>(null)
   const [canManage, setCanManage] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [actionLoading, setActionLoading] = useState(false)
+  // The run action in flight ('lock', 'complete', 'unlock', 'duplicate' or
+  // 'award:<item>:<character>'). Only its own button spins; the rest wait.
+  const [pendingAction, setPendingAction] = useState<string | null>(null)
+  const actionLoading = pendingAction !== null
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [savingNote, setSavingNote] = useState(false)
+  const [savingDiscord, setSavingDiscord] = useState(false)
+  const [removingAwardId, setRemovingAwardId] = useState<string | null>(null)
   const [eligibilitySearch, setEligibilitySearch] = useState('')
   const [participantSearch, setParticipantSearch] = useState('')
   const [participantSort, setParticipantSort] = useState<SortMode>('newest')
@@ -190,8 +199,10 @@ export default function ReserveRunPage() {
         setRun(data.run)
         setCanManage(!!data.can_manage)
       }
+      setLoadFailed(false)
     } catch (err) {
       console.error('Failed to load run:', err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -295,7 +306,7 @@ export default function ReserveRunPage() {
 
   const executeAction = async (action: string) => {
     if (!run) return
-    setActionLoading(true)
+    setPendingAction(action)
     try {
       const res = await authedFetch(`/api/reserve-runs/${run.id}`, {
         method: 'PATCH',
@@ -313,7 +324,7 @@ export default function ReserveRunPage() {
     } catch {
       showNotification('error', 'Something went wrong')
     } finally {
-      setActionLoading(false)
+      setPendingAction(null)
     }
   }
 
@@ -328,7 +339,7 @@ export default function ReserveRunPage() {
 
   const handleAward = async (itemId: string, characterName: string, submissionId?: string) => {
     if (!run) return
-    setActionLoading(true)
+    setPendingAction(`award:${itemId}:${characterName}`)
     try {
       const res = await authedFetch(`/api/reserve-runs/${run.id}/awards`, {
         method: 'POST',
@@ -349,12 +360,13 @@ export default function ReserveRunPage() {
     } catch {
       showNotification('error', 'Failed to award item')
     } finally {
-      setActionLoading(false)
+      setPendingAction(null)
     }
   }
 
   const handleRemoveAward = async (awardId: string) => {
-    if (!run) return
+    if (!run || removingAwardId) return
+    setRemovingAwardId(awardId)
     try {
       const res = await authedFetch(`/api/reserve-runs/${run.id}/awards?award_id=${awardId}`, {
         method: 'DELETE',
@@ -368,11 +380,14 @@ export default function ReserveRunPage() {
       }
     } catch {
       showNotification('error', 'Failed to remove award')
+    } finally {
+      setRemovingAwardId(null)
     }
   }
 
   const saveNote = async () => {
     if (!run) return
+    setSavingNote(true)
     try {
       const res = await authedFetch(`/api/reserve-runs/${run.id}`, {
         method: 'PATCH',
@@ -389,11 +404,14 @@ export default function ReserveRunPage() {
       }
     } catch {
       showNotification('error', 'Something went wrong')
+    } finally {
+      setSavingNote(false)
     }
   }
 
   const saveDiscord = async () => {
     if (!run) return
+    setSavingDiscord(true)
     try {
       const res = await authedFetch(`/api/reserve-runs/${run.id}`, {
         method: 'PATCH',
@@ -410,6 +428,8 @@ export default function ReserveRunPage() {
       }
     } catch {
       showNotification('error', 'Something went wrong')
+    } finally {
+      setSavingDiscord(false)
     }
   }
 
@@ -442,7 +462,7 @@ export default function ReserveRunPage() {
 
   const duplicateRun = async () => {
     if (!run) return
-    setActionLoading(true)
+    setPendingAction('duplicate')
     try {
       const res = await authedFetch(`/api/reserve-runs/${run.id}/duplicate`, { method: 'POST' })
       const data = await res.json()
@@ -455,7 +475,7 @@ export default function ReserveRunPage() {
     } catch {
       showNotification('error', 'Something went wrong')
     } finally {
-      setActionLoading(false)
+      setPendingAction(null)
     }
   }
 
@@ -604,7 +624,16 @@ export default function ReserveRunPage() {
     return CLASS_COLORS[className.toLowerCase()] || '#FFFFFF'
   }
 
-  if (loading) return null // loading.tsx handles this
+  // Same skeleton as this route's loading.tsx
+  if (loading) return <ReserveRunPageSkeleton />
+
+  if (!run && loadFailed) {
+    return (
+      <div className="p-4 sm:p-6 lg:p-8">
+        <ErrorState message="Couldn't load this reserve run" onRetry={loadRun} variant="card" size="lg" />
+      </div>
+    )
+  }
 
   if (!run) {
     return (
@@ -674,7 +703,8 @@ export default function ReserveRunPage() {
                     variant="primary"
                     size="sm"
                     onClick={handleLock}
-                    loading={actionLoading}
+                    loading={pendingAction === 'lock'}
+                    disabled={actionLoading}
                   >
                     <HugeiconsIcon icon={LockIcon} size={16} />
                     Lock
@@ -686,7 +716,8 @@ export default function ReserveRunPage() {
                       variant="primary"
                       size="sm"
                       onClick={() => executeAction('complete')}
-                      loading={actionLoading}
+                      loading={pendingAction === 'complete'}
+                      disabled={actionLoading}
                     >
                       <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} />
                       Complete
@@ -695,7 +726,8 @@ export default function ReserveRunPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => executeAction('unlock')}
-                      loading={actionLoading}
+                      loading={pendingAction === 'unlock'}
+                      disabled={actionLoading}
                     >
                       <HugeiconsIcon icon={LockIcon} size={16} />
                       Unlock
@@ -706,7 +738,8 @@ export default function ReserveRunPage() {
                   variant="outline"
                   size="sm"
                   onClick={duplicateRun}
-                  loading={actionLoading}
+                  loading={pendingAction === 'duplicate'}
+                  disabled={actionLoading}
                   title="Clone this run for next week"
                 >
                   <HugeiconsIcon icon={CopyLinkIcon} size={16} />
@@ -845,8 +878,8 @@ export default function ReserveRunPage() {
                   placeholder="e.g. MS > OS, 1 tier token max"
                 />
                 <div className="flex gap-2">
-                  <Button variant="primary" size="sm" onClick={saveNote}>Save note</Button>
-                  <Button variant="outline" size="sm" onClick={() => setEditingNote(false)}>
+                  <Button variant="primary" size="sm" onClick={saveNote} loading={savingNote}>Save note</Button>
+                  <Button variant="outline" size="sm" onClick={() => setEditingNote(false)} disabled={savingNote}>
                     Cancel
                   </Button>
                 </div>
@@ -909,8 +942,8 @@ export default function ReserveRunPage() {
                   placeholder="https://discord.gg/..."
                 />
                 <div className="flex gap-2">
-                  <Button variant="primary" size="sm" onClick={saveDiscord}>Save link</Button>
-                  <Button variant="outline" size="sm" onClick={() => setEditingDiscord(false)}>
+                  <Button variant="primary" size="sm" onClick={saveDiscord} loading={savingDiscord}>Save link</Button>
+                  <Button variant="outline" size="sm" onClick={() => setEditingDiscord(false)} disabled={savingDiscord}>
                     Cancel
                   </Button>
                 </div>
@@ -1099,9 +1132,14 @@ export default function ReserveRunPage() {
                             {canManage && (
                               <button
                                 onClick={() => handleRemoveAward(a.id)}
-                                className="text-muted-foreground hover:text-destructive transition-colors ml-1"
+                                disabled={removingAwardId !== null}
+                                aria-busy={removingAwardId === a.id || undefined}
+                                aria-label={`Remove award to ${a.character_name}`}
+                                className="text-muted-foreground hover:text-destructive transition-colors ml-1 disabled:opacity-50 aria-busy:opacity-100"
                               >
-                                <HugeiconsIcon icon={Delete02Icon} size={12} />
+                                {removingAwardId === a.id
+                                  ? <Spinner size="xs" />
+                                  : <HugeiconsIcon icon={Delete02Icon} size={12} />}
                               </button>
                             )}
                           </div>
@@ -1115,11 +1153,13 @@ export default function ReserveRunPage() {
                       <div className="flex flex-wrap gap-2">
                         {reservers.map((sub) => {
                           const alreadyAwarded = awarded.some(a => a.loot_item_id === item.id && a.character_name === sub.character_name)
+                          const isAwarding = pendingAction === `award:${item.id}:${sub.character_name}`
                           return (
                             <button
                               key={sub.id}
                               onClick={() => canManage && !alreadyAwarded && handleAward(item.id, sub.character_name, sub.id)}
                               disabled={!canManage || alreadyAwarded || actionLoading}
+                              aria-busy={isAwarding || undefined}
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-12 font-medium border transition-colors ${
                                 alreadyAwarded
                                   ? 'bg-success/10 border-success/20 text-success cursor-default'
@@ -1133,6 +1173,7 @@ export default function ReserveRunPage() {
                                 {sub.character_name}
                               </span>
                               {alreadyAwarded && <HugeiconsIcon icon={CheckmarkCircle01Icon} size={12} />}
+                              {isAwarding && <Spinner size="xs" />}
                             </button>
                           )
                         })}
@@ -1170,10 +1211,14 @@ export default function ReserveRunPage() {
                       {canManage && (
                         <button
                           onClick={() => handleRemoveAward(award.id)}
-                          className="text-muted-foreground hover:text-destructive transition-colors"
+                          disabled={removingAwardId !== null}
+                          aria-busy={removingAwardId === award.id || undefined}
+                          className="text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50 aria-busy:opacity-100"
                           title="Remove award"
                         >
-                          <HugeiconsIcon icon={Delete02Icon} size={14} />
+                          {removingAwardId === award.id
+                            ? <Spinner size="sm" />
+                            : <HugeiconsIcon icon={Delete02Icon} size={14} />}
                         </button>
                       )}
                     </div>
@@ -1203,9 +1248,7 @@ export default function ReserveRunPage() {
           {auditOpen && (
             <div>
               {auditLoading ? (
-                <div className="p-5">
-                  <Text color="muted" size="sm">Loading audit log...</Text>
-                </div>
+                <ReserveAuditLogSkeleton />
               ) : auditFailed ? (
                 <ErrorState message="Couldn't load the audit log. Check your connection and try again." onRetry={loadAudit} size="compact" />
               ) : auditEntries.length === 0 ? (

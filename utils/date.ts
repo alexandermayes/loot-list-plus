@@ -20,6 +20,17 @@ export function parseDay(value: string): Date {
   return parseDate(value.slice(0, 10))
 }
 
+/**
+ * Format one moment for the person reading it, with their timezone named, e.g.
+ * "Wed, Dec 30, 8:00 PM EST". For moments only: a calendar day goes through
+ * parseDate or parseDay.
+ */
+export function formatMoment(iso: string): string {
+  return new Date(iso).toLocaleString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  })
+}
+
 /** Format a Date as YYYY-MM-DD in local time (avoids toISOString UTC shift) */
 export function toDateString(date: Date): string {
   const y = date.getFullYear()

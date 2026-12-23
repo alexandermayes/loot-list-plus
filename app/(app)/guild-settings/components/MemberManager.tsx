@@ -11,11 +11,15 @@ import { UserBlock01Icon, Time01Icon, CheckmarkSquare01Icon, Search01Icon, Sorti
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { moveToTeam } from './team-move'
+import { setOnTeam } from './team-membership'
+import { TeamPicker } from './TeamPicker'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { ROLE_POSITIONS } from '@/domain/guild/roles'
 import { classTextColor } from '@/lib/class-text-color'
 import { countOf } from '@/lib/count-of'
+import { LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeleton'
+
+interface TeamRef { id: string; name: string; color: string }
 
 interface Character {
   id: string
@@ -29,7 +33,8 @@ interface Character {
   spec: {
     name: string
   } | null
-  raid_team?: { id: string; name: string; color: string } | null
+  /** Undefined when the teams could not be read. */
+  raid_teams?: TeamRef[]
 }
 
 interface GuildRole {
@@ -50,8 +55,14 @@ interface Member {
   characters: Character[]
   mainCharacter: Character | null
   discordName: string
-  raid_team?: { id: string; name: string; color: string } | null
+  /** The main's teams, or the first alt's that has one. */
+  raidTeams: TeamRef[]
+  teamsFailed: boolean
 }
+
+/** The same teams, whatever their order. */
+const sameTeams = (a: readonly TeamRef[], b: readonly TeamRef[]) =>
+  a.length === b.length && a.every(team => b.some(({ id }) => id === team.id))
 
 type SortMode = 'role' | 'class' | 'team' | 'alpha'
 
@@ -90,7 +101,7 @@ export default function MemberManager() {
     { includeStats: true }
   )
 
-  // Raid teams for the team assignment dropdown
+  // Raid teams for the team pickers
   interface RaidTeamOption { id: string; name: string; color_hex: string }
   const [raidTeams, setRaidTeams] = useState<RaidTeamOption[]>([])
   const showTeamAssignment = hasFeature(activeGuild, 'raid_teams')
@@ -107,67 +118,33 @@ export default function MemberManager() {
       })
   }, [activeGuild?.id, showTeamAssignment])
 
-  const handleTeamChange = useCallback(async (member: Member, teamId: string | null) => {
-    const mainChar = member.mainCharacter
-    if (!mainChar) return
-
-    const newTeam = teamId ? raidTeams.find(t => t.id === teamId) : null
-    const optimisticData = {
-      ...membersData,
-      members: membersData!.members.map((m: GuildMember) =>
-        m.user_id === member.user_id
-          ? { ...m, raid_team: newTeam ? { id: newTeam.id, name: newTeam.name, color: newTeam.color_hex } : null }
-          : m
-      )
-    }
-
-    try {
-      await refreshMembers(async () => {
-        await moveToTeam(mainChar, member.raid_team?.id ?? null, teamId)
-        return optimisticData
-      }, { optimisticData, rollbackOnError: true, revalidate: false })
-      const teamName = teamId ? raidTeams.find(t => t.id === teamId)?.name : null
-      showNotification('success', teamName ? `${mainChar.name} assigned to ${teamName}` : `${mainChar.name} removed from team`)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to update team'
-      showNotification('error', message)
-    }
-  }, [raidTeams, membersData, refreshMembers, showNotification])
-
-  const handleCharacterTeamChange = useCallback(async (
-    member: Member,
-    character: Character,
-    teamId: string | null,
-  ) => {
-    const newTeam = teamId ? raidTeams.find(t => t.id === teamId) : null
+  const handleTeamToggle = useCallback(async (character: Character, teamId: string, onTeam: boolean) => {
+    const team = raidTeams.find(t => t.id === teamId)
+    if (!team || !membersData) return
     setSavingCharacterTeam(character.id)
 
+    const others = (character.raid_teams ?? []).filter(t => t.id !== teamId)
+    const joined = [...others, { id: team.id, name: team.name, color: team.color_hex }]
+    const order = (t: TeamRef) => raidTeams.findIndex(({ id }) => id === t.id)
+    const raid_teams = onTeam ? joined.sort((a, b) => order(a) - order(b)) : others
     const optimisticData = {
       ...membersData,
-      members: membersData!.members.map((m: GuildMember) =>
-        m.user_id === member.user_id
-          ? {
-              ...m,
-              characters: m.characters.map((c: GuildMember['characters'][number]) =>
-                c.id === character.id
-                  ? { ...c, raid_team: newTeam ? { id: newTeam.id, name: newTeam.name, color: newTeam.color_hex } : null }
-                  : c
-              ),
-            }
-          : m
-      ),
+      members: membersData.members.map((m: GuildMember) => ({
+        ...m,
+        characters: m.characters.map(c => (c.id === character.id ? { ...c, raid_teams } : c)),
+      })),
     }
 
     try {
       await refreshMembers(async () => {
-        await moveToTeam(character, character.raid_team?.id ?? null, teamId)
-        const teamName = teamId ? raidTeams.find(t => t.id === teamId)?.name : null
-        showNotification('success', teamName ? `${character.name} assigned to ${teamName}` : `${character.name} removed from team`)
+        await setOnTeam(character, teamId, onTeam)
         return optimisticData
       }, { optimisticData, rollbackOnError: true, revalidate: false })
+      showNotification('success', `${character.name} ${onTeam ? 'added to' : 'removed from'} ${team.name}`)
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : `Couldn't update ${character.name}'s team. Try again.`
-      showNotification('error', message)
+      showNotification('error', error instanceof Error ? error.message : `Couldn't update ${character.name}'s teams. Try again.`)
+      // Another change that was saving at the same time can keep the failed tick on screen.
+      void refreshMembers()
     } finally {
       setSavingCharacterTeam(prev => prev === character.id ? null : prev)
     }
@@ -184,18 +161,24 @@ export default function MemberManager() {
 
   const members: Member[] = useMemo(() => {
     if (!membersData?.members) return []
-    return membersData.members.map((m: GuildMember) => ({
-      user_id: m.user_id,
-      role: m.role,
-      joined_at: m.joined_at,
-      joined_via: m.joined_via,
-      membership_status: m.membership_status || 'full',
-      trial_started_at: m.trial_started_at || null,
-      characters: m.characters as unknown as Character[],
-      mainCharacter: m.mainCharacter as unknown as Character | null,
-      discordName: m.discordName,
-      raid_team: m.raid_team ?? null,
-    })) as Member[]
+    return membersData.members.map((m: GuildMember) => {
+      const characters = m.characters as unknown as Character[]
+      // From the list, which is where a change of team is kept.
+      const main = characters.find(c => c.id === m.mainCharacter?.id)
+      return {
+        user_id: m.user_id,
+        role: m.role,
+        joined_at: m.joined_at,
+        joined_via: m.joined_via,
+        membership_status: m.membership_status || 'full',
+        trial_started_at: m.trial_started_at || null,
+        characters,
+        mainCharacter: main ?? null,
+        discordName: m.discordName,
+        raidTeams: [main, ...characters].find(c => c?.raid_teams?.length)?.raid_teams ?? [],
+        teamsFailed: characters.some(c => !c.raid_teams),
+      }
+    }) as Member[]
   }, [membersData])
 
   useEffect(() => {
@@ -301,7 +284,6 @@ export default function MemberManager() {
   // Sort + group
   const getName = (m: Member) => m.mainCharacter?.name || m.discordName
   const getClassName = (m: Member) => m.mainCharacter?.class?.name || 'Unknown'
-  const getTeamName = (m: Member) => m.raid_team?.name || ''
   const getRolePosition = (m: Member) => roles.find(r => r.name === m.role)?.position || 0
 
   const sortedMembers = useMemo(() => {
@@ -319,17 +301,8 @@ export default function MemberManager() {
           return diff !== 0 ? diff : getName(a).localeCompare(getName(b))
         })
         break
+      // The sections put these under each team.
       case 'team':
-        sorted.sort((a, b) => {
-          const aTeam = getTeamName(a)
-          const bTeam = getTeamName(b)
-          // Unassigned last
-          if (!aTeam && bTeam) return 1
-          if (aTeam && !bTeam) return -1
-          const diff = aTeam.localeCompare(bTeam)
-          return diff !== 0 ? diff : getName(a).localeCompare(getName(b))
-        })
-        break
       case 'alpha':
         sorted.sort((a, b) => getName(a).localeCompare(getName(b)))
         break
@@ -353,6 +326,18 @@ export default function MemberManager() {
   const sections = useMemo(() => {
     if (search.trim()) return [{ label: null, members: filteredMembers }]
 
+    // Under each of their teams, then everyone on none.
+    if (sortMode === 'team') {
+      if (filteredMembers.some(m => m.teamsFailed)) return [{ label: "Couldn't load teams", members: filteredMembers }]
+      const teams = new Map(filteredMembers.flatMap(m => m.raidTeams).map(team => [team.id, team.name]))
+      return [
+        ...[...teams].sort(([, a], [, b]) => a.localeCompare(b)).map(([id, name]) => ({
+          label: name, members: filteredMembers.filter(m => m.raidTeams.some(team => team.id === id)),
+        })),
+        { label: 'Unassigned', members: filteredMembers.filter(m => m.raidTeams.length === 0) },
+      ].filter(group => group.members.length > 0)
+    }
+
     const groups: { label: string | null; members: Member[] }[] = []
     let currentLabel: string | null = null
     let currentGroup: Member[] = []
@@ -365,9 +350,6 @@ export default function MemberManager() {
           break
         case 'class':
           label = getClassName(m)
-          break
-        case 'team':
-          label = getTeamName(m) || 'Unassigned'
           break
         case 'alpha':
           return [{ label: null, members: filteredMembers }]
@@ -550,7 +532,7 @@ export default function MemberManager() {
 
       <div className="p-4 pt-3 space-y-3">
       {loading ? (
-        <p className="text-muted-foreground text-center py-4">Loading members...</p>
+        <MemberRowsSkeleton />
       ) : members.length === 0 ? (
         <p className="text-muted-foreground text-center py-4">No members found</p>
       ) : filteredMembers.length === 0 ? (
@@ -582,13 +564,14 @@ export default function MemberManager() {
                 const isExpanded = expandedUserIds.has(member.user_id)
                 const memberHasCustomizations = member.characters.some(c => {
                   const roleDiffers = c.role !== member.role
-                  const teamDiffers = (c.raid_team?.id ?? null) !== (member.raid_team?.id ?? null)
+                  const teamDiffers = !sameTeams(c.raid_teams ?? [], member.raidTeams)
                   return roleDiffers || teamDiffers
                 })
 
                 return (
                   <div key={member.user_id} className="space-y-px">
-                    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-background-elevated/50 transition-colors group">
+                    {/* The controls go under the name when they don't fit beside it. */}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 rounded-md hover:bg-background-elevated/50 transition-colors group">
                       {/* Chevron disclosure */}
                       {hasCharacters ? (
                         <button
@@ -621,7 +604,7 @@ export default function MemberManager() {
                       )}
 
                       {/* Name + meta */}
-                      <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
+                      <div className="flex-1 basis-36 min-w-0 flex items-center gap-1.5 flex-wrap">
                         <span
                           className="font-semibold text-13 truncate"
                           style={{ color: classTextColor(classColor) }}
@@ -641,11 +624,11 @@ export default function MemberManager() {
                         {!hasCharacters && (
                           <span className="text-muted-foreground text-11 italic">No characters</span>
                         )}
-                        {member.raid_team && sortMode !== 'team' && (
-                          <span className="text-11 font-medium" style={{ color: member.raid_team.color }}>
-                            {member.raid_team.name}
+                        {(sortMode !== 'team' || member.raidTeams.length > 1) && member.raidTeams.map(team => (
+                          <span key={team.id} className="text-11 font-medium" style={{ color: team.color }}>
+                            {team.name}
                           </span>
-                        )}
+                        ))}
                         {member.joined_at && (
                           <span className="text-muted-foreground/60 text-11 hidden md:inline">
                             {getJoinedAgo(member.joined_at)}
@@ -654,7 +637,7 @@ export default function MemberManager() {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center gap-1 flex-shrink-0 ml-auto">
+                      <div className="flex flex-wrap items-center justify-end gap-1 ml-auto">
                         {canModify && (
                           <button
                             onClick={() => handleToggleTrialStatus(member.user_id, displayName, member.membership_status)}
@@ -673,19 +656,15 @@ export default function MemberManager() {
                             <HugeiconsIcon icon={UserBlock01Icon} size={14} />
                           </button>
                         )}
-                        {showTeamAssignment && raidTeams.length > 0 && mainChar && (
-                          <Select
-                            value={member.raid_team?.id || ''}
-                            aria-label={`Team for ${displayName}`}
-                            onChange={(e) => handleTeamChange(member, e.target.value || null)}
-                            size="sm"
-                            className="w-[120px] text-12"
-                          >
-                            <option value="" className="bg-background-elevated">No team</option>
-                            {raidTeams.map(team => (
-                              <option key={team.id} value={team.id} className="bg-background-elevated">{team.name}</option>
-                            ))}
-                          </Select>
+                        {showTeamAssignment && raidTeams.length > 0 && mainChar?.raid_teams && (
+                          <TeamPicker
+                            characterName={displayName}
+                            teams={raidTeams}
+                            teamIds={mainChar.raid_teams.map(team => team.id)}
+                            saving={savingCharacterTeam === mainChar.id}
+                            onToggle={(team, onTeam) => handleTeamToggle(mainChar, team.id, onTeam)}
+                            className="w-28"
+                          />
                         )}
                         {canModify && assignableRoles.length > 0 ? (
                           <Select
@@ -721,13 +700,13 @@ export default function MemberManager() {
                           const charAssignableRoles = getAssignableRoles(member.user_id, char.role)
                           const canEditCharRole = charAssignableRoles.length > 0
                           const roleDiffers = char.role !== member.role
-                          const teamDiffers = (char.raid_team?.id ?? null) !== (member.raid_team?.id ?? null)
+                          const teamDiffers = !sameTeams(char.raid_teams ?? [], member.raidTeams)
                           const isSavingRole = savingCharacterRole === char.id
                           const isSavingTeam = savingCharacterTeam === char.id
                           return (
                             <div
                               key={char.id}
-                              className="flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-background-elevated/30 transition-colors"
+                              className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 rounded-sm hover:bg-background-elevated/30 transition-colors"
                             >
                               {char.class?.name ? (
                                 <img
@@ -754,26 +733,21 @@ export default function MemberManager() {
                                   {specLabel}
                                 </span>
                               )}
-                              <div className="ml-auto flex items-center gap-1.5">
+                              <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                                 {(roleDiffers || teamDiffers) && (
                                   <span className="text-11 font-semibold text-accent uppercase tracking-wider">
                                     custom
                                   </span>
                                 )}
-                                {showTeamAssignment && raidTeams.length > 0 && canModify && (
-                                  <Select
-                                    value={char.raid_team?.id || ''}
-                                    onChange={(e) => handleCharacterTeamChange(member, char, e.target.value || null)}
-                                    size="sm"
-                                    disabled={isSavingTeam}
-                                    className="w-[120px] text-12"
-                                    aria-label={`Team for ${char.name}`}
-                                  >
-                                    <option value="" className="bg-background-elevated">No team</option>
-                                    {raidTeams.map(team => (
-                                      <option key={team.id} value={team.id} className="bg-background-elevated">{team.name}</option>
-                                    ))}
-                                  </Select>
+                                {showTeamAssignment && raidTeams.length > 0 && canModify && char.raid_teams && (
+                                  <TeamPicker
+                                    characterName={char.name}
+                                    teams={raidTeams}
+                                    teamIds={char.raid_teams.map(team => team.id)}
+                                    saving={isSavingTeam}
+                                    onToggle={(team, onTeam) => handleTeamToggle(char, team.id, onTeam)}
+                                    className="w-28"
+                                  />
                                 )}
                                 {canEditCharRole ? (
                                   <Select
@@ -811,13 +785,51 @@ export default function MemberManager() {
       )}
 
       <div className="pt-2 border-t border-border">
-        <p className="text-11 text-muted-foreground">
-          {countOf(members.length, 'member')} • {countOf(officerCount, 'officer')} • {countOf(trialCount, 'trial')}
-        </p>
+        {loading ? (
+          <SkeletonText className="text-11 w-48" />
+        ) : (
+          <p className="text-11 text-muted-foreground">
+            {countOf(members.length, 'member')} • {countOf(officerCount, 'officer')} • {countOf(trialCount, 'trial')}
+          </p>
+        )}
       </div>
       </div>
 
       {ConfirmDialog}
     </div>
+  )
+}
+
+/** Name widths for the placeholder rows, so the list reads as names, not bars. */
+const MEMBER_NAME_WIDTHS = ['w-24', 'w-32', 'w-20', 'w-28', 'w-36', 'w-24', 'w-28']
+
+/**
+ * The member list while it loads: two role sections of rows with the same
+ * padding, class icon, name and rank select as a real row, so the list does
+ * not move when members arrive.
+ */
+function MemberRowsSkeleton() {
+  const sections = [MEMBER_NAME_WIDTHS.slice(0, 2), MEMBER_NAME_WIDTHS.slice(2)]
+  return (
+    <LoadingRegion label="Loading members" className="space-y-1">
+      {sections.map((widths, si) => (
+        <div key={si}>
+          <div className="flex items-center gap-2 px-1 pt-2 pb-1">
+            <SkeletonText className="text-11 w-16" />
+            <div className="flex-1 border-t border-border/50" />
+          </div>
+          {widths.map((width, i) => (
+            <div key={i} className="flex items-center gap-2 px-2.5 py-1.5">
+              <span className="w-3 -ml-1" aria-hidden="true" />
+              <Skeleton className="w-5 h-5 rounded-full flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <SkeletonText className={`text-13 ${width}`} />
+              </div>
+              <Skeleton className="h-9 w-[130px] flex-shrink-0 rounded-pill" />
+            </div>
+          ))}
+        </div>
+      ))}
+    </LoadingRegion>
   )
 }

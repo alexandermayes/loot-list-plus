@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useTheme } from 'next-themes'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Skeleton, SkeletonText } from '@/components/ui/skeleton'
 
 // Inline SVG icons for reliable theming
 const MonitorIcon = ({ className }: { className?: string }) => (
@@ -57,14 +58,13 @@ export function ThemeSelector() {
   }, [])
 
   if (!mounted) {
-    // Return skeleton to prevent hydration mismatch
+    // The theme is only known in the browser. Until then, hold the button's
+    // place (same padding, icon and label line) so nothing moves on mount.
     return (
-      <Card className="w-full px-3.5 py-2 flex items-center gap-3 animate-pulse">
-        <div className="w-5 h-5 rounded bg-border-strong" />
-        <div className="flex-1 min-w-0">
-          <div className="h-3 bg-border-strong rounded w-16" />
-        </div>
-      </Card>
+      <div className="w-full px-3.5 py-2 flex items-center gap-3 rounded-pill-sm">
+        <Skeleton className="w-5 h-5 shrink-0 rounded-full" />
+        <SkeletonText className="font-medium text-13" lineClassName="w-10" />
+      </div>
     )
   }
 

@@ -98,6 +98,8 @@ function makeService(fixture: Fixture) {
         eq: (col: string, val: unknown) => { filters.push(['eq', col, val]); return builder },
         is: (col: string, val: unknown) => { filters.push(['is', col, val]); return builder },
         in: (col: string, val: unknown) => { filters.push(['in', col, val]); return builder },
+        order: () => builder,
+        range: () => builder,
         limit: () => builder,
         maybeSingle: () => Promise.resolve(resolveOne()),
         single: () => Promise.resolve(resolveOne()),
@@ -334,6 +336,27 @@ describe('routeRecordsToTeamEvents', () => {
 
     expect(records[0].raid_event_id).toBe('created-1')
     expect(events.find(e => e.id === 'created-1')).toMatchObject({ raid_team_id: TEAM_B, is_bonus: false })
+  })
+
+  it('never moves a raider on two teams, whichever raid the officer marked them on (GH #619)', async () => {
+    const both = [{ character_id: 'char-both', raid_team_id: TEAM_A }, { character_id: 'char-both', raid_team_id: TEAM_B }]
+    const { service, inserts } = makeService({
+      raidEvents: [
+        { id: 'night-a', raid_date: THURSDAY, raid_team_id: TEAM_A },
+        { id: 'night-b', raid_date: THURSDAY, raid_team_id: TEAM_B },
+        { id: 'night-c', raid_date: THURSDAY, raid_team_id: 'team-c' },
+        { id: 'bonus-all', raid_date: THURSDAY, raid_team_id: null, is_bonus: true },
+      ],
+      teamMembers: both,
+      teamDays: { [TEAM_A]: [4], [TEAM_B]: [4] },
+    })
+    const marked = ['night-a', 'night-b', 'night-c', 'bonus-all']
+    const records = marked.map(raid_event_id => ({ raid_event_id, character_id: 'char-both' }))
+
+    await routeRecordsToTeamEvents(service, GUILD, records)
+
+    expect(records.map(r => r.raid_event_id)).toEqual(marked)
+    expect(inserts).toEqual([])
   })
 
   it('leaves a raider on two teams, and a raider on no team, where the officer put them', async () => {

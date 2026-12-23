@@ -502,7 +502,7 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
                 size="sm"
                 onClick={handleSyncGear}
                 loading={syncingGear}
-                loadingText="Syncing..."
+                loadingText="Syncing gear…"
                 className="shrink-0"
               >
                 <HugeiconsIcon icon={Download04Icon} size={14} />
@@ -576,10 +576,11 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
                     variant="destructive"
                     size="sm"
                     onClick={handleDelete}
-                    disabled={deleting || deleteConfirmName.toLowerCase() !== character.name.toLowerCase()}
+                    loading={deleting}
+                    disabled={deleteConfirmName.toLowerCase() !== character.name.toLowerCase()}
                   >
                     <HugeiconsIcon icon={Delete01Icon} size={16} />
-                    {deleting ? 'Deleting...' : 'Delete forever'}
+                    Delete forever
                   </Button>
                   <Button
                     type="button"
@@ -661,7 +662,6 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
             if (removeGuildId) handleRemoveFromGuild(removeGuildId)
           }}
           loading={removingGuildId !== null}
-          loadingText="Removing..."
         >
           <HugeiconsIcon icon={Logout01Icon} size={16} />
           Remove from guild

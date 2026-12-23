@@ -103,7 +103,7 @@ describe('[UI-15] confirm before sending', () => {
 })
 
 describe('[D-23] sending and the counts-only result', () => {
-  it('posts the guild id, shows Sending... while it runs, then the counts', async () => {
+  it('posts the guild id, shows Sending… while it runs, then the counts', async () => {
     let finish: (value: Response) => void = () => {}
     fetchMock.mockReturnValue(new Promise<Response>((resolve) => { finish = resolve }))
     const user = setup()
@@ -115,7 +115,7 @@ describe('[D-23] sending and the counts-only result', () => {
     expect(init.method).toBe('POST')
     expect(JSON.parse(init.body)).toEqual({ guild_id: GUILD_ID })
 
-    const sending = await screen.findByRole('button', { name: /Sending\.\.\./ })
+    const sending = await screen.findByRole('button', { name: /Sending…/ })
     expect(sending).toBeDisabled()
 
     await act(async () => {

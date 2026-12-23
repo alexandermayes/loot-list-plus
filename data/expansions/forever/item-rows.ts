@@ -47,6 +47,7 @@ const SLOTLESS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(?:Plans|Pattern|Schematic|Formula|Recipe): /, 'Recipe'],
   [/^(?:Tome|Grimoire|Codex|Tablet|Libram) of |^(?:Book|Codex|Tome|Grimoire): /, 'Book'],
   [/ (?:Backpack|Bag|Satchel|Sack)$/, 'Bag'],
+  [/ Mount$/, 'Mount'],
 ]
 
 function slotOf(item: RaidLootItem): string {

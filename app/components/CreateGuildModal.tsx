@@ -6,7 +6,8 @@ import { createClient } from '@/utils/supabase/client'
 import type { User } from '@supabase/supabase-js'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Tick01Icon, ArrowRight01Icon, ArrowDown01Icon, ArrowUp01Icon, Link01Icon, File01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
-import { Spinner, LoadingSpinner } from '@/components/ui/loading-spinner'
+import { Spinner } from '@/components/ui/loading-spinner'
+import { Skeleton, SkeletonText, LoadingRegion } from '@/components/ui/skeleton'
 import Image from 'next/image'
 import RealmSelector from '@/app/components/RealmSelector'
 import { LootStylePicker } from '@/app/components/LootStylePicker'
@@ -531,9 +532,25 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
         {/* Content */}
         <ModalBody className="flex-1 flex flex-col min-h-0">
           {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <LoadingSpinner size="sm" />
-            </div>
+            // Most people land on the server picker, so hold its label and a
+            // row of server cards (same padding, icon and two lines).
+            <LoadingRegion label="Loading your Discord servers">
+              <Label className="mb-3 block">Select your Discord server</Label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pr-2">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Card
+                    key={i}
+                    className="flex flex-col items-center gap-2 p-3 border-border-strong bg-background-elevated"
+                  >
+                    <Skeleton className="w-12 h-12 rounded-full" />
+                    <div className="w-full min-w-0">
+                      <SkeletonText className="font-medium text-12" lineClassName="mx-auto w-3/4" />
+                      <SkeletonText className="text-11" lineClassName="mx-auto w-10" />
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </LoadingRegion>
           ) : !discordVerified ? (
             <div className="text-center py-8">
               <DialogEmblem name="padlock" className="mx-auto mb-4 size-24 sm:size-24" />
@@ -687,9 +704,9 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                           'border-accent/50 bg-background-elevated/90'
                         }`}>
                           {checkingBot ? (
-                            <div className="flex items-center gap-3">
+                            <div role="status" className="flex items-center gap-3">
                               <Spinner size="lg" className="text-muted-foreground" />
-                              <p className="text-13 text-muted-foreground">Checking bot installation...</p>
+                              <p className="text-13 text-muted-foreground">Checking bot installation…</p>
                             </div>
                           ) : botInstalled ? (
                             <div className="flex items-center gap-3">
@@ -1028,15 +1045,9 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                 variant="primary"
                 onClick={handleSubmit}
                 disabled={!canSubmit()}
+                loading={creating}
               >
-                {creating ? (
-                  <>
-                    <Spinner />
-                    Creating...
-                  </>
-                ) : (
-                  'Create guild'
-                )}
+                Create guild
               </Button>
             ) : (
               <Button

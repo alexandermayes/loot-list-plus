@@ -7,7 +7,7 @@ import { assertRead } from '@/utils/supabase/assert-read'
 import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { computeScore, computeAttendance, resolveAttendanceWindow, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
+import { computeScore, computeAttendance, computeBestTeamAttendance, resolveAttendanceWindow, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
 import { calculateDonationsBatch } from '@/lib/donations/batch'
 import { getSpecRoles } from '@/domain/loot/spec-role-mapping'
 import { formatRankingsForGargul } from '@/domain/loot/gargul-dft'
@@ -16,15 +16,17 @@ import { itemIdentityKey, keepRankedNeedRows } from '@/domain/loot/item-identity
 import { fetchTierNeedRows } from '@/lib/loot/tier-need-rows'
 import { buildTeamVisibility } from '@/domain/loot/apply-team-filter'
 import { loadMasterSheetSummary } from '@/lib/loot/master-sheet-summary'
+import { newestRaid, type AwardRaid } from '@/lib/loot/newest-raid'
 import { getBossOrder, normalizeBossName } from '@/utils/bossOrder'
 import { getBossImage } from '@/utils/bossImages'
 import { getRaidIcon, getRaidShorthand } from '@/utils/raidIcons'
 import { resolvePhaseGroups, getPhaseGroupShortLabel, type PhaseGroup } from '@/domain/expansion/phase-groups'
-import { toDateString } from '@/utils/date'
+import { resolveRankingsHold, type RankingsHoldConfig } from '@/domain/loot/rankings-hold'
+import { formatMoment, toDateString } from '@/utils/date'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { ExpansionGuard } from '@/app/components/ExpansionGuard'
-import { TierTabsSkeleton, MasterSheetContentSkeleton, Skeleton } from '@/components/ui/skeletons'
+import { TierTabsSkeleton, MasterSheetContentSkeleton, MasterSheetBossNavSkeleton, MasterSheetPageSkeleton, LoadingRegion } from '@/components/ui/skeletons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { NoRaidsEmptyState } from '@/app/components/NoRaidsEmptyState'
@@ -50,7 +52,8 @@ const ItemCandidateModal = dynamic(() => import('./ItemCandidateModal').then(mod
 import { RaidModeView } from './RaidModeView'
 import type { PlayerRanking, LootItem as BossLootItem } from './BossSection'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
-import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
+import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, resolveTeamSchedule } from '@/domain/raid-team/settings'
+import { teamIdsByCharacter } from '@/domain/raid-team/membership'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import type { TeamSchedule } from '@/domain/raid-team/types'
 import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
@@ -236,7 +239,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [phases, setPhases] = useState<number[]>([])
   const [resolvedGroups, setResolvedGroups] = useState<PhaseGroup[]>([])
   const [selectedPhase, setSelectedPhase] = useState<number | null>(null)
-  const [masterSheetVisible, setMasterSheetVisible] = useState<boolean>(false)
+  const [ranksOn, setRanksOn] = useState<boolean>(false)
+  // Phases whose rankings stay hidden from raiders until the deadline (GH #626)
+  const [holdConfig, setHoldConfig] = useState<RankingsHoldConfig | null>(null)
   // Phases this character has an approved submission for. The gate is
   // per-phase, not per-expansion (GH #202) — an approved P1 list must not
   // unlock the P3 rankings.
@@ -244,7 +249,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const [itemPriorities, setItemPriorities] = useState<Record<string, ItemPriority>>({})
   const [collapsedBosses, setCollapsedBosses] = useState<Set<string>>(new Set())
   const [collapsedRaidTiers, setCollapsedRaidTiers] = useState<Set<string>>(new Set())
-  const [mostRecentRaidEventId, setMostRecentRaidEventId] = useState<string | null>(null)
+  const [awardRaid, setAwardRaid] = useState<AwardRaid | null>(null)
   const [isExporting, setIsExporting] = useState(false)
   const [showScoreBreakdown, setShowScoreBreakdown] = useState(false)
   const [showScoreComparison, setShowScoreComparison] = useState(false)
@@ -330,6 +335,17 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     return order[tierName] || 999 // Unknown tiers go to the end
   }
 
+  /** Who is on which team, for the whole guild. */
+  const readTeamRoster = () =>
+    selectAllPagesOrThrow<{ character_id: string; raid_team_id: string }>('raid team members', (start, end) =>
+      supabase
+        .from('raid_team_members')
+        .select('character_id, raid_team_id')
+        .eq('guild_id', guildId as string)
+        .order('id', { ascending: true })
+        .range(start, end)
+    )
+
   // Attendance for every raider on the sheet. A raider on no team stays on the
   // sheet when a team is selected, and is scored on any team's raids either way,
   // so their number matches Overview, Attendance and the bot.
@@ -341,40 +357,44 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       return {}
     }
 
-    const [{ data: teamMembers, error: teamError }, { data: guildTeams, error: guildTeamsError }] = await Promise.all([
-      supabase
-        .from('raid_team_members')
-        .select('character_id, raid_team_id')
-        .eq('guild_id', guildId)
-        .in('character_id', characters.map(c => c.id)),
+    const [teamMembers, { data: guildTeams, error: guildTeamsError }] = await Promise.all([
+      selectAllPagesOrThrow<{ character_id: string; raid_team_id: string }>('raid team members', (start, end) =>
+        supabase
+          .from('raid_team_members')
+          .select('character_id, raid_team_id')
+          .eq('guild_id', guildId)
+          .in('character_id', characters.map(c => c.id))
+          .order('id', { ascending: true })
+          .range(start, end)
+      ),
       // `teams` is empty in a guild that left Premium, though it keeps its teams.
       supabase
         .from('raid_teams')
         .select('id, raid_days_override, schedule_history')
-        .eq('guild_id', guildId),
+        .eq('guild_id', guildId)
+        .order('sort_order', { ascending: true }),
     ])
-    if (teamError) throw teamError
     if (guildTeamsError) throw guildTeamsError
-    const teamIdByCharacterId = new Map<string, string>()
-    for (const m of teamMembers ?? []) teamIdByCharacterId.set(m.character_id, m.raid_team_id)
+    const teamIdsByCharacterId = teamIdsByCharacter(teamMembers)
 
-    if (!activeTeam) return scoreAttendance(characters, null, teamIdByCharacterId, guildTeams ?? [], isStale)
+    if (!activeTeam) return scoreAttendance(characters, null, teamIdsByCharacterId, guildTeams ?? [], isStale)
 
-    const onTeam = characters.filter(c => teamIdByCharacterId.has(c.id))
-    const onNoTeam = characters.filter(c => !teamIdByCharacterId.has(c.id))
+    const onTeam = characters.filter(c => teamIdsByCharacterId.has(c.id))
+    const onNoTeam = characters.filter(c => !teamIdsByCharacterId.has(c.id))
     const [teamScores, noTeamScores] = await Promise.all([
-      scoreAttendance(onTeam, activeTeam, teamIdByCharacterId, guildTeams ?? [], isStale),
-      onNoTeam.length > 0 ? scoreAttendance(onNoTeam, null, teamIdByCharacterId, guildTeams ?? [], isStale) : {},
+      scoreAttendance(onTeam, activeTeam, teamIdsByCharacterId, guildTeams ?? [], isStale),
+      onNoTeam.length > 0 ? scoreAttendance(onNoTeam, null, teamIdsByCharacterId, guildTeams ?? [], isStale) : {},
     ])
     return { ...teamScores, ...noTeamScores }
   }
 
   // Bulk-fetches the raids and records for one team, or for the whole guild when
-  // `team` is null, then uses computeAttendance() per character.
+  // `team` is null, then uses computeAttendance() per character. In All teams a
+  // raider on several teams has their best team's score.
   const scoreAttendance = async (
     characters: Array<{ id: string; user_id: string }>,
     team: typeof activeTeam,
-    teamIdByCharacterId: ReadonlyMap<string, string>,
+    teamIdsByCharacterId: ReadonlyMap<string, readonly string[]>,
     guildTeams: readonly TeamSchedule[],
     isStale: () => boolean,
   ): Promise<Record<string, AttendanceResult>> => {
@@ -465,14 +485,17 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     const { data: recentRaids, error: raidsError } = await raidEventsQuery
     if (raidsError) throw raidsError
 
+    // The raid an award is saved to. With a team selected, that is the team's
+    // raid, never the guild-wide pass for raiders on no team. A team with no
+    // raids has none, and must not keep the one from the sheet shown before.
+    if (team === activeTeam && !isStale()) {
+      const newest = newestRaid(recentRaids ?? [], team?.id ?? null)
+      setAwardRaid(newest ? { id: newest.id, guessed: !team } : null)
+    }
+
     if (!recentRaids || recentRaids.length === 0) {
       return Object.fromEntries(characterIds.map(id => [id, { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }]))
     }
-
-    // Track most recent raid event for award attribution. With a team selected,
-    // that is the team's raid, never the guild-wide pass for raiders on no team.
-    const sorted = [...recentRaids].sort((a: { raid_date: string }, b: { raid_date: string }) => b.raid_date.localeCompare(a.raid_date))
-    if (team === activeTeam && !isStale()) setMostRecentRaidEventId(sorted[0].id)
 
     if (characters.length === 0) return {}
 
@@ -521,7 +544,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     }
 
     // Raids each team held before it changed its nights. They still count.
-    const teamIds = new Set(characters.map(c => teamIdByCharacterId.get(c.id)))
+    const teamIds = new Set(characters.flatMap(c => teamIdsByCharacterId.get(c.id) ?? []))
     const oldNightsByTeam = guildTeams.filter(t => teamIds.has(t.id)).map(t => ({
       teamId: t.id,
       raidIds: findOldNightRaids(recentRaids, {
@@ -586,31 +609,41 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .map(r => fillInEventMap.get(r.raid_event_id))
         .filter(Boolean) as { id: string; raid_date: string }[]
 
-      const raiderTeamId = teamIdByCharacterId.get(character.id) ?? null
-      const raiderTeamDays = guildTeams.find(t => t.id === raiderTeamId)?.raid_days_override
-
-      const result = computeAttendance({
+      const input = {
         records: characterRecords,
         raidEvents: recentRaids,
         config: { ...guildSettings, rolling_attendance_weeks: weeks },
-        // In All teams, each raider is scored on their own team's raid days.
-        raidDays: team ? raidDays : resolveRaidDays(baseSettings, raiderTeamDays),
         memberJoinedAt: membership?.joined_at ? toDateString(new Date(membership.joined_at)) : undefined,
         newMemberMode,
         asOfDate: todayStr,
         raidStartDate: raidStartDate || undefined,
+        weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
+      }
+      const raiderTeamIds = teamIdsByCharacterId.get(character.id) ?? []
+      const raiderTeams = guildTeams.filter(t => raiderTeamIds.includes(t.id))
+      if (!team && raiderTeams.length > 1) {
+        results[character.id] = computeBestTeamAttendance(input, raiderTeams.map(t => ({
+          ...resolveTeamSchedule(baseSettings, t), oldNightRaidIds: oldNightRaidIds.get(t.id),
+        })))
+        continue
+      }
+
+      const raiderTeamId = team && raiderTeamIds.includes(team.id) ? team.id : raiderTeamIds[0] ?? null
+      const raiderTeamDays = guildTeams.find(t => t.id === raiderTeamId)?.raid_days_override
+
+      results[character.id] = computeAttendance({
+        ...input,
+        // In All teams, each raider is scored on their own team's raid days.
+        raidDays: team ? raidDays : resolveRaidDays(baseSettings, raiderTeamDays),
         fillInEvents: charFillInEvents.length > 0 ? charFillInEvents : undefined,
         fillInRecords: charFillInRecords.length > 0 ? charFillInRecords : undefined,
         weeklyAttendanceCap: weeklyCap,
-        weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
         raiderTeamId,
         teamRaidDays: raiderTeamId
           ? countTeamRaidDays(baseSettings, raiderTeamDays)
           : countBusiestTeamRaidDays(baseSettings, guildTeams),
         oldNightRaidIds: raiderTeamId ? oldNightRaidIds.get(raiderTeamId) : undefined,
       })
-
-      results[character.id] = result
     }
 
     return results
@@ -657,10 +690,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
           expansionId
             ? supabase
                 .from('expansions')
-                .select('current_phase, phase_groups')
+                .select('current_phase, phase_groups, phase_deadlines, deadline_hidden_phases')
                 .eq('id', expansionId)
                 .single()
-            : Promise.resolve({ data: null as null | { current_phase: number | null; phase_groups: unknown } }),
+            : Promise.resolve({ data: null as null | { current_phase: number | null; phase_groups: unknown; phase_deadlines: unknown; deadline_hidden_phases: number[] | null } }),
           // Pre-fetch the approved phases so the gate doesn't block initial
           // render. Selects every approved phase rather than a bare existence
           // check: the gate is evaluated per selected phase (GH #202).
@@ -685,6 +718,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         if (settingsData) {
           setGuildSettings(settingsData)
         }
+
+        setHoldConfig({
+          hiddenPhases: expansionData?.deadline_hidden_phases,
+          phaseDeadlines: expansionData?.phase_deadlines,
+          phaseGroups: expansionData?.phase_groups as number[][] | null | undefined,
+        })
 
         // Load raid tiers for active expansion (single join query)
         // Officers can see all tiers (including disabled ones), members only see active tiers
@@ -821,12 +860,20 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     return groupPhases.some(p => approvedPhases.has(p))
   }, [canManageLoot, selectedPhase, resolvedGroups, approvedPhases])
 
+  // Set while the officers hide this phase's rankings until its deadline.
+  const rankingsHold = useMemo(() => {
+    if (selectedPhase === null || !holdConfig) return null
+    const hold = resolveRankingsHold(selectedPhase, holdConfig)
+    return hold?.held ? hold : null
+  }, [selectedPhase, holdConfig])
+  const masterSheetVisible = ranksOn && !rankingsHold
+
   // Update master sheet visibility when selected phase changes
-  // Master sheet is visible if ANY tier in the phase has it visible
+  // Ranks count as on if ANY tier in the phase has them on
   useEffect(() => {
     if (phaseTiers.length > 0) {
       const anyVisible = phaseTiers.some((t: RaidTier) => t.master_sheet_visible)
-      setMasterSheetVisible(anyVisible)
+      setRanksOn(anyVisible)
     } else if (selectedPhase !== null && phases.length > 0 && !phases.includes(selectedPhase)) {
       // Selected phase doesn't exist, reset to first available phase
       setSelectedPhase(phases[0])
@@ -1060,13 +1107,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         // no team) are kept so new members who haven't been rostered yet don't
         // vanish; see buildTeamVisibility and issue #165.
         if (activeTeamId && charactersData.length > 0) {
-          const { data: teamMembers, error: teamError } = await supabase
-            .from('raid_team_members')
-            .select('character_id, raid_team_id')
-            .eq('guild_id', guildId)
-          if (teamError) throw teamError
+          const teamMembers = await readTeamRoster()
           if (stale) return
-          const isTeamVisible = buildTeamVisibility(teamMembers || [], activeTeamId)
+          const isTeamVisible = buildTeamVisibility(teamMembers, activeTeamId)
           charactersData = charactersData.filter(c => isTeamVisible(c.id))
           subsData = subsData.filter(s => !!s.character_id && isTeamVisible(s.character_id))
         }
@@ -1578,12 +1621,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // raiders (on no team) so new members who haven't been rostered yet still
     // export — see buildTeamVisibility and the matching block in loadAllRankings.
     if (activeTeamId && charactersData.length > 0) {
-      const teamResult = await supabase
-        .from('raid_team_members')
-        .select('character_id, raid_team_id')
-        .eq('guild_id', guildId)
-      assertRead(teamResult)
-      const isTeamVisible = buildTeamVisibility(teamResult.data || [], activeTeamId)
+      const isTeamVisible = buildTeamVisibility(await readTeamRoster(), activeTeamId)
       charactersData = charactersData.filter(c => isTeamVisible(c.id))
       subsData = subsData.filter(s => !!s.character_id && isTeamVisible(s.character_id))
     }
@@ -1773,7 +1811,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   const noRaidTiers = !contentLoading && raidTiers.length === 0
 
   return (
-    <ExpansionGuard serverHeading={serverHeading}>
+    <ExpansionGuard serverHeading={serverHeading} fallback={<MasterSheetPageSkeleton />}>
       <div className="font-poppins">
         {/* Header - Always visible */}
         <div className="p-4 sm:p-6 lg:p-8 pb-1.5">
@@ -1816,7 +1854,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
                   onClick={handleExportToGargul}
                   disabled={contentLoading || teamsLoading || teamsFailed || raidTiers.length === 0 || isExporting}
                   loading={isExporting}
-                  loadingText="Exporting..."
+                  loadingText="Exporting…"
                   className="flex-1 sm:flex-none"
                 >
                   <Image src="/icons/gargul.png" alt="Gargul" width={20} height={20} priority />
@@ -1953,20 +1991,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
         {/* Boss Quick Navigation - Sticky below tier tabs (rankings view only) */}
         {/* Skeleton placeholder during loading to prevent CLS */}
-        {(initialLoading || contentLoading) && viewMode === 'rankings' && (
-          <div className="sticky top-[112px] sm:top-[56px] z-20 px-4 sm:px-6 lg:px-8 py-2.5 bg-background">
-            <div className="hidden sm:flex gap-2">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-9 w-28 rounded-[40px] flex-shrink-0" />
-              ))}
-            </div>
-            <div className="sm:hidden flex gap-2">
-              <Skeleton className="h-9 flex-1 rounded-lg" />
-              <Skeleton className="h-9 w-20 rounded-[40px]" />
-              <Skeleton className="h-9 w-22 rounded-[40px]" />
-            </div>
-          </div>
-        )}
+        {(initialLoading || contentLoading) && viewMode === 'rankings' && <MasterSheetBossNavSkeleton />}
         {!initialLoading && !contentLoading && bossNames.length > 0 && viewMode === 'rankings' && (
           <div className="sticky top-[112px] sm:top-[56px] z-20 px-4 sm:px-6 lg:px-8 py-2.5 bg-background">
             {/* Mobile: Dropdown + Expand/Collapse */}
@@ -2054,7 +2079,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
         {/* Content Loading State */}
         {(initialLoading || teamsLoading || contentLoading || !contentReady) ? (
-          <MasterSheetContentSkeleton />
+          <LoadingRegion label="Loading loot rankings">
+            <MasterSheetContentSkeleton />
+          </LoadingRegion>
         ) : (
         <div className="animate-fade-in">
         {/* Master Sheet Access Gates. A failed load comes first: a gate can't
@@ -2070,6 +2097,20 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
               <h3 className="text-xl font-semibold text-foreground mb-2">Submit your loot list first</h3>
               <p className="text-muted-foreground">
                 You need an approved loot list before you can view the master sheet. Submit your list and wait for officer approval.
+              </p>
+            </div>
+          </Card>
+        ) : ranksOn && rankingsHold && !canManageLoot && !canViewMasterSheet ? (
+          <Card className="p-12 text-center">
+            <div className="max-w-md mx-auto">
+              <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
+                <span className="text-3xl">🔒</span>
+              </div>
+              <h3 className="text-xl font-semibold text-foreground mb-2">Rankings are hidden until the deadline</h3>
+              <p className="text-muted-foreground">
+                {rankingsHold.deadline
+                  ? `Your officers hid the rankings while lists are open. You can see them here after ${formatMoment(rankingsHold.deadline)}.`
+                  : "Your officers hid the rankings while lists are open. They haven't set a deadline yet."}
               </p>
             </div>
           </Card>
@@ -2090,13 +2131,16 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             {/* Hidden-sheet preview banner — shown to anyone bypassing the
                 visibility gate (officers + roles granted view_master_sheet). */}
             {!masterSheetVisible && (canManageLoot || canViewMasterSheet) && (
-              <div className="bg-blue-950/50 border border-blue-600/50 rounded-xl p-4">
+              <div className="bg-info/10 border border-info/30 rounded-xl p-4">
                 <div className="flex items-center gap-3">
                   <span className="text-xl">👁️</span>
                   <div>
-                    <p className="text-blue-200 font-semibold">Hidden sheet preview</p>
-                    <p className="text-blue-300 text-sm">
-                      The master sheet is currently hidden from raiders. You can see these rankings because of your role.
+                    <p className="text-foreground font-semibold">Hidden sheet preview</p>
+                    <p className="text-muted-foreground text-sm">
+                      {ranksOn && rankingsHold?.deadline
+                        ? `The master sheet is hidden from raiders until ${formatMoment(rankingsHold.deadline)}.`
+                        : 'The master sheet is currently hidden from raiders.'}{' '}
+                      You can see these rankings because of your role.
                     </p>
                   </div>
                 </div>
@@ -2233,7 +2277,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
             guildId={guildId}
             isOfficer={canManageLoot}
             raidTierId={candidateModalData?.item?.raid_tier_id}
-            mostRecentRaidEventId={mostRecentRaidEventId}
+            awardRaid={awardRaid}
             onAwardComplete={handleAwardComplete}
           />
         )}

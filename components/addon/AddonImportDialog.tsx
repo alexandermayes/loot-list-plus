@@ -142,7 +142,7 @@ export function AddonImportDialog({ open, onClose, onImportComplete }: AddonImpo
         {!results ? (
           <>
             <Button variant="outline" onClick={handleClose}>Cancel</Button>
-            <Button variant="primary" onClick={() => processImport(importString)} loading={isLoading}>
+            <Button variant="primary" onClick={() => processImport(importString)} loading={isLoading} loadingText="Adding results…">
               Add results
             </Button>
           </>

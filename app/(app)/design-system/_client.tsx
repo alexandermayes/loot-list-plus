@@ -11,7 +11,7 @@ import { ClassificationBadge } from "@/components/ui/classification-badge";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { LoadingSpinner, Spinner } from "@/components/ui/loading-spinner";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonText, LoadingRegion } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BRAND_COLORS, QUALITY_COLORS } from '@/lib/design-system/quality-colors';
 import { Heading, Text } from "@/components/ui/typography";
@@ -191,6 +191,9 @@ export default function DesignSystemPage() {
   const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [modalSize, setModalSize] = useState<'sm' | 'default' | 'lg' | 'xl' | 'full'>('default');
   const [buttonLoading, setButtonLoading] = useState(false);
+  const [demoSaving, setDemoSaving] = useState(false);
+  const [handoffLoaded, setHandoffLoaded] = useState(false);
+  const [skeletonReplay, setSkeletonReplay] = useState(0);
   const [activeSection, setActiveSection] = useState("colors");
   const { showNotification } = useNotification();
 
@@ -843,7 +846,7 @@ export default function DesignSystemPage() {
                         setTimeout(() => setButtonLoading(false), 2000);
                       }}
                     >
-                      {buttonLoading ? 'Loading...' : 'Click to Load'}
+                      Save changes
                     </Button>
                   </div>
                 </PreviewCard>
@@ -1508,19 +1511,167 @@ export default function DesignSystemPage() {
           <Section id="loading-states">
             <SectionHeader
               title="Loading States"
-              description="Consistent loading indicators and skeleton placeholders"
+              description="One bone, one spinner, one busy button. Every placeholder waits 150ms before it appears, so a fast load shows nothing at all."
             />
 
             <div className="space-y-8">
+              {/* Which one */}
+              <div>
+                <SubsectionHeader title="Which one to use" description="Pick by what you know about the thing that is coming" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[
+                    { title: 'Skeleton', when: 'You know the layout: a page, a table, a list of rows, a card.', code: '<Skeleton />, <SkeletonText />' },
+                    { title: 'Busy button', when: 'Someone clicked to save, send, award or delete.', code: '<Button loading>' },
+                    { title: 'Spinner', when: 'A small action with no button to hold it, like a refresh icon.', code: '<Spinner />' },
+                    { title: 'Loading spinner', when: 'The shape is unknown, such as search results from Blizzard.', code: '<LoadingSpinner text="…" />' },
+                  ].map((item) => (
+                    <Card key={item.title} className="p-4 space-y-2">
+                      <Text size="sm" weight="semibold" as="span" className="block">{item.title}</Text>
+                      <Text size="sm" color="muted">{item.when}</Text>
+                      <code className="block text-xs text-accent">{item.code}</code>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+
+              {/* Skeletons */}
+              <div>
+                <SubsectionHeader
+                  title="Skeleton"
+                  description="Every bone on a screen shares one light sweep, so the page reads as one surface. With reduced motion the sweep stops."
+                />
+                <div className="flex justify-end mb-3">
+                  <Button variant="outline" size="sm" onClick={() => setSkeletonReplay((n) => n + 1)}>
+                    Replay
+                  </Button>
+                </div>
+                <div key={skeletonReplay} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <PreviewCard>
+                    <Text size="sm" weight="semibold" color="secondary" as="span" className="mb-3 block">Text lines match the text they stand in for</Text>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-lg font-semibold">Thunderfury</p>
+                        <p className="text-sm text-foreground-muted">Molten Core, Garr</p>
+                        <p className="text-base">Next in line: Aldric, 92.4</p>
+                      </div>
+                      <div>
+                        <SkeletonText className="text-lg w-28" />
+                        <SkeletonText className="text-sm w-32" />
+                        <SkeletonText className="text-base w-40" />
+                      </div>
+                    </div>
+                  </PreviewCard>
+                  <PreviewCard>
+                    <Text size="sm" weight="semibold" color="secondary" as="span" className="mb-3 block">A row, the way a list loads</Text>
+                    <div className="space-y-3">
+                      {[0, 1, 2].map((i) => (
+                        <div key={i} className="flex items-center gap-3">
+                          <Skeleton className="h-10 w-10 rounded-full" />
+                          <div className="flex-1">
+                            <SkeletonText className="text-base" lineClassName="w-2/5" />
+                            <SkeletonText className="text-sm" lineClassName="w-1/4" />
+                          </div>
+                          <Skeleton className="h-9 w-20 rounded-pill-sm" />
+                        </div>
+                      ))}
+                    </div>
+                  </PreviewCard>
+                </div>
+              </div>
+
+              {/* Handoff */}
+              <div>
+                <SubsectionHeader
+                  title="Nothing moves when the data arrives"
+                  description="A route's loading.tsx and the page's own loading branch render the same skeleton, and the real title stays in place. Toggle it to check the handoff."
+                />
+                <PreviewCard>
+                  <div className="flex items-center justify-between gap-4 mb-4">
+                    <Heading level={3}>Next in line</Heading>
+                    <Button variant="outline" size="sm" onClick={() => setHandoffLoaded((v) => !v)}>
+                      {handoffLoaded ? 'Show loading' : 'Show loaded'}
+                    </Button>
+                  </div>
+                  {handoffLoaded ? (
+                    <div className="space-y-3">
+                      {[
+                        { item: 'Cenarion Vestments', who: 'Aldric', score: '92.4' },
+                        { item: 'Onslaught Girdle', who: 'Brannoc', score: '88.1' },
+                        { item: 'Choker of Enlightenment', who: 'Mirelle', score: '84.0' },
+                      ].map((row) => (
+                        <div key={row.item} className="flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-full bg-muted shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-base truncate">{row.item}</p>
+                            <p className="text-sm text-foreground-muted">{row.who}</p>
+                          </div>
+                          <span className="tabular-nums text-base font-semibold">{row.score}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <LoadingRegion label="Loading next in line" className="space-y-3">
+                      {[0, 1, 2].map((i) => (
+                        <div key={i} className="flex items-center gap-3">
+                          <Skeleton className="h-10 w-10 rounded-full" />
+                          <div className="flex-1">
+                            <SkeletonText className="text-base" lineClassName="w-1/2" />
+                            <SkeletonText className="text-sm" lineClassName="w-1/4" />
+                          </div>
+                          <SkeletonText className="text-base w-10" />
+                        </div>
+                      ))}
+                    </LoadingRegion>
+                  )}
+                </PreviewCard>
+              </div>
+
+              {/* Button Loading */}
+              <div>
+                <SubsectionHeader
+                  title="Busy button"
+                  description="The button keeps its colour and width and swaps its label for a spinner. Screen readers still hear the label, marked busy. Only the button that started the action is busy; the others are disabled."
+                />
+                <PreviewCard>
+                  <div className="flex flex-wrap gap-4 items-center">
+                    <Button variant="primary" loading>Save changes</Button>
+                    <Button variant="outline" loading>Refresh</Button>
+                    <Button variant="destructive" loading>Remove award</Button>
+                    <Button variant="primary" loading loadingText="Importing raids…">Import</Button>
+                    <Button variant="outline" size="sm" loading>Small</Button>
+                  </div>
+                  <div className="flex flex-wrap gap-4 items-center mt-6 pt-6 border-t border-border">
+                    <Button
+                      variant="primary"
+                      loading={demoSaving}
+                      onClick={() => {
+                        setDemoSaving(true);
+                        setTimeout(() => setDemoSaving(false), 1500);
+                      }}
+                    >
+                      Record loot
+                    </Button>
+                    <Button variant="outline" disabled={demoSaving}>Cancel</Button>
+                    <Text size="sm" color="muted">Click to see one action run</Text>
+                  </div>
+                  <CodeBlock>{'<Button loading={saving}>Record loot</Button>'}</CodeBlock>
+                </PreviewCard>
+              </div>
+
               {/* Spinners */}
               <div>
-                <SubsectionHeader title="Inline Spinner" description="Simple SVG spinner for buttons and small contexts" />
+                <SubsectionHeader
+                  title="Spinner"
+                  description="A thin ring in the current text colour. With reduced motion it turns at half speed rather than freezing."
+                />
                 <PreviewCard>
-                  <div className="flex items-center gap-8">
+                  <div className="flex items-end gap-8">
                     {[
+                      { size: 'xs' as const, label: 'xs (12px)' },
                       { size: 'sm' as const, label: 'sm (14px)' },
                       { size: 'default' as const, label: 'default (16px)' },
                       { size: 'lg' as const, label: 'lg (20px)' },
+                      { size: 'xl' as const, label: 'xl (24px)' },
                     ].map((item) => (
                       <div key={item.size} className="flex flex-col items-center gap-2">
                         <Spinner size={item.size} />
@@ -1531,65 +1682,32 @@ export default function DesignSystemPage() {
                 </PreviewCard>
               </div>
 
-              {/* Branded Spinner */}
+              {/* LoadingSpinner */}
               <div>
-                <SubsectionHeader title="Loading Spinner (Branded)" description="Pulsing loot icon for page loading" />
+                <SubsectionHeader
+                  title="Loading spinner"
+                  description="For a region whose shape is unknown. Name what is loading; screen readers hear it."
+                />
                 <PreviewCard>
-                  <div className="flex items-end gap-12">
-                    <div className="flex flex-col items-center gap-2">
-                      <LoadingSpinner size="sm" />
-                      <span className="text-xs text-muted-foreground">sm (24px)</span>
-                    </div>
-                    <div className="flex flex-col items-center gap-2">
-                      <LoadingSpinner size="default" />
-                      <span className="text-xs text-muted-foreground">default (48px)</span>
-                    </div>
-                    <div className="flex flex-col items-center gap-2">
-                      <LoadingSpinner size="lg" />
-                      <span className="text-xs text-muted-foreground">lg (64px)</span>
-                    </div>
+                  <div key={skeletonReplay} className="flex flex-wrap items-end gap-12">
+                    <LoadingSpinner size="sm" />
+                    <LoadingSpinner text="Searching Blizzard…" />
+                    <LoadingSpinner size="lg" text="Opening your guild…" />
                   </div>
                 </PreviewCard>
               </div>
 
-              {/* Button Loading */}
+              {/* Rules */}
               <div>
-                <SubsectionHeader title="Button Loading States" description="Use the loading prop for button spinners" />
+                <SubsectionHeader title="Rules" />
                 <PreviewCard>
-                  <div className="flex flex-wrap gap-4 items-center">
-                    <Button variant="primary" loading>Saving</Button>
-                    <Button variant="outline" loading>Processing</Button>
-                    <Button variant="destructive" loading>Deleting</Button>
-                  </div>
+                  <ul className="space-y-2 text-base text-foreground-secondary list-disc pl-5">
+                    <li>Every route has a loading.tsx shaped like its page, wrapped in LoadingRegion with a label that names the page.</li>
+                    <li>Failed is not empty. A failed load gets an error and a retry, never a skeleton that stays or a &ldquo;none yet&rdquo;.</li>
+                    <li>No pulsing or hand-spun animations, no hand-built grey boxes and no &ldquo;Loading&rdquo; text standing in for the page. Use the primitives.</li>
+                    <li>In-progress words use the ellipsis character and a specific verb: &ldquo;Saving…&rdquo;, &ldquo;Removing award…&rdquo;.</li>
+                  </ul>
                 </PreviewCard>
-              </div>
-
-              {/* Skeletons */}
-              <div>
-                <SubsectionHeader title="Skeleton Loaders" description="Placeholder shapes for content loading" />
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <PreviewCard>
-                    <Text size="sm" weight="semibold" color="secondary" as="span" className="mb-3">Text Placeholders</Text>
-                    <div className="space-y-2">
-                      <Skeleton className="h-4 w-3/4" />
-                      <Skeleton className="h-4 w-full" />
-                      <Skeleton className="h-4 w-5/6" />
-                    </div>
-                  </PreviewCard>
-                  <PreviewCard>
-                    <Text size="sm" weight="semibold" color="secondary" as="span" className="mb-3">Card Placeholder</Text>
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-3">
-                        <Skeleton className="h-10 w-10 rounded-full" />
-                        <div className="space-y-2 flex-1">
-                          <Skeleton className="h-4 w-1/3" />
-                          <Skeleton className="h-3 w-1/4" />
-                        </div>
-                      </div>
-                      <Skeleton className="h-16 w-full" />
-                    </div>
-                  </PreviewCard>
-                </div>
               </div>
             </div>
           </Section>

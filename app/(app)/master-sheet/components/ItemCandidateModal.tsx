@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/typography'
+import { LoadingRegion, SkeletonText } from '@/components/ui/skeletons'
+import { Spinner } from '@/components/ui/loading-spinner'
 import ItemLink from '@/app/components/ItemLink'
 import { ScoreSplit, formatScoreValue } from '@/app/components/ScoreSplit'
 import { useNotification } from '@/app/contexts/NotificationContext'
@@ -34,6 +36,7 @@ import {
   type EquippedCharacterLevels,
 } from '@/domain/loot/equipped-item-level'
 import { classTextColor } from '@/lib/class-text-color'
+import type { AwardRaid } from '@/lib/loot/newest-raid'
 
 interface ItemPriority {
   role_priorities: Record<string, number | null>
@@ -174,7 +177,8 @@ interface ItemCandidateModalProps {
   guildId: string | null
   isOfficer?: boolean
   raidTierId?: string | null
-  mostRecentRaidEventId?: string | null
+  /** The raid an award is saved to, or null when there is none. */
+  awardRaid?: AwardRaid | null
   onAwardComplete?: () => void
 }
 
@@ -212,7 +216,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   guildId,
   isOfficer,
   raidTierId,
-  mostRecentRaidEventId,
+  awardRaid,
   onAwardComplete,
 }: ItemCandidateModalProps) {
   const decimalPlaces = guildSettings?.decimal_places ?? 2
@@ -400,7 +404,8 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
           items: [{
             loot_item_id: item.id,
             raid_tier_id: raidTierId || null,
-            raid_event_id: mostRecentRaidEventId || null,
+            raid_event_id: awardRaid?.id ?? null,
+            ...(awardRaid?.guessed ? { raid_event_guessed: true } : {}),
             awarded_date: toDateString(new Date()),
             character_id: awardingCandidate.character_id,
             // Server composes `loot_history.notes` from reason + note when these are present.
@@ -435,7 +440,13 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       }
       if (result.kind === 'failed') throw new Error(result.message)
 
-      showNotification('success', `${item.name} awarded to ${awardingCandidate.player_name}`)
+      const awarded = `${item.name} awarded to ${awardingCandidate.player_name}`
+      // Only a guess can come back as no raid: see routeRecordsToTeamEvents.
+      if (awardRaid?.guessed && result.kind === 'awarded' && result.raidEventId === null) {
+        showNotification('success', `${awarded}, with no raid set. They're on several teams, so choose a team on this page before you award.`, 10000)
+      } else {
+        showNotification('success', awarded)
+      }
       // The dialog may be closed or on another item by the time this answers.
       if (openItemIdRef.current === item.id) {
         // The raider's row can leave the table with this award, so focus goes to the dialog.
@@ -455,7 +466,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       awardInFlight.current = false
       setAwarding(false)
     }
-  }, [awardingCandidate, item, guildId, raidTierId, mostRecentRaidEventId, awardReason, awardNote, noteMissing, extraCopy, bestRankings, receivedCharacterIds, showNotification, onAwardComplete, loadRecentAwards])
+  }, [awardingCandidate, item, guildId, raidTierId, awardRaid, awardReason, awardNote, noteMissing, extraCopy, bestRankings, receivedCharacterIds, showNotification, onAwardComplete, loadRecentAwards])
 
   // Focus moves into the award prompt when it opens, so Enter confirms from
   // there and never from an unrelated control such as Cancel.
@@ -970,7 +981,16 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
         <div className="px-6 py-4 border-t border-border bg-background-subtle">
           <Text size="sm" color="secondary" className="font-medium uppercase tracking-wider mb-2">Recent awards</Text>
           {awardsLoading ? (
-            <Text size="sm" color="muted">Loading...</Text>
+            <LoadingRegion label="Loading recent awards" className="space-y-1">
+              {/* Award lines as they will read: date, arrow, raider, who awarded it */}
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-2 text-12">
+                  <SkeletonText className="w-16" />
+                  <SkeletonText className="w-24" />
+                  <SkeletonText className="w-20" />
+                </div>
+              ))}
+            </LoadingRegion>
           ) : awardsError ? (
             <div role="alert" className="flex flex-wrap items-center gap-3">
               <Text size="sm" color="muted">{AWARD_HISTORY_COPY.error}</Text>
@@ -1008,9 +1028,16 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
                         onConfirm: () => handleUndoAward(award),
                       })}
                       disabled={undoingAwardId === award.id}
-                      className="ml-auto text-11 text-muted-foreground underline underline-offset-2 hover:text-destructive disabled:opacity-50"
+                      aria-busy={undoingAwardId === award.id || undefined}
+                      className="relative ml-auto text-11 text-muted-foreground underline underline-offset-2 hover:text-destructive disabled:opacity-50 aria-busy:disabled:opacity-100"
                     >
-                      {undoingAwardId === award.id ? 'Removing...' : 'Undo'}
+                      {/* While it removes, a spinner takes the word's place and the row keeps its width. */}
+                      <span className={undoingAwardId === award.id ? 'opacity-0' : undefined}>Undo</span>
+                      {undoingAwardId === award.id && (
+                        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
+                          <Spinner size="xs" />
+                        </span>
+                      )}
                     </button>
                   )}
                 </div>

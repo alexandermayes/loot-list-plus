@@ -46,6 +46,15 @@ describe('priorityReply', () => {
     )
   })
 
+  it.each([
+    ['2026-12-30T20:00:00.000Z', 'Rankings for **Bilegrip Boots** are hidden until <t:1798660800:f>, the submission deadline.'],
+    [null, 'Rankings for **Bilegrip Boots** are hidden until the submission deadline.'],
+    ['soon', 'Rankings for **Bilegrip Boots** are hidden until the submission deadline.'],
+  ])('says when rankings open if they are hidden until the deadline (%s)', (opens_at, description) => {
+    const body = { error: 'rankings_hidden', item_name: 'Bilegrip Boots', hidden_until_deadline: true, opens_at }
+    expect(priorityReply({ ok: false, status: 403, body }, 'bilegrip').description).toBe(description)
+  })
+
   it('returns the existing generic try-again embed for a 500 answer', () => {
     const embed = priorityReply({ ok: false, status: 500, body: { error: 'Internal server error' } }, 'bilegrip')
     expect(embed.description).toBe("LootList+ couldn't run that lookup. Try again in a sec.")

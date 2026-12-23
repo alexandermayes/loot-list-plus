@@ -429,7 +429,7 @@ export function PrioListItemModal({
       </ModalBody>
 
       <ModalFooter>
-        <Button variant="outline" onClick={onClose}>
+        <Button variant="outline" onClick={onClose} disabled={saving}>
           Cancel
         </Button>
         <Button variant="primary" onClick={handleSave} loading={saving} disabled={!hasChanges}>

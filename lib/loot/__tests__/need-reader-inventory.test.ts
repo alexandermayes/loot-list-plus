@@ -461,10 +461,28 @@ export const NEED_READERS: readonly NeedReader[] = [
     via: ['app/api/bot/priority/route.ts'],
   },
   {
+    file: 'lib/addon/loot-history-export.ts',
+    dispositions: ['guard'],
+    plan: 'addon-2.1',
+    note: 'export history skips need awards (isNeedRow) and rows with no wowhead id',
+  },
+  {
     file: 'lib/addon/member-ranked-items.ts',
     dispositions: ['guard'],
     plan: '03-06',
     note: 'need rankings skipped with the scope',
+  },
+  {
+    file: 'lib/addon/reserve-award-import.ts',
+    dispositions: ['exclude'],
+    plan: 'addon-2.1',
+    note: 'reserve award item resolves to a kind item row of the run tier only',
+  },
+  {
+    file: 'lib/addon/reserve-runs-export.ts',
+    dispositions: ['exclude'],
+    plan: 'addon-2.1',
+    note: 'reserve run items read as kind item rows only',
   },
   {
     file: 'lib/discord-loot-announcements.ts',
@@ -1019,6 +1037,18 @@ export const SQL_FUNCTION_READERS: readonly SqlFunctionReader[] = [
     dispositions: ['agnostic'],
     definedIn: '20260101000000',
     note: 'same',
+  },
+  {
+    name: 'merge_deleted_team_raids',
+    dispositions: ['agnostic'],
+    definedIn: '20261222130000',
+    note: 'moves loot_history and blp_credits rows to another raid event by id when a raid team is deleted; need awards move like item awards',
+  },
+  {
+    name: 'move_raids_to_team',
+    dispositions: ['agnostic'],
+    definedIn: '20261222150000',
+    note: 'only checks whether a raid event has any loot_history row before replacing a blank one; a need award counts like an item award',
   },
   {
     name: 'recompute_blp_for_event',
