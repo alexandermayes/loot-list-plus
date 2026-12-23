@@ -2566,6 +2566,15 @@ export type Database = {
         }
         Returns: Json
       }
+      move_raids_to_team: {
+        Args: {
+          p_days?: number[]
+          p_event_ids?: string[]
+          p_from_team_id?: string
+          p_team_id: string
+        }
+        Returns: Json
+      }
       recompute_blp_for_event: {
         Args: { p_guild_id: string; p_raid_event_id: string }
         Returns: number

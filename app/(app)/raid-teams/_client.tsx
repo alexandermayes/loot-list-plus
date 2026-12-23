@@ -24,8 +24,11 @@ import { Card } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/error-state'
 import { classTextColor } from '@/lib/class-text-color'
 import { countOf } from '@/lib/count-of'
+import { parseDate } from '@/utils/date'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+const focusOnMount = (element: HTMLElement | null) => element?.focus()
 
 interface GuildMemberCharacter {
   id: string
@@ -89,6 +92,16 @@ export default function RaidTeamsPage() {
   const [assigningEvents, setAssigningEvents] = useState<string | null>(null)
   const [reassignModal, setReassignModal] = useState<RaidTeam | null>(null)
   const [reassignDays, setReassignDays] = useState<Set<number>>(new Set())
+  // Set when some events stayed because the team already had a raid on their date.
+  const [moveResult, setMoveResult] = useState<{ teamName: string; moved: number; keptDates: string[] } | null>(null)
+  const openReassign = (team: RaidTeam) => {
+    setMoveResult(null)
+    setReassignModal(team)
+  }
+  const closeReassign = () => {
+    setReassignModal(null)
+    setReassignDays(new Set())
+  }
 
   useEffect(() => {
     document.title = 'LootList+ \u2022 Raid Teams'
@@ -311,7 +324,11 @@ export default function RaidTeamsPage() {
       })
       const data = await res.json()
       if (!res.ok) {
-        showNotification('error', data.error || 'Failed to assign events')
+        showNotification('error', data.error || "Couldn't move the events. Try again.")
+        return
+      }
+      if (data.kept_dates.length > 0) {
+        setMoveResult({ teamName: targetTeam.name, moved: data.assigned, keptDates: data.kept_dates })
         return
       }
       const sourceLabel = source === 'unassigned'
@@ -320,11 +337,11 @@ export default function RaidTeamsPage() {
       if (data.assigned === 0) {
         showNotification('info', `No events to move from ${sourceLabel}`)
       } else {
-        showNotification('success', `${data.assigned} events moved to ${targetTeam.name}`)
+        showNotification('success', `${countOf(data.assigned, 'event')} moved to ${targetTeam.name}`)
       }
-      setReassignModal(null)
+      closeReassign()
     } catch {
-      showNotification('error', 'Failed to assign events')
+      showNotification('error', "Couldn't move the events. Try again.")
     } finally {
       setAssigningEvents(null)
     }
@@ -499,7 +516,7 @@ export default function RaidTeamsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setReassignModal(team)}
+                      onClick={() => openReassign(team)}
                     >
                       <HugeiconsIcon icon={Calendar01Icon} size={16} />
                       <span className="hidden sm:inline">Events</span>
@@ -781,74 +798,97 @@ export default function RaidTeamsPage() {
       </Modal>
 
       {/* Reassign Events Modal */}
-      <Modal open={!!reassignModal} onClose={() => { setReassignModal(null); setReassignDays(new Set()) }} size="sm">
-        <ModalHeader emblem="hourglass" onClose={() => { setReassignModal(null); setReassignDays(new Set()) }}>
+      <Modal open={!!reassignModal} onClose={closeReassign} size="sm">
+        <ModalHeader emblem="hourglass" onClose={closeReassign}>
           <ModalTitle>Assign events to {reassignModal?.name}</ModalTitle>
         </ModalHeader>
         <ModalBody>
-          <Text color="secondary" className="mb-4">
-            Move raid events to this team. Attendance and loot history move with the events.
-          </Text>
-          <Text size="sm" color="muted" className="mb-4 block">
-            Looking to change which days this team raids? That&apos;s under Edit team → Raid days.
-          </Text>
-
-          {/* Day filter */}
-          <div className="mb-4">
-            <Text size="sm" className="font-medium mb-2">Filter by day (optional)</Text>
-            <div className="flex flex-wrap gap-2">
-              {DAY_NAMES.map((name, idx) => {
-                const active = reassignDays.has(idx)
-                return (
-                  <Button
-                    key={idx}
-                    type="button"
-                    variant={active ? 'selected' : 'outline'}
-                    aria-pressed={active}
-                    size="sm"
-                    onClick={() => setReassignDays(prev => {
-                      const next = new Set(prev)
-                      if (next.has(idx)) next.delete(idx)
-                      else next.add(idx)
-                      return next
-                    })}
-                  >
-                    {name.slice(0, 3)}
-                  </Button>
-                )
-              })}
-            </div>
-            {reassignDays.size > 0 && (
-              <Text size="xs" color="muted" className="mt-1.5">
-                Only {Array.from(reassignDays).map(d => DAY_NAMES[d]).join(', ')} events will be moved
+          {moveResult ? (
+            // The button that was pressed is gone, so focus goes to the result.
+            <div ref={focusOnMount} tabIndex={-1} className="outline-none">
+              <Text color="secondary">
+                {moveResult.moved > 0
+                  ? `${countOf(moveResult.moved, 'event')} moved to ${moveResult.teamName}. ${moveResult.keptDates.length} stayed where ${moveResult.keptDates.length === 1 ? 'it was' : 'they were'}, because `
+                  : 'No events moved, because '}
+                {moveResult.teamName} already has a raid on {moveResult.keptDates.length === 1 ? 'this date' : 'these dates'}:
               </Text>
-            )}
-          </div>
+              <ul className="mt-3 list-disc space-y-1 pl-5">
+                {moveResult.keptDates.map(date => (
+                  <li key={date}>
+                    <Text size="sm">
+                      {parseDate(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                    </Text>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <>
+              <Text color="secondary" className="mb-4">
+                Move raid events to this team. Attendance and loot history move with the events. If the team already has a raid with attendance, loot or notes on the same date, the event stays where it is.
+              </Text>
+              <Text size="sm" color="muted" className="mb-4 block">
+                Looking to change which days this team raids? That&apos;s under Edit team → Raid days.
+              </Text>
 
-          <div className="space-y-2">
-            <Button
-              variant="outline"
-              className="w-full justify-start"
-              onClick={() => reassignModal && handleAssignEvents(reassignModal, 'unassigned')}
-              loading={assigningEvents === reassignModal?.id}
-            >
-              Move {reassignDays.size > 0 ? 'filtered' : 'all'} unassigned events
-            </Button>
-            {teams.filter(t => t.id !== reassignModal?.id).map(otherTeam => (
-              <Button
-                key={otherTeam.id}
-                variant="outline"
-                className="w-full justify-start"
-                onClick={() => reassignModal && handleAssignEvents(reassignModal, otherTeam.id)}
-                loading={assigningEvents === reassignModal?.id}
-              >
-                Move {reassignDays.size > 0 ? 'filtered' : 'all'} events from {otherTeam.name}
-              </Button>
-            ))}
-          </div>
+              {/* Day filter */}
+              <div className="mb-4">
+                <Text size="sm" className="font-medium mb-2">Filter by day (optional)</Text>
+                <div className="flex flex-wrap gap-2">
+                  {DAY_NAMES.map((name, idx) => {
+                    const active = reassignDays.has(idx)
+                    return (
+                      <Button
+                        key={idx}
+                        type="button"
+                        variant={active ? 'selected' : 'outline'}
+                        aria-pressed={active}
+                        size="sm"
+                        onClick={() => setReassignDays(prev => {
+                          const next = new Set(prev)
+                          if (next.has(idx)) next.delete(idx)
+                          else next.add(idx)
+                          return next
+                        })}
+                      >
+                        {name.slice(0, 3)}
+                      </Button>
+                    )
+                  })}
+                </div>
+                {reassignDays.size > 0 && (
+                  <Text size="xs" color="muted" className="mt-1.5">
+                    Only {Array.from(reassignDays).map(d => DAY_NAMES[d]).join(', ')} events will be moved
+                  </Text>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Button
+                  variant="outline"
+                  className="w-full justify-start"
+                  onClick={() => reassignModal && handleAssignEvents(reassignModal, 'unassigned')}
+                  loading={assigningEvents === reassignModal?.id}
+                >
+                  Move {reassignDays.size > 0 ? 'filtered' : 'all'} unassigned events
+                </Button>
+                {teams.filter(t => t.id !== reassignModal?.id).map(otherTeam => (
+                  <Button
+                    key={otherTeam.id}
+                    variant="outline"
+                    className="w-full justify-start"
+                    onClick={() => reassignModal && handleAssignEvents(reassignModal, otherTeam.id)}
+                    loading={assigningEvents === reassignModal?.id}
+                  >
+                    Move {reassignDays.size > 0 ? 'filtered' : 'all'} events from {otherTeam.name}
+                  </Button>
+                ))}
+              </div>
+            </>
+          )}
         </ModalBody>
         <ModalFooter>
-          <Button variant="outline" onClick={() => { setReassignModal(null); setReassignDays(new Set()) }}>Close</Button>
+          <Button variant="outline" onClick={closeReassign}>Close</Button>
         </ModalFooter>
       </Modal>
 
