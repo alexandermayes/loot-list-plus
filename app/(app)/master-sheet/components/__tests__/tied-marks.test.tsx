@@ -105,7 +105,7 @@ function raidMode(rankings: PlayerRanking[]) {
 
 function dialog(rankings: PlayerRanking[]) {
   render(
-    <ItemCandidateModal open onClose={() => {}} item={ITEM} rankings={rankings} priority={null} receivedCharacterIds={new Set()} guildSettings={{}} guildId="guild-1" isOfficer mostRecentRaidEventId="ev-1" onAwardComplete={() => {}} />,
+    <ItemCandidateModal open onClose={() => {}} item={ITEM} rankings={rankings} priority={null} receivedCharacterIds={new Set()} guildSettings={{}} guildId="guild-1" isOfficer awardRaid={{ id: 'ev-1', guessed: false }} onAwardComplete={() => {}} />,
   )
   const names = screen.queryByText(/-way tie at/)?.parentElement?.nextElementSibling
   return {

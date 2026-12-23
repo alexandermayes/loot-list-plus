@@ -93,8 +93,9 @@ export function nextAwardCopy(highestExisting: number | null | undefined): numbe
 }
 
 export type AwardResultReading =
-  /** raidEventId is the night it was saved to, when the server says. */
-  | { kind: 'awarded'; raidEventId?: string }
+  /** raidEventId is the night it was saved to, when the server says, and null
+   * when it was saved with none. */
+  | { kind: 'awarded'; raidEventId?: string | null }
   | { kind: 'duplicate'; nextAwardCopy: number | null | undefined }
   | { kind: 'failed'; message: string }
 
@@ -109,7 +110,7 @@ export function readAwardResult(body: unknown): AwardResultReading {
   const first = Array.isArray(results) ? (results[0] as Record<string, unknown> | undefined) : undefined
   if (!first || typeof first !== 'object') return { kind: 'failed', message: 'Unknown error' }
   if (first.success === true) {
-    return typeof first.raid_event_id === 'string'
+    return typeof first.raid_event_id === 'string' || first.raid_event_id === null
       ? { kind: 'awarded', raidEventId: first.raid_event_id }
       : { kind: 'awarded' }
   }

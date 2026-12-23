@@ -32,9 +32,10 @@ import { trackClientEvent } from '@/utils/analytics/client'
 import { parseDate, toDateString } from '@/utils/date'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { isDateScheduled } from '@/domain/raid-team/schedule-history'
+import { teamIdsByCharacter } from '@/domain/raid-team/membership'
 import { resolveRaidDays } from '@/domain/raid-team/settings'
 import { TeamSelector } from '@/app/components/TeamSelector'
-import { paginatedSelect } from '@/utils/supabase/paginate'
+import { paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { findByWowheadId, wowheadIdCandidates } from '@/domain/loot/faction-item-aliases'
 import { wowheadIdForDisplay } from '@/domain/loot/item-identity'
 import { findGuildLootItemsByWowheadIds } from '@/lib/loot/guild-scoped-lookup'
@@ -338,13 +339,16 @@ export default function RaidTrackingPage() {
         // One team's raiders, or in the All teams view who is on which team.
         type TeamMemberRow = { character_id: string; raid_team_id: string }
         const teamMembersQuery = hasTeams
-          ? supabase
-              .from('raid_team_members')
-              .select('character_id, raid_team_id')
-              .eq(activeTeamId ? 'raid_team_id' : 'guild_id', activeTeamId ?? activeGuild.id)
-          : Promise.resolve({ data: null as TeamMemberRow[] | null, error: null })
+          ? selectAllPagesOrThrow<TeamMemberRow>('raid team members', (start, end) =>
+              supabase
+                .from('raid_team_members')
+                .select('character_id, raid_team_id')
+                .eq(activeTeamId ? 'raid_team_id' : 'guild_id', activeTeamId ?? activeGuild.id)
+                .order('id', { ascending: true })
+                .range(start, end))
+          : Promise.resolve([] as TeamMemberRow[])
 
-        const [settingsResponse, membersResponse, aliasResult, teamMembersResult] =
+        const [settingsResponse, membersResponse, aliasResult, teamMembers] =
           await Promise.all([
             fetch(`/api/guild-settings?guild_id=${activeGuild.id}&t=${Date.now()}`, {
               cache: 'no-store',
@@ -358,8 +362,9 @@ export default function RaidTrackingPage() {
           ])
 
         if (isStale()) return
-        // Missing settings, members or team would show the wrong days or raiders.
-        if (!settingsResponse.ok || !membersResponse.ok || teamMembersResult.error) {
+        // Missing settings or members would show the wrong days or raiders.
+        // A failed team read has thrown already.
+        if (!settingsResponse.ok || !membersResponse.ok) {
           throw new Error('raid tracking read failed')
         }
 
@@ -374,9 +379,7 @@ export default function RaidTrackingPage() {
         // Members (build raider list from guild memberships — all active members).
         const membersResult = membersResponse.ok ? await membersResponse.json() : null
         if (membersResult?.members && membersResult.members.length > 0) {
-          const teamByCharacter = new Map<string, string>(
-            (teamMembersResult.data ?? []).map((m: TeamMemberRow) => [m.character_id, m.raid_team_id])
-          )
+          const teamsByCharacter = teamIdsByCharacter(teamMembers)
           const formattedMembers: Member[] = []
           for (const member of membersResult.members) {
             for (const char of member.characters || []) {
@@ -387,14 +390,14 @@ export default function RaidTrackingPage() {
                 class_name: char.class?.name || 'Unknown',
                 class_color: char.class?.color_hex || '#888888',
                 role: member.role || 'Member',
-                team_id: teamByCharacter.get(char.id) ?? null,
+                team_ids: teamsByCharacter.get(char.id) ?? [],
               })
             }
           }
 
           let filteredMembers = formattedMembers
           if (activeTeamId) {
-            filteredMembers = formattedMembers.filter((m) => m.team_id === activeTeamId)
+            filteredMembers = formattedMembers.filter((m) => m.team_ids?.includes(activeTeamId))
           }
 
           filteredMembers.sort((a: Member, b: Member) => a.character_name.localeCompare(b.character_name))

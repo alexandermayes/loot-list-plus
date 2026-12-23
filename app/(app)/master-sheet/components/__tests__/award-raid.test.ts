@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { awardRaidId, awardRaidNight } from '../award-raid'
+import { awardRaidNight } from '../award-raid'
 
 const runZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
 // Assigned, not deleted: on Windows, Node keeps a deleted zone.
@@ -19,20 +19,5 @@ describe('awardRaidNight', () => {
   ])('%s', (_name, now, officerZone, guildZone, night) => {
     process.env.TZ = officerZone
     expect(awardRaidNight(guildZone, new Date(now))).toBe(night)
-  })
-})
-
-describe('awardRaidId', () => {
-  const raids = [{ id: 'tue', raid_date: '2026-12-22' }, { id: 'thu', raid_date: '2026-12-17' }, { id: 'mon', raid_date: '2026-12-21' }]
-
-  it('takes the newest raid up to that night, never a later one', () => {
-    expect(awardRaidId(raids, '2026-12-21')).toBe('mon')
-    expect(awardRaidId(raids, '2026-12-20')).toBe('thu')
-    expect(awardRaidId(raids, '2026-12-30')).toBe('tue')
-  })
-
-  it('gives null when every raid is later', () => {
-    expect(awardRaidId(raids, '2026-12-01')).toBeNull()
-    expect(awardRaidId([], '2026-12-21')).toBeNull()
   })
 })

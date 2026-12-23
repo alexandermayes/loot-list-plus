@@ -21,12 +21,3 @@ export function awardRaidNight(timeZone: string | null | undefined, now: Date = 
   const officerNight = toDateString(beforeRollover)
   return guildNight > officerNight ? guildNight : officerNight
 }
-
-/** The newest raid on or before `night`, or null when there is none. */
-export function awardRaidId(raids: { id: string; raid_date: string }[], night: string): string | null {
-  let newest: { id: string; raid_date: string } | null = null
-  for (const raid of raids) {
-    if (raid.raid_date <= night && (!newest || raid.raid_date > newest.raid_date)) newest = raid
-  }
-  return newest?.id ?? null
-}

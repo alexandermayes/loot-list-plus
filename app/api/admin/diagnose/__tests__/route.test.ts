@@ -142,6 +142,32 @@ describe('GET /api/admin/diagnose', () => {
     expect(attendance.computed_score).toMatchObject({ raidsAttended, raidsInWindow })
   })
 
+  it('scores a raider on two teams on their better one, and shows the raid days of both', async () => {
+    const raids = NIGHTS.flatMap(([tuesday]) => [0, 1, 2, 3, 4].map(night => {
+      const raid_date = `2026-12-${String(Number(tuesday.slice(-2)) + night).padStart(2, '0')}`
+      return { id: raid_date, guild_id: 'guild-1', raid_date, is_skipped: false, raid_team_id: night < 3 ? 'red' : 'blue', is_bonus: false, night }
+    }))
+    state.tables = {
+      characters: [{ id: 'char-1', name: 'Aldra', user_id: 'user-1', class: { name: 'Mage' } }],
+      character_guild_memberships: [{ character_id: 'char-1', guild_id: 'guild-1', role: 'Member', is_active: true, joined_at: null }],
+      guild_settings: [{ guild_id: 'guild-1', rolling_attendance_weeks: 4, max_attendance_bonus: 4, attendance_type: 'linear', weekly_attendance_minimum: null }],
+      guilds: [{ id: 'guild-1', active_expansion_id: 'exp-1' }],
+      expansions: [{ id: 'exp-1', raid_days_per_week: 3, first_raid_day: 2, second_raid_day: 3, third_raid_day: 4 }],
+      raid_team_members: [['red', null], ['blue', blueDays]].map(([id, raid_days_override], sort_order) => ({
+        character_id: 'char-1', guild_id: 'guild-1', raid_team_id: id, raid_teams: { raid_days_override, sort_order },
+      })),
+      raid_events: raids,
+      // One raid with each team a week: 2 of Red's 3 nights, and both of Blue's 2.
+      attendance_records: raids.filter(raid => [0, 3].includes(raid.night)).map(raid => ({
+        character_id: 'char-1', raid_event_id: raid.id, attended: true, signed_up: true, no_call_no_show: false, status: 'attended',
+      })),
+    }
+    const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
+    const { attendance } = await res.json()
+    expect(attendance.raid_days).toEqual(['Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+    expect(attendance.computed_score).toMatchObject({ teamId: 'blue', raidsAttended: 8, raidsInWindow: 8 })
+  })
+
   it('counts the raids a team held before it changed its nights, not the empty ones', async () => {
     // Blue raided Tuesday and Wednesday for two weeks, then moved to Friday and Saturday. Thursday was never a raid.
     const schedule_history = [{ days: [2, 3, 4], effective_from: '2026-11-01' }, { days: [5, 6], effective_from: '2026-12-15' }]

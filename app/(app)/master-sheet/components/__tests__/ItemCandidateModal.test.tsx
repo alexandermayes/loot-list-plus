@@ -54,6 +54,7 @@ const C1 = 'Thrall already received Qiraji Bindings of Command on this raid nigh
 const C2 = 'Award another copy'
 const C3 = 'Thrall already has 10 copies of Qiraji Bindings of Command from this raid night.'
 const SUCCESS = 'Qiraji Bindings of Command awarded to Thrall'
+const NO_RAID = "Qiraji Bindings of Command awarded to Thrall, with no raid set. They're on several teams, so choose a team on this page before you award."
 
 type PostBody = { guild_id: string; items: Array<Record<string, unknown>> }
 
@@ -96,6 +97,7 @@ function renderModal(
   onAwardComplete = vi.fn(),
   guildSettings: ComponentProps<typeof ItemCandidateModal>['guildSettings'] = {},
   item: LootItem = ITEM,
+  awardRaid: ComponentProps<typeof ItemCandidateModal>['awardRaid'] = { id: 'ev-1', guessed: false },
 ) {
   render(
     <ItemCandidateModal
@@ -109,7 +111,7 @@ function renderModal(
       asOfDate="2026-10-10"
       guildId="guild-1"
       isOfficer
-      mostRecentRaidEventId="ev-1"
+      awardRaid={awardRaid}
       onAwardComplete={onAwardComplete}
     />,
   )
@@ -123,6 +125,48 @@ async function startAward(index = 0) {
 
 const toasts = (kind: 'success' | 'error') =>
   showNotification.mock.calls.filter(([k]) => k === kind).map(([, message]) => message)
+
+describe('ItemCandidateModal raid the award is saved to (GH #619)', () => {
+  beforeEach(() => {
+    showNotification.mockReset()
+    vi.unstubAllGlobals()
+  })
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('tells the server when nobody picked the raid, and only then', async () => {
+    const guess = stubFetch([{ index: 0, success: true, id: 'hist-1', raid_event_id: 'ev-2' }])
+    renderModal(undefined, undefined, undefined, undefined, { id: 'ev-1', guessed: true })
+    await startAward()
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    expect(guess.posts[0].items[0]).toMatchObject({ raid_event_id: 'ev-1', raid_event_guessed: true })
+    cleanup()
+
+    const picked = stubFetch([{ index: 0, success: true, id: 'hist-2', raid_event_id: 'ev-1' }])
+    renderModal()
+    await startAward()
+    await waitFor(() => expect(picked.posts).toHaveLength(1))
+    expect(picked.posts[0].items[0].raid_event_id).toBe('ev-1')
+    expect(picked.posts[0].items[0]).not.toHaveProperty('raid_event_guessed')
+  })
+
+  it('says so when the award was saved with no raid', async () => {
+    stubFetch([{ index: 0, success: true, id: 'hist-1', raid_event_id: null }])
+    renderModal(undefined, undefined, undefined, undefined, { id: 'ev-1', guessed: true })
+    await startAward()
+    await waitFor(() => expect(toasts('success')).toEqual([NO_RAID]))
+  })
+
+  it('does not mention it when there was no raid to save it to', async () => {
+    const { posts } = stubFetch([{ index: 0, success: true, id: 'hist-1', raid_event_id: null }])
+    renderModal(undefined, undefined, undefined, undefined, null)
+    await startAward()
+    await waitFor(() => expect(toasts('success')).toEqual([SUCCESS]))
+    expect(posts[0].items[0].raid_event_id).toBeNull()
+  })
+})
 
 describe('ItemCandidateModal second copy on one raid night', () => {
   beforeEach(() => {

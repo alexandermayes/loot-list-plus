@@ -248,6 +248,10 @@ export interface AttendanceResult {
   isEligible: boolean  // false when minimum_gate and raids < minimum_raid_days
   /** Which raids make up raidsInWindow, so a page can show them. Never an input to the score. */
   countedEventIds?: string[]
+  /** Raids with another team that count toward raidsAttended. */
+  fillInEventIds?: string[]
+  /** Which of countedEventIds they missed, and made up for with one of those raids. */
+  coveredEventIds?: string[]
 }
 
 // ─── Score Engine Types ─────────────────────────────────────
