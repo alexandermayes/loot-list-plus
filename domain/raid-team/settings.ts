@@ -99,6 +99,18 @@ export function countTeamRaidDays(
   return resolveRaidDays(guildSettings, teamOverride).length || guildSettings.raid_days_per_week
 }
 
+/** A team's raid days as computeBestTeamAttendance takes them. */
+export function resolveTeamSchedule(
+  guildSettings: RaidDaySettings,
+  team: { id: string; raid_days_override?: RaidDaysOverride | null }
+): { id: string; raidDays: number[]; raidsPerWeek: number } {
+  return {
+    id: team.id,
+    raidDays: resolveRaidDays(guildSettings, team.raid_days_override),
+    raidsPerWeek: countTeamRaidDays(guildSettings, team.raid_days_override),
+  }
+}
+
 /**
  * How many days a week the busiest of the guild's teams raids. A raider on no
  * team can join any team's raids, but a full week is never more of them than

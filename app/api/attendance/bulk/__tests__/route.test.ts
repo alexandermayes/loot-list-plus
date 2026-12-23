@@ -8,7 +8,9 @@ import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { verifyPermission } from '@/utils/server-roles'
 import { logAudit } from '@/utils/audit/log'
 import { revalidateCharacterAttendance } from '@/lib/cache/dashboard-attendance'
-import { recomputeBlpForEvents } from '@/utils/blp/recompute'
+import { recomputeBlpForEvents, recomputeBlpForItems } from '@/utils/blp/recompute'
+import { linkUnlinkedAddonAwards } from '@/utils/raid-events/link-unlinked-awards'
+import { trackApiError } from '@/utils/analytics/server'
 
 vi.mock('@/utils/supabase/service-role', () => ({ createServiceRoleClient: vi.fn() }))
 vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: vi.fn() }))
@@ -21,12 +23,17 @@ vi.mock('@/utils/audit/log', () => ({ logAudit: vi.fn() }))
 vi.mock('@/utils/analytics/server', () => ({ trackEvent: vi.fn(), trackApiError: vi.fn() }))
 vi.mock('@/utils/analytics/funnel', () => ({ evaluateGuildFunnel: vi.fn() }))
 vi.mock('@/lib/cache/dashboard-attendance', () => ({ revalidateCharacterAttendance: vi.fn() }))
-vi.mock('@/utils/blp/recompute', () => ({ recomputeBlpForEvents: vi.fn() }))
+vi.mock('@/utils/blp/recompute', () => ({ recomputeBlpForEvents: vi.fn(async () => {}), recomputeBlpForItems: vi.fn(async () => {}) }))
+vi.mock('@/utils/raid-events/link-unlinked-awards', () => ({
+  linkUnlinkedAddonAwards: vi.fn(async () => ({ linked: [], itemIds: [], skipped: [] })),
+}))
 
 // Shared mutable state the routing mock pushes onto, so the marker it
 // records interleaves correctly with the fake client's own calls (both are
 // reset and read from the SAME array per test, via run()/routingState).
 const routingState = vi.hoisted(() => ({ calls: [] as unknown[] }))
+/** What the route left for after its response. run() waits for it. */
+const afterWork = vi.hoisted(() => [] as unknown[])
 vi.mock('@/utils/raid-events/team-routing', () => ({
   routeRecordsToTeamEvents: vi.fn((_service: unknown, _guildId: string, records: unknown[]) => {
     routingState.calls.push({ table: 'routing', op: 'select', filters: [] })
@@ -35,7 +42,7 @@ vi.mock('@/utils/raid-events/team-routing', () => ({
 }))
 vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
-  after: (fn: () => unknown) => fn(),
+  after: (fn: () => unknown) => { afterWork.push(fn()) },
 }))
 
 // ─── Fixture ids (valid UUIDs) ──────────────────────────────
@@ -79,7 +86,7 @@ interface Call {
   upsertOptions?: { onConflict?: string }
 }
 
-interface RaidEventRow { id: string; guild_id: string }
+interface RaidEventRow { id: string; guild_id: string; raid_date: string }
 interface MembershipRow { character_id: string; guild_id: string; is_active: boolean }
 interface AttendanceRow {
   id: string
@@ -105,9 +112,9 @@ interface Fixture {
 function baseFixture(): Fixture {
   return {
     raidEvents: [
-      { id: EA, guild_id: GUILD_A },
-      { id: EA2, guild_id: GUILD_A },
-      { id: EB, guild_id: GUILD_B },
+      { id: EA, guild_id: GUILD_A, raid_date: '2026-12-17' },
+      { id: EA2, guild_id: GUILD_A, raid_date: '2026-12-19' },
+      { id: EB, guild_id: GUILD_B, raid_date: '2026-12-20' },
     ],
     memberships: [
       { character_id: CA1, guild_id: GUILD_A, is_active: true },
@@ -149,7 +156,7 @@ function makeClient(fixture: Fixture, calls: Call[]) {
       const inIds = call.filters.find(f => f[0] === 'in' && f[1] === 'id')?.[2] as string[] | undefined
       if (inIds) {
         const matched = fixture.raidEvents.filter(r => r.guild_id === guildVal && inIds.includes(r.id))
-        return { data: matched.map(r => ({ id: r.id })), error: null }
+        return { data: matched.map(r => (call.selectCols === 'raid_date' ? { raid_date: r.raid_date } : { id: r.id })), error: null }
       }
       if (idVal) {
         const matched = fixture.raidEvents.find(r => r.id === idVal && (guildVal === undefined || r.guild_id === guildVal))
@@ -282,13 +289,14 @@ async function run(
   vi.mocked(verifyPermission).mockResolvedValue({ hasPermission } as unknown as Awaited<ReturnType<typeof verifyPermission>>)
   const res = await handler(request(method, { guild_id: GUILD_A, ...body }), {})
   const json = await res.json()
+  await Promise.all(afterWork.splice(0))
   return { res, json, calls: routingState.calls as Call[] }
 }
 
 const writeCalls = (calls: Call[]) => calls.filter(c => c.table === 'attendance_records' && (c.op === 'upsert' || c.op === 'insert'))
 const updateCalls = (calls: Call[]) => calls.filter(c => c.table === 'attendance_records' && c.op === 'update')
 const deleteCalls = (calls: Call[]) => calls.filter(c => c.table === 'attendance_records' && c.op === 'delete')
-const raidEventLookups = (calls: Call[]) => calls.filter(c => c.table === 'raid_events' && c.op === 'select' && c.filters.some(f => f[0] === 'in'))
+const raidEventLookups = (calls: Call[]) => calls.filter(c => c.table === 'raid_events' && c.op === 'select' && c.selectCols !== 'raid_date' && c.filters.some(f => f[0] === 'in'))
 const raidEventTouches = (calls: Call[]) => calls.filter(c => c.table === 'raid_events' && c.op === 'update')
 const membershipLookups = (calls: Call[]) => calls.filter(c => c.table === 'character_guild_memberships' && c.op === 'select')
 const routingMarkers = (calls: Call[]) => calls.filter(c => c.table === 'routing')
@@ -659,6 +667,57 @@ describe('attendance bulk route', () => {
       expect(res.status).toBe(500)
       expect(json.error).toBe('Internal server error')
       expect(updateCalls(calls)).toHaveLength(0)
+    })
+  })
+
+  // GH #619: an addon award for a raider on several teams waits for them to be
+  // marked present, which can happen here as well as in an addon import.
+  describe('awards waiting for a raid', () => {
+    const present = (raid_event_id: string) => ({ raid_event_id, character_id: CA1, attended: true })
+    const saves: Array<[string, () => ReturnType<typeof run>]> = [
+      ['POST upsert', () => run(POST, 'POST', baseFixture(), { action: 'upsert', records: [present(EA)] })],
+      ['POST insert', () => run(POST, 'POST', baseFixture(), { action: 'insert', records: [present(EA)] })],
+      ['PATCH by raid', () => run(PATCH, 'PATCH', baseFixture(), { updates: { attended: true }, filters: { raid_event_id: EA } })],
+      ['PATCH by row', () => run(PATCH, 'PATCH', baseFixture(), { updates: { attended: true }, filters: { ids: [RA1, RA2] } })],
+    ]
+
+    it.each(saves)('%s links them for that date, then counts bad luck credit for the raid and the items', async (_name, save) => {
+      const order: string[] = []
+      vi.mocked(linkUnlinkedAddonAwards).mockImplementationOnce(async () => { order.push('link'); return { linked: ['hist-1'], itemIds: ['item-1'], skipped: [] } })
+      vi.mocked(recomputeBlpForEvents).mockImplementationOnce(async () => { order.push('raid') })
+      vi.mocked(recomputeBlpForItems).mockImplementationOnce(async () => { order.push('items') })
+
+      const { res } = await save()
+
+      expect(res.status).toBe(200)
+      expect(vi.mocked(linkUnlinkedAddonAwards).mock.calls.map(call => call.slice(1))).toEqual([[GUILD_A, '2026-12-17']])
+      expect(recomputeBlpForEvents).toHaveBeenCalledWith(expect.anything(), GUILD_A, [EA])
+      expect(recomputeBlpForItems).toHaveBeenCalledWith(expect.anything(), GUILD_A, ['item-1'])
+      expect(order).toEqual(['link', 'raid', 'items'])
+    })
+
+    it.each(saves)('%s still succeeds and counts the raid when linking fails', async (_name, save) => {
+      vi.mocked(linkUnlinkedAddonAwards).mockRejectedValueOnce(new Error('loot_history boom'))
+      const { res, json } = await save()
+      expect(res.status).toBe(200)
+      expect(json.success).toBe(true)
+      expect(recomputeBlpForEvents).toHaveBeenCalledWith(expect.anything(), GUILD_A, [EA])
+      expect(recomputeBlpForItems).not.toHaveBeenCalled()
+      expect(trackApiError).toHaveBeenCalledTimes(1)
+    })
+
+    it('goes through every date saved, once each, and one failing does not stop the next', async () => {
+      vi.mocked(linkUnlinkedAddonAwards).mockRejectedValueOnce(new Error('loot_history boom'))
+      await run(POST, 'POST', baseFixture(), {
+        action: 'upsert', records: [present(EA), { ...present(EA), character_id: CA2 }, present(EA2)],
+      })
+      expect(vi.mocked(linkUnlinkedAddonAwards).mock.calls.map(call => call[2])).toEqual(['2026-12-17', '2026-12-19'])
+    })
+
+    it('does nothing when the save itself failed, or on a delete', async () => {
+      await run(POST, 'POST', { ...baseFixture(), errors: { 'attendance_records:upsert': 'boom' } }, { action: 'upsert', records: [present(EA)] })
+      await run(DELETE, 'DELETE', baseFixture(), { raid_event_id: EA })
+      expect(linkUnlinkedAddonAwards).not.toHaveBeenCalled()
     })
   })
 

@@ -1871,6 +1871,45 @@ The list has 50 ranks with two slots each, some items can be listed twice, and t
   - Before: Yes. A character can belong to more than one team; their priority is calculated separately for each. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
   - After: Not yet. A character can be on one team at a time, and adding them to a second team takes them off the first. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
 
+## Follow-up: a character on several raid teams (GH 619)
+
+- `app/(app)/attendance/components/AttendanceContent.tsx` (header, All teams view, raider on several teams only)
+  - Before: • Your attendance
+  - After: • Your attendance with **{team}**, your best team
+- Attendance, "Which raids counted?" (a missed raid that another raid made up for)
+  - Before: Counts
+  - After: Covered by another raid
+- `app/(app)/overview/components/DashboardContent.tsx` (Attendance card, raider on several teams only)
+  - Before: no line
+  - After: With **{team}**, your best team
+- `app/(app)/guild-settings/components/TeamPicker.tsx` (member list; was a one-team select)
+  - Before: No team / **{team}**
+  - After: No team / **{team}** / 2 teams
+- `app/(app)/guild-settings/components/MemberManager.tsx` (messages after a change)
+  - Before: **{name}** assigned to **{team}** / **{name}** removed from team / Couldn't update **{name}**'s team. Try again.
+  - After: **{name}** added to **{team}** / **{name}** removed from **{team}** / Couldn't update **{name}**'s teams. Try again.
+- `app/(app)/guild-settings/components/MemberManager.tsx` (sorted by team, when the teams could not be read)
+  - Before: Unassigned
+  - After: Couldn't load teams
+- `app/(app)/master-sheet/components/ItemCandidateModal.tsx` (after an award with "All teams" selected that was saved with no raid, raider on several teams only)
+  - Before: **{item}** awarded to **{name}**
+  - After: **{item}** awarded to **{name}**, with no raid set. They're on several teams, so choose a team on this page before you award.
+- `app/(app)/raid-teams/_client.tsx` (Manage roster, next to a character on another team)
+  - Before: nothing
+  - After: Also on **{team}**, **{team}**
+- `lib/help-content.ts` (Raid teams, description)
+  - Before: Split a guild into teams with their own lists and scoring
+  - After: Split a guild into teams with their own raid days, attendance and Master Sheet
+- `lib/help-content.ts` (Raid teams, first paragraph)
+  - Before: Each has its own Loot Lists, attendance and Loot Score.
+  - After: Each team has its own roster, raid days, attendance and Master Sheet. A character has one Loot List, whichever teams they raid with.
+- `lib/help-content.ts` (Raid teams, "What's separate per team")
+  - Before: Loot Lists and the Master Sheet / Attendance tracking and the rolling window / Loot Score
+  - After: The roster and the raid days / Attendance and the rolling window / The Master Sheet, and the attendance part of each Loot Score. Then: Loot Lists and loot received are shared. An item won with one team counts as received on every team's Master Sheet.
+- `lib/help-content.ts` (Raid teams, "Can someone be on multiple teams?")
+  - Before: Not yet. A character can be on one team at a time, and adding them to a second team takes them off the first. If you don't see your team on the Loot List, ask an officer to confirm you're assigned to it.
+  - After: Yes, with how to add them, how a missed raid is covered, which score shows where there is room for one, and what happens when two of their teams raid on one night. The full text is in the article.
+
 ## Follow-up: moving raids to a team
 
 - `app/(app)/raid-teams/_client.tsx` (Assign events dialog)

@@ -95,7 +95,8 @@ export async function GET(
 
 /**
  * POST /api/raid-teams/[id]/members
- * Bulk add characters to a team. Officer only, Pro only.
+ * Bulk add characters to a team, on top of any other teams they are on.
+ * Officer only, Pro only.
  * Body: { character_ids: string[] }
  */
 export async function POST(
@@ -156,16 +157,8 @@ export async function POST(
       }, { status: 400 })
     }
 
-    // Remove characters from any existing team in this guild first
-    // (one character per team per guild constraint)
-    await serviceSupabase
-      .from('raid_team_members')
-      .delete()
-      .eq('guild_id', team.guild_id)
-      .in('character_id', character_ids)
-      .neq('raid_team_id', teamId)
-
-    // Insert members (ignore conflicts for idempotency on same team)
+    // A character can be on several teams, so their other teams stay as they are.
+    // Conflicts are ignored: adding someone who is already on this team is a no-op.
     const rows = character_ids.map(characterId => ({
       raid_team_id: teamId,
       character_id: characterId,

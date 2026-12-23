@@ -78,6 +78,7 @@ function makeClient(fixture: Fixture) {
         in: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         is: (col: string, val: unknown) => { call.filters.push([`is:${col}`, val]); return builder },
         order: () => builder,
+        range: () => builder,
         limit: () => builder,
         single: () => {
           if (table === 'guilds') {

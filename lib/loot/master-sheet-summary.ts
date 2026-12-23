@@ -173,12 +173,15 @@ export async function loadMasterSheetSummary(
   // export. See buildTeamVisibility and issue #165.
   let isTeamVisible: (characterId: string) => boolean = () => true
   if (activeTeamId) {
-    const teamResult = await supabase
-      .from('raid_team_members')
-      .select('character_id, raid_team_id')
-      .eq('guild_id', guildId)
-    assertRead(teamResult)
-    isTeamVisible = buildTeamVisibility(teamResult.data || [], activeTeamId)
+    const teamMembers = await selectAllPagesOrThrow<{ character_id: string; raid_team_id: string }>('raid team members', (start, end) =>
+      supabase
+        .from('raid_team_members')
+        .select('character_id, raid_team_id')
+        .eq('guild_id', guildId)
+        .order('id', { ascending: true })
+        .range(start, end)
+    )
+    isTeamVisible = buildTeamVisibility(teamMembers, activeTeamId)
   }
 
   // Get loot history for awarded count (match by wowhead_id so cross-tier

@@ -378,6 +378,42 @@ describe('GET /api/bot/score: counts the raids the Master Sheet counts', () => {
     expect(body.attendance).toMatchObject({ raids_attended: 4, raids_in_window: 4 })
   })
 
+  describe('for a raider on two teams', () => {
+    const LATE = 'aaaaaaaa-0000-0000-0000-000000000010'
+    const onTeam = (id: string, name: string, sort_order: number, day: number, over: Row = {}) => ({
+      raid_team_id: id, character_id: ACTIVE_CHAR, guild_id: GUILD,
+      raid_teams: { id, name, sort_order, raid_days_override: { raid_days_per_week: 1, first_raid_day: day }, rolling_weeks_override: null, ...over },
+    })
+    const raids = [...WEDNESDAYS.map(date => ({ ...raid(date), raid_team_id: TEAM })), ...THURSDAYS.map(date => ({ ...raid(date), raid_team_id: LATE }))]
+    // Rows come back in any order. The guild lists Midweek first.
+    const both = [onTeam(LATE, 'Late', 1, 4), onTeam(TEAM, 'Midweek', 0, 3)]
+    const linear = [{ ...baseTables().guild_settings[0], attendance_type: 'linear', use_signups: false }]
+
+    it('gives full credit for one raid a week with either team, and names the first team on a tie', async () => {
+      const { body } = await score({
+        expansions: [expansion()], guild_settings: linear, raid_team_members: both, raid_events: raids,
+        attendance_records: [WEDNESDAYS[0], THURSDAYS[1], WEDNESDAYS[2], THURSDAYS[3]].map(attendedRaid),
+      })
+      expect(body.team_name).toBe('Midweek')
+      expect(body.attendance).toMatchObject({ score_percent: 100, raids_attended: 4, raids_in_window: 4 })
+    })
+
+    it('goes by the team they do better with, and its number of weeks', async () => {
+      const { body } = await score({
+        expansions: [expansion()], guild_settings: linear, raid_events: raids,
+        raid_team_members: [onTeam(LATE, 'Late', 1, 4, { rolling_weeks_override: 2 }), both[1]],
+        attendance_records: THURSDAYS.slice(2).map(attendedRaid),
+      })
+      expect(body).toMatchObject({ team_name: 'Late', rolling_weeks: 2 })
+      expect(body.attendance).toMatchObject({ score_percent: 100, raids_attended: 2, raids_in_window: 2 })
+    })
+  })
+
+  it("answers 500 when the raider's teams cannot be read, not a score for a raider on no team", async () => {
+    const { status } = await score({ expansions: [expansion()] }, { fail: [{ table: 'raid_team_members' }] })
+    expect(status).toBe(500)
+  })
+
   it('counts any team\'s raids for a raider on no team, one a night', async () => {
     const red = WEDNESDAYS.map(date => ({ ...raid(date), raid_team_id: TEAM }))
     const blue = WEDNESDAYS.map(date => ({ ...raid(date), id: `blue-${date}`, raid_team_id: 'aaaaaaaa-0000-0000-0000-000000000010' }))

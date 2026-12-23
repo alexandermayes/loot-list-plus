@@ -9,15 +9,16 @@ import { Button } from '@/components/ui/button'
 import { AttendanceContentSkeleton } from '@/components/ui/skeletons'
 import { ErrorState } from '@/components/ui/error-state'
 import { Heading } from '@/components/ui/typography'
-import { computeAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart } from '@/domain/scoring'
+import { computeAttendance, computeBestTeamAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart } from '@/domain/scoring'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getWclReportUrl } from '@/lib/warcraftlogs'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { parseDate, toDateString } from '@/utils/date'
 import { isDateScheduled } from '@/domain/raid-team/schedule-history'
+import { teamIdsByCharacter } from '@/domain/raid-team/membership'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
-import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
+import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, resolveTeamSchedule, type RaidDaySettings } from '@/domain/raid-team/settings'
 import { detectScheduleMismatch, type ScheduleMismatchEvent } from '@/domain/raid-team/schedule-mismatch'
 import type { TeamSchedule } from '@/domain/raid-team/types'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
@@ -82,6 +83,11 @@ interface GuildRaider {
   attendanceScore: number
   raidsInWindow: number
   countedEventIds: string[]
+  coveredEventIds: string[]
+  /** Raids with another team that count here, and are not in the grid. */
+  fillIns: Pick<RaidEvent, 'id' | 'raid_date' | 'raid_team_id'>[]
+  /** The team the score is from, for a raider on several teams in All teams. */
+  bestTeamId: string | null
   attendance: Map<string, AttendanceStatus>
   /** The raids they are expected at, which is fewer than the grid shows in a guild with teams. */
   owedEventIds: ReadonlySet<string>
@@ -133,6 +139,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
   // Personal attendance state
   const [reloadKey, setReloadKey] = useState(0)
   const [yourRaids, setYourRaids] = useState<YourRaid[]>([])
+  const [bestTeamId, setBestTeamId] = useState<string | null>(null)
   // False when the chosen team isn't the active character's team.
   const [onSelectedTeam, setOnSelectedTeam] = useState(true)
   const [loading, setLoading] = useState(true)
@@ -607,6 +614,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           .from('raid_teams')
           .select('id, raid_days_override, schedule_history')
           .eq('guild_id', activeCharData.active_guild_id)
+          .order('sort_order', { ascending: true })
         const [raidEventsResult, guildTeamsResult] = await Promise.all([raidEventsQuery, guildTeamsQuery])
         assertRead(raidEventsResult)
         assertRead(guildTeamsResult)
@@ -766,6 +774,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         is_excused: boolean | null
         points_override: number | null
       }
+      type FillInEvent = { id: string; raid_date: string; raid_team_id: string | null }
       type FillInRow = {
         raid_event_id: string
         character_id: string | null
@@ -773,7 +782,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       }
 
       // Build raider list from guild memberships (all active members).
-      const [membersResponse, attendanceRecords, teamMembersResult, allGuildAttendance] = await Promise.all([
+      const [membersResponse, attendanceRecords, teamMembers, allGuildAttendance] = await Promise.all([
         // Query 1: Fetch guild members via API (uses service role to see all members)
         fetch(`/api/guild-members?guild_id=${guildId}`).then(r => r.ok ? r.json() : null),
 
@@ -794,10 +803,14 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // selected, this drives roster filtering. When no team is selected
         // (guild view), it's still needed so each raider's score is computed
         // against their own team's events (team-aware engine).
-        supabase
-          .from('raid_team_members')
-          .select('character_id, raid_team_id')
-          .eq('guild_id', guildId),
+        selectAllPagesOrThrow<{ character_id: string; raid_team_id: string }>('raid team members', (start, end) =>
+          supabase
+            .from('raid_team_members')
+            .select('character_id, raid_team_id')
+            .eq('guild_id', guildId)
+            .order('id', { ascending: true })
+            .range(start, end)
+        ),
 
         // Query 4: If team selected, also get ALL guild attendance (for
         // fill-in credit detection). Paginated — this read has no character
@@ -815,24 +828,16 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           : Promise.resolve(null as FillInRow[] | null),
       ])
 
-      // Map character → team membership. Drives both roster filtering (when a
-      // team is selected) and per-raider team-aware scoring (always).
-      const teamIdByCharacterId = new Map<string, string>()
-      for (const m of (teamMembersResult.data ?? []) as { character_id: string; raid_team_id: string }[]) {
-        teamIdByCharacterId.set(m.character_id, m.raid_team_id)
-      }
-      const teamCharacterIds: Set<string> | null = activeTeamId
-        ? new Set(
-            ((teamMembersResult.data ?? []) as { character_id: string; raid_team_id: string }[])
-              .filter(m => m.raid_team_id === activeTeamId)
-              .map(m => m.character_id)
-          )
-        : null
+      // Map character → the teams to score them on. Drives both roster filtering
+      // (when a team is selected) and per-raider team-aware scoring (always).
+      const teamIdsByCharacterId = teamIdsByCharacter(activeTeamId
+        ? teamMembers.filter(m => m.raid_team_id === activeTeamId)
+        : teamMembers)
+      const teamCharacterIds: Set<string> | null = activeTeamId ? new Set(teamIdsByCharacterId.keys()) : null
 
       const allAttendance = attendanceRecords
 
       if (!membersResponse?.members) throw new Error('guild members read failed')
-      assertRead(teamMembersResult)
       if (isStale()) return
 
       const busiestTeamRaidDays = countBusiestTeamRaidDays(guildRaidDays, guildTeams)
@@ -852,6 +857,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       setAttendanceScore(0)
       setTrackedRaidCount(null)
       setYourRaids([])
+      setBestTeamId(null)
       setOnSelectedTeam(!teamCharacterIds || !activeCharacterId || teamCharacterIds.has(activeCharacterId))
 
       if (membersResponse.members.length === 0 || raidEvents.length === 0) {
@@ -905,7 +911,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
       // Build fill-in data: attendance records on events NOT in the team event set
       // This enables cross-team fill-in credit
-      const fillInEventMap = new Map<string, { id: string; raid_date: string }>()
+      const fillInEventMap = new Map<string, FillInEvent>()
       const fillInRecordsByCharacter: Record<string, { raid_event_id: string; attended: boolean }[]> = {}
       if (activeTeamId && allGuildAttendance) {
         // Find all raid_event_ids that are NOT in the team events
@@ -923,7 +929,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           const fillInResults = await Promise.all(chunkIds([...otherEventIds]).map(ids =>
             supabase
               .from('raid_events')
-              .select('id, raid_date')
+              .select('id, raid_date, raid_team_id')
               .in('id', ids)
               .eq('is_skipped', false)
           ))
@@ -938,12 +944,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       const newMemberMode = (settings?.new_member_mode || 'raw') as 'raw' | 'fair' | 'minimum_gate'
       const todayStr = toDateString(new Date())
 
-      const raiders: GuildRaider[] = filteredRaiders.map((s) => {
-        const char = s.character
-        const charAttendance = attendanceByCharacter[s.character_id] || new Map()
-
-        // Build records array from the attendance map
-        const charRecords = Array.from(charAttendance.entries()).map(([raidId, status]) => ({
+      // One raider's score, and the raids they are expected at. In All teams, a
+      // raider on several teams has their best team's score.
+      const scoreRaider = (characterId: string) => {
+        const records = Array.from(attendanceByCharacter[characterId] ?? []).map(([raidId, status]) => ({
           raid_event_id: raidId,
           signed_up: status.signed_up,
           attended: status.attended,
@@ -953,34 +957,50 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           is_excused: status.is_excused,
           points_override: status.points_override,
         }))
-
-        // Get fill-in data for this character
-        const charFillInRecords = fillInRecordsByCharacter[s.character_id] || []
-        const charFillInEvents = charFillInRecords
-          .map(r => fillInEventMap.get(r.raid_event_id))
-          .filter(Boolean) as { id: string; raid_date: string }[]
-
-        const joinedAt = joinDateByCharacterId[s.character_id]
-        const raiderTeamId = teamIdByCharacterId.get(s.character_id) ?? null
-        const raiderOldNights = raiderTeamId ? oldNightRaidIds.get(raiderTeamId) : undefined
-        const owedRaids = raidsOwed(raidEvents, charRecords, raiderTeamId, raidDaysOf(raiderTeamId), raiderOldNights)
-        const result = computeAttendance({
-          records: charRecords,
-          raidEvents: raiderTeamId ? raidEvents : owedRaids,
+        const joinedAt = joinDateByCharacterId[characterId]
+        const input = {
+          records,
+          raidEvents,
           config: engineConfig,
-          raidDays: raiderTeamId ? raidDaysOf(raiderTeamId) : [], // owedRaids are already filtered
           memberJoinedAt: joinedAt ? toDateString(new Date(joinedAt)) : undefined,
           newMemberMode,
           asOfDate: todayStr,
           raidStartDate: raidStartDate || undefined,
-          fillInEvents: charFillInEvents.length > 0 ? charFillInEvents : undefined,
-          fillInRecords: charFillInRecords.length > 0 ? charFillInRecords : undefined,
-          weeklyAttendanceCap: weeklyCap,
           weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
+        }
+        const raiderTeamIds = teamIdsByCharacterId.get(characterId) ?? []
+        const owedTo = (teamId: string | null) =>
+          raidsOwed(raidEvents, records, teamId, raidDaysOf(teamId), teamId ? oldNightRaidIds.get(teamId) : undefined)
+
+        const raiderTeams = guildTeams.filter(t => raiderTeamIds.includes(t.id))
+        if (raiderTeams.length > 1) {
+          const result = computeBestTeamAttendance(input, raiderTeams.map(t => ({
+            ...resolveTeamSchedule(guildRaidDays, t), oldNightRaidIds: oldNightRaidIds.get(t.id),
+          })))
+          return { result, owedRaids: raiderTeams.flatMap(t => owedTo(t.id)), bestTeamId: result.teamId, fillIns: [] }
+        }
+
+        const raiderTeamId = raiderTeamIds[0] ?? null
+        const owedRaids = owedTo(raiderTeamId)
+        const fillInRecords = fillInRecordsByCharacter[characterId] || []
+        const fillInEvents = fillInRecords.map(r => fillInEventMap.get(r.raid_event_id)).filter((e): e is FillInEvent => Boolean(e))
+        const result = computeAttendance({
+          ...input,
+          raidEvents: raiderTeamId ? raidEvents : owedRaids,
+          raidDays: raiderTeamId ? raidDaysOf(raiderTeamId) : [], // owedRaids are already filtered
+          fillInEvents: fillInEvents.length > 0 ? fillInEvents : undefined,
+          fillInRecords: fillInRecords.length > 0 ? fillInRecords : undefined,
+          weeklyAttendanceCap: weeklyCap,
           raiderTeamId,
           teamRaidDays: teamRaidDays(raiderTeamId),
-          oldNightRaidIds: raiderOldNights,
+          oldNightRaidIds: raiderTeamId ? oldNightRaidIds.get(raiderTeamId) : undefined,
         })
+        return { result, owedRaids, bestTeamId: null, fillIns: fillInEvents.filter(e => result.fillInEventIds?.includes(e.id)) }
+      }
+
+      const raiders: GuildRaider[] = filteredRaiders.map((s) => {
+        const char = s.character
+        const { result, owedRaids, bestTeamId, fillIns } = scoreRaider(s.character_id)
 
         return {
           id: s.character_id,
@@ -990,8 +1010,11 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           classColor: char.class?.color_hex || '#ffffff',
           attendanceScore: result.score,
           raidsInWindow: result.raidsInWindow,
-          countedEventIds: result.countedEventIds ?? [],
-          attendance: charAttendance,
+          countedEventIds: [...(result.countedEventIds ?? []), ...(result.fillInEventIds ?? [])],
+          coveredEventIds: result.coveredEventIds ?? [],
+          fillIns,
+          bestTeamId,
+          attendance: attendanceByCharacter[s.character_id] || new Map(),
           owedEventIds: new Set(owedRaids.map(r => r.id)),
         }
       })
@@ -1006,52 +1029,25 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         if (myRaider) {
           setAttendanceScore(myRaider.attendanceScore)
           setTrackedRaidCount(myRaider.raidsInWindow)
+          setBestTeamId(myRaider.bestTeamId)
+          // With a team selected, the raids they made with another team are not in the grid.
+          const madeElsewhere = myRaider.fillIns.map(raid => [raid.id, { signed_up: false, attended: true, no_call_no_show: false }] as const)
           setYourRaids(describeYourRaids({
-            raids: raidEvents,
-            attendance: myRaider.attendance,
+            raids: [...raidEvents, ...myRaider.fillIns],
+            attendance: new Map([...myRaider.attendance, ...madeElsewhere]),
             countedEventIds: myRaider.countedEventIds,
+            coveredEventIds: myRaider.coveredEventIds,
             owedEventIds: myRaider.owedEventIds,
             today: todayStr,
             rollingWeeks: rollingWeeks ?? settings?.rolling_attendance_weeks ?? 4,
             weekResetDay: settings?.week_reset_day,
           }))
-        } else if (!teamCharacterIds) {
+        } else if (!teamCharacterIds && attendanceByCharacter[activeCharacterId]) {
           // Active character not in guild member list (e.g. left guild) but may
-          // have attendance records. Fall back to computing from raw data.
-          const charAttendance = attendanceByCharacter[activeCharacterId]
-          if (charAttendance && charAttendance.size > 0) {
-            const charRecords = Array.from(charAttendance.entries()).map(([raidId, status]) => ({
-              raid_event_id: raidId,
-              signed_up: status.signed_up,
-              attended: status.attended,
-              no_call_no_show: status.no_call_no_show,
-            }))
-            const joinedAt = joinDateByCharacterId[activeCharacterId]
-            const myFillInRecords = fillInRecordsByCharacter[activeCharacterId] || []
-            const myFillInEvents = myFillInRecords
-              .map(r => fillInEventMap.get(r.raid_event_id))
-              .filter(Boolean) as { id: string; raid_date: string }[]
-            const raiderTeamId = teamIdByCharacterId.get(activeCharacterId) ?? null
-            const result = computeAttendance({
-              records: charRecords,
-              raidEvents: raiderTeamId ? raidEvents : raidsOwed(raidEvents, charRecords, null, raidDays),
-              config: engineConfig,
-              raidDays: raiderTeamId ? raidDaysOf(raiderTeamId) : [],
-              memberJoinedAt: joinedAt ? toDateString(new Date(joinedAt)) : undefined,
-              newMemberMode,
-              asOfDate: todayStr,
-              raidStartDate: raidStartDate || undefined,
-              fillInEvents: myFillInEvents.length > 0 ? myFillInEvents : undefined,
-              fillInRecords: myFillInRecords.length > 0 ? myFillInRecords : undefined,
-              weeklyAttendanceCap: weeklyCap,
-              weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
-              raiderTeamId,
-              teamRaidDays: teamRaidDays(raiderTeamId),
-              oldNightRaidIds: raiderTeamId ? oldNightRaidIds.get(raiderTeamId) : undefined,
-            })
-            setAttendanceScore(result.score)
-            setTrackedRaidCount(result.raidsInWindow)
-          }
+          // have attendance records.
+          const { result } = scoreRaider(activeCharacterId)
+          setAttendanceScore(result.score)
+          setTrackedRaidCount(result.raidsInWindow)
         }
       }
   }
@@ -1073,6 +1069,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
   }
 
   const todayStr = toDateString(new Date())
+  const bestTeam = teams.find(t => t.id === bestTeamId)
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
@@ -1148,7 +1145,9 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
             <span className="text-14 font-medium" style={{ color: classTextColor((activeCharacter.class as { color_hex?: string } | null)?.color_hex) }}>
               {activeCharacter.name}
             </span>
-            <span className="text-foreground-muted text-13">• Your attendance</span>
+            <span className="text-foreground-muted text-13">
+              • Your attendance{bestTeam && ` with ${bestTeam.name}, your best team`}
+            </span>
           </div>
           <div className="grid grid-cols-3 gap-3 sm:gap-6">
             <Card className="p-3 sm:p-6">

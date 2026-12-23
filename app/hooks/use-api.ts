@@ -4,14 +4,15 @@ import useSWR, { SWRConfiguration } from 'swr'
 import type { ListSlotLock } from '@/domain/loot/slot-locks'
 
 // Generic fetcher for API routes
-const fetcher = async (url: string) => {
-  const res = await fetch(url)
+const fetchJson = async (url: string, init?: RequestInit) => {
+  const res = await fetch(url, init)
   if (!res.ok) {
     const error = new Error('An error occurred while fetching the data.')
     throw error
   }
   return res.json()
 }
+const fetcher = (url: string) => fetchJson(url)
 
 // Default SWR config with sensible caching defaults
 // Disabled focus/reconnect revalidation to prevent data loss when users tab away
@@ -91,7 +92,6 @@ export interface GuildMember {
   discordName: string
   attendance_pct?: number | null
   submission_status?: string | null
-  raid_team?: { name: string; color: string } | null
 }
 
 // === Character Hooks ===
@@ -139,7 +139,9 @@ export function useGuildMembers(guildId: string | null, options?: SWRConfigurati
   const statsParam = includeStats ? '&include_stats=true' : ''
   return useSWR<{ members: GuildMember[] }>(
     guildId ? `/api/guild-members?guild_id=${guildId}${statsParam}` : null,
-    fetcher,
+    // Officers change this list in place. The browser's copy can be from before
+    // their last change, and would undo it on screen.
+    (url: string) => fetchJson(url, { cache: 'no-cache' }),
     {
       ...swrConfig,
       refreshInterval: 60000,

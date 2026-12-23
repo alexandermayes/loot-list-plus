@@ -36,6 +36,7 @@ import {
   type EquippedCharacterLevels,
 } from '@/domain/loot/equipped-item-level'
 import { classTextColor } from '@/lib/class-text-color'
+import type { AwardRaid } from '@/lib/loot/newest-raid'
 
 interface ItemPriority {
   role_priorities: Record<string, number | null>
@@ -176,7 +177,8 @@ interface ItemCandidateModalProps {
   guildId: string | null
   isOfficer?: boolean
   raidTierId?: string | null
-  mostRecentRaidEventId?: string | null
+  /** The raid an award is saved to, or null when there is none. */
+  awardRaid?: AwardRaid | null
   onAwardComplete?: () => void
 }
 
@@ -214,7 +216,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
   guildId,
   isOfficer,
   raidTierId,
-  mostRecentRaidEventId,
+  awardRaid,
   onAwardComplete,
 }: ItemCandidateModalProps) {
   const decimalPlaces = guildSettings?.decimal_places ?? 2
@@ -402,7 +404,8 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
           items: [{
             loot_item_id: item.id,
             raid_tier_id: raidTierId || null,
-            raid_event_id: mostRecentRaidEventId || null,
+            raid_event_id: awardRaid?.id ?? null,
+            ...(awardRaid?.guessed ? { raid_event_guessed: true } : {}),
             awarded_date: toDateString(new Date()),
             character_id: awardingCandidate.character_id,
             // Server composes `loot_history.notes` from reason + note when these are present.
@@ -437,7 +440,13 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       }
       if (result.kind === 'failed') throw new Error(result.message)
 
-      showNotification('success', `${item.name} awarded to ${awardingCandidate.player_name}`)
+      const awarded = `${item.name} awarded to ${awardingCandidate.player_name}`
+      // Only a guess can come back as no raid: see routeRecordsToTeamEvents.
+      if (awardRaid?.guessed && result.kind === 'awarded' && result.raidEventId === null) {
+        showNotification('success', `${awarded}, with no raid set. They're on several teams, so choose a team on this page before you award.`, 10000)
+      } else {
+        showNotification('success', awarded)
+      }
       // The dialog may be closed or on another item by the time this answers.
       if (openItemIdRef.current === item.id) {
         // The raider's row can leave the table with this award, so focus goes to the dialog.
@@ -457,7 +466,7 @@ export const ItemCandidateModal = memo(function ItemCandidateModal({
       awardInFlight.current = false
       setAwarding(false)
     }
-  }, [awardingCandidate, item, guildId, raidTierId, mostRecentRaidEventId, awardReason, awardNote, noteMissing, extraCopy, bestRankings, receivedCharacterIds, showNotification, onAwardComplete, loadRecentAwards])
+  }, [awardingCandidate, item, guildId, raidTierId, awardRaid, awardReason, awardNote, noteMissing, extraCopy, bestRankings, receivedCharacterIds, showNotification, onAwardComplete, loadRecentAwards])
 
   // Focus moves into the award prompt when it opens, so Enter confirms from
   // there and never from an unrelated control such as Cancel.
