@@ -193,6 +193,7 @@ describe('CreateGuildModal loot style step', () => {
       faction: 'Alliance',
       discord_server_id: 'server-1',
       loot_style: 'even_rotation',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     })
     // A settings PUT here would mark the activation milestone (research F4).
     expect(requests.filter((r) => r.url.includes('/api/guild-settings'))).toHaveLength(0)
