@@ -1,6 +1,6 @@
 {
  "source": "https://nether.wowhead.com/forever/tooltip/item/{id}",
- "fetchedAt": "2026-12-21T20:25:13.566Z",
+ "fetchedAt": "2026-12-24T17:55:52.946Z",
  "items": [
   {
    "id": 12717,
@@ -3400,7 +3400,7 @@
   },
   {
    "id": 280603,
-   "name": "Gray Druid Moose Mount",
+   "name": "Mossmane Groverunner",
    "itemLevel": 60,
    "slot": null,
    "type": null,
