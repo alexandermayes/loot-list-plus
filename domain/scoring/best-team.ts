@@ -14,6 +14,9 @@ export interface RaiderTeamSchedule {
   rollingWeeks?: number
 }
 
+/** Attendance input for a raider on teams, without what each team decides. */
+export type TeamsAttendanceInput = Omit<AttendanceInput, 'raiderTeamId' | 'raidDays' | 'oldNightRaidIds' | 'teamRaidDays' | 'weeklyAttendanceCap' | 'fillInEvents' | 'fillInRecords'>
+
 /**
  * What a raider's raids are to one of their teams: its own raids and those with
  * no team are owed, and a raid they attended with another team can make up for
@@ -55,7 +58,7 @@ export function pickBestTeam<T extends TeamScore>(scores: readonly T[]): T {
  * marks on them. `teams` must not be empty.
  */
 export function computeBestTeamAttendance(
-  input: Omit<AttendanceInput, 'raiderTeamId' | 'raidDays' | 'oldNightRaidIds' | 'teamRaidDays' | 'weeklyAttendanceCap' | 'fillInEvents' | 'fillInRecords'>,
+  input: TeamsAttendanceInput,
   teams: readonly RaiderTeamSchedule[],
 ): AttendanceResult & { teamId: string } {
   return pickBestTeam(teams.map(team => {

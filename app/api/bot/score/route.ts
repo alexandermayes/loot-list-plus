@@ -15,7 +15,7 @@
 
 import { NextResponse } from 'next/server'
 import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-role'
-import { computeAttendance, computeBestTeamAttendance, guildToday } from '@/domain/scoring'
+import { computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, guildToday } from '@/domain/scoring'
 import type { AttendanceInput, ScoringConfig } from '@/domain/types'
 import { countBusiestTeamRaidDays, resolveRaidDays, resolveRollingWeeks } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
@@ -86,7 +86,8 @@ export async function GET(request: Request) {
       .flatMap(row => row.raid_teams ?? [])
       .map(row => row as unknown as ScoredTeam)
       .sort((a, b) => a.sort_order - b.sort_order)
-    // Null for a raider on no team, and for one on several, who has their best team's score.
+    // Null for a raider on no team, and for one on several: they have their best team's
+    // score, or one from all of their teams together.
     const team = teams.length === 1 ? teams[0] : null
     const raiderTeamId = team?.id ?? null
 
@@ -94,7 +95,7 @@ export async function GET(request: Request) {
     const [settingsResult, raidEventsResult, recordsResult, expansionResult, guildTeamsResult] = await Promise.all([
       supabase
         .from('guild_settings')
-        .select('rolling_attendance_weeks, attendance_type, signup_weight, max_attendance_bonus, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, week_reset_day, late_early_penalty_enabled, late_early_penalty_value, minimum_raid_days, minimum_raid_days_enabled, new_member_mode, middle_attendance_threshold, middle_attendance_bonus, max_attendance_threshold, weekly_attendance_minimum')
+        .select('rolling_attendance_weeks, attendance_type, signup_weight, max_attendance_bonus, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, week_reset_day, late_early_penalty_enabled, late_early_penalty_value, minimum_raid_days, minimum_raid_days_enabled, new_member_mode, middle_attendance_threshold, middle_attendance_bonus, max_attendance_threshold, weekly_attendance_minimum, combined_team_attendance')
         .eq('guild_id', guild.id)
         .single(),
       supabase
@@ -183,11 +184,18 @@ export async function GET(request: Request) {
       // Whether they made the minimum raids can decide which team is their best.
       newMemberMode: settings.new_member_mode as AttendanceInput['newMemberMode'],
     }
-    const best = teams.length > 1
+    // One score from all of their teams' raids, over the guild's weeks.
+    const combined = settings.combined_team_attendance && teams.length > 0
+    const best = !combined && teams.length > 1
       ? computeBestTeamAttendance(input, (await readTeamSchedules(supabase, guildRaidDays, teams, raidEvents))
           .map((schedule, i) => ({ ...schedule, rollingWeeks: weeksOf(teams[i]) })))
       : null
-    const attendance = best ?? computeAttendance({
+    const attendance = combined
+      ? computeCombinedAttendance(
+          { ...input, config: { ...input.config, rolling_attendance_weeks: weeksOf(null) } },
+          await readTeamSchedules(supabase, guildRaidDays, teams, raidEvents),
+        )
+      : best ?? computeAttendance({
       ...input,
       raidDays,
       raiderTeamId,
@@ -216,6 +224,7 @@ export async function GET(request: Request) {
       character_name: resolvedName,
       guild_name: guild.name,
       // For a raider on several teams, the one this score is from: their best.
+      // Null when the guild counts attendance across teams.
       team_name: scoredTeam?.name ?? null,
       attendance: {
         score,
@@ -224,7 +233,7 @@ export async function GET(request: Request) {
         raids_attended: attendance.raidsAttended,
         raids_in_window: attendance.raidsInWindow,
       },
-      rolling_weeks: weeksOf(scoredTeam),
+      rolling_weeks: weeksOf(combined ? null : scoredTeam),
     })
   } catch (error) {
     console.error('Error in GET /api/bot/score:', error)

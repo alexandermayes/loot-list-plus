@@ -44,7 +44,7 @@ import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useResubmitCount } from '@/app/hooks/useResubmitCount'
 import ItemLink from '@/app/components/ItemLink'
-import { computeScore, computeAttendance, computeBestTeamAttendance, guildToday, filterByRaidDay, resolveOwnedEvents, getRoleModifierWithLabel, calculateBadLuckBonus, resolveAttendanceWindow, splitRaidsForTeam, type ItemPriority, type AttendanceResult, type RaiderTeamSchedule, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
+import { combineRaids, computeScore, computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, guildToday, filterByRaidDay, resolveOwnedEvents, getRoleModifierWithLabel, calculateBadLuckBonus, resolveAttendanceWindow, splitRaidsForTeam, type ItemPriority, type AttendanceResult, type RaiderTeamSchedule, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
 import type { RaidEvent } from '@/domain/types'
 import { calculateDonationsBatch } from '@/lib/donations/batch'
 import { getSpecRoles, getRoleDisplayName, type Role } from '@/domain/loot/spec-role-mapping'
@@ -450,6 +450,8 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
     missedRaids?: { date: string; status: string }[]
     /** The team these numbers are from, for a raider on several. */
     bestTeam?: string
+    /** Set when these numbers are from the raids of several teams together. */
+    acrossTeams?: boolean
   } | null>(null)
 
   const [trialData, setTrialData] = useState<{
@@ -910,6 +912,7 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
       let specRole: string | null = null
       let missedRaids: { date: string; status: string }[] = []
       let bestTeam: string | undefined
+      let acrossTeams = false
       let trialPenaltyValue = 0
       // The widget's inputs, kept so the split can be scored once the raider's
       // number 1 pick is known further down (D-21, UI-11).
@@ -1090,13 +1093,19 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
             ? [...new Set(severalTeams.flatMap(team => resolveRaidDays(baseSettings, team.raid_days_override)))]
             : raidDays
 
+          // Counted across teams, all of theirs go into one score over the guild's weeks.
+          const combined = guildSettings.combined_team_attendance === true
+          const combinedTeams = !combined ? []
+            : severalTeams.length > 0 ? severalTeams
+            : raiderTeam ? [raiderTeam] : []
+
           // Apply the team rolling weeks override to BOTH the event window and
           // the engine config. Resolving them separately let the engine window
           // wider than what we kept here, silently scoring a truncated event
           // set (and reading "0 of 0 raids" outright at an override of 0).
           const windowFor = (team: Partial<CharacterTeam> | null | undefined) => resolveAttendanceWindow({
             guildRollingWeeks: guildSettings.rolling_attendance_weeks,
-            teamRollingWeeksOverride: team?.rolling_weeks_override,
+            teamRollingWeeksOverride: combined ? null : team?.rolling_weeks_override,
             asOfDate: todayStr,
             weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day,
           })
@@ -1140,7 +1149,7 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
           const teamRecords = charRecords.filter((r: AttRecord) => teamEventIds.has(r.raid_event_id))
 
           // Fill-in: records on events NOT in team events (other teams' events)
-          let fillInEvents: { id: string; raid_date: string }[] = []
+          let fillInEvents: { id: string; raid_date: string; raid_team_id: string | null }[] = []
           let fillInRecords: { raid_event_id: string; attended: boolean }[] = []
           const raidDaysPerWeek = raidDays.length || raidDaySource?.raid_days_per_week || 2
           // A team's week never counts more raids than its raid days. The guild's
@@ -1154,7 +1163,7 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
               const fillInEventIds = fillInRecordCandidates.map(r => r.raid_event_id)
               const { data: fillInEventData } = await supabase
                 .from('raid_events')
-                .select('id, raid_date')
+                .select('id, raid_date, raid_team_id')
                 .in('id', fillInEventIds)
                 .eq('is_skipped', false)
               fillInEvents = fillInEventData || []
@@ -1175,13 +1184,24 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
             raidStartDate,
             weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
           }
+          const schedulesOf = (teams: readonly TeamSchedule[], raids: RaidEvent[]) =>
+            readTeamSchedules(supabase, baseSettings, teams, raids).catch((error): RaiderTeamSchedule[] => {
+              console.error("Error loading raids on the teams' old nights:", error)
+              return teams.map(team => resolveTeamSchedule(baseSettings, team))
+            })
           let attendanceResult: AttendanceResult
           let scoredTeamId = raiderTeamId
-          if (severalTeams.length > 0) {
-            const schedules = (await readTeamSchedules(supabase, baseSettings, severalTeams, raidEventsData).catch((error): RaiderTeamSchedule[] => {
-              console.error("Error loading raids on the teams' old nights:", error)
-              return severalTeams.map(team => resolveTeamSchedule(baseSettings, team))
-            })).map((schedule, i) => ({ ...schedule, rollingWeeks: windowFor(severalTeams[i]).rollingWeeks }))
+          /** The raids of all their teams, when those count together. */
+          let owedAcrossTeams: RaidEvent[] | undefined
+          if (combinedTeams.length > 0) {
+            const raids = [...raidEventsData, ...fillInEvents.filter(event => event.raid_date >= actualPeriodStartStr)]
+            const schedules = await schedulesOf(combinedTeams, raids)
+            attendanceResult = computeCombinedAttendance({ ...attendanceInput, raidEvents: raids, records: charRecords }, schedules)
+            owedAcrossTeams = combineRaids(raids, charRecords, schedules).owed
+            acrossTeams = combinedTeams.length > 1
+          } else if (severalTeams.length > 0) {
+            const schedules = (await schedulesOf(severalTeams, raidEventsData))
+              .map((schedule, i) => ({ ...schedule, rollingWeeks: windowFor(severalTeams[i]).rollingWeeks }))
             const best = computeBestTeamAttendance(attendanceInput, schedules)
             attendanceResult = best
             // The missed raids below are the ones that team's score counts.
@@ -1217,10 +1237,11 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
             for (const r of teamRecords) recordByEvent.set(r.raid_event_id, r)
 
             // The same raids the score picks from: the right raid days, one per night.
-            const onRaidDays = filterByRaidDay(raidEventsData, raidDays, teamRecords, scoredTeamId, oldNightRaidIds)
+            const owedRaids = owedAcrossTeams ?? resolveOwnedEvents(
+              filterByRaidDay(raidEventsData, raidDays, teamRecords, scoredTeamId, oldNightRaidIds), teamRecords, scoredTeamId)
             const covered = new Set(attendanceResult.coveredEventIds)
 
-            missedRaids = resolveOwnedEvents(onRaidDays, teamRecords, scoredTeamId)
+            missedRaids = owedRaids
               .filter(e => {
                 // A raid with another team made up for it.
                 if (covered.has(e.id)) return false
@@ -1333,6 +1354,7 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
         tierInfo,
         missedRaids: missedRaids.length > 0 ? missedRaids : undefined,
         bestTeam,
+        acrossTeams,
       })
 
       // Trial progress
@@ -2126,6 +2148,9 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
                   </div>
                   {attendanceData.bestTeam && (
                     <p className="text-11 text-muted-foreground break-words">With {attendanceData.bestTeam}, your best team</p>
+                  )}
+                  {attendanceData.acrossTeams && (
+                    <p className="text-11 text-muted-foreground">Across all your teams</p>
                   )}
                   {/* Progress bar */}
                   <div className="w-full h-2 bg-muted rounded-full mt-3 overflow-hidden">

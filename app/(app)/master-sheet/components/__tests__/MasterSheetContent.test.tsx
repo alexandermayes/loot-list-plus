@@ -244,6 +244,17 @@ describe('MasterSheetContent: the raid an award is saved to (GH #619)', () => {
     await awardRaid('b')
   })
 
+  it.each([false, true])('stays that team\'s raid when the guild scores teams together (reversed: %s)', async reversed => {
+    state.settings = { combined_team_attendance: true }
+    state.teamId = 'red'
+    state.roster = [{ character_id: 'char-1', raid_team_id: 'red' }, { character_id: 'char-1', raid_team_id: 'blue' }]
+    // Blue raided last, and its raids count for this raider too.
+    state.raids = [raid('a', null), raid('b', 'red'), raid('c', 'blue', '2026-12-18')]
+    if (reversed) state.raids.reverse()
+    render(<MasterSheetContent />)
+    await awardRaid('b')
+  })
+
   it('does not keep the last team\'s raid for a team that has none', async () => {
     state.roster = [{ character_id: 'char-1', raid_team_id: 'red' }]
     state.raids = [raid('a', 'blue')]

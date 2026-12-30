@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { AttendanceContentSkeleton } from '@/components/ui/skeletons'
 import { ErrorState } from '@/components/ui/error-state'
 import { Heading } from '@/components/ui/typography'
-import { computeAttendance, computeBestTeamAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart, guildToday } from '@/domain/scoring'
+import { computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart, guildToday, splitRaidsForTeam } from '@/domain/scoring'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getWclReportUrl } from '@/lib/warcraftlogs'
@@ -43,6 +43,7 @@ interface GuildSettingsRow {
   fifth_raid_day?: number | null
   raid_days_per_week?: number
   weekly_attendance_minimum?: number | null
+  combined_team_attendance?: boolean
   week_reset_day?: number | null
   new_member_mode?: 'raw' | 'fair' | 'minimum_gate'
   rolling_attendance_weeks?: number
@@ -88,6 +89,8 @@ interface GuildRaider {
   fillIns: Pick<RaidEvent, 'id' | 'raid_date' | 'raid_team_id'>[]
   /** The team the score is from, for a raider on several teams in All teams. */
   bestTeamId: string | null
+  /** Whether the score is from the raids of several teams together. */
+  acrossTeams: boolean
   attendance: Map<string, AttendanceStatus>
   /** The raids they are expected at, which is fewer than the grid shows in a guild with teams. */
   owedEventIds: ReadonlySet<string>
@@ -140,6 +143,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
   const [reloadKey, setReloadKey] = useState(0)
   const [yourRaids, setYourRaids] = useState<YourRaid[]>([])
   const [bestTeamId, setBestTeamId] = useState<string | null>(null)
+  const [acrossTeams, setAcrossTeams] = useState(false)
   // False when the chosen team isn't the active character's team.
   const [onSelectedTeam, setOnSelectedTeam] = useState(true)
   const [loading, setLoading] = useState(true)
@@ -510,7 +514,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // Calculate rolling attendance window
         // Include current week + X previous weeks
         // Team overrides take priority when a team is selected
-        const weeks = activeTeamId
+        // Counted across teams, a raider has one score, from every team's raids over
+        // the guild's weeks. A selected team only picks who and which raids to show.
+        const combined = settingsData?.combined_team_attendance === true
+        const weeks = activeTeamId && !combined
           ? resolvedRollingWeeks(settingsData?.rolling_attendance_weeks || 4)
           : (settingsData?.rolling_attendance_weeks || 4)
         // Use expansion's first raid day, fallback to guild settings, then default to 0
@@ -597,7 +604,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
         // Get raid events in the rolling window (last X completed reset weeks)
         // For team view: fetch team events + unassigned (for denominator)
-        // Display grid still filters by team, but scoring uses team+unassigned
+        // Display grid still filters by team, but scoring uses team+unassigned.
+        // Counted across teams, scoring needs every team's.
         let raidEventsQuery = supabase
           .from('raid_events')
           .select('id, raid_date, is_skipped, notes, wcl_report_code, raid_team_id, is_bonus')
@@ -606,7 +614,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           .lte('raid_date', toDateString(periodEnd))
           .eq('is_skipped', false)
           .order('raid_date', { ascending: true })
-        if (activeTeamId) {
+        if (activeTeamId && !combined) {
           raidEventsQuery = raidEventsQuery.or(`raid_team_id.eq.${activeTeamId},raid_team_id.is.null`)
         }
         // Every team's raid days. `teams` is empty in a guild that left Premium,
@@ -673,7 +681,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         )
 
         // Raids each team held before it changed its nights. They still count.
-        const oldNightRaidIds = new Map((activeTeam ? [activeTeam] : guildTeams).map(team => {
+        const oldNightRaidIds = new Map((activeTeam && !combined ? [activeTeam] : guildTeams).map(team => {
           const teamNights = {
             id: team.id,
             raidDays: resolveRaidDays(guildRaidDaySettings, team.raid_days_override),
@@ -698,7 +706,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // When "All teams": events WITH attendance always show (officer tracked an off-schedule day),
         // events WITHOUT attendance only show if they match a configured raid day.
         // Bonus events (officer-created off-schedule raids) are always kept.
-        const filteredRaidEvents = deduplicatedRaidEvents.filter(event => {
+        const viewRaidEvents = activeTeamId ? splitRaidsForTeam(deduplicatedRaidEvents, activeTeamId).own : deduplicatedRaidEvents
+        const filteredRaidEvents = viewRaidEvents.filter(event => {
           if (event.is_bonus) return true
           if (!activeTeamId && raidIdsWithAttendance.has(event.id)) return true
           return isOnSchedule(event)
@@ -715,7 +724,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // off-schedule auto-events nobody recorded.
         const winStart = getAttendanceWindowStart(todayStr, weeks, settingsData?.week_reset_day)
         const winEnd = getAttendanceWindowEnd(todayStr, settingsData?.week_reset_day)
-        const trackedInWindow = deduplicatedRaidEvents.filter(e =>
+        const trackedInWindow = viewRaidEvents.filter(e =>
           e.raid_date >= winStart && e.raid_date <= winEnd && raidIdsWithAttendance.has(e.id) && !isOnSchedule(e)
         )
         const mismatch = detectScheduleMismatch(
@@ -730,8 +739,10 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         )
 
         // Load guild-wide attendance data (includes score for all characters)
-        // Pass filteredRaidEvents (schedule-filtered) so computeAttendance matches the overview
-        await loadGuildAttendance(activeCharData.active_guild_id, filteredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, guildTeams, raidDays as number[], oldNightRaidIds, raidStartDate, weeks, todayStr, isStale)
+        // Pass filteredRaidEvents (schedule-filtered) so computeAttendance matches the overview.
+        // Counted across teams, the engine keeps each team's raids to that team's raid days.
+        const scoredRaidEvents = combined && activeTeamId ? deduplicatedRaidEvents : filteredRaidEvents
+        await loadGuildAttendance(activeCharData.active_guild_id, scoredRaidEvents, settingsData, characterData.id, guildRaidDaySettings, guildTeams, raidDays as number[], oldNightRaidIds, raidStartDate, weeks, todayStr, isStale)
       } catch (error) {
         if (isStale()) return
         console.error('Failed to load attendance data:', error)
@@ -751,6 +762,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
   const loadGuildAttendance = async (guildId: string, raidEvents: RaidEvent[], settings: GuildSettingsRow | null, activeCharacterId: string, guildRaidDays: RaidDaySettings, guildTeams: TeamSchedule[], raidDays: number[], oldNightRaidIds: ReadonlyMap<string, ReadonlySet<string>>, raidStartDate: string | null, rollingWeeks: number, todayStr: string, isStale: () => boolean) => {
       const raidEventIds = raidEvents.map(r => r.id)
+      const combined = settings?.combined_team_attendance === true
       const raidDaysPerWeek = raidDays.length || settings?.raid_days_per_week || 2
       // The engine must score the same rolling window this page fetched with.
       // Passing the raw guild setting while the query was bounded by a team
@@ -816,8 +828,9 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         // Query 4: If team selected, also get ALL guild attendance (for
         // fill-in credit detection). Paginated — this read has no character
         // or event filter and on an active guild crosses 1000 rows within
-        // weeks, silently breaking fill-in credit at scale.
-        activeTeamId
+        // weeks, silently breaking fill-in credit at scale. Counted across
+        // teams, Query 2 already holds every team's.
+        activeTeamId && !combined
           ? selectAllPagesOrThrow<FillInRow>('fill-in attendance', (start, end) =>
               supabase
                 .from('attendance_records')
@@ -831,10 +844,9 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
       // Map character → the teams to score them on. Drives both roster filtering
       // (when a team is selected) and per-raider team-aware scoring (always).
-      const teamIdsByCharacterId = teamIdsByCharacter(activeTeamId
-        ? teamMembers.filter(m => m.raid_team_id === activeTeamId)
-        : teamMembers)
-      const teamCharacterIds: Set<string> | null = activeTeamId ? new Set(teamIdsByCharacterId.keys()) : null
+      const selectedTeamMembers = teamMembers.filter(m => m.raid_team_id === activeTeamId)
+      const teamIdsByCharacterId = teamIdsByCharacter(activeTeamId && !combined ? selectedTeamMembers : teamMembers)
+      const teamCharacterIds: Set<string> | null = activeTeamId ? new Set(selectedTeamMembers.map(m => m.character_id)) : null
 
       const allAttendance = attendanceRecords
 
@@ -849,7 +861,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       // team selected, raidEvents already holds only the raids on its days.
       const raidDaysOf = (teamId: string | null) => {
         if (!teamId) return raidDays
-        const team = activeTeamId ? undefined : guildTeams.find(t => t.id === teamId)
+        const team = activeTeamId && !combined ? undefined : guildTeams.find(t => t.id === teamId)
         return team ? resolveRaidDays(guildRaidDays, team.raid_days_override) : []
       }
 
@@ -859,6 +871,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       setTrackedRaidCount(null)
       setYourRaids([])
       setBestTeamId(null)
+      setAcrossTeams(false)
       setOnSelectedTeam(!teamCharacterIds || !activeCharacterId || teamCharacterIds.has(activeCharacterId))
 
       if (membersResponse.members.length === 0 || raidEvents.length === 0) {
@@ -945,7 +958,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       const newMemberMode = (settings?.new_member_mode || 'raw') as 'raw' | 'fair' | 'minimum_gate'
 
       // One raider's score, and the raids they are expected at. In All teams, a
-      // raider on several teams has their best team's score.
+      // raider on several teams has their best team's score. A guild that counts
+      // attendance across teams has one score for them in every view.
       const scoreRaider = (characterId: string) => {
         const records = Array.from(attendanceByCharacter[characterId] ?? []).map(([raidId, status]) => ({
           raid_event_id: raidId,
@@ -973,11 +987,16 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           raidsOwed(raidEvents, records, teamId, raidDaysOf(teamId), teamId ? oldNightRaidIds.get(teamId) : undefined)
 
         const raiderTeams = guildTeams.filter(t => raiderTeamIds.includes(t.id))
-        if (raiderTeams.length > 1) {
-          const result = computeBestTeamAttendance(input, raiderTeams.map(t => ({
+        if (raiderTeams.length > (combined ? 0 : 1)) {
+          const schedules = raiderTeams.map(t => ({
             ...resolveTeamSchedule(guildRaidDays, t), oldNightRaidIds: oldNightRaidIds.get(t.id),
-          })))
-          return { result, owedRaids: raiderTeams.flatMap(t => owedTo(t.id)), bestTeamId: result.teamId, fillIns: [] }
+          }))
+          const owedRaids = raiderTeams.flatMap(t => owedTo(t.id))
+          if (combined) {
+            return { result: computeCombinedAttendance(input, schedules), owedRaids, bestTeamId: null, acrossTeams: raiderTeams.length > 1, fillIns: [] }
+          }
+          const result = computeBestTeamAttendance(input, schedules)
+          return { result, owedRaids, bestTeamId: result.teamId, acrossTeams: false, fillIns: [] }
         }
 
         const raiderTeamId = raiderTeamIds[0] ?? null
@@ -995,12 +1014,12 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           teamRaidDays: teamRaidDays(raiderTeamId),
           oldNightRaidIds: raiderTeamId ? oldNightRaidIds.get(raiderTeamId) : undefined,
         })
-        return { result, owedRaids, bestTeamId: null, fillIns: fillInEvents.filter(e => result.fillInEventIds?.includes(e.id)) }
+        return { result, owedRaids, bestTeamId: null, acrossTeams: false, fillIns: fillInEvents.filter(e => result.fillInEventIds?.includes(e.id)) }
       }
 
       const raiders: GuildRaider[] = filteredRaiders.map((s) => {
         const char = s.character
-        const { result, owedRaids, bestTeamId, fillIns } = scoreRaider(s.character_id)
+        const { result, owedRaids, bestTeamId, acrossTeams, fillIns } = scoreRaider(s.character_id)
 
         return {
           id: s.character_id,
@@ -1014,6 +1033,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           coveredEventIds: result.coveredEventIds ?? [],
           fillIns,
           bestTeamId,
+          acrossTeams,
           attendance: attendanceByCharacter[s.character_id] || new Map(),
           owedEventIds: new Set(owedRaids.map(r => r.id)),
         }
@@ -1030,6 +1050,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           setAttendanceScore(myRaider.attendanceScore)
           setTrackedRaidCount(myRaider.raidsInWindow)
           setBestTeamId(myRaider.bestTeamId)
+          setAcrossTeams(myRaider.acrossTeams)
           // With a team selected, the raids they made with another team are not in the grid.
           const madeElsewhere = myRaider.fillIns.map(raid => [raid.id, { signed_up: false, attended: true, no_call_no_show: false }] as const)
           setYourRaids(describeYourRaids({
@@ -1146,7 +1167,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
               {activeCharacter.name}
             </span>
             <span className="text-foreground-muted text-13">
-              • Your attendance{bestTeam && ` with ${bestTeam.name}, your best team`}
+              • Your attendance{bestTeam && ` with ${bestTeam.name}, your best team`}{acrossTeams && ' across all your teams'}
             </span>
           </div>
           <div className="grid grid-cols-3 gap-3 sm:gap-6">
@@ -1191,7 +1212,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           <div>
             <h2 className="text-foreground font-semibold">Guild attendance</h2>
             <p className="text-foreground-muted text-12 mt-0.5">
-              Last {scoredWeeks} reset weeks
+              Last {scoredWeeks} reset weeks{hasTeams && guildSettings?.combined_team_attendance && '. Credit counts the raids of every team a raider is on.'}
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">

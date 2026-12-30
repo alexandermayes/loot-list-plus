@@ -50,6 +50,8 @@ interface SettingsModalProps {
   advancedExpanded: boolean
   setAdvancedExpanded: (v: boolean) => void
   guildRoles: GuildRole[]
+  /** Whether this guild can use raid teams (Premium). */
+  hasRaidTeams: boolean
   /** Whether the stored loot style (part of the settings row) has loaded. */
   lootStyleLoad: 'loading' | 'ready' | 'error'
   onRetryLootStyleLoad: () => void
@@ -64,6 +66,7 @@ export function SettingsModal({
   advancedExpanded,
   setAdvancedExpanded,
   guildRoles,
+  hasRaidTeams,
   lootStyleLoad,
   onRetryLootStyleLoad,
 }: SettingsModalProps) {
@@ -76,6 +79,7 @@ export function SettingsModal({
   // starting state is fixed once the load settles; after that only the officer
   // moves it, so a pick never opens or closes the knobs under them.
   const fineTuneId = useId()
+  const teamAttendanceId = useId()
   const [fineTuneStart, setFineTuneStart] = useState<boolean | null>(null)
   const [fineTuneChoice, setFineTuneChoice] = useState<boolean | null>(null)
   if (fineTuneStart === null && lootStyleLoad !== 'loading') {
@@ -267,6 +271,31 @@ export function SettingsModal({
                       <p className="text-muted-foreground text-12 mt-1">In-progress reset weeks are excluded until the next reset</p>
                     </div>
                   </div>
+
+                  {/* A guild that left Premium keeps its teams and this setting, so it can still turn it off. */}
+                  {(hasRaidTeams || settings.combined_team_attendance) && (
+                    <div>
+                      <div className="mb-2 inline-flex items-center gap-1"><Label htmlFor={teamAttendanceId}>Raiders on several raid teams</Label> <InfoTooltip content="For guilds whose raiders are on more than one team, such as a 10-man and a 40-man. Scoring teams together gives each raider the same attendance on every team's Master Sheet." iconSize={12} /></div>
+                      <Select
+                        id={teamAttendanceId}
+                        variant="pill"
+                        value={settings.combined_team_attendance ? 'together' : 'separate'}
+                        onChange={(e) => setSettings({ ...settings, combined_team_attendance: e.target.value === 'together' })}
+                        className="bg-background-elevated"
+                        aria-describedby={`${teamAttendanceId}-hint`}
+                      >
+                        <option value="separate">Score teams separately</option>
+                        <option value="together">Score teams together</option>
+                      </Select>
+                      <p id={`${teamAttendanceId}-hint`} className="text-muted-foreground text-12 mt-1">
+                        {!settings.combined_team_attendance
+                          ? "Missing one team's raid doesn't lower a raider's score with their other teams"
+                          : settings.attendance_type === 'points-per-raid'
+                          ? "Raids with any of their teams add points. A raider at the most points can still miss raids, so choose Linear to make every miss count."
+                          : "Missing a raid with any of their teams counts against a raider on all of them"}
+                      </p>
+                    </div>
+                  )}
 
                   {/* Linear: show max bonus */}
                   {settings.attendance_type === 'linear' && (

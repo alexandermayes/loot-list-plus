@@ -1994,3 +1994,29 @@ Before, each of these showed whatever the database said, for example: loot_histo
   - After, in every case: Character created, but not set as active. Switch to it in the character selector.
   - After, for someone's first character: nothing, because it becomes the active one anyway.
   - After, when it was not added to the guild either: only the guild warning, because the character selector can't switch to a character outside the guild.
+
+## Follow-up: scoring all of a raider's teams together
+
+Shown only while a guild has the new setting on, except for the setting itself and the help article.
+
+- `app/(app)/loot-management/components/SettingsModal.tsx` (Loot settings, Attendance card; guilds with raid teams)
+  - Before: nothing
+  - After, label: Raiders on several raid teams
+  - After, choices: Score teams separately (the default) / Score teams together
+  - After, help icon: For guilds whose raiders are on more than one team, such as a 10-man and a 40-man. Scoring teams together gives each raider the same attendance on every team's Master Sheet.
+  - After, under the first choice: Missing one team's raid doesn't lower a raider's score with their other teams
+  - After, under the second choice: Missing a raid with any of their teams counts against a raider on all of them
+  - After, under the second choice with Points per raid: Raids with any of their teams add points. A raider at the most points can still miss raids, so choose Linear to make every miss count.
+- `app/(app)/attendance/components/AttendanceContent.tsx` (header, raider on several teams)
+  - Before: • Your attendance with **{team}**, your best team
+  - After: • Your attendance across all your teams
+- Attendance (line under the table's heading)
+  - Before: Last {N} reset weeks
+  - After: Last {N} reset weeks. Credit counts the raids of every team a raider is on.
+- `app/(app)/overview/components/DashboardContent.tsx` (Attendance card, raider on several teams)
+  - Before: With **{team}**, your best team
+  - After: Across all your teams
+- `lib/help-content.ts` (Raid teams)
+  - Before: For a raider on several teams, that is their score with their best team.
+  - After: For a raider on several teams, that is their score with their best team, unless your guild scores all their teams together.
+  - After, new section: Scoring all of a raider's teams together
