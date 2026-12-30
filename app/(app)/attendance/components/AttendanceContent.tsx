@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { AttendanceContentSkeleton } from '@/components/ui/skeletons'
 import { ErrorState } from '@/components/ui/error-state'
 import { Heading } from '@/components/ui/typography'
-import { computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart, guildToday, splitRaidsForTeam } from '@/domain/scoring'
+import { computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, getRankModifier, getAttendanceWindowEnd, getAttendanceWindowStart, guildToday, resolveAttendanceWindow, splitRaidsForTeam } from '@/domain/scoring'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getWclReportUrl } from '@/lib/warcraftlogs'
@@ -185,7 +185,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
   const supabase = createClient()
   const { showNotification } = useNotification()
   const {
-    activeTeamId, activeTeam, teams, hasTeams, setTeam, resolvedRaidDays, resolvedRollingWeeks,
+    activeTeamId, activeTeam, teams, hasTeams, setTeam, resolvedRaidDays,
     loading: teamsLoading, loadFailed: teamsFailed, retry: retryTeams,
   } = useRaidTeam()
 
@@ -511,39 +511,23 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         const modifier = getRankModifier(role, settingsData || {})
         setRoleModifier(modifier)
 
-        // Calculate rolling attendance window
-        // Include current week + X previous weeks
-        // Team overrides take priority when a team is selected
+        // Today is the guild's date, as the bot and the addon read it, not this browser's.
+        const todayStr = guildToday(expansionRaidDays?.timezone)
+        const today = parseDate(todayStr)
+
+        // The weeks to score, and the first raid day to read for them.
+        // A selected team's own number of weeks comes before the guild's.
         // Counted across teams, a raider has one score, from every team's raids over
         // the guild's weeks. A selected team only picks who and which raids to show.
         const combined = settingsData?.combined_team_attendance === true
-        const weeks = activeTeamId && !combined
-          ? resolvedRollingWeeks(settingsData?.rolling_attendance_weeks || 4)
-          : (settingsData?.rolling_attendance_weeks || 4)
-        // Use expansion's first raid day, fallback to guild settings, then default to 0
-        const firstRaidDay = expansionRaidDays?.first_raid_day ?? settingsData?.first_raid_day ?? 0
-
-        // Calculate the start of the current week. Today is the guild's date,
-        // as the bot and the addon read it, not this browser's.
-        const todayStr = guildToday(expansionRaidDays?.timezone)
-        const today = parseDate(todayStr)
-        const currentDay = today.getDay()
-        const daysToSubtract = (currentDay - firstRaidDay + 7) % 7
-        const currentWeekStartDate = new Date(today)
-        currentWeekStartDate.setDate(currentWeekStartDate.getDate() - daysToSubtract)
-        currentWeekStartDate.setHours(0, 0, 0, 0)
-
-        // Period ends at today (include current week)
-        const periodEnd = new Date(today)
-
-        // Period starts X weeks before the current week
-        const periodStart = new Date(currentWeekStartDate)
-        periodStart.setDate(periodStart.getDate() - (weeks * 7))
-
-        // Use expansion start date as lower bound if set
-        const lowerBound = raidStartDate
-          ? new Date(Math.max(parseDate(raidStartDate).getTime(), periodStart.getTime()))
-          : periodStart
+        const { rollingWeeks: weeks, fetchStart } = resolveAttendanceWindow({
+          guildRollingWeeks: settingsData?.rolling_attendance_weeks,
+          teamRollingWeeksOverride: combined ? null : activeTeam?.rolling_weeks_override,
+          asOfDate: todayStr,
+          weekResetDay: settingsData?.week_reset_day,
+        })
+        // Never from before the expansion started.
+        const notBeforeExpansion = (date: string) => raidStartDate && raidStartDate > date ? raidStartDate : date
 
         // Build guild raid day settings (used for both event creation and filtering)
         const guildRaidDaySettings = {
@@ -571,9 +555,13 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                 .slice(0, guildRaidDaySettings.raid_days_per_week)
 
           if (raidDaysForEnsure.length > 0) {
+            // Goes back whole raid weeks, not to fetchStart, which can be up to 6 days
+            // earlier. A raid created here is empty, so everyone would have missed it.
+            const raidWeek = parseDate(getWeekStart(todayStr, guildRaidDaySettings.first_raid_day ?? 0))
+            raidWeek.setDate(raidWeek.getDate() - weeks * 7)
+
             const scheduledDates: string[] = []
-            const cursor = new Date(lowerBound)
-            cursor.setHours(0, 0, 0, 0)
+            const cursor = parseDate(notBeforeExpansion(toDateString(raidWeek)))
             const endDate = new Date(today)
             endDate.setHours(23, 59, 59, 999)
             while (cursor <= endDate) {
@@ -602,7 +590,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           }
         }
 
-        // Get raid events in the rolling window (last X completed reset weeks)
+        // Get raid events in the rolling window (last X completed reset weeks), and the week in progress
         // For team view: fetch team events + unassigned (for denominator)
         // Display grid still filters by team, but scoring uses team+unassigned.
         // Counted across teams, scoring needs every team's.
@@ -610,8 +598,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           .from('raid_events')
           .select('id, raid_date, is_skipped, notes, wcl_report_code, raid_team_id, is_bonus')
           .eq('guild_id', activeCharData.active_guild_id)
-          .gte('raid_date', toDateString(lowerBound))
-          .lte('raid_date', toDateString(periodEnd))
+          .gte('raid_date', notBeforeExpansion(fetchStart))
+          .lte('raid_date', todayStr)
           .eq('is_skipped', false)
           .order('raid_date', { ascending: true })
         if (activeTeamId && !combined) {
