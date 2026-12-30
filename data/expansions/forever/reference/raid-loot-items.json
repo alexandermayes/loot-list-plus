@@ -1,6 +1,6 @@
 {
  "source": "https://nether.wowhead.com/forever/tooltip/item/{id}",
- "fetchedAt": "2026-12-21T20:25:13.566Z",
+ "fetchedAt": "2026-12-30T22:14:56.968Z",
  "items": [
   {
    "id": 12717,
@@ -1423,6 +1423,14 @@
    "classes": []
   },
   {
+   "id": 278452,
+   "name": "Warplate of Burden",
+   "itemLevel": 72,
+   "slot": "Chest",
+   "type": "Plate",
+   "classes": []
+  },
+  {
    "id": 278453,
    "name": "Whisperchain Amulet",
    "itemLevel": 70,
@@ -2135,6 +2143,14 @@
    "classes": []
   },
   {
+   "id": 278685,
+   "name": "Armplates of Dominion",
+   "itemLevel": 75,
+   "slot": "Wrist",
+   "type": "Plate",
+   "classes": []
+  },
+  {
    "id": 278913,
    "name": "Umbrinoth's Heart",
    "itemLevel": 72,
@@ -2148,6 +2164,14 @@
    "itemLevel": 65,
    "slot": "Head",
    "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278915,
+   "name": "Pauldrons of Shattered Summits",
+   "itemLevel": 72,
+   "slot": "Shoulder",
+   "type": "Plate",
    "classes": []
   },
   {
@@ -2407,6 +2431,14 @@
    "classes": []
   },
   {
+   "id": 278948,
+   "name": "Destructive Bindings",
+   "itemLevel": 72,
+   "slot": "Wrist",
+   "type": "Leather",
+   "classes": []
+  },
+  {
    "id": 278951,
    "name": "Darklash Girdle",
    "itemLevel": 72,
@@ -2543,11 +2575,27 @@
    "classes": []
   },
   {
+   "id": 278972,
+   "name": "Hood of Fractured Halls",
+   "itemLevel": 72,
+   "slot": "Head",
+   "type": "Leather",
+   "classes": []
+  },
+  {
    "id": 278973,
    "name": "Warhide Vest",
    "itemLevel": 72,
    "slot": "Chest",
    "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278974,
+   "name": "Dreadbound Sabatons",
+   "itemLevel": 72,
+   "slot": "Feet",
+   "type": "Plate",
    "classes": []
   },
   {
@@ -2623,11 +2671,27 @@
    "classes": []
   },
   {
+   "id": 278987,
+   "name": "Doomwarden Spaulders",
+   "itemLevel": 72,
+   "slot": "Shoulder",
+   "type": "Leather",
+   "classes": []
+  },
+  {
    "id": 278988,
    "name": "Legionmaster's Handgrips",
    "itemLevel": 72,
    "slot": "Hands",
    "type": "Mail",
+   "classes": []
+  },
+  {
+   "id": 278989,
+   "name": "Worldbreaker Belt",
+   "itemLevel": 72,
+   "slot": "Waist",
+   "type": "Plate",
    "classes": []
   },
   {
@@ -3400,7 +3464,7 @@
   },
   {
    "id": 280603,
-   "name": "Gray Druid Moose Mount",
+   "name": "Mossmane Groverunner",
    "itemLevel": 60,
    "slot": null,
    "type": null,

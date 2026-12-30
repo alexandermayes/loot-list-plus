@@ -25,6 +25,7 @@ describe('toItemRow', () => {
     [{ name: 'Tome of Frost Ward V', classes: ['Mage'] }, { slot: 'Book' }],
     [{ name: 'Onyxia Hide Backpack' }, { slot: 'Bag' }],
     [{ name: 'Gray Druid Moose Mount' }, { slot: 'Mount' }],
+    [{ name: 'Mossmane Groverunner' }, { slot: 'Mount' }],
     [{ name: 'Head of Onyxia' }, { slot: 'Quest' }],
   ] as const)('%o', (overrides, expected) => {
     expect(row(overrides as unknown as Partial<RaidLootItem>)).toMatchObject(expected)
