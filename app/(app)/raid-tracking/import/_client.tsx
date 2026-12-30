@@ -317,7 +317,7 @@ export default function ImportPage() {
                 type="file"
                 accept=".csv"
                 onChange={handleFileChange}
-                className="w-full px-5 py-3 bg-background-elevated border border-border-strong rounded-pill text-foreground text-13 focus:outline-none focus:border-accent"
+                className="w-full px-5 py-3 bg-background-elevated border border-border-strong rounded-pill text-foreground text-13 focus:outline-none focus-visible:border-accent"
               />
             </div>
 

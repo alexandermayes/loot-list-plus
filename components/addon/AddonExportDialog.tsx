@@ -97,7 +97,7 @@ export function AddonExportDialog({ open, onClose, guildId }: AddonExportDialogP
                 <textarea
                   ref={textRef}
                   aria-label="Loot lists for the addon"
-                  className="w-full h-40 p-3 bg-background-subtle border border-border rounded-md text-xs font-mono text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full h-40 p-3 bg-background-subtle border border-border rounded-md text-xs font-mono text-foreground resize-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   value={state.text}
                   readOnly
                   onClick={(e) => e.currentTarget.select()}

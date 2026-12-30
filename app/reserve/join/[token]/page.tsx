@@ -193,7 +193,7 @@ function ColoredPicker({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-2 h-11 px-4 rounded-xl border border-border-strong bg-background-elevated text-13 text-foreground hover:border-border hover:bg-muted focus:outline-none focus:border-accent transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full flex items-center justify-between gap-2 h-11 px-4 rounded-xl border border-border-strong bg-background-elevated text-13 text-foreground hover:border-border hover:bg-muted focus:outline-none focus-visible:border-accent transition-colors disabled:cursor-not-allowed disabled:opacity-50"
       >
         {selected ? (
           <span

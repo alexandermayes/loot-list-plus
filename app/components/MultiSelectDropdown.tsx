@@ -203,7 +203,7 @@ const MultiSelectDropdown = memo(function MultiSelectDropdown({
         type="button"
         variant="outline"
         onClick={handleToggleDropdown}
-        className="w-full px-4 py-2 h-11 bg-background-elevated border border-border-strong rounded-[52px] text-foreground text-13 text-left focus:outline-none focus:border-accent flex items-center justify-between gap-2 transition-colors"
+        className="w-full px-4 py-2 h-11 bg-background-elevated border border-border-strong rounded-[52px] text-foreground text-13 text-left focus:outline-none focus-visible:border-accent flex items-center justify-between gap-2 transition-colors"
       >
         <span className="truncate flex-1 min-w-0 overflow-hidden whitespace-nowrap">{renderButtonContent()}</span>
         <svg
@@ -302,7 +302,7 @@ const MultiSelectDropdown = memo(function MultiSelectDropdown({
                             checked={isChecked}
                             onChange={(e) => handleToggle(option.id, e.target.checked)}
                             disabled={option.disabled}
-                            className="w-3.5 h-3.5 rounded border-gray-600 bg-background text-accent focus:ring-2 focus:ring-accent/30 focus:ring-offset-0"
+                            className="w-3.5 h-3.5 rounded border-gray-600 bg-background text-accent focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-0"
                           />
                           <span
                             className="ml-2.5 text-13"
@@ -334,7 +334,7 @@ const MultiSelectDropdown = memo(function MultiSelectDropdown({
                       checked={isChecked}
                       onChange={(e) => handleToggle(option.id, e.target.checked)}
                       disabled={option.disabled}
-                      className="w-3.5 h-3.5 rounded border-gray-600 bg-background text-accent focus:ring-2 focus:ring-accent/30 focus:ring-offset-0"
+                      className="w-3.5 h-3.5 rounded border-gray-600 bg-background text-accent focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-0"
                     />
                     <span
                       className="ml-2.5 text-13"

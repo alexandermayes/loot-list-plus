@@ -20,7 +20,7 @@ const inputVariants = cva(
     "flex w-full bg-transparent border text-foreground transition-colors",
     "placeholder:text-muted-foreground",
     "hover:border-border-strong hover:bg-background-elevated/50",
-    "focus:outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+    "focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
     "disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-muted/20",
     // Style native date/datetime picker icons for dark mode
     "[&::-webkit-calendar-picker-indicator]:brightness-0 [&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:opacity-50 [&::-webkit-calendar-picker-indicator]:hover:opacity-75 [&::-webkit-calendar-picker-indicator]:cursor-pointer",
