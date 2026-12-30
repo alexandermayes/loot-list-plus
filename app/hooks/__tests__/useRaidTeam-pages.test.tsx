@@ -171,7 +171,16 @@ vi.mock('@/utils/supabase/client', () => {
       if (list !== '*') rows = Object.fromEntries(Object.entries(rows as Row).filter(([column]) => columns.includes(column)))
       return chain
     }
-    if (table === 'raid_events') chain.gte = (_column: string, value: unknown) => { state.raidsFrom.push(value); return chain }
+    if (table === 'raid_events') chain.gte = (column: string, value: string) => {
+      state.raidsFrom.push(value)
+      filter(row => !(column in row) || String(row[column]) >= value)
+      return chain
+    }
+    // A read of only so many raids gets the newest ones.
+    if (table === 'raid_events') chain.limit = (count: number) => {
+      rows = [...rows as Row[]].sort((a, b) => String(b.raid_date).localeCompare(String(a.raid_date))).slice(0, count)
+      return chain
+    }
     // The addon leaves out the reset week in progress by this bound alone.
     if (table === 'raid_events') chain.lte = (column: string, value: string) => { filter(row => !(column in row) || String(row[column]) <= value); return chain }
     chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
@@ -671,6 +680,27 @@ describe('a raider on no team, who backs up both teams', () => {
     ])('gives the same points everywhere when %s', async (_name, over, points) => {
       set([0], null, over)
       tables.attendance_records = (tables.attendance_records as Row[]).map(row => ({ ...row, signed_up: true }))
+      const all = await scores()
+      expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+    }, 60_000)
+
+    // The raids that count are the ones in the guild's 4 weeks, however many there are.
+    it.each([
+      // Both teams raid all seven nights: 56 raids, two a night. Aldra makes the nights of the first two weeks.
+      ['the guild holds more raids than there are days', [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], ['red', 'blue'], [0, 1], null, 10],
+      // One raid a week for 12 weeks. Aldra makes the four that count.
+      ['the guild raids once a week', [-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3], [0], ['red'], [0, 1, 2, 3], null, 20],
+      // The first week is from before the expansion.
+      ['the expansion started a week into them', [0, 1, 2, 3], [0], ['red'], [1, 2, 3], 1, 20],
+    ])('gives the same points everywhere when %s', async (_name, weeks, nights, teams, madeWeeks, startWeek, points) => {
+      set([], null, { attendance_type: 'linear' })
+      if (startWeek !== null) tables.expansions = { ...tables.expansions as Row, raid_start_date: toDateString(dateOf(startWeek, 0)) }
+      const raids = weeks.flatMap(week => nights.flatMap(night => teams.map(team => ({
+        ...raidOn(week, night), id: `${team}-${toDateString(dateOf(week, night))}`, raid_team_id: team, is_bonus: true,
+      }))))
+      const firstTeamMade = new Set(madeWeeks.flatMap(week => nights.map(night => `${teams[0]}-${toDateString(dateOf(week, night))}`)))
+      tables.raid_events = raids
+      tables.attendance_records = raids.filter(raid => firstTeamMade.has(raid.id)).map(raid => mark('a', raid.id, { status: 'attended' }))
       const all = await scores()
       expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
     }, 60_000)
