@@ -9,7 +9,7 @@ import { buildMemberRankedItems, fetchReceivedCounts, inExportExpansion } from '
 import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
-import { ADDON_ATTENDANCE_COLUMNS, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { ADDON_ATTENDANCE_COLUMNS, combinedAttendanceStart, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
 import { buildAddonReserveRuns } from '@/lib/addon/reserve-runs-export'
 import { buildAddonHistory } from '@/lib/addon/loot-history-export'
@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
     ] = await Promise.all([
       supabase.from('guild_settings').select('*').eq('guild_id', guildId).maybeSingle(),
       activeExpansionId
-        ? supabase.from('expansions').select('id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, timezone').eq('id', activeExpansionId).maybeSingle()
+        ? supabase.from('expansions').select('id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_start_date, timezone').eq('id', activeExpansionId).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       activeExpansionId
         ? supabase.from('raid_tiers').select('id, name, phase').eq('expansion_id', activeExpansionId).order('phase')
@@ -127,6 +127,9 @@ export async function GET(request: NextRequest) {
     }
 
     const raidTierIds = raidTiers.map(rt => rt.id)
+    const combinedStart = combinedAttendanceStart(settings, today, expansion?.raid_start_date)
+    const finishedRaids = supabase.from('raid_events').select('id, raid_date, raid_team_id, is_bonus').eq('guild_id', guildId).eq('is_skipped', false)
+      .lte('raid_date', getAttendanceWindowEnd(today, settings?.week_reset_day))
 
     // Fetch items, submissions, BLP, priorities and events in parallel.
     // Priorities are filtered by guild and raid tier, never by the full item
@@ -136,7 +139,7 @@ export async function GET(request: NextRequest) {
     // response at max_rows = 1000, so a single read would cut a large guild's
     // list with a 200). Each page orders by a unique column, or a column list
     // ending in one, so no row is skipped or repeated between pages.
-    // raid_tiers, raid_events (limit below), character_guild_memberships and
+    // raid_tiers, raid_events (limit or window below), character_guild_memberships and
     // raid_team_members stay single reads: they are bounded by query shape or
     // by one guild's registered characters.
     const [lootItems, submissions, blpRows, priorityRows, raidEventsResult] = await Promise.all([
@@ -184,9 +187,9 @@ export async function GET(request: NextRequest) {
       // preview matches the web. `computeAttendance` already enforces this
       // on the web side; the addon consumes a pre-summarized payload, so the
       // filter has to happen here before we count and emit records.
-      supabase.from('raid_events').select('id, raid_date, raid_team_id, is_bonus').eq('guild_id', guildId).eq('is_skipped', false)
-        .lte('raid_date', getAttendanceWindowEnd(today, settings?.week_reset_day))
-        .order('raid_date', { ascending: false }).limit(settings?.rolling_attendance_weeks ? settings.rolling_attendance_weeks * 7 : 28),
+      combinedStart
+        ? finishedRaids.gte('raid_date', combinedStart).order('raid_date', { ascending: false })
+        : finishedRaids.order('raid_date', { ascending: false }).limit(settings?.rolling_attendance_weeks ? settings.rolling_attendance_weeks * 7 : 28),
     ])
 
     const raidEvents = readRowsOrThrow('raid_events', raidEventsResult)

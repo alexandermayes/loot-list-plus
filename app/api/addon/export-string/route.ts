@@ -12,7 +12,7 @@ import type { Json } from '@/lib/database.types'
 import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
-import { ADDON_ATTENDANCE_COLUMNS, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { ADDON_ATTENDANCE_COLUMNS, combinedAttendanceStart, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
 import { buildAddonReserveRuns, type AddonReserveRun } from '@/lib/addon/reserve-runs-export'
 import { buildAddonHistory, type AddonHistoryEntry } from '@/lib/addon/loot-history-export'
@@ -62,7 +62,7 @@ function readRowsOrThrow<T>(label: string, result: { data: T[] | null; error: { 
 }
 
 /** The exported expansion, with the raid days a team follows unless it has its own. */
-const EXPANSION_COLUMNS = 'id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, timezone'
+const EXPANSION_COLUMNS = 'id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_start_date, timezone'
 
 export async function GET(request: NextRequest) {
   try {
@@ -103,7 +103,7 @@ export async function GET(request: NextRequest) {
     const settings = settingsRow ? withoutLootStyle(settingsRow) : null
 
     // Get active expansion - fall back by tracing from guild's loot items
-    let expansion: ({ id: string; name: string; current_phase: number | null; timezone: string | null } & RaidScheduleRow) | null = null
+    let expansion: ({ id: string; name: string; current_phase: number | null; raid_start_date: string | null; timezone: string | null } & RaidScheduleRow) | null = null
     let expansionId = guild.active_expansion_id
 
     if (expansionId) {
@@ -272,17 +272,22 @@ export async function GET(request: NextRequest) {
 
     // Fetch attendance records. Drop events from the in-progress reset week
     // so the addon's score preview matches the web (see computeAttendance).
-    // Bounded by .limit (28 events by default), so one read suffices.
+    // Bounded by .limit (28 events by default) or by the attendance window, so
+    // one read suffices.
+    const combinedStart = combinedAttendanceStart(settings, today, expansion?.raid_start_date)
+    const finishedRaids = supabase
+      .from('raid_events')
+      .select('id, raid_date, raid_team_id, is_bonus')
+      .eq('guild_id', guildId)
+      .eq('is_skipped', false)
+      .lte('raid_date', getAttendanceWindowEnd(today, (settings as { week_reset_day?: number | null } | null)?.week_reset_day))
     const raidEvents = readRowsOrThrow(
       'raid_events',
-      await supabase
-        .from('raid_events')
-        .select('id, raid_date, raid_team_id, is_bonus')
-        .eq('guild_id', guildId)
-        .eq('is_skipped', false)
-        .lte('raid_date', getAttendanceWindowEnd(today, (settings as { week_reset_day?: number | null } | null)?.week_reset_day))
-        .order('raid_date', { ascending: false })
-        .limit(settings?.rolling_attendance_weeks ? settings.rolling_attendance_weeks * 7 : 28),
+      combinedStart
+        ? await finishedRaids.gte('raid_date', combinedStart).order('raid_date', { ascending: false })
+        : await finishedRaids
+            .order('raid_date', { ascending: false })
+            .limit(settings?.rolling_attendance_weeks ? settings.rolling_attendance_weeks * 7 : 28),
     )
 
     // 28 events by 40 raiders is already 1120 rows, past the server cap, so
