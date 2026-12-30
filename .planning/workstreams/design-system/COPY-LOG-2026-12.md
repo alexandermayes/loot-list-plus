@@ -1985,3 +1985,12 @@ Before, each of these showed whatever the database said, for example: loot_histo
   - Before, when the server refused or failed: nothing
   - Before, when the request never got through: Character created but couldn't add to raid team. (the page reloaded at once, so nobody could read it)
   - After, in every case: Character created, but not added to {team}. Add them on the Raid Teams page.
+
+## Follow-up: a new character that was not set as active
+
+- `app/components/CreateCharacterModal.tsx` (notification when the character is created but the old one stays active)
+  - Before, when the server refused or failed: nothing
+  - Before, when the request never got through: Character created but couldn't set as active. Switch to it manually. (the page reloaded at once, so nobody could read it)
+  - After, in every case: Character created, but not set as active. Switch to it in the character selector.
+  - After, for someone's first character: nothing, because it becomes the active one anyway.
+  - After, when it was not added to the guild either: only the guild warning, because the character selector can't switch to a character outside the guild.
