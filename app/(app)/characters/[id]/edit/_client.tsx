@@ -619,7 +619,7 @@ export default function EditCharacterPage() {
                   value={deleteConfirmName}
                   onChange={(e) => setDeleteConfirmName(e.target.value)}
                   placeholder="Type character name to confirm"
-                  className="border-destructive/50 focus:border-destructive"
+                  className="border-destructive/50 focus-visible:border-destructive"
                   autoFocus
                 />
               </div>
