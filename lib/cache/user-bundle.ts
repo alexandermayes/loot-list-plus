@@ -121,6 +121,7 @@ async function fetchUserBundle(userId: string): Promise<FetchedBundle> {
           name,
           realm,
           faction,
+          discord_server_id,
           icon_url,
           created_by,
           require_discord_verification,

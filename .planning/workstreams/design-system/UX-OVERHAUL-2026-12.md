@@ -396,6 +396,23 @@ The owner approved this table on 2026-12-17, with two edits that are already in 
 | Help, reviewing loot submissions, What to check | (nothing) | **The raider's note** - If they left one, it's at the top of the list. Only officers can see it |
 | Submitting a list with a note that is too long | (nothing) | Keep your note to 500 characters or fewer, then submit again. |
 | Submitting a list when its note could not be saved, both list modes | (nothing) | Couldn't save your note, so your list wasn't sent. Try again, or clear the note to send your list without it. |
+| Guild settings, Guild information, owner, no server linked (Discord server field, 2026-12-30) | (no field) | Discord server / No server linked / Choose server / Link one so its members can join without a code and the bot can post raid summaries. |
+| Same field, owner, server linked | (no field) | {server name} / Change server |
+| Same field, any other officer | (no field) | {server name}, or No server linked. No buttons |
+| Same field, picker open | (nothing) | Select a server (or: {server name} (linked now)) / Refresh servers / Cancel / These are the servers you own or have Manage Server in. |
+| Same field, server picked but not saved | (nothing) | Not linked yet. Save changes to link it. (or: Not switched yet. Save changes to switch, then pick the raid summary channel again.) |
+| Same field, nothing to pick | (nothing) | Discord shows no servers you can link. You need to own the server or have Manage Server in it. / Check again |
+| Same field, Discord sign-in ran out | (nothing) | Discord connection expired. Log in again to reconnect. / Reconnect Discord (the words the create guild dialog uses) |
+| Same field, reconnect did not start | (nothing) | Couldn't open Discord. Try again. |
+| Same field, Discord rate limit | (nothing) | Discord rate limit reached. Wait a moment and try again. / Try again |
+| Same field, save refused (sign-in ran out, rate limit, server not managed, Discord gave no answer) | (a short message with the reason) | The same reason beside the picker, followed by: Nothing was saved. |
+| Same field, bot not in the server | (nothing) | LootList+ Bot isn't in this server. It has to be there to post raid summaries and answer commands. / Add the bot (owner only) / Check again |
+| Same field, server could not be read | (nothing) | Server linked / Couldn't read this server from Discord. / Check again |
+| Guild settings, after linking a server | Guild settings saved. Discord icon updated. | Guild settings saved. Discord server linked. |
+| Guild settings, Discord integration card, no server, not the owner | Link a Discord server in guild information above to enable Discord features. | No Discord server is linked. Ask the guild owner to link one in guild information above. (The owner's text is unchanged and now true.) |
+| Help, setting up your guild, step 2 | Share it with your raiders, or set up **Discord integration** by adding your server ID so members join automatically. | Share it with your raiders, or link your Discord server so its members can join without a code. The guild owner does that in **Guild Settings → Guild information**: under **Discord server**, pick the server and save. |
+| Help, managing members | **Discord** - Automatic if you've linked your Discord server ID | **Discord** - Members of your linked Discord server can find and join the guild without a code |
+| Help, Discord integration, Linking your server | An officer links the server under **Guild Settings → Discord**. This also requires the bot to be installed in your Discord server so it can post and read commands. | Only the guild owner can link or change the server, then three steps, where the bot is added, and that a switch clears the raid summary channel. Full text in `lib/help-content.ts` |
 
 ## Loading pass, 2026-12-20
 
@@ -451,6 +468,19 @@ Checked: type check, lint (0 errors), full `npm test`, production build, detecto
 - No text was added or changed.
 
 Checked: type check, lint (0 errors), full `npm test`, production build. Page tests cover positions and ties from the server, hidden rankings, and a failed read. Not checked: the running app in a browser.
+
+## Link a Discord server from Guild settings, 2026-12-30
+
+The Discord integration card told people to link a server "in guild information above", and that card had no field for it. Guild information now has a Discord server field. The owner picks from the servers they own or manage, read the way the create guild dialog reads them (`lib/discord-server-list.ts`, now shared by both), and saves it with the rest of the card. Other officers see the server's name.
+
+- **The list is read only when asked for.** A Discord sign-in runs out after a while, so reading it on every visit would show most owners an error about something they did not come for.
+- **Picked is not linked.** The field says so until the save goes through. A refused link says why beside the picker and keeps the pick.
+- **Switching clears the raid summary channel.** The saved channel is in the old server, and the bot would have gone on posting this guild's loot and raids there while the card showed "None (disabled)". The server clears it before it moves the link, and the field warns first.
+- **A save no longer touches the link unless the owner changed it.** The guild data that pages start from left the link out, so a linked guild looked unlinked for a moment, and a save in that moment would have removed the link. The data now carries it, and a save drops the cached copy.
+- **No answer is not "no bot".** Only Discord's own "not in this server" answers offer to add the bot.
+- There is no way to unlink from here. Nobody asked for one, and the route already accepts it.
+
+Checked: type check, lint (0 errors), full `npm test`, production build, detector (66 findings as before, none on a line this change touches). One test failed on this computer, `loot-submission-notes-pglite`: it expects a UTC clock, is unchanged from main, and passes with `TZ=UTC`. New tests cover the owner, an officer, each refusal, a failed list, the channel reset and the cached data. In the browser on a temporary public route with made-up data and placeholder keys: linking and switching by keyboard, each refusal on save, an empty list, the bot missing or Discord giving no answer, and the officer view. With a 100 character server name there was no sideways scroll at 320, 390, 768, 1024 and 1440, or at 200% zoom (measured as 720x450). Both themes at 1440, light also at 390. Small text is 7.8:1 in light. Not checked: a real Discord sign-in, a real save against the database, a screen reader.
 
 ## Verification
 

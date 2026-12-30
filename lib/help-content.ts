@@ -458,7 +458,7 @@ When you create a guild, you'll see a **Setup Guide** on your Overview page. It 
 
 ## Step 2: Invite members
 
-Your invite code was created automatically. Find it in **Guild Settings** (gear icon in the sidebar). Share it with your raiders, or set up **Discord integration** by adding your server ID so members join automatically.
+Your invite code was created automatically. Find it in **Guild Settings** (gear icon in the sidebar). Share it with your raiders, or link your Discord server so its members can join without a code. The guild owner does that in **Guild Settings → Guild information**: under **Discord server**, pick the server and save.
 
 ## Step 3: Configure your raid schedule
 
@@ -507,7 +507,7 @@ You can create custom roles that sit between Officer and Member, each with its o
 Members join via:
 
 - **Invite codes** - Generate in Guild Settings with optional expiration and max uses
-- **Discord** - Automatic if you've linked your Discord server ID
+- **Discord** - Members of your linked Discord server can find and join the guild without a code
 
 ## Managing members
 
@@ -759,7 +759,15 @@ Linking Discord connects your guild to the LootList+ bot for slash commands, ann
 
 ## Linking your server
 
-An officer links the server under **Guild Settings → Discord**. This also requires the bot to be installed in your Discord server so it can post and read commands.
+Only the guild owner can link or change the server.
+
+1. Open **Guild Settings** and find **Discord server** under **Guild information**
+2. Click **Choose server** (or **Change server**) and pick one. You need to own the server or have Manage Server in it
+3. Click **Save changes**
+
+LootList+ Bot has to be in the server too, so it can post and read commands. If it isn't, the same field has a button to add it.
+
+If you change servers, pick the raid summary channel again. The old one is cleared so nothing posts to your old server.
 
 ## Slash commands
 
