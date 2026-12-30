@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 
+import { replaceOklchColors } from '@/lib/screenshot-colors'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
 import { PaintedArt } from '@/components/ui/painted-art'
@@ -74,10 +75,10 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
         allowTaint: true,
         scale: 0.5, // Reduce size for Discord
         logging: false,
-        ignoreElements: (element) => {
-          // Ignore the modal backdrop
-          return element.classList?.contains('feedback-modal-backdrop')
-        }
+        onclone: replaceOklchColors,
+        // Leave out this dialog and its backdrop, which sit together directly in <body>
+        ignoreElements: (element) =>
+          element.parentElement === document.body && element.contains(modalRef.current),
       })
 
       const dataUrl = canvas.toDataURL('image/png', 0.8)
