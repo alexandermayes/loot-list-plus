@@ -337,6 +337,17 @@ utility string, drawn from `--ring`. Dark mode clears 3:1 against every surface 
 `focus ring vs card` row), falling short against the page and the modal surface, a known,
 accepted gap.
 
+**Focus is drawn for keyboard users only.** A click, a tap, typing in a field, or closing a dialog
+with Escape never turns a control orange; Tab does. Browsers match `:focus-visible` on every
+clicked text field and select, so the browser rule is not enough: `lib/input-modality.ts` marks
+`<html data-input-modality="pointer">` after a click or tap and `"keyboard"` after Tab, and the
+`focus-visible:` variant in `tailwind.config.js` replaces Tailwind's own so that it respects the
+mark. Before the first click, or without JavaScript, the ring shows. Write every focus border or
+ring with `focus-visible:`, or `focus-visible-within:` on a wrapper that draws the state of the
+field inside it. `focus:border-*`, `focus:ring-*` and `focus-within:` show on a click, and
+`__tests__/keyboard-focus-ring.test.ts` fails on them. The highlighted row of an open menu
+(`focus:bg-background-subtle`) is a selection cue, not a focus ring, and stays.
+
 **Modal follows the WAI-ARIA dialog pattern.** `role="dialog"` and `aria-modal="true"` on the
 container, an accessible name supplied by `ModalTitle` via `aria-labelledby`, a focus trap that
 wraps Tab at the first and last focusable element, focus returned to the triggering element on

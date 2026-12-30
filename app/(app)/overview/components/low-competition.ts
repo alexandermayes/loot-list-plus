@@ -27,7 +27,9 @@ export interface LowCompetitionItem {
  * Items the raider already received are left out by the same identity key the
  * Priorities list uses, so an item they won never shows as still open. Loot
  * council items do not compete, and items already shown under Priorities
- * (`shownItemIds`) are not repeated.
+ * (`shownItemIds`) are not repeated. An item missing from `competition` is left
+ * out too: its rankings are hidden or could not be read, so "No competition"
+ * would be a guess.
  */
 export function pickLowCompetitionItems(
   items: readonly RankedListItem[],
@@ -43,8 +45,8 @@ export function pickLowCompetitionItems(
     if (item.is_loot_council) continue
     const identity = itemIdentityKey(item)
     if (identity != null && options.receivedIdentityKeys.has(identity)) continue
-    const competitors = options.competition[item.id]?.totalWanting ?? 0
-    if (competitors > MAX_COMPETITORS) continue
+    const competitors = options.competition[item.id]?.totalWanting
+    if (competitors === undefined || competitors > MAX_COMPETITORS) continue
     picked.push({
       item_id: item.id,
       item_name: item.name,

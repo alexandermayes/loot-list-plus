@@ -566,7 +566,7 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
                     placeholder="Type character name"
                     variant="rounded"
                     size="sm"
-                    className="border-destructive/50 focus:border-destructive"
+                    className="border-destructive/50 focus-visible:border-destructive"
                     autoFocus
                   />
                 </div>

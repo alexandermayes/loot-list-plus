@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
+import { verifyPermission } from '@/utils/server-roles'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -61,20 +62,21 @@ async function parsePostBody(request: NextRequest): Promise<ParsedPostBody> {
 }
 
 /**
- * Finds every id in `ids` that names a loot_submissions row in a guild
- * where the caller holds an active membership (character_guild_memberships
- * rows with is_active = true, for the caller's own characters) -- the same
- * rule loot_submission_items_select already applies to the caller's own
- * session. No characters or no active guild returns [] without querying
- * loot_submissions. Ids that fail the UUID shape check are never queried.
- * Queried in chunks of LOOKUP_CHUNK_SIZE. Throws on any lookup error, so a
- * failure never falls back to unchecked ids.
+ * Finds every id in `ids` that names a loot_submissions row in a guild where
+ * the caller may review lists: an active membership (character_guild_memberships
+ * rows with is_active = true, for the caller's own characters) and the Manage
+ * submissions permission, which the page asking for these counts needs too.
+ * No characters or no active guild returns [] without querying
+ * loot_submissions, and null means the caller may review lists in none of
+ * their guilds. Ids that fail the UUID shape check are never queried. Queried
+ * in chunks of LOOKUP_CHUNK_SIZE. Throws on any lookup error, so a failure
+ * never falls back to unchecked ids.
  */
 async function findReadableListIds(
   serviceSupabase: QueryClient,
   userId: string,
   ids: string[]
-): Promise<string[]> {
+): Promise<string[] | null> {
   const { data: characters, error: charactersError } = await serviceSupabase
     .from('characters')
     .select('id')
@@ -100,6 +102,12 @@ async function findReadableListIds(
   const activeGuildIds = Array.from(new Set((memberships ?? []).map((row: { guild_id: string }) => row.guild_id)))
   if (activeGuildIds.length === 0) return []
 
+  const reviewable = await Promise.all(
+    activeGuildIds.map(guildId => verifyPermission(serviceSupabase, userId, guildId, 'manage_submissions')),
+  )
+  const reviewableGuildIds = activeGuildIds.filter((_, index) => reviewable[index].hasPermission)
+  if (reviewableGuildIds.length === 0) return null
+
   const wellFormedIds = ids.filter(id => UUID_PATTERN.test(id))
   if (wellFormedIds.length === 0) return []
 
@@ -110,7 +118,7 @@ async function findReadableListIds(
       .from('loot_submissions')
       .select('id')
       .in('id', chunk)
-      .in('guild_id', activeGuildIds)
+      .in('guild_id', reviewableGuildIds)
 
     if (error) {
       throw new Error(`Failed to look up loot_submissions for user ${userId}: ${error.message}`)
@@ -198,6 +206,7 @@ async function buildCountsResponse(userId: string, ids: string[]): Promise<NextR
 
   const serviceSupabase = createServiceRoleClient()
   const readableIds = await findReadableListIds(serviceSupabase, userId, ids)
+  if (!readableIds) return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 })
   const counts = await getItemCounts(serviceSupabase, readableIds)
   return NextResponse.json(counts)
 }
@@ -206,12 +215,13 @@ async function buildCountsResponse(userId: string, ids: string[]): Promise<NextR
  * GET and POST /api/loot-submissions/item-counts
  *
  * Returns the number of live items (removed_at null; a gear need counts once,
- * not once per raid) for each requested loot list id, counting only lists in a guild where the caller holds an
- * active membership -- the same rule the database already applies when the
- * caller's own session reads a list's items. A list in another guild, a
- * guild where the caller's membership is inactive, an unknown id or a
- * non-UUID string is simply left out of the response, exactly like a list
- * with no live items; the response never shows whether such an id exists.
+ * not once per raid) for each requested loot list id, counting only lists in a
+ * guild where the caller holds an active membership and Manage submissions. A
+ * list in another guild, a guild where the caller's membership is inactive or
+ * cannot review lists, an unknown id or a non-UUID string is simply left out
+ * of the response, exactly like a list with no live items; the response never
+ * shows whether such an id exists. An active member who cannot review lists in
+ * any guild gets 403.
  *
  * A POST body that is not JSON or not an object, an `ids` value present but
  * not an array, an entry that is not a string, or more than

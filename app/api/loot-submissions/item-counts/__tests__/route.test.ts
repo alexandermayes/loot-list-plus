@@ -6,7 +6,9 @@ import { NextRequest } from 'next/server'
 import { GET, POST } from '../route'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
+import { verifyPermission } from '@/utils/server-roles'
 
+vi.mock('@/utils/server-roles', () => ({ verifyPermission: vi.fn() }))
 vi.mock('@/utils/supabase/service-role', () => ({ createServiceRoleClient: vi.fn() }))
 vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: vi.fn() }))
 
@@ -226,6 +228,7 @@ const filterValue = (call: Call, op: FilterOp, col: string) => call.filters.find
 describe('GET and POST /api/loot-submissions/item-counts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(verifyPermission).mockResolvedValue({ hasPermission: true })
   })
 
   describe('401', () => {
@@ -323,6 +326,26 @@ describe('GET and POST /api/loot-submissions/item-counts', () => {
       expect(await res.json()).toEqual({})
       const membershipsCall = callsFor(calls, 'character_guild_memberships')[0]
       expect(filterValue(membershipsCall, 'eq', 'is_active')).toBe(true)
+    })
+  })
+
+  describe('no Manage submissions', () => {
+    it('returns 403 and looks up no list for a raider', async () => {
+      vi.mocked(verifyPermission).mockResolvedValue({ hasPermission: false })
+      const { calls } = setup(defaultFixture())
+      const res = await POST(postRequest({ ids: [LA1] }))
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'Insufficient permissions' })
+      expect(callsFor(calls, 'loot_submissions')).toHaveLength(0)
+    })
+
+    it('counts only the guild where the caller may review lists', async () => {
+      vi.mocked(verifyPermission).mockImplementation(async (_client, _user, guildId) => ({ hasPermission: guildId === GUILD_D }))
+      const { calls } = setup(defaultFixture())
+      const res = await POST(postRequest({ ids: [LA1, LD1] }))
+      expect(await res.json()).toEqual({ [LD1]: 1 })
+      expect(filterValue(callsFor(calls, 'loot_submissions')[0], 'in', 'guild_id')).toEqual([GUILD_D])
+      expect(verifyPermission).toHaveBeenCalledWith(expect.anything(), USER, GUILD_A, 'manage_submissions')
     })
   })
 
