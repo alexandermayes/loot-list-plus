@@ -670,9 +670,20 @@ Yes. Add the character to each team's roster from **Raid Teams**, or tick more t
 
 **Attendance.** Each team's Master Sheet counts that team's raids, plus raids with no team. If a raider misses one, a raid with another of their teams covers it, up to that team's raid days per week.
 
-**One score.** Overview, the **All teams** view, Discord and the addon show a single score. For a raider on several teams, that is their score with their best team.
+**One score.** Overview, the **All teams** view, Discord and the addon show a single score. For a raider on several teams, that is their score with their best team, unless your guild scores all their teams together.
 
 **Two teams on one night.** The raider is listed on both raids in Raid Tracking, and the mark stays on the raid where you made it. Attendance sent by the addon goes to the team with the most of those players on its roster.
+
+## Scoring all of a raider's teams together
+
+By default, missing a 10-man never lowers a raider's score for the 40-man. To make every team count, open **Loot settings** and, under Attendance, set **Raiders on several raid teams** to **Score teams together**. Each raider then has the same attendance on every Master Sheet, Overview, Discord and the addon.
+
+- Raiders only owe the raids of the teams they are on. Someone on the 40-man alone loses nothing for a 10-man.
+- A raid with one of their teams no longer covers a miss with another. A raid with a team they are not on still does.
+- When two of their teams raid the same night, their better mark counts.
+- Every score uses the guild's number of weeks, even for a team with its own.
+- Adding a raider to a team also counts the raids it held earlier in the attendance period. Mark the ones from before they joined as Excused.
+- With **Points per raid**, a raider at the most points can still miss raids. Choose **Linear** to make every miss count.
         `,
       },
       {

@@ -408,6 +408,17 @@ describe('GET /api/bot/score: counts the raids the Master Sheet counts', () => {
       expect(body.attendance).toMatchObject({ score_percent: 100, raids_attended: 2, raids_in_window: 2 })
     })
 
+    it("counts both teams' raids over the guild's weeks when the guild scores them together", async () => {
+      const { body } = await score({
+        expansions: [expansion()], guild_settings: [{ ...linear[0], combined_team_attendance: true }], raid_events: raids,
+        // Late's own two weeks would hide what they missed with it before.
+        raid_team_members: [onTeam(LATE, 'Late', 1, 4, { rolling_weeks_override: 2 }), both[1]],
+        attendance_records: [...WEDNESDAYS, ...THURSDAYS.slice(2)].map(attendedRaid),
+      })
+      expect(body).toMatchObject({ team_name: null, rolling_weeks: 4 })
+      expect(body.attendance).toMatchObject({ score_percent: 75, raids_attended: 6, raids_in_window: 8 })
+    })
+
     it("starts a new week on the guild's date, not the server's", async () => {
       // 22:00 on Monday in New York, already the Tuesday reset on a server set to UTC.
       vi.setSystemTime(new Date('2026-12-29T03:00:00Z'))

@@ -112,7 +112,7 @@ describe('PUT /api/guild-settings single_raider_modifiers validation', () => {
   })
 })
 
-describe('PUT /api/guild-settings award_slot_lock_enabled validation', () => {
+describe.each(['award_slot_lock_enabled', 'combined_team_attendance'])('PUT /api/guild-settings %s validation', (rule) => {
   let service: ReturnType<typeof makeServiceClient>
 
   beforeEach(() => {
@@ -124,19 +124,28 @@ describe('PUT /api/guild-settings award_slot_lock_enabled validation', () => {
   })
 
   it('stores a boolean value in the update payload', async () => {
-    const res = await put({ award_slot_lock_enabled: true })
+    const res = await put({ [rule]: true })
 
     expect(res.status).toBe(200)
     expect(service.updates).toHaveLength(1)
-    expect(service.updates[0].award_slot_lock_enabled).toBe(true)
+    expect(service.updates[0][rule]).toBe(true)
   })
 
   it('returns 400 for a non-boolean value and writes nothing', async () => {
-    const res = await put({ award_slot_lock_enabled: 'yes' })
+    const res = await put({ [rule]: 'yes' })
     const body = await res.json()
 
     expect(res.status).toBe(400)
-    expect(body.error).toBe('award_slot_lock_enabled must be true or false')
+    expect(body.error).toBe(`${rule} must be true or false`)
+    expect(service.updates).toHaveLength(0)
+    expect(service.inserts).toHaveLength(0)
+  })
+
+  it('refuses a member who cannot manage settings, and writes nothing', async () => {
+    vi.mocked(verifyPermission).mockResolvedValue({ hasPermission: false } as never)
+    const res = await put({ [rule]: true })
+
+    expect(res.status).toBe(403)
     expect(service.updates).toHaveLength(0)
     expect(service.inserts).toHaveLength(0)
   })

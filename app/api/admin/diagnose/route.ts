@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { verifyPermission } from '@/utils/server-roles'
-import { computeAttendance, computeBestTeamAttendance, guildToday } from '@/domain/scoring'
+import { computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, guildToday } from '@/domain/scoring'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
 import { countBusiestTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
     // Get guild settings
     const { data: settings } = await serviceSupabase
       .from('guild_settings')
-      .select('rolling_attendance_weeks, max_attendance_bonus, max_attendance_threshold, attendance_type, new_member_mode, minimum_raid_days, minimum_raid_days_enabled, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_days_per_week, decimal_places, weekly_attendance_minimum')
+      .select('rolling_attendance_weeks, max_attendance_bonus, max_attendance_threshold, attendance_type, new_member_mode, minimum_raid_days, minimum_raid_days_enabled, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_days_per_week, decimal_places, weekly_attendance_minimum, combined_team_attendance')
       .eq('guild_id', guildId)
       .single()
 
@@ -159,7 +159,8 @@ export async function GET(request: NextRequest) {
         sort_order: team?.sort_order ?? 0,
       } satisfies TeamSchedule & { sort_order: number }
     }).sort((a, b) => a.sort_order - b.sort_order)
-    // Null for a raider on no team, and for one on several, who has their best team's score.
+    // Null for a raider on no team, and for one on several: they have their best team's
+    // score, or one from all of their teams together.
     const team = teams.length === 1 ? teams[0] : null
     const raiderTeamId = team?.id ?? null
 
@@ -216,8 +217,10 @@ export async function GET(request: NextRequest) {
         raidStartDate: expansionRaidDays?.raid_start_date || undefined,
         weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
       }
-      computedScore = guildRaidDays && teams.length > 1
-        ? computeBestTeamAttendance(input, await readTeamSchedules(serviceSupabase, guildRaidDays, teams, raidEvents))
+      const combined = settings?.combined_team_attendance && teams.length > 0
+      computedScore = guildRaidDays && (combined || teams.length > 1)
+        ? (combined ? computeCombinedAttendance : computeBestTeamAttendance)(
+            input, await readTeamSchedules(serviceSupabase, guildRaidDays, teams, raidEvents))
         : computeAttendance({
             ...input,
             raidDays,

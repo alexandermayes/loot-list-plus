@@ -7,7 +7,7 @@ import { assertRead } from '@/utils/supabase/assert-read'
 import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { computeScore, computeAttendance, computeBestTeamAttendance, guildToday, resolveAttendanceWindow, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
+import { computeScore, computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, guildToday, resolveAttendanceWindow, splitRaidsForTeam, type ItemPriority, type AttendanceResult } from '@/domain/scoring'
 import { calculateDonationsBatch } from '@/lib/donations/batch'
 import { getSpecRoles } from '@/domain/loot/spec-role-mapping'
 import { formatRankingsForGargul } from '@/domain/loot/gargul-dft'
@@ -382,7 +382,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     if (guildTeamsError) throw guildTeamsError
     const teamIdsByCharacterId = teamIdsByCharacter(teamMembers)
 
-    if (!activeTeam) return scoreAttendance(characters, null, teamIdsByCharacterId, guildTeams ?? [], isStale)
+    // Counted across teams, a raider has the same score whichever team is selected.
+    if (!activeTeam || guildSettings.combined_team_attendance) return scoreAttendance(characters, null, teamIdsByCharacterId, guildTeams ?? [], isStale)
 
     const onTeam = characters.filter(c => teamIdsByCharacterId.has(c.id))
     const onNoTeam = characters.filter(c => !teamIdsByCharacterId.has(c.id))
@@ -395,7 +396,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
 
   // Bulk-fetches the raids and records for one team, or for the whole guild when
   // `team` is null, then uses computeAttendance() per character. In All teams a
-  // raider on several teams has their best team's score.
+  // raider on several teams has their best team's score. A guild that counts
+  // attendance across teams is always scored as a whole.
   const scoreAttendance = async (
     characters: Array<{ id: string; user_id: string }>,
     team: typeof activeTeam,
@@ -496,9 +498,12 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // The raid an award is saved to: the newest up to tonight. With a team selected, that is the team's
     // raid, never the guild-wide pass for raiders on no team. A team with no
     // raids has none, and must not keep the one from the sheet shown before.
-    if (team === activeTeam && !isStale()) {
-      const newest = newestRaid((recentRaids ?? []).filter((r: { raid_date: string }) => r.raid_date <= awardNight), team?.id ?? null)
-      setAwardRaid(newest ? { id: newest.id, guessed: !team } : null)
+    const combined = guildSettings.combined_team_attendance === true
+    if ((team === activeTeam || combined) && !isStale()) {
+      // Counted across teams, the read holds other teams' raids too.
+      const sheetRaids = activeTeam ? splitRaidsForTeam(recentRaids ?? [], activeTeam.id).own : recentRaids ?? []
+      const newest = newestRaid(sheetRaids.filter((r: { raid_date: string }) => r.raid_date <= awardNight), activeTeam?.id ?? null)
+      setAwardRaid(newest ? { id: newest.id, guessed: !activeTeam } : null)
     }
 
     if (!recentRaids || recentRaids.length === 0) {
@@ -629,8 +634,9 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       }
       const raiderTeamIds = teamIdsByCharacterId.get(character.id) ?? []
       const raiderTeams = guildTeams.filter(t => raiderTeamIds.includes(t.id))
-      if (!team && raiderTeams.length > 1) {
-        results[character.id] = computeBestTeamAttendance(input, raiderTeams.map(t => ({
+      if (combined ? raiderTeams.length > 0 : !team && raiderTeams.length > 1) {
+        const score = combined ? computeCombinedAttendance : computeBestTeamAttendance
+        results[character.id] = score(input, raiderTeams.map(t => ({
           ...resolveTeamSchedule(baseSettings, t), oldNightRaidIds: oldNightRaidIds.get(t.id),
         })))
         continue
