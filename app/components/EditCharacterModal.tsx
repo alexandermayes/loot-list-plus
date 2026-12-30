@@ -637,7 +637,7 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
       mode="link"
       linkCharacterId={character.id}
       linkCharacterName={character.name}
-      linkGameVersion={character.game_version}
+      linkGameVersion={linkedCharacter?.game_version}
       onLinkComplete={() => {
         refreshCharacters()
         onSuccess?.()
