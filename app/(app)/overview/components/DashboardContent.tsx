@@ -2181,6 +2181,8 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
       {/* Setup guide for new guild admins */}
       {heroReady && hasPermission('manage_settings') && activeGuild && (
         <SetupGuide
+          // A fresh guide per guild, so it never offers the last guild's invite link.
+          key={activeGuild.id}
           guildId={activeGuild.id}
           guildName={activeGuild.name}
           guildIconUrl={activeGuild.icon_url}

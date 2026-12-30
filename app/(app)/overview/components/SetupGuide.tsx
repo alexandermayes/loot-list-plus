@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useId } from 'react'
+import { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
@@ -19,6 +19,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
+import { InviteWays, readInviteCode, type InviteRead } from './InviteWays'
 
 // D-04: a Forever guild's "submissions" and "raid" steps show this instead of
 // an action until the guild has a raid turned on.
@@ -57,8 +58,9 @@ interface SetupStep {
   title: string
   description: string
   complete: boolean
-  href: string
-  cta: string
+  /** Where the step is done. The invite step is done right in the guide. */
+  href?: string
+  cta?: string
 }
 
 type StepStatus = 'done' | 'waiting' | 'current' | 'upcoming'
@@ -81,12 +83,21 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
   const sceneSrc = visuals?.sceneUrl ?? NEUTRAL_SCENE
   const artFor = (stepId: string) => STEP_ART[stepId] ?? visuals?.bossUrl ?? NEUTRAL_BOSS
   const [dismissed, setDismissed] = useState(false)
-  const [steps, setSteps] = useState<SetupStep[]>([])
+  const [checkedSteps, setCheckedSteps] = useState<SetupStep[]>([])
+  const [invite, setInvite] = useState<InviteRead>({ status: 'ready', code: null })
+  // An officer can call the invite step done before anyone has joined.
+  const [invitesSent, setInvitesSent] = useState(false)
   const [loading, setLoading] = useState(true)
   const [celebrating, setCelebrating] = useState(false)
   // null means "follow the current step".
   const [pickedStepId, setPickedStepId] = useState<string | null>(null)
   const headingId = useId()
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null)
+
+  const steps = useMemo(
+    () => checkedSteps.map(step => step.id === 'invite' && invitesSent ? { ...step, complete: true } : step),
+    [checkedSteps, invitesSent]
+  )
 
   // D-03: while a Forever guild's raid tiers are still loading, the early
   // return below renders nothing, so steps 4 and 5 never flip from numbered
@@ -97,13 +108,13 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
 
   const checkSetupProgress = useCallback(async () => {
     try {
-      const [membersResult, inviteResult, settingsResult, submissionsResult, raidsResult] = await Promise.all([
+      const [membersResult, inviteRead, settingsResult, submissionsResult, raidsResult] = await Promise.all([
         supabase
           .from('character_guild_memberships')
           .select('id', { count: 'exact', head: true })
           .eq('guild_id', guildId)
           .eq('is_active', true),
-        fetch(`/api/guild-invites?guild_id=${guildId}`).then(r => r.ok ? r.json() : null),
+        readInviteCode(guildId),
         supabase
           .from('guild_settings')
           .select('first_raid_day, second_raid_day, raid_days_per_week')
@@ -130,7 +141,6 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
 
       const memberCount = membersResult.count ?? 0
       const hasMembers = memberCount > 1
-      const hasInviteCode = inviteResult?.invite_codes?.length > 0
       const hasCharacter = !!activeCharacter
       const hasRaidSchedule = settingsResult.data?.first_raid_day != null
       const hasSubmissions = (submissionsResult.count ?? 0) > 0
@@ -156,12 +166,8 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
         {
           id: 'invite',
           title: 'Invite your raiders',
-          description: hasInviteCode && !hasMembers
-            ? 'Invite code created. Share it to get your guildies in.'
-            : 'Create an invite link so your raiders can join.',
+          description: 'Send your raiders a link. They sign in with Discord to join.',
           complete: hasMembers,
-          href: '/guild-settings',
-          cta: hasInviteCode ? 'Share invite' : 'Create invite',
         },
         {
           id: 'schedule',
@@ -195,7 +201,8 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
         ? newSteps.filter(s => s.id !== 'expansion')
         : newSteps
 
-      setSteps(visibleSteps)
+      setInvite(inviteRead)
+      setCheckedSteps(visibleSteps)
     } catch (error) {
       console.error('Error checking setup progress:', error)
     } finally {
@@ -212,6 +219,7 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
     if (localStorage.getItem(key) === 'true') {
       setDismissed(true)
     }
+    setInvitesSent(localStorage.getItem(`setup-guide-invites-sent-${guildId}`) === 'true')
   }, [guildId])
 
   useEffect(() => {
@@ -227,6 +235,14 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
   const handleDismiss = () => {
     localStorage.setItem(`setup-guide-dismissed-${guildId}`, 'true')
     setDismissed(true)
+  }
+
+  const handleInvitesSent = () => {
+    localStorage.setItem(`setup-guide-invites-sent-${guildId}`, 'true')
+    setInvitesSent(true)
+    // On to the next step. The button is about to go, so keep the keyboard here.
+    setPickedStepId(null)
+    stepHeadingRef.current?.focus()
   }
 
   const handleDismissCelebration = () => {
@@ -317,6 +333,7 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
   }
 
   const shownStatus = getStepStatus(shownStep)
+  const shownHref = shownStep.href
 
   return (
     <Card className="overflow-hidden">
@@ -371,7 +388,13 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
         />
         <div className="relative flex flex-col-reverse sm:flex-row items-center gap-4 sm:gap-8 px-5 py-6 sm:px-10 lg:px-16 sm:min-h-72">
           <div aria-live="polite" className="w-full min-w-0 flex-1 text-center sm:text-left">
-            <h3 className="text-24 sm:text-28 font-bold text-foreground text-balance">{shownStep.title}</h3>
+            <h3
+              ref={stepHeadingRef}
+              tabIndex={-1}
+              className="text-24 sm:text-28 font-bold text-foreground text-balance focus:outline-none"
+            >
+              {shownStep.title}
+            </h3>
             {shownStatus === 'done' ? (
               <p className="mt-2 flex items-center justify-center sm:justify-start gap-1.5 text-14 font-medium text-success">
                 <HugeiconsIcon icon={Tick02Icon} size={16} strokeWidth={2.5} aria-hidden="true" />
@@ -386,11 +409,31 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
                 {FOREVER_WAITING_NOTE}
               </p>
             )}
-            {(shownStatus === 'current' || shownStatus === 'upcoming') && (
-              <Button onClick={() => router.push(shownStep.href)} className="mt-5">
+            {(shownStatus === 'current' || shownStatus === 'upcoming') && shownHref && (
+              <Button onClick={() => router.push(shownHref)} className="mt-5">
                 {shownStep.cta}
                 <HugeiconsIcon icon={ArrowRight01Icon} size={16} className="ml-1.5" />
               </Button>
+            )}
+            {/* Stays once the step is done: there is always one more raider to invite. */}
+            {shownStep.id === 'invite' && (
+              <InviteWays
+                guildId={guildId}
+                invite={invite}
+                discordLinked={!!activeGuild?.discord_server_id}
+                onInviteChange={setInvite}
+              />
+            )}
+            {shownStep.id === 'invite' && shownStatus !== 'done' && (
+              <div className="mt-4 flex flex-col sm:flex-row items-center gap-x-3 gap-y-2">
+                <Button variant="outline" onClick={handleInvitesSent} className="shrink-0">
+                  <HugeiconsIcon icon={Tick02Icon} size={16} aria-hidden="true" />
+                  Mark as done
+                </Button>
+                <p className="text-13 text-foreground-secondary">
+                  Or leave it. It ticks itself off when a raider joins.
+                </p>
+              </div>
             )}
           </div>
           <StepArt
