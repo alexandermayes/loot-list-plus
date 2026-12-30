@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateAddonRequest, authorizeAddonGuild } from '@/lib/addon/sync-tokens'
 import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-role'
-import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
+import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { trackApiError } from '@/utils/analytics/server'
 import { getAttendanceWindowEnd, guildToday, resolveActiveRaiderModifiers } from '@/domain/scoring'
 import { withFactionVariants } from '@/domain/loot/faction-item-aliases'
@@ -9,7 +9,7 @@ import { buildMemberRankedItems, fetchReceivedCounts, inExportExpansion } from '
 import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
-import { ADDON_ATTENDANCE_COLUMNS, combinedAttendanceStart, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { ADDON_ATTENDANCE_COLUMNS, addonAttendanceStart, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
 import { buildAddonReserveRuns } from '@/lib/addon/reserve-runs-export'
 import { buildAddonHistory } from '@/lib/addon/loot-history-export'
@@ -127,9 +127,8 @@ export async function GET(request: NextRequest) {
     }
 
     const raidTierIds = raidTiers.map(rt => rt.id)
-    const combinedStart = combinedAttendanceStart(settings, today, expansion?.raid_start_date)
-    const finishedRaids = supabase.from('raid_events').select('id, raid_date, raid_team_id, is_bonus').eq('guild_id', guildId).eq('is_skipped', false)
-      .lte('raid_date', getAttendanceWindowEnd(today, settings?.week_reset_day))
+    const attendanceStart = addonAttendanceStart(settings, today, expansion?.raid_start_date)
+    const attendanceEnd = getAttendanceWindowEnd(today, settings?.week_reset_day)
 
     // Fetch items, submissions, BLP, priorities and events in parallel.
     // Priorities are filtered by guild and raid tier, never by the full item
@@ -139,10 +138,10 @@ export async function GET(request: NextRequest) {
     // response at max_rows = 1000, so a single read would cut a large guild's
     // list with a 200). Each page orders by a unique column, or a column list
     // ending in one, so no row is skipped or repeated between pages.
-    // raid_tiers, raid_events (limit or window below), character_guild_memberships and
-    // raid_team_members stay single reads: they are bounded by query shape or
-    // by one guild's registered characters.
-    const [lootItems, submissions, blpRows, priorityRows, raidEventsResult] = await Promise.all([
+    // raid_tiers, character_guild_memberships and raid_team_members stay single
+    // reads: they are bounded by query shape or by one guild's registered
+    // characters.
+    const [lootItems, submissions, blpRows, priorityRows, raidEvents] = await Promise.all([
       // OD-01 (GH #290): loot_items has no `slot` column (it's `item_slot`,
       // matching export-string's route). Selecting `slot` made PostgREST
       // reject this whole query, so `items` was always []. The output key
@@ -183,29 +182,30 @@ export async function GET(request: NextRequest) {
               .eq('guild_id', guildId).in('raid_tier_id', raidTierIds)
               .order('id', { ascending: true })
               .range(start, end)),
-      // Drop events from the in-progress reset week so the addon's score
-      // preview matches the web. `computeAttendance` already enforces this
-      // on the web side; the addon consumes a pre-summarized payload, so the
-      // filter has to happen here before we count and emit records.
-      combinedStart
-        ? finishedRaids.gte('raid_date', combinedStart).order('raid_date', { ascending: false })
-        : finishedRaids.order('raid_date', { ascending: false }).limit(settings?.rolling_attendance_weeks ? settings.rolling_attendance_weeks * 7 : 28),
+      // Only the raids in the attendance window, without the in-progress reset
+      // week, so the addon's score preview matches the web. `computeAttendance`
+      // already enforces this on the web side; the addon consumes a
+      // pre-summarized payload, so the filter has to happen here before we
+      // count and emit records.
+      selectAllPagesOrThrow('raid_events', (start, end) =>
+        supabase.from('raid_events').select('id, raid_date, raid_team_id, is_bonus')
+          .eq('guild_id', guildId).eq('is_skipped', false)
+          .gte('raid_date', attendanceStart).lte('raid_date', attendanceEnd)
+          .order('raid_date', { ascending: false }).order('id', { ascending: true })
+          .range(start, end)),
     ])
 
-    const raidEvents = readRowsOrThrow('raid_events', raidEventsResult)
-
     // 28 events by 40 raiders is already 1120 rows, past the server cap, so
-    // this read is paged too. No events in the window means nothing to read.
-    const raidEventIds = raidEvents.map(e => e.id)
-    const attendanceRecords = raidEventIds.length === 0
-      ? []
-      : await selectAllPagesOrThrow('attendance_records', (start, end) =>
-          supabase
-            .from('attendance_records')
-            .select(ADDON_ATTENDANCE_COLUMNS)
-            .in('raid_event_id', raidEventIds)
-            .order('id', { ascending: true })
-            .range(start, end))
+    // this read is paged too, and split so the raid ids fit in the request URL.
+    // No events in the window means nothing to read.
+    const attendanceRecords = (await Promise.all(chunkIds(raidEvents.map(e => e.id)).map(ids =>
+      selectAllPagesOrThrow('attendance_records', (start, end) =>
+        supabase
+          .from('attendance_records')
+          .select(ADDON_ATTENDANCE_COLUMNS)
+          .in('raid_event_id', ids)
+          .order('id', { ascending: true })
+          .range(start, end))))).flat()
 
     // Team membership per character — drives team-aware totalRaids
     const teamMembers = await selectAllPagesOrThrow('raid_team_members', (start, end) =>

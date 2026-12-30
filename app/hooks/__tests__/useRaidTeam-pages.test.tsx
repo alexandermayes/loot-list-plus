@@ -35,6 +35,8 @@ const state = vi.hoisted(() => ({
   query: '',
   /** The earliest raid day each read of the raids asked for. */
   raidsFrom: [] as unknown[],
+  /** Whether a read of the raids also gives back the ones before that day. */
+  keepOlderRaids: false,
   listeners: new Set<() => void>(),
 }))
 
@@ -165,7 +167,22 @@ vi.mock('@/utils/supabase/client', () => {
     const chain: Record<string, unknown> = {}
     for (const method of ['select', 'neq', 'gte', 'lte', 'lt', 'is', 'not', 'or', 'order', 'range', 'limit']) chain[method] = () => chain
     chain.single = chain.maybeSingle = () => { if (Array.isArray(rows)) rows = rows[0] ?? null; return chain }
-    if (table === 'raid_events') chain.gte = (_column: string, value: unknown) => { state.raidsFrom.push(value); return chain }
+    // The bot names the settings it reads. One it leaves out has to be missing here too, or it scores by a default unnoticed.
+    if (table === 'guild_settings') chain.select = (list: string) => {
+      const columns = list.split(',').map(column => column.trim())
+      if (list !== '*') rows = Object.fromEntries(Object.entries(rows as Row).filter(([column]) => columns.includes(column)))
+      return chain
+    }
+    if (table === 'raid_events') chain.gte = (column: string, value: string) => {
+      state.raidsFrom.push(value)
+      if (!state.keepOlderRaids) filter(row => !(column in row) || String(row[column]) >= value)
+      return chain
+    }
+    // A read of only so many raids gets the newest ones.
+    if (table === 'raid_events') chain.limit = (count: number) => {
+      rows = [...rows as Row[]].sort((a, b) => String(b.raid_date).localeCompare(String(a.raid_date))).slice(0, count)
+      return chain
+    }
     // The addon leaves out the reset week in progress by this bound alone.
     if (table === 'raid_events') chain.lte = (column: string, value: string) => { filter(row => !(column in row) || String(row[column]) <= value); return chain }
     chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
@@ -213,6 +230,7 @@ beforeEach(() => {
   tables.expansions = expansion
   state.query = ''
   state.raidsFrom = []
+  state.keepOlderRaids = false
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => api[url.split('?')[0]] ?? { data: {}, priorities: [] } })))
 })
@@ -337,7 +355,11 @@ describe('the weeks Attendance says it counts', () => {
   const raids = [24, 42].map(days => ({
     id: `event-${days}`, raid_date: toDateString(new Date(Date.now() - days * 86_400_000)), is_skipped: false, is_bonus: true, raid_team_id: null,
   }))
-  beforeEach(() => { tables.raid_events = raids })
+  beforeEach(() => {
+    tables.raid_events = raids
+    // The page reads fewer weeks than this. With the older raids there too, the table shows where the weeks start.
+    state.keepOlderRaids = true
+  })
 
   /** Every number of weeks on the page: the credit, the tracked raids (desktop, then phone) and the table. */
   const weeksShown = () => [...document.body.textContent!.matchAll(/previous (\d+) weeks|Last (\d+) reset weeks|(\d+)wk window/g)]
@@ -653,6 +675,39 @@ describe('a raider on no team, who backs up both teams', () => {
       ['every Red raid, with the setting blank', [0, 2], null, 8],
     ])('gives the same points everywhere for %s', async (_name, made, minimum, points) => {
       set(made, minimum)
+      const all = await scores()
+      expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+    }, 60_000)
+
+    // Aldra signs up for and makes one of the four raids a week.
+    it.each([
+      ['signups are turned off', { attendance_type: 'linear', use_signups: false, signup_weight: 0.25 }, 5],
+      ['signups count', { attendance_type: 'linear', use_signups: true, signup_weight: 0.25 }, 6.25],
+      ['the lowest tier is not the usual 1 point', { attendance_type: 'breakpoint', bottom_attendance_bonus: 3 }, 3],
+    ])('gives the same points everywhere when %s', async (_name, over, points) => {
+      set([0], null, over)
+      tables.attendance_records = (tables.attendance_records as Row[]).map(row => ({ ...row, signed_up: true }))
+      const all = await scores()
+      expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+    }, 60_000)
+
+    // The raids that count are the ones in the guild's 4 weeks, however many there are.
+    it.each([
+      // Both teams raid all seven nights: 56 raids, two a night. Aldra makes the nights of the first two weeks.
+      ['the guild holds more raids than there are days', [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], ['red', 'blue'], [0, 1], null, 10],
+      // One raid a week for 12 weeks. Aldra makes the four that count.
+      ['the guild raids once a week', [-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3], [0], ['red'], [0, 1, 2, 3], null, 20],
+      // The first week is from before the expansion.
+      ['the expansion started a week into them', [0, 1, 2, 3], [0], ['red'], [1, 2, 3], 1, 20],
+    ])('gives the same points everywhere when %s', async (_name, weeks, nights, teams, madeWeeks, startWeek, points) => {
+      set([], null, { attendance_type: 'linear' })
+      if (startWeek !== null) tables.expansions = { ...tables.expansions as Row, raid_start_date: toDateString(dateOf(startWeek, 0)) }
+      const raids = weeks.flatMap(week => nights.flatMap(night => teams.map(team => ({
+        ...raidOn(week, night), id: `${team}-${toDateString(dateOf(week, night))}`, raid_team_id: team, is_bonus: true,
+      }))))
+      const firstTeamMade = new Set(madeWeeks.flatMap(week => nights.map(night => `${teams[0]}-${toDateString(dateOf(week, night))}`)))
+      tables.raid_events = raids
+      tables.attendance_records = raids.filter(raid => firstTeamMade.has(raid.id)).map(raid => mark('a', raid.id, { status: 'attended' }))
       const all = await scores()
       expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
     }, 60_000)

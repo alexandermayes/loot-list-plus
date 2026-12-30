@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { GET } from '../route'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { trackApiError } from '@/utils/analytics/server'
+import { SCORED_SETTINGS, SETTINGS_ROW, WEDNESDAYS as SETTINGS_NIGHTS, markRows } from '@/lib/attendance/__tests__/scored-settings'
 
 // Deliberately NOT mocked: '@/utils/feature-gate' and '../_helpers' must run
 // for real against the fake client below, so these tests prove the route
@@ -45,7 +46,8 @@ interface RecordedCall {
  * app/api/bot/priority/__tests__/route.test.ts, trimmed to what /score uses
  * (no `in` or `range`). Every from(table) call records its select string,
  * filters, orders and limit. options.fail is a list of { table, select? };
- * a matching call resolves { data: null, error }.
+ * a matching call resolves { data: null, error }. Only the guild settings that
+ * were asked for come back, as from the real database.
  */
 function makeClient(tables: Record<string, Row[]>, options?: { fail?: FailSpec[] }) {
   const calls: RecordedCall[] = []
@@ -80,7 +82,9 @@ function makeClient(tables: Record<string, Row[]>, options?: { fail?: FailSpec[]
     let rows = applyFilters(tables[call.table] ?? [], call.filters)
     rows = applyOrders(rows, call.orders)
     if (call.limit != null) rows = rows.slice(0, call.limit)
-    return rows
+    if (call.table !== 'guild_settings') return rows
+    const columns = call.select.split(',').map((column) => column.trim())
+    return rows.map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => columns.includes(column))))
   }
 
   function from(table: string) {
@@ -451,17 +455,23 @@ describe('GET /api/bot/score: counts the raids the Master Sheet counts', () => {
     [2, { score: 4, score_percent: 100, raids_attended: 8, raids_in_window: 8 }],
     [null, { score: 2.67, score_percent: 67, raids_attended: 8, raids_in_window: 12 }],
   ])('gives two of three raids a week full credit when the weekly minimum is %s', async (minimum, expected) => {
-    const { client, calls } = makeClient(baseTables({
+    const { body } = await score({
       expansions: [expansion({ raid_days_per_week: 3, first_raid_day: 2, second_raid_day: 3, third_raid_day: 4 })],
       guild_settings: [{ ...baseTables().guild_settings[0], attendance_type: 'linear', use_signups: false, weekly_attendance_minimum: minimum }],
       raid_events: [...TUESDAYS, ...WEDNESDAYS, ...THURSDAYS].map(raid),
       attendance_records: [...TUESDAYS, ...WEDNESDAYS].map(attendedRaid),
-    }))
-    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
-    const res = await GET(request({ discord_guild_id: DISCORD, character_name: 'Active' }))
-    expect((await res.json()).attendance).toMatchObject(expected)
-    // The fake hands back whole rows, so check that the setting is asked for.
-    if (minimum) expect(calls.find((c) => c.table === 'guild_settings')!.select).toContain('weekly_attendance_minimum')
+    })
+    expect(body.attendance).toMatchObject(expected)
+  })
+
+  it.each(SCORED_SETTINGS)('scores by the guild\'s own $setting', async ({ over, marks, score: points }) => {
+    const { body } = await score({
+      expansions: [expansion({ raid_days_per_week: 1, second_raid_day: null })],
+      guild_settings: [{ guild_id: GUILD, ...SETTINGS_ROW, ...over }],
+      raid_events: SETTINGS_NIGHTS.map(raid),
+      attendance_records: markRows(ACTIVE_CHAR, marks),
+    })
+    expect(body.attendance.score).toBe(points)
   })
 
   it("pays a full week for the team's raid days, not for a bonus raid the raider missed", async () => {

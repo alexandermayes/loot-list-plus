@@ -906,18 +906,33 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
     })
 
     it.each([
-      ['every one in the attendance weeks when the guild scores teams together', true, null, ['gte:raid_date', '2025-12-02'], undefined],
-      ['none from before the expansion started', true, '2025-12-10', ['gte:raid_date', '2025-12-10'], undefined],
-      ['the newest 28 in any other guild', false, null, undefined, 28],
-    ])('are %s', async (_name, combined_team_attendance, raid_start_date, from, limit) => {
+      ['every one in the attendance weeks', false, null, '2025-12-02'],
+      ['every one in the attendance weeks when the guild scores teams together', true, null, '2025-12-02'],
+      ['none from before the expansion started', false, '2025-12-10', '2025-12-10'],
+    ])('are %s', async (_name, combined_team_attendance, raid_start_date, from) => {
       const fixture = baseFixture()
       fixture.expansions = fixture.expansions.map(row => ({ ...row, raid_start_date }))
       fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, week_reset_day: 2, combined_team_attendance }]
       const { calls } = use(fixture)
       expect((await GET(request())).status).toBe(200)
       const read = calls.find(call => call.table === 'raid_events')!
-      expect(read.filters.find(([column]) => column === 'gte:raid_date')).toEqual(from)
-      expect(read.limit).toBe(limit)
+      expect(read.filters).toEqual(expect.arrayContaining([['gte:raid_date', from], ['raid_date', '2025-12-29']]))
+      expect(read.limit).toBeUndefined()
+    })
+
+    it('has the marks on all of them, asking for at most 100 raids at a time', async () => {
+      const fixture = baseFixture()
+      fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 20 }]
+      const raids = Array.from({ length: 120 }, (_, i) => `ev${i}`)
+      fixture.raid_events = raids.map((id, i) => ({ guild_id: GUILD_ID, id, raid_date: raidDate(i), raid_team_id: null, is_bonus: false }))
+      fixture.attendance_records = raids.map(raid_event_id => ({ raid_event_id, character_id: 'c1', attended: true, signed_up: true, status: 'attended' }))
+      const { calls } = use(fixture)
+      const res = await GET(request())
+      const { attendance } = await res.json()
+      expect(attendance.c1.totalRaids).toBe(120)
+      expect(attendance.c1.records).toHaveLength(120)
+      const asked = calls.filter(call => call.table === 'attendance_records').map(call => (call.filters[0][1] as string[]).length)
+      expect(asked).toEqual([100, 20])
     })
   })
 

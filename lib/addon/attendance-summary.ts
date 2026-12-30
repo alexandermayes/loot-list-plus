@@ -90,17 +90,16 @@ const countsAcrossTeams = (settings: object | null) =>
   (settings as { combined_team_attendance?: boolean | null } | null)?.combined_team_attendance === true
 
 /**
- * The first raid day to read in a guild that counts attendance across teams, and
- * null in any other. The routes read a fixed number of raids, the newest first.
- * One raider can owe the raids of every team here, so the read has to hold the
- * whole attendance window, however many raids that is.
+ * The first raid day the addon routes read: the start of the guild's attendance
+ * weeks, or of the expansion when that is later, as computeAttendance has it. The
+ * addon scores every raid it is sent, so the read is what sets the window. It goes
+ * by date, because a number of raids is more weeks in one guild than in another.
  */
-export function combinedAttendanceStart(
+export function addonAttendanceStart(
   settings: { rolling_attendance_weeks?: number | null; week_reset_day?: number | null } | null,
   today: string,
   raidStartDate: string | null | undefined,
-): string | null {
-  if (!countsAcrossTeams(settings)) return null
+): string {
   const start = getAttendanceWindowStart(today, settings?.rolling_attendance_weeks || 4, settings?.week_reset_day)
   return raidStartDate && raidStartDate > start ? raidStartDate : start
 }

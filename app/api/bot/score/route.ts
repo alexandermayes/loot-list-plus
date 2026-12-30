@@ -21,6 +21,7 @@ import { countBusiestTeamRaidDays, resolveRaidDays, resolveRollingWeeks } from '
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import type { RaidDaysOverride, RaidTeam, TeamSchedule } from '@/domain/raid-team/types'
 import { readMarkedRaidIds, readTeamSchedules } from '@/lib/attendance/marked-raids'
+import { ATTENDANCE_SETTINGS_COLUMNS } from '@/lib/attendance/settings-columns'
 import { trackApiError } from '@/utils/analytics/server'
 import { checkBotAuth, resolveGuildFromDiscord, requireBotLookupAccess } from '../_helpers'
 
@@ -95,7 +96,7 @@ export async function GET(request: Request) {
     const [settingsResult, raidEventsResult, recordsResult, expansionResult, guildTeamsResult] = await Promise.all([
       supabase
         .from('guild_settings')
-        .select('rolling_attendance_weeks, attendance_type, signup_weight, max_attendance_bonus, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, week_reset_day, late_early_penalty_enabled, late_early_penalty_value, minimum_raid_days, minimum_raid_days_enabled, new_member_mode, middle_attendance_threshold, middle_attendance_bonus, max_attendance_threshold, weekly_attendance_minimum, combined_team_attendance')
+        .select(ATTENDANCE_SETTINGS_COLUMNS)
         .eq('guild_id', guild.id)
         .single(),
       supabase
