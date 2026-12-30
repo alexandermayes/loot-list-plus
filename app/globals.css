@@ -476,7 +476,15 @@ img[alt=""] {
     outline: none;
   }
 
-  a[data-wowhead]:focus-visible {
+  /* Focus is drawn for keyboard users only (lib/input-modality.ts). This hides
+     the browser's own outline after a click. Transparent, not none, so Windows
+     high contrast mode still draws it. */
+  :where(html[data-input-modality="pointer"]) :focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+
+  :where(html:not([data-input-modality="pointer"])) a[data-wowhead]:focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
     border-radius: 4px;
