@@ -76,10 +76,9 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
         scale: 0.5, // Reduce size for Discord
         logging: false,
         onclone: replaceOklchColors,
-        ignoreElements: (element) => {
-          // Ignore the modal backdrop
-          return element.classList?.contains('feedback-modal-backdrop')
-        }
+        // Leave out this dialog and its backdrop, which sit together directly in <body>
+        ignoreElements: (element) =>
+          element.parentElement === document.body && element.contains(modalRef.current),
       })
 
       const dataUrl = canvas.toDataURL('image/png', 0.8)

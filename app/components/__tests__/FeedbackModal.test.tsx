@@ -29,6 +29,18 @@ describe('FeedbackModal screenshot', () => {
     expect(showNotification).not.toHaveBeenCalled()
   })
 
+  it('leaves its own dialog and backdrop out of the picture, and nothing else', async () => {
+    html2canvas.mockResolvedValue({ toDataURL: () => 'data:image/png;base64,AAAA' })
+    render(<main><p>Guild settings</p><FeedbackModal isOpen onClose={vi.fn()} /></main>)
+    await screen.findByAltText('Screenshot')
+
+    const { ignoreElements } = html2canvas.mock.calls[0][1]
+    const ignored = [...document.querySelectorAll('*')].filter(ignoreElements)
+    expect(ignored).toHaveLength(1)
+    expect(ignored[0]).toContainElement(screen.getByRole('dialog'))
+    expect(ignored[0]).not.toContainElement(screen.getByText('Guild settings'))
+  })
+
   it('still says so when the capture fails, and leaves the form usable', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     html2canvas.mockRejectedValue(new Error('no canvas'))
