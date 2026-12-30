@@ -165,6 +165,12 @@ vi.mock('@/utils/supabase/client', () => {
     const chain: Record<string, unknown> = {}
     for (const method of ['select', 'neq', 'gte', 'lte', 'lt', 'is', 'not', 'or', 'order', 'range', 'limit']) chain[method] = () => chain
     chain.single = chain.maybeSingle = () => { if (Array.isArray(rows)) rows = rows[0] ?? null; return chain }
+    // The bot names the settings it reads. One it leaves out has to be missing here too, or it scores by a default unnoticed.
+    if (table === 'guild_settings') chain.select = (list: string) => {
+      const columns = list.split(',').map(column => column.trim())
+      if (list !== '*') rows = Object.fromEntries(Object.entries(rows as Row).filter(([column]) => columns.includes(column)))
+      return chain
+    }
     if (table === 'raid_events') chain.gte = (_column: string, value: unknown) => { state.raidsFrom.push(value); return chain }
     // The addon leaves out the reset week in progress by this bound alone.
     if (table === 'raid_events') chain.lte = (column: string, value: string) => { filter(row => !(column in row) || String(row[column]) <= value); return chain }
@@ -653,6 +659,18 @@ describe('a raider on no team, who backs up both teams', () => {
       ['every Red raid, with the setting blank', [0, 2], null, 8],
     ])('gives the same points everywhere for %s', async (_name, made, minimum, points) => {
       set(made, minimum)
+      const all = await scores()
+      expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+    }, 60_000)
+
+    // Aldra signs up for and makes one of the four raids a week.
+    it.each([
+      ['signups are turned off', { attendance_type: 'linear', use_signups: false, signup_weight: 0.25 }, 5],
+      ['signups count', { attendance_type: 'linear', use_signups: true, signup_weight: 0.25 }, 6.25],
+      ['the lowest tier is not the usual 1 point', { attendance_type: 'breakpoint', bottom_attendance_bonus: 3 }, 3],
+    ])('gives the same points everywhere when %s', async (_name, over, points) => {
+      set([0], null, over)
+      tables.attendance_records = (tables.attendance_records as Row[]).map(row => ({ ...row, signed_up: true }))
       const all = await scores()
       expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
     }, 60_000)

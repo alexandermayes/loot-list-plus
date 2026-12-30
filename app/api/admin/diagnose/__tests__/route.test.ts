@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import { SCORED_SETTINGS, SETTINGS_ROW, WEDNESDAYS, markRows } from '@/lib/attendance/__tests__/scored-settings'
 import { GET } from '../route'
 
 type Row = Record<string, unknown>
@@ -193,5 +194,19 @@ describe('GET /api/admin/diagnose', () => {
     const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
     const { attendance } = await res.json()
     expect(attendance.computed_score).toMatchObject({ raidsAttended: 7, raidsInWindow: 8 })
+  })
+
+  it.each(SCORED_SETTINGS)('scores by the guild\'s own $setting', async ({ over, marks, score }) => {
+    state.tables = {
+      characters: [{ id: 'char-1', name: 'Aldra', user_id: 'user-1', class: { name: 'Mage' } }],
+      character_guild_memberships: [{ character_id: 'char-1', guild_id: 'guild-1', role: 'Member', is_active: true, joined_at: null }],
+      guild_settings: [{ guild_id: 'guild-1', ...SETTINGS_ROW, ...over }],
+      guilds: [{ id: 'guild-1', active_expansion_id: 'exp-1' }],
+      expansions: [{ id: 'exp-1', raid_days_per_week: 1, first_raid_day: 3 }],
+      raid_events: WEDNESDAYS.map(date => ({ id: date, guild_id: 'guild-1', raid_date: date, is_skipped: false, raid_team_id: null, is_bonus: false })),
+      attendance_records: markRows('char-1', marks),
+    }
+    const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
+    expect((await res.json()).attendance.computed_score.score).toBe(score)
   })
 })
