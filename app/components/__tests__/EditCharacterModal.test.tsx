@@ -81,6 +81,14 @@ function routeFetch(sync: SyncAnswer) {
       if (sync === 'reject') throw new TypeError('Failed to fetch')
       return reply(sync.status, sync.body)
     }
+    if (url.startsWith('/api/battlenet/characters?')) {
+      return reply(200, { characters: [{
+        name: 'Thrall', battlenet_id: 123456, realm: 'Pagle', realm_slug: 'pagle',
+        class_name: 'Warrior', class_id: 1, level: 70, faction: 'Horde',
+      }] })
+    }
+    if (url === '/api/characters/char-1' && method === 'PUT') return reply(200, { character: {} })
+    if (url === '/api/characters/char-1/link-battlenet') return reply(200, { character: {}, gear_imported: 16 })
     return reply(404, { error: 'unrouted in test' })
   })
 }
@@ -134,7 +142,7 @@ describe('EditCharacterModal gear sync', () => {
   })
 
   it('shows the server error when the sync is refused', async () => {
-    const message = 'Character is missing realm data needed for Battle.net sync'
+    const message = 'This character has no realm saved. Relink it to Battle.net, then sync again.'
     renderModal(character(), { status: 400, body: { error: message } })
     const user = userEvent.setup()
 
@@ -152,6 +160,55 @@ describe('EditCharacterModal gear sync', () => {
     await waitFor(() =>
       expect(showNotification).toHaveBeenCalledWith('error', "Couldn't sync gear. Check your connection.")
     )
+  })
+
+  it('saves only the fields this window edits, so the realm survives', async () => {
+    renderModal(character())
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Alt' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(requests.filter(r => r.method === 'PUT')).toHaveLength(1))
+    expect(requests.find(r => r.method === 'PUT')?.body).toEqual({
+      name: 'Thrall', class_id: 'class-1', spec_id: 'spec-1', is_main: false,
+    })
+  })
+
+  it('offers Relink for a linked character with no realm, and lets it pick itself', async () => {
+    const stuck = character({ realm: null, game_version: 'tbc-anniversary' })
+    ;(useGuildContext as Mock).mockReturnValue({
+      user: { id: 'user-1' },
+      refreshCharacters: vi.fn(async () => {}),
+      characterMemberships: [],
+      userCharacters: [stuck],
+    })
+    renderModal(stuck)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Relink' }))
+    await user.click(await screen.findByRole('button', { name: 'Link' }))
+
+    await waitFor(() =>
+      expect(showNotification).toHaveBeenCalledWith('success', 'Thrall linked to Battle.net with 16 gear items')
+    )
+    expect(requests.find(r => r.url === '/api/characters/char-1/link-battlenet')?.body).toEqual({
+      realmSlug: 'pagle', characterName: 'Thrall', version: 'tbc-anniversary', importGear: true,
+    })
+    expect(syncRequests()).toHaveLength(0)
+  })
+
+  it('offers Sync gear again once the refreshed character has its realm', async () => {
+    ;(useGuildContext as Mock).mockReturnValue({
+      user: { id: 'user-1' },
+      refreshCharacters: vi.fn(async () => {}),
+      characterMemberships: [],
+      userCharacters: [character({ realm: 'Pagle' })],
+    })
+    renderModal(character({ realm: null }))
+
+    expect(await screen.findByRole('button', { name: /sync gear/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Relink' })).toBeNull()
   })
 
   it('offers Link instead of Sync gear for a character that is not linked', async () => {

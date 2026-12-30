@@ -27,6 +27,8 @@ vi.mock('@/lib/battlenet', async (importOriginal) => {
     // Real slot map and item level reader, so the gear case proves what the
     // route stores rather than a stub of the reader.
     SLOT_MAPPING: actual.SLOT_MAPPING,
+    BATTLENET_SESSION_EXPIRED: actual.BATTLENET_SESSION_EXPIRED,
+    needsBattlenetReauth: actual.needsBattlenetReauth,
     readEquippedItemLevel: actual.readEquippedItemLevel,
   }
 })
@@ -180,6 +182,18 @@ describe('POST /api/battlenet/characters/import applies the guild rule before cr
     expect(res.status).toBe(500)
     expect(await res.json()).toEqual({ error: 'Internal server error' })
     expect(battlenetFetch).not.toHaveBeenCalled()
+    expect(service.writes()).toEqual([])
+  })
+
+  it("asks the player to reconnect when their Battle.net sign-in has expired, and writes nothing", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(battlenetFetch).mockRejectedValue(new Error('No refresh token available. User needs to re-authenticate.'))
+    const { service } = setup()
+
+    const res = await POST(request({}))
+
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: 'Battle.net session expired. Reconnect your account in profile settings.' })
     expect(service.writes()).toEqual([])
   })
 

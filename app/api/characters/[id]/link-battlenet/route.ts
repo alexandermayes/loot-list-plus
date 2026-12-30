@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import {
+  BATTLENET_SESSION_EXPIRED,
   getBattlenetAccount,
   battlenetFetch,
+  needsBattlenetReauth,
   getWowProfileNamespaces,
   SLOT_MAPPING,
   readEquippedItemLevel,
@@ -85,6 +87,8 @@ interface EquipmentResponse {
  * POST /api/characters/[id]/link-battlenet
  *
  * Links an existing character to a Battle.net profile, enabling gear sync.
+ * Also relinks a linked character that has no realm: saving an edit used to
+ * erase it, and gear sync cannot run without one.
  *
  * Body:
  * - realmSlug: Realm slug (e.g., 'faerlina')
@@ -135,10 +139,10 @@ export async function POST(
 
     const supabase = createServiceRoleClient()
 
-    // Verify character ownership and that it's not already linked
+    // Verify character ownership and that it's not already linked with a realm
     const { data: character } = await supabase
       .from('characters')
-      .select('id, name, battle_net_id, user_id, class_id')
+      .select('id, name, realm, battle_net_id, user_id, class_id')
       .eq('id', characterId)
       .eq('user_id', user.id)
       .single()
@@ -150,7 +154,7 @@ export async function POST(
       )
     }
 
-    if (character.battle_net_id) {
+    if (character.battle_net_id && character.realm) {
       return NextResponse.json(
         { error: 'This character is already linked to Battle.net' },
         { status: 409 }
@@ -195,6 +199,7 @@ export async function POST(
       .select('id')
       .eq('user_id', user.id)
       .eq('battle_net_id', profile.id)
+      .neq('id', characterId)
       .maybeSingle()
 
     if (existingByBnetId) {
@@ -211,7 +216,10 @@ export async function POST(
     let classId = character.class_id
     let specId: string | null = null
 
-    if (localClassName) {
+    // Relinking the same character keeps the class and spec the player saved.
+    const isSameCharacter = character.battle_net_id === profile.id
+
+    if (localClassName && !isSameCharacter) {
       const { data: wowClass } = await supabase
         .from('wow_classes')
         .select('id')
@@ -356,6 +364,9 @@ export async function POST(
     })
   } catch (error) {
     console.error('Error in POST /api/characters/[id]/link-battlenet:', error)
+    if (needsBattlenetReauth(error)) {
+      return NextResponse.json({ error: BATTLENET_SESSION_EXPIRED }, { status: 401 })
+    }
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }
