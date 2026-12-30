@@ -22,7 +22,6 @@ const { state, client } = vi.hoisted(() => {
 
   const countForTable = (table: string): number => {
     if (table === 'character_guild_memberships') return state.memberCount
-    if (table === 'loot_submissions') return state.approvedSubmissions
     if (table === 'raid_events') return state.raidEvents
     return 0
   }
@@ -30,7 +29,7 @@ const { state, client } = vi.hoisted(() => {
   // select() and eq() return the builder itself; single() resolves the
   // guild_settings row; the builder is also thenable, resolving a
   // { count, error } tuple keyed by which table it was created from, since
-  // the member/submission/raid queries end their chain on eq(), not single().
+  // the member/raid queries end their chain on eq(), not single().
   const makeBuilder = (table: string) => {
     const builder = {
       select: () => builder,
@@ -125,9 +124,11 @@ describe('SetupGuide', () => {
     state.failingTable = null
     state.push.mockClear()
     client.from.mockClear()
-    vi.stubGlobal('fetch', vi.fn(() =>
-      Promise.resolve({ ok: true, json: () => Promise.resolve({ invite_codes: state.inviteCodes }) } as Response)
-    ))
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve((
+      url === '/api/loot-submissions/approved-count?guild_id=guild-1'
+        ? { ok: state.failingTable !== 'loot_submissions', json: () => Promise.resolve({ count: state.approvedSubmissions }) }
+        : { ok: true, json: () => Promise.resolve({ invite_codes: state.inviteCodes }) }
+    ) as Response)))
   })
 
   // Unmount while fetch is still stubbed: this afterEach runs before
@@ -154,9 +155,9 @@ describe('SetupGuide', () => {
     expect((progress.children[0] as HTMLElement).style.width).toBe('40%')
   })
 
-  it('shows nothing, not "ready for loot", when the progress check fails', async () => {
+  it.each(['raid_events', 'loot_submissions'])('shows nothing, not "ready for loot", when the progress check fails on %s', async (table) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    state.failingTable = 'raid_events'
+    state.failingTable = table
     const { container } = renderLiveForever()
     await waitFor(() => expect(error).toHaveBeenCalled())
     expect(container).toBeEmptyDOMElement()

@@ -355,7 +355,7 @@ export const NEED_READERS: readonly NeedReader[] = [
     file: 'app/api/master-sheet/visibility/route.ts',
     dispositions: ['ok'],
     plan: '03-17',
-    note: 'rankings by id; earned-phase filter by tier',
+    note: 'rankings by id',
     test: 'app/api/master-sheet/visibility/__tests__/route.test.ts',
   },
   {
@@ -510,6 +510,13 @@ export const NEED_READERS: readonly NeedReader[] = [
     plan: '03-18',
     note: 'wowhead lookups never return a need; need ids resolve like item ids',
     test: 'lib/loot/__tests__/guild-scoped-lookup.test.ts',
+  },
+  {
+    file: 'lib/loot/master-sheet-access.ts',
+    dispositions: ['ok'],
+    plan: '03-17',
+    note: 'earned-phase filter by the row\'s tier, for the visibility and BLP routes',
+    test: 'app/api/master-sheet/visibility/__tests__/route.test.ts',
   },
   {
     file: 'lib/loot/master-sheet-summary.ts',
