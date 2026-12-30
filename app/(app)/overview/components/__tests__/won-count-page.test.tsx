@@ -62,14 +62,18 @@ const tables: Record<string, Row | Row[]> = {
   loot_items: [item('a', 100), item('b', 200)],
 }
 let awardsFail = false
+/** The filters of each read of a list table, to see whose rows it asked for. */
+const listReads: unknown[][][] = []
 
 vi.mock('@/utils/supabase/client', () => {
   function from(table: string) {
+    const filters: unknown[][] = []
+    if (['loot_submissions', 'loot_submission_items', 'blp_tracking'].includes(table)) listReads.push(filters)
     let rows: unknown = tables[table] ?? []
     const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
     const chain: Record<string, unknown> = {}
     for (const method of ['select', 'neq', 'gte', 'lte', 'is', 'not', 'or', 'order', 'range', 'limit', 'single', 'maybeSingle']) chain[method] = () => chain
-    chain.eq = (column: string, value: unknown) => { filter(row => !(column in row) || row[column] === value); return chain }
+    chain.eq = (column: string, value: unknown) => { filters.push([column, value]); filter(row => !(column in row) || row[column] === value); return chain }
     chain.in = (column: string, values: unknown[]) => { filter(row => !(column in row) || values.includes(row[column])); return chain }
     chain.then = (resolve: (value: unknown) => unknown) => {
       const failed = table === 'loot_history' && awardsFail
@@ -145,5 +149,58 @@ describe('Next in line while rankings are hidden until the deadline (GH #626)', 
     render(<DashboardContent />)
     await waitFor(() => expect(screen.getAllByText(/Item a/).length).toBeGreaterThan(0), { timeout: 5000 })
     expect(screen.queryByText('Rankings are hidden until the deadline')).not.toBeInTheDocument()
+  }, 10_000)
+})
+
+describe('Where the raider stands on Next in line', () => {
+  const raider = (id: string, name: string) => ({ id, name, class: { name: 'Mage', color_hex: '#3FC7EB' } })
+  const answerRankings = (answer: { ok: boolean; body?: unknown }) => vi.stubGlobal('fetch', vi.fn(async (url: string) => (
+    url === '/api/master-sheet/visibility'
+      ? { ok: answer.ok, status: answer.ok ? 200 : 500, json: async () => answer.body }
+      : { ok: true, json: async () => ({ data: [] }) }
+  )))
+  const showItems = async () => {
+    listReads.length = 0
+    tables.loot_history = []
+    render(<DashboardContent />)
+    await waitFor(() => expect(screen.getAllByText(/Item b/).length).toBeGreaterThan(0), { timeout: 5000 })
+  }
+
+  it('shows their position and who ties with them, as the server answers it', async () => {
+    answerRankings({ ok: true, body: {
+      rankings: [
+        { submission_id: 'list-1', loot_item_id: 'a', rank: 50, slot: 1 }, { submission_id: 'list-1', loot_item_id: 'b', rank: 49, slot: 1 },
+        { submission_id: 'list-2', loot_item_id: 'a', rank: 50, slot: 1 }, { submission_id: 'list-2', loot_item_id: 'b', rank: 50, slot: 1 },
+      ],
+      submissions: [{ id: 'list-1', status: 'approved', character_id: 'char-a' }, { id: 'list-2', status: 'approved', character_id: 'char-z' }],
+      characters: [raider('char-a', 'Aldra'), raider('char-z', 'Zorin')],
+      memberships: [],
+    } })
+    await showItems()
+    expect(screen.getByText("you're #1 by list rank")).toBeInTheDocument()
+    expect(screen.getByText("you're #2 by list rank")).toBeInTheDocument()
+    // Zorin has Item a at the same rank, and Item b higher.
+    expect(screen.getAllByText('Zorin')).toHaveLength(1)
+    const call = vi.mocked(fetch).mock.calls.find(([url]) => url === '/api/master-sheet/visibility')!
+    expect(JSON.parse(call[1]!.body as string)).toEqual({ guild_id: 'guild-1', item_ids: ['a', 'b'] })
+  }, 10_000)
+
+  it.each([
+    ['hidden', { ok: true, body: { rankings: [], submissions: [], characters: [], memberships: [] } }],
+    ['not readable', { ok: false }],
+  ])('claims no position while the rankings are %s', async (_case, answer) => {
+    answerRankings(answer)
+    await showItems()
+    expect(screen.queryByText(/by list rank/)).not.toBeInTheDocument()
+    expect(screen.queryByText('No competition')).not.toBeInTheDocument()
+  }, 10_000)
+
+  it("reads only the raider's own lists from the database", async () => {
+    answerRankings({ ok: false })
+    await showItems()
+    expect(listReads.length).toBeGreaterThan(0)
+    for (const filters of listReads) {
+      expect(filters).toContainEqual([expect.stringMatching(/^(submission\.)?character_id$/), 'char-a'])
+    }
   }, 10_000)
 })
