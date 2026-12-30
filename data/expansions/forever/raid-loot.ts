@@ -11,6 +11,9 @@
  * when something changed. To add a drop by hand, edit
  * reference/raid-loot-drops.json and run `npm run loot:forever`.
  *
+ * Eight boss drops the feed does not have were added by hand from Method on
+ * 2026-12-30, after raiders reported them missing.
+ *
  * Profession recipes drop off trash in Hyjal Summit and Barrow Deeps alike. 17
  * that the feed lists in only one of the two were added to the other's trash by
  * hand, from the "Dropped by" lists on Wowhead (checked 2026-12-21). The
