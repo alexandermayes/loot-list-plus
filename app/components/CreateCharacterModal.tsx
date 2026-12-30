@@ -23,6 +23,7 @@ import { Download04Icon, Link01Icon } from '@hugeicons/core-free-icons'
 import { BattlenetCharacterPickerModal } from '@/app/components/BattlenetCharacterPickerModal'
 import Image from 'next/image'
 import { trackClientEvent } from '@/utils/analytics/client'
+import { validateCharacterName } from '@/domain/guild/character-name'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import { Card } from '@/components/ui/card'
 import { isClassAvailableForExpansion } from '@/domain/expansion/classes'
@@ -181,8 +182,9 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
     e.preventDefault()
     setError('')
 
-    if (!name.trim()) {
-      setError('Character name is required')
+    const nameCheck = validateCharacterName(name)
+    if (!nameCheck.valid) {
+      setError(nameCheck.error)
       return
     }
 
@@ -211,7 +213,7 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
               .flatMap((m: { characters?: { name?: string | null }[] }) => m.characters?.map((c: { name?: string | null }) => c.name?.toLowerCase()) || [])
               .filter(Boolean)
 
-            if (existingNames.includes(name.trim().toLowerCase())) {
+            if (existingNames.includes(nameCheck.formatted.toLowerCase())) {
               setError('A character with this name already exists in the guild')
               setLoading(false)
               return
@@ -229,7 +231,7 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          name: name.trim(),
+          name: nameCheck.formatted,
           realm: null,
           class_id: classId,
           spec_id: specId || null,
