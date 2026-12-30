@@ -8,8 +8,9 @@ import { asRole, createChainedDb, expectRejected, inRolledBackTransaction, listM
 
 // The raider is told only officers see their note, so no browser session may
 // read or write loot_submission_notes: not another raider, not its author, not
-// even an officer, who goes through the API route. Each refusal runs beside
-// a read of loot_submissions by the same session, which must work.
+// even an officer, who goes through the API route. Each refusal runs beside a
+// read of loot_submissions by the same session, which must work for the two who
+// can read the list itself.
 
 const FILE = path.resolve(__dirname, '../../../supabase/migrations/20261222120000_loot_submission_notes.sql')
 
@@ -67,13 +68,13 @@ afterAll(async () => {
 })
 
 describe('loot_submission_notes', () => {
-  it.each(Object.keys(PEOPLE) as Array<keyof typeof PEOPLE>)('keeps the %s session out, though it can read the list itself', async (name) => {
+  it.each(Object.keys(PEOPLE) as Array<keyof typeof PEOPLE>)('keeps the %s session out, whether or not it can read the list itself', async (name) => {
     const signIn = () => asRole(db, 'authenticated', PEOPLE[name].user)
     const lists = await inRolledBackTransaction(db, async () => {
       await signIn()
       return query(db, `SELECT id FROM loot_submissions WHERE id = $1`, [LIST_ID])
     })
-    expect(lists).toHaveLength(1)
+    expect(lists).toHaveLength(name === 'raider' ? 0 : 1)
     for (const sql of [
       `SELECT note FROM loot_submission_notes`,
       `UPDATE loot_submission_notes SET note = 'changed'`,
