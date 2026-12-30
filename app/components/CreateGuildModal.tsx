@@ -33,15 +33,14 @@ import { GAME_VERSION_LABELS, resolveSignupExpansion, DEFAULT_SIGNUP_GAME } from
 import type { GameVersion } from '@/domain/expansion/game'
 import { LOOT_STYLE_PRESETS, isLootStyleId, type LootStyleId } from '@/domain/guild/loot-style-presets'
 import { createGuildModalPath } from '@/lib/guild-modal-url'
+import {
+  DISCORD_BOT_INVITE_URL,
+  DISCORD_EXPIRED_CODE,
+  forgetDiscordServers,
+  loadDiscordServers as fetchDiscordServers,
+  type DiscordServer,
+} from '@/lib/discord-server-list'
 import { browserTimeZone } from '@/utils/time-zone'
-
-interface DiscordGuild {
-  id: string
-  name: string
-  icon: string | null
-  owner: boolean
-  permissions: string
-}
 
 interface CreateGuildModalProps {
   isOpen: boolean
@@ -54,9 +53,6 @@ interface CreateGuildModalProps {
 }
 
 type Step = 'discord' | 'details' | 'settings'
-
-/** The error code both Discord-backed routes answer with once the Discord sign-in has run out. */
-const DISCORD_EXPIRED_CODE = 'discord_token_expired'
 
 // Client component: never import the expansion seeder service here (it pulls
 // every raid data file into the browser bundle). Ids must match the seeder's
@@ -94,7 +90,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
   const [discordVerified, setDiscordVerified] = useState(false)
 
   // Discord state
-  const [discordGuilds, setDiscordGuilds] = useState<DiscordGuild[]>([])
+  const [discordGuilds, setDiscordGuilds] = useState<DiscordServer[]>([])
   const [selectedDiscordServer, setSelectedDiscordServer] = useState('')
   const [showManualEntry, setShowManualEntry] = useState(false)
   const [manualServerId, setManualServerId] = useState('')
@@ -211,48 +207,12 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
   const loadDiscordServers = async (userId: string) => {
     setDiscordError('')
     setDiscordExpired(false)
-    try {
-      const cacheKey = `discord_servers_${userId}`
-      const cached = localStorage.getItem(cacheKey)
-      let cachedData: DiscordGuild[] | null = null
-
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached)
-          cachedData = parsed.data
-          const cacheTimestamp = parsed.timestamp
-          const fifteenMinutes = 15 * 60 * 1000
-
-          if (cachedData && cachedData.length > 0 && Date.now() - cacheTimestamp < fifteenMinutes) {
-            setDiscordGuilds(cachedData)
-            return
-          }
-        } catch (err) {
-          localStorage.removeItem(cacheKey)
-        }
-      }
-
-      const response = await fetch('/api/discord-servers')
-      const data = await response.json()
-
-      if (response.ok) {
-        const guilds = data.guilds || []
-        setDiscordGuilds(guilds)
-        localStorage.setItem(cacheKey, JSON.stringify({
-          data: guilds,
-          timestamp: Date.now()
-        }))
-      } else if (response.status === 429 && cachedData) {
-        setDiscordGuilds(cachedData)
-      } else {
-        // Clear cache on error
-        localStorage.removeItem(cacheKey)
-        setDiscordExpired(data.code === DISCORD_EXPIRED_CODE)
-        setDiscordError(data.error || 'Couldn\'t load Discord servers. Check your connection and try again.')
-      }
-    } catch (err) {
-      console.error('Error fetching Discord servers:', err)
-      setDiscordError('Couldn\'t connect to Discord. Check your connection and try again.')
+    const result = await fetchDiscordServers(userId)
+    if (result.ok) {
+      setDiscordGuilds(result.servers)
+    } else {
+      setDiscordExpired(result.expired)
+      setDiscordError(result.error)
     }
   }
 
@@ -427,7 +387,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
       if (!response.ok) {
         if (data.code === DISCORD_EXPIRED_CODE) {
           setDiscordExpired(true)
-          if (user) localStorage.removeItem(`discord_servers_${user.id}`)
+          if (user) forgetDiscordServers(user.id)
         }
         setError(data.error || 'Couldn\'t create guild. Try again.')
         setCreating(false)
@@ -735,7 +695,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                               <div className="flex gap-2">
                                 <Button
                                   variant="outline"
-                                  onClick={() => window.open('https://discord.com/oauth2/authorize?client_id=1458757176171560980', '_blank')}
+                                  onClick={() => window.open(DISCORD_BOT_INVITE_URL, '_blank')}
                                   className="flex-1 bg-discord hover:bg-discord/80 text-discord-foreground"
                                 >
                                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">

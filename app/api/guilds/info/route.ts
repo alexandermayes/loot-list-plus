@@ -5,6 +5,7 @@ import { isGuildCreator, verifyGuildMasterPermissions } from '@/utils/server-rol
 import { parseForeverRuleset } from '@/data/wow-realms'
 import { getGuildGame } from '@/domain/expansion/game'
 import { checkUserManagesDiscordServer, discordServerAccessError } from '@/lib/discord-server-access'
+import { revalidateUserBundle } from '@/lib/cache/user-bundle'
 
 type ServiceClient = ReturnType<typeof createServiceRoleClient>
 
@@ -101,6 +102,19 @@ export async function PUT(request: NextRequest) {
           const { status, body: errorBody } = discordServerAccessError(access.reason)
           return NextResponse.json(errorBody, { status })
         }
+
+        // The saved raid summary channel is in the old server. Left in place,
+        // the bot would keep posting this guild's loot and raids there. It is
+        // cleared before the link moves, so a failure here changes nothing.
+        const { error: channelError } = await serviceSupabase
+          .from('guild_settings')
+          .update({ raid_summary_channel_id: null, updated_at: new Date().toISOString() })
+          .eq('guild_id', guild_id)
+
+        if (channelError) {
+          console.error('Error clearing the raid summary channel:', channelError)
+          return NextResponse.json({ error: 'Failed to update guild information' }, { status: 500 })
+        }
       }
     }
 
@@ -115,6 +129,9 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to update guild information' }, { status: 500 })
     }
 
+    // The settings page reloads after a save, so the reload must not be served
+    // the guild as it was.
+    revalidateUserBundle(user.id)
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('Error in PUT /api/guilds/info:', error)

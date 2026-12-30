@@ -10,6 +10,7 @@ import RoleManager from './RoleManager'
 import ExpansionManager from './ExpansionManager'
 import { BillingSection } from './BillingSection'
 import { SetYourFiveSendRow } from './SetYourFiveSendRow'
+import { DiscordServerField, type DiscordFieldError } from './DiscordServerField'
 import RealmSelector from '@/app/components/RealmSelector'
 import ForeverRulesetSelector from '@/app/components/ForeverRulesetSelector'
 import { getRegionForRealm } from '@/data/wow-realms'
@@ -37,6 +38,8 @@ import { RotateClockwiseIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { parseWclGuildUrl } from '@/lib/warcraftlogs'
+import { discordGuildIconUrl } from '@/lib/discord-icon-url'
+import { DISCORD_EXPIRED_CODE, forgetDiscordServers, type DiscordServer } from '@/lib/discord-server-list'
 import { Card } from '@/components/ui/card'
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton'
 
@@ -51,7 +54,9 @@ export default function GuildSettingsContent() {
   const [realmRegion, setRealmRegion] = useState('All')
   const [realm, setRealm] = useState('')
   const [faction, setFaction] = useState<'Alliance' | 'Horde'>('Alliance')
-  const [discordServerId, setDiscordServerId] = useState('')
+  // Picked in the Discord server field and not saved yet
+  const [pickedServer, setPickedServer] = useState<DiscordServer | null>(null)
+  const [discordLinkError, setDiscordLinkError] = useState<DiscordFieldError | null>(null)
   const [guildIconUrl, setGuildIconUrl] = useState<string | null>(null)
 
   // Discord integration state
@@ -71,8 +76,7 @@ export default function GuildSettingsContent() {
   const [initialValues, setInitialValues] = useState({
     guildName: '',
     realm: '',
-    faction: 'Alliance' as 'Alliance' | 'Horde',
-    discordServerId: ''
+    faction: 'Alliance' as 'Alliance' | 'Horde'
   })
 
   // Check if form has unsaved changes
@@ -80,7 +84,7 @@ export default function GuildSettingsContent() {
     guildName !== initialValues.guildName ||
     realm !== initialValues.realm ||
     faction !== initialValues.faction ||
-    discordServerId !== initialValues.discordServerId
+    pickedServer !== null
   const [deleting, setDeleting] = useState(false)
   const [isGuildCreator, setIsGuildCreator] = useState(false)
   const [showRolesModal, setShowRolesModal] = useState(false)
@@ -169,15 +173,13 @@ export default function GuildSettingsContent() {
         const derivedRegion = activeGuild.realm ? getRegionForRealm(activeGuild.realm) : null
         setRealmRegion(derivedRegion || 'All')
         setFaction(activeGuild.faction as 'Alliance' | 'Horde')
-        setDiscordServerId(activeGuild.discord_server_id || '')
         setGuildIconUrl(activeGuild.icon_url || null)
 
         // Store initial values for change detection
         setInitialValues({
           guildName: activeGuild.name,
           realm: activeGuild.realm || '',
-          faction: activeGuild.faction as 'Alliance' | 'Horde',
-          discordServerId: activeGuild.discord_server_id || ''
+          faction: activeGuild.faction as 'Alliance' | 'Horde'
         })
 
         // Check if user is the guild creator
@@ -195,6 +197,12 @@ export default function GuildSettingsContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guildLoading, activeGuild])
 
+  // A server picked for one guild is not a pick for the next one.
+  useEffect(() => {
+    setPickedServer(null)
+    setDiscordLinkError(null)
+  }, [activeGuild?.id])
+
   const handleSaveBasicInfo = async () => {
     if (!activeGuild) return
 
@@ -211,17 +219,21 @@ export default function GuildSettingsContent() {
     }
 
     setSaving(true)
+    setDiscordLinkError(null)
 
     try {
-      const serverId = discordServerId.trim()
-      const serverIdChanged = serverId !== '' && serverId !== activeGuild.discord_server_id
+      const serverId = activeGuild.discord_server_id?.trim()
       // Undefined until Discord answers, and then left out of the save, so a
       // failed read never writes back a URL that may already be dead.
       let freshIconUrl: string | null | undefined
 
-      // Read on every save: a server that changes its icon kills the saved URL.
-      if (serverId) {
-        if (!guildIconUrl || serverIdChanged) {
+      if (pickedServer) {
+        // The picker already knows the new server's icon, also when the bot is
+        // not in that server yet.
+        freshIconUrl = discordGuildIconUrl(pickedServer.id, pickedServer.icon)
+      } else if (serverId) {
+        // Read on every save: a server that changes its icon kills the saved URL.
+        if (!guildIconUrl) {
           showNotification('info', 'Saving and fetching Discord icon…')
         }
 
@@ -247,19 +259,35 @@ export default function GuildSettingsContent() {
           name: guildName.trim(),
           realm: realm.trim(),
           faction,
-          discord_server_id: serverId || null,
+          // Left out unless it changes, so a save never touches the link by accident.
+          discord_server_id: pickedServer?.id,
           icon_url: freshIconUrl
         })
       })
 
       if (!response.ok) {
         const data = await response.json()
-        throw new Error(data.error || 'Couldn\'t update guild information. Try again.')
+        const message = data.error || 'Couldn\'t update guild information. Try again.'
+        // The server or Discord refused the link. The reason stays beside the
+        // picker, where the owner can act on it, instead of in a passing message.
+        if (pickedServer && [403, 429, 502].includes(response.status)) {
+          // The kept server list is out of date, unless Discord was only busy.
+          if (user && response.status !== 429) forgetDiscordServers(user.id)
+          setDiscordLinkError({
+            message: `${message} Nothing was saved.`,
+            expired: data.code === DISCORD_EXPIRED_CODE,
+          })
+          setSaving(false)
+          return
+        }
+        throw new Error(message)
       }
 
       const iconUpdated = Boolean(freshIconUrl) && freshIconUrl !== guildIconUrl
       if (freshIconUrl !== undefined) setGuildIconUrl(freshIconUrl)
-      showNotification('success', 'Guild settings saved.' + (iconUpdated ? ' Discord icon updated.' : ''))
+      showNotification('success', 'Guild settings saved.' + (
+        pickedServer ? ' Discord server linked.' : iconUpdated ? ' Discord icon updated.' : ''
+      ))
 
       // Reload page to show updated guild info in sidebar
       setTimeout(() => {
@@ -660,6 +688,22 @@ export default function GuildSettingsContent() {
                 )}
               </div>
 
+              {activeGuild && user && (
+                <DiscordServerField
+                  key={activeGuild.id}
+                  linkedServerId={activeGuild.discord_server_id?.trim() || null}
+                  picked={pickedServer}
+                  onPick={(server) => {
+                    setPickedServer(server)
+                    setDiscordLinkError(null)
+                  }}
+                  canEdit={isGuildCreator}
+                  saving={saving}
+                  userId={user.id}
+                  saveError={discordLinkError}
+                />
+              )}
+
               {isGuildCreator && (
                 <Button
                   onClick={handleSaveBasicInfo}
@@ -715,7 +759,9 @@ export default function GuildSettingsContent() {
             <div className="p-6 space-y-4">
               {!activeGuild?.discord_server_id ? (
                 <p className="text-muted-foreground text-13">
-                  Link a Discord server in guild information above to enable Discord features.
+                  {isGuildCreator
+                    ? 'Link a Discord server in guild information above to enable Discord features.'
+                    : 'No Discord server is linked. Ask the guild owner to link one in guild information above.'}
                 </p>
               ) : discordChannelsError && discordChannels.length === 0 ? (
                 <div className="space-y-3">
