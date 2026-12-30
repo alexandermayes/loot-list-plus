@@ -35,6 +35,8 @@ const state = vi.hoisted(() => ({
   query: '',
   /** The earliest raid day each read of the raids asked for. */
   raidsFrom: [] as unknown[],
+  /** Whether a read of the raids also gives back the ones before that day. */
+  keepOlderRaids: false,
   listeners: new Set<() => void>(),
 }))
 
@@ -173,7 +175,7 @@ vi.mock('@/utils/supabase/client', () => {
     }
     if (table === 'raid_events') chain.gte = (column: string, value: string) => {
       state.raidsFrom.push(value)
-      filter(row => !(column in row) || String(row[column]) >= value)
+      if (!state.keepOlderRaids) filter(row => !(column in row) || String(row[column]) >= value)
       return chain
     }
     // A read of only so many raids gets the newest ones.
@@ -228,6 +230,7 @@ beforeEach(() => {
   tables.expansions = expansion
   state.query = ''
   state.raidsFrom = []
+  state.keepOlderRaids = false
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => api[url.split('?')[0]] ?? { data: {}, priorities: [] } })))
 })
@@ -352,7 +355,11 @@ describe('the weeks Attendance says it counts', () => {
   const raids = [24, 42].map(days => ({
     id: `event-${days}`, raid_date: toDateString(new Date(Date.now() - days * 86_400_000)), is_skipped: false, is_bonus: true, raid_team_id: null,
   }))
-  beforeEach(() => { tables.raid_events = raids })
+  beforeEach(() => {
+    tables.raid_events = raids
+    // The page reads fewer weeks than this. With the older raids there too, the table shows where the weeks start.
+    state.keepOlderRaids = true
+  })
 
   /** Every number of weeks on the page: the credit, the tracked raids (desktop, then phone) and the table. */
   const weeksShown = () => [...document.body.textContent!.matchAll(/previous (\d+) weeks|Last (\d+) reset weeks|(\d+)wk window/g)]
