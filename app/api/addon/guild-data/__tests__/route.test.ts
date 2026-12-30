@@ -18,7 +18,7 @@ vi.mock('@/utils/analytics/server', () => ({ trackEvent: vi.fn(), trackApiError:
 
 type Filter = [string, unknown]
 type Order = { col: string; ascending: boolean }
-type Call = { table: string; cols: string; filters: Filter[]; orders: Order[]; range?: [number, number] }
+type Call = { table: string; cols: string; filters: Filter[]; orders: Order[]; range?: [number, number]; limit?: number }
 
 /** PostgREST's max_rows (supabase/config.toml): a read returns at most this many rows however it is asked. */
 const MAX_ROWS = 1000
@@ -262,7 +262,7 @@ function makeClient(fixture: Fixture, options?: { fail?: string[] }) {
         lte: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         gte: (col: string, val: unknown) => { call.filters.push([`gte:${col}`, val]); return builder },
         lt: (col: string, val: unknown) => { call.filters.push([`lt:${col}`, val]); return builder },
-        limit: () => builder,
+        limit: (count: number) => { call.limit = count; return builder },
         range: (from: number, to: number) => {
           call.range = [from, to]
           if (failing(table)) return Promise.resolve(failure())
@@ -895,6 +895,30 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
       expect(body.attendance[`r${r}`].totalRaids).toBe(28)
     }
     expect(rangesOf(calls, 'attendance_records')).toEqual([[0, 999], [1000, 1999]])
+  })
+
+  describe('the raids it reads', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2025-12-31T20:00:00Z') })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it.each([
+      ['every one in the attendance weeks when the guild scores teams together', true, null, ['gte:raid_date', '2025-12-02'], undefined],
+      ['none from before the expansion started', true, '2025-12-10', ['gte:raid_date', '2025-12-10'], undefined],
+      ['the newest 28 in any other guild', false, null, undefined, 28],
+    ])('are %s', async (_name, combined_team_attendance, raid_start_date, from, limit) => {
+      const fixture = baseFixture()
+      fixture.expansions = fixture.expansions.map(row => ({ ...row, raid_start_date }))
+      fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, week_reset_day: 2, combined_team_attendance }]
+      const { calls } = use(fixture)
+      expect((await GET(request())).status).toBe(200)
+      const read = calls.find(call => call.table === 'raid_events')!
+      expect(read.filters.find(([column]) => column === 'gte:raid_date')).toEqual(from)
+      expect(read.limit).toBe(limit)
+    })
   })
 
   it('counts any team\'s raids for a raider on no team, one a night', async () => {

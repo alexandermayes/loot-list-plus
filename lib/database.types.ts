@@ -946,6 +946,7 @@ export type Database = {
           bottom_attendance_bonus: number
           bottom_attendance_threshold: number
           class_bonus_priority_single_item: boolean | null
+          combined_team_attendance: boolean
           created_at: string | null
           decimal_places: number | null
           donation_bonus_type: string | null
@@ -1018,6 +1019,7 @@ export type Database = {
           bottom_attendance_bonus?: number
           bottom_attendance_threshold?: number
           class_bonus_priority_single_item?: boolean | null
+          combined_team_attendance?: boolean
           created_at?: string | null
           decimal_places?: number | null
           donation_bonus_type?: string | null
@@ -1090,6 +1092,7 @@ export type Database = {
           bottom_attendance_bonus?: number
           bottom_attendance_threshold?: number
           class_bonus_priority_single_item?: boolean | null
+          combined_team_attendance?: boolean
           created_at?: string | null
           decimal_places?: number | null
           donation_bonus_type?: string | null

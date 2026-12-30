@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label'
 import StyledSelect from '@/app/components/StyledSelect'
 import { specMapping, allRoles, getSpecsForRole } from '@/domain/loot/spec-role-mapping'
 import { isClassAvailableForExpansion } from '@/domain/expansion/classes'
+import { hasFeature } from '@/domain/guild/feature-flags'
 import { Search01Icon } from '@hugeicons/core-free-icons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
@@ -226,6 +227,10 @@ export default function LootSettingsContent({
     // Raid Reset Week
     week_reset_day: 2, // Tuesday (NA WoW reset)
 
+    // Raid teams. Unset until the row is read, so a save never sends a column
+    // the database does not have yet.
+    combined_team_attendance: undefined as boolean | undefined,
+
     // New Member Policy
     new_member_mode: 'raw' as 'raw' | 'fair' | 'minimum_gate',
 
@@ -344,6 +349,7 @@ export default function LootSettingsContent({
           minimum_raid_days: settings.minimum_raid_days,
           weekly_attendance_minimum: settings.weekly_attendance_minimum,
           week_reset_day: settings.week_reset_day,
+          combined_team_attendance: settings.combined_team_attendance,
           new_member_mode: settings.new_member_mode || 'raw',
           late_early_penalty_enabled: settings.late_early_penalty_enabled,
           late_early_penalty_value: settings.late_early_penalty_value,
@@ -1820,6 +1826,7 @@ export default function LootSettingsContent({
           advancedExpanded={advancedExpanded}
           setAdvancedExpanded={setAdvancedExpanded}
           guildRoles={guildRoles}
+          hasRaidTeams={hasFeature(activeGuild, 'raid_teams')}
           lootStyleLoad={lootStyleLoad}
           onRetryLootStyleLoad={() => {
             if (activeGuild) void loadSettings(activeGuild.id)

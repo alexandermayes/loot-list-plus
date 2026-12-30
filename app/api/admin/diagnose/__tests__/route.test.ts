@@ -142,7 +142,10 @@ describe('GET /api/admin/diagnose', () => {
     expect(attendance.computed_score).toMatchObject({ raidsAttended, raidsInWindow })
   })
 
-  it('scores a raider on two teams on their better one, and shows the raid days of both', async () => {
+  it.each([
+    ['their better one', false, { teamId: 'blue', raidsAttended: 8, raidsInWindow: 8 }],
+    ['both when the guild scores teams together', true, { raidsAttended: 8, raidsInWindow: 20 }],
+  ])('scores a raider on two teams on %s, and shows the raid days of both', async (_name, combined_team_attendance, expected) => {
     const raids = NIGHTS.flatMap(([tuesday]) => [0, 1, 2, 3, 4].map(night => {
       const raid_date = `2026-12-${String(Number(tuesday.slice(-2)) + night).padStart(2, '0')}`
       return { id: raid_date, guild_id: 'guild-1', raid_date, is_skipped: false, raid_team_id: night < 3 ? 'red' : 'blue', is_bonus: false, night }
@@ -150,7 +153,7 @@ describe('GET /api/admin/diagnose', () => {
     state.tables = {
       characters: [{ id: 'char-1', name: 'Aldra', user_id: 'user-1', class: { name: 'Mage' } }],
       character_guild_memberships: [{ character_id: 'char-1', guild_id: 'guild-1', role: 'Member', is_active: true, joined_at: null }],
-      guild_settings: [{ guild_id: 'guild-1', rolling_attendance_weeks: 4, max_attendance_bonus: 4, attendance_type: 'linear', weekly_attendance_minimum: null }],
+      guild_settings: [{ guild_id: 'guild-1', rolling_attendance_weeks: 4, max_attendance_bonus: 4, attendance_type: 'linear', weekly_attendance_minimum: null, combined_team_attendance }],
       guilds: [{ id: 'guild-1', active_expansion_id: 'exp-1' }],
       expansions: [{ id: 'exp-1', raid_days_per_week: 3, first_raid_day: 2, second_raid_day: 3, third_raid_day: 4 }],
       raid_team_members: [['red', null], ['blue', blueDays]].map(([id, raid_days_override], sort_order) => ({
@@ -165,7 +168,7 @@ describe('GET /api/admin/diagnose', () => {
     const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
     const { attendance } = await res.json()
     expect(attendance.raid_days).toEqual(['Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
-    expect(attendance.computed_score).toMatchObject({ teamId: 'blue', raidsAttended: 8, raidsInWindow: 8 })
+    expect(attendance.computed_score).toMatchObject(expected)
   })
 
   it('counts the raids a team held before it changed its nights, not the empty ones', async () => {

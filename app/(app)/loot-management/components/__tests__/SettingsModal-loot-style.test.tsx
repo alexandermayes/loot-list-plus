@@ -65,6 +65,7 @@ function renderModal(
       advancedExpanded={false}
       setAdvancedExpanded={vi.fn()}
       guildRoles={[{ name: 'Officer', position: 50 }]}
+      hasRaidTeams={false}
       lootStyleLoad={extra.lootStyleLoad ?? 'ready'}
       onRetryLootStyleLoad={extra.onRetryLootStyleLoad ?? vi.fn()}
     />,
@@ -165,6 +166,7 @@ describe('SettingsModal Fine-tune disclosure', () => {
         advancedExpanded={false}
         setAdvancedExpanded={vi.fn()}
         guildRoles={[{ name: 'Officer', position: 50 }]}
+        hasRaidTeams={false}
         lootStyleLoad="ready"
         onRetryLootStyleLoad={vi.fn()}
       />,

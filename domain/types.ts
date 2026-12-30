@@ -43,6 +43,13 @@ export interface ScoringConfig {
   minimum_raid_days: number
   /** Raids in a reset week that make it a full week of credit. Null or absent means every raid counts. */
   weekly_attendance_minimum?: number | null
+  /**
+   * Score each raider once, on the raids of every team they are on
+   * (computeCombinedAttendance). Off or absent: each team on its own, and their
+   * best team where there is room for one number. computeAttendance does not
+   * read it: whoever scores a raider on teams picks the function.
+   */
+  combined_team_attendance?: boolean
   late_early_penalty_enabled: boolean
   late_early_penalty_value: number
   // Trial system

@@ -198,6 +198,24 @@ describe('LootSettingsContent loot style autosave', () => {
     expect(settings?.loot_style).toBe('officers_decide')
   })
 
+  it.each([
+    ['sends the stored team attendance setting back', { combined_team_attendance: true }, true],
+    // The column is added just before the code that uses it goes live.
+    ['leaves it out when the database has no such column', {}, undefined],
+  ])('%s with a later edit', async (_name, stored, sent) => {
+    installFetch({ stored: { ...STORED_SETTINGS, ...stored } })
+    const user = userEvent.setup()
+    render(<LootSettingsContent />)
+    await openSettingsModal(user)
+    await user.selectOptions(await screen.findByDisplayValue('Two decimals (e.g., 42.50)'), '1')
+
+    await waitFor(() => expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(1))
+    const settings = requests.find((r) => r.method === 'PUT')!.body!.settings
+    expect(settings.decimal_places).toBe(1)
+    expect('combined_team_attendance' in settings).toBe(sent !== undefined)
+    expect(settings.combined_team_attendance).toBe(sent)
+  })
+
   it('saves an edit made just before leaving the page', async () => {
     installFetch({ stored: { ...STORED_SETTINGS, ...LOOT_STYLE_PRESETS.officers_decide.knobs, loot_style: 'officers_decide' } })
     const user = userEvent.setup()

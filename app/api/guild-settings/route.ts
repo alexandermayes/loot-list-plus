@@ -58,6 +58,7 @@ const ALLOWED_SETTINGS_FIELDS = [
   'minimum_raid_days',
   'weekly_attendance_minimum',
   'week_reset_day',
+  'combined_team_attendance',
 
   // New Member Policy
   'new_member_mode',
@@ -223,6 +224,7 @@ export async function GET(request: Request) {
             minimum_raid_days: 2,
             weekly_attendance_minimum: null,
             week_reset_day: 2,
+            combined_team_attendance: false,
 
             // Late/Early Penalty
             late_early_penalty_enabled: true,
@@ -346,10 +348,12 @@ export async function PUT(request: Request) {
       sanitizedSettings.single_raider_modifiers = checked.value
     }
 
-    // A lock rule that is not a boolean would be stored as a string or number
-    // and silently read as on or off, so refuse it before writing.
-    if ('award_slot_lock_enabled' in sanitizedSettings && typeof sanitizedSettings.award_slot_lock_enabled !== 'boolean') {
-      return NextResponse.json({ error: 'award_slot_lock_enabled must be true or false' }, { status: 400 })
+    // A rule that is not a boolean would be stored as a string or number and
+    // silently read as on or off, so refuse it before writing.
+    for (const rule of ['award_slot_lock_enabled', 'combined_team_attendance'] as const) {
+      if (rule in sanitizedSettings && typeof sanitizedSettings[rule] !== 'boolean') {
+        return NextResponse.json({ error: `${rule} must be true or false` }, { status: 400 })
+      }
     }
 
     // A preset id is stored together with its knobs in this one update (D-18).
