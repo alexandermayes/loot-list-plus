@@ -33,6 +33,7 @@ type ClientEvent =
   | 'sign_in_clicked'
   | 'invite_code_created'
   | 'invite_code_copied'
+  | 'discord_join_link_copied'
   // Monetization
   | 'pro_upgrade_clicked'
   | 'pro_modal_viewed'
