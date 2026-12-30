@@ -54,6 +54,7 @@ function reply(status: number, body: unknown) {
 type Answer = { status: number; body: unknown } | 'reject'
 
 interface Harness {
+  members?: { characters: { name: string }[] }[]
   attach?: Answer
   teamAdd?: Answer
   raidTeams?: Array<{ id: string; name: string; color_hex: string }>
@@ -81,7 +82,7 @@ function routeFetch(h: Harness) {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     requests.push({ url, method, body })
 
-    if (url.startsWith('/api/guild-members')) return reply(200, { members: [] })
+    if (url.startsWith('/api/guild-members')) return reply(200, { members: h.members ?? [] })
     if (url.startsWith('/api/raid-teams?')) return reply(200, { teams: h.raidTeams ?? [] })
     if (url === '/api/characters' && method === 'POST') return reply(201, { character: CHARACTER })
     if (url === `/api/characters/${CHARACTER.id}/guilds` && method === 'POST') {
@@ -107,9 +108,9 @@ function renderModal(h: Harness = {}) {
 }
 
 /** Fills the form the way a user does and submits it. */
-async function submit(options: { raidTeam?: string } = {}) {
+async function submit(options: { raidTeam?: string; name?: string } = {}) {
   const user = userEvent.setup()
-  await user.type(screen.getByPlaceholderText('e.g. Zevinall'), 'Thrall')
+  await user.type(screen.getByPlaceholderText('e.g. Zevinall'), options.name ?? 'Thrall')
   const [classSelect] = await screen.findAllByRole('combobox')
   await screen.findByRole('option', { name: 'Warrior' })
   await user.selectOptions(classSelect, 'Warrior')
@@ -313,5 +314,35 @@ describe('CreateCharacterModal raid team', () => {
     expect(put.body).toEqual({ character_id: CHARACTER.id, guild_id: GUILD.id })
     expect(refreshCharacters).toHaveBeenCalledTimes(1)
     expect(trackClientEvent).toHaveBeenCalledWith('character_created')
+  })
+})
+
+describe('CreateCharacterModal character name', () => {
+  it('creates a WoW Forever character with a first and last name (regression for #638)', async () => {
+    renderModal()
+
+    await submit({ name: 'asha  brightvale' })
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+
+    const [create] = requestsTo('/api/characters', 'POST')
+    expect(create.body).toMatchObject({ name: 'Asha Brightvale' })
+  })
+
+  it('says which part of the name is too long and sends nothing', async () => {
+    renderModal()
+
+    await submit({ name: 'Asha Abcdefghijklm' })
+
+    expect(await screen.findByText('First and last name must each be 12 letters or less')).toBeInTheDocument()
+    expect(requestsTo('/api/characters', 'POST')).toEqual([])
+  })
+
+  it('finds a full name already in the guild even when typed with extra spaces', async () => {
+    renderModal({ members: [{ characters: [{ name: 'Asha Brightvale' }] }] })
+
+    await submit({ name: 'asha   brightvale' })
+
+    expect(await screen.findByText('A character with this name already exists in the guild')).toBeInTheDocument()
+    expect(requestsTo('/api/characters', 'POST')).toEqual([])
   })
 })

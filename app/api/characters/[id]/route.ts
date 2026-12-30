@@ -3,37 +3,7 @@ import { createClient, getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { revalidateUserBundle } from '@/lib/cache/user-bundle'
 import { trackApiError, trackEvent } from '@/utils/analytics/server'
-
-// WoW character name validation and formatting
-// Rules: 2-12 characters, letters only (accents allowed), first letter capitalized
-function validateCharacterName(name: string): { valid: boolean; error?: string; formatted?: string } {
-  if (!name) {
-    return { valid: false, error: 'Character name is required' }
-  }
-
-  const trimmed = name.trim()
-
-  if (trimmed.length < 2) {
-    return { valid: false, error: 'Character name must be at least 2 characters' }
-  }
-
-  if (trimmed.length > 12) {
-    return { valid: false, error: 'Character name must be 12 characters or less' }
-  }
-
-  // Only letters (including accented characters like é, ñ, etc.)
-  if (!/^[\p{L}]+$/u.test(trimmed)) {
-    return { valid: false, error: 'Character name can only contain letters' }
-  }
-
-  // Format: first letter uppercase, rest lowercase (like WoW)
-  // Guard against characters like ß where toUpperCase() expands to multiple chars (ß → SS)
-  const firstChar = trimmed.charAt(0)
-  const upperFirst = firstChar.toUpperCase()
-  const formatted = (upperFirst.length > 1 ? firstChar : upperFirst) + trimmed.slice(1).toLowerCase()
-
-  return { valid: true, formatted }
-}
+import { validateCharacterName } from '@/domain/guild/character-name'
 
 /**
  * GET /api/characters/[id]
