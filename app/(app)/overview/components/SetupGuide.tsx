@@ -108,7 +108,7 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
 
   const checkSetupProgress = useCallback(async () => {
     try {
-      const [membersResult, inviteRead, settingsResult, submissionsResult, raidsResult] = await Promise.all([
+      const [membersResult, inviteRead, settingsResult, approvedLists, raidsResult] = await Promise.all([
         supabase
           .from('character_guild_memberships')
           .select('id', { count: 'exact', head: true })
@@ -120,11 +120,11 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
           .select('first_raid_day, second_raid_day, raid_days_per_week')
           .eq('guild_id', guildId)
           .single(),
-        supabase
-          .from('loot_submissions')
-          .select('id', { count: 'exact', head: true })
-          .eq('guild_id', guildId)
-          .eq('status', 'approved'),
+        // Other raiders' lists, so only the server can count them.
+        fetch(`/api/loot-submissions/approved-count?guild_id=${guildId}`).then(async (r): Promise<{ count: number }> => {
+          if (!r.ok) throw new Error(`Failed to count approved lists: HTTP ${r.status}`)
+          return r.json()
+        }),
         supabase
           .from('raid_events')
           .select('id', { count: 'exact', head: true })
@@ -134,7 +134,7 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
 
       // PGRST116 is "no settings row yet", a real answer; anything else means
       // finished steps would show as undone.
-      const failed = [membersResult, settingsResult, submissionsResult, raidsResult]
+      const failed = [membersResult, settingsResult, raidsResult]
         .map(result => result.error)
         .find(error => error && error.code !== 'PGRST116')
       if (failed) throw failed
@@ -143,7 +143,7 @@ export function SetupGuide({ guildId, guildName, guildIconUrl, hasExpansion, rai
       const hasMembers = memberCount > 1
       const hasCharacter = !!activeCharacter
       const hasRaidSchedule = settingsResult.data?.first_raid_day != null
-      const hasSubmissions = (submissionsResult.count ?? 0) > 0
+      const hasSubmissions = approvedLists.count > 0
       const hasRaids = (raidsResult.count ?? 0) > 0
 
       const newSteps: SetupStep[] = [
