@@ -54,8 +54,10 @@ function reply(status: number, body: unknown) {
 type Answer = { status: number; body: unknown } | 'reject'
 
 interface Harness {
+  members?: { characters: { name: string }[] }[]
   attach?: Answer
   teamAdd?: Answer
+  setActive?: Answer
   raidTeams?: Array<{ id: string; name: string; color_hex: string }>
 }
 
@@ -67,13 +69,14 @@ interface Recorded {
 
 let requests: Recorded[] = []
 let permissions: string[] = []
+let userCharacters: Array<{ id: string; name: string }> = []
 let showNotification: Mock<(type: string, message: string, duration?: number) => void>
 let refreshCharacters: Mock<() => Promise<void>>
 let onClose: Mock<() => void>
 let reload: Mock<() => void>
 const originalLocation = window.location
 
-/** Routes fetch by URL and method; the guild attach and raid team answers are per test. */
+/** Routes fetch by URL and method; the guild attach, raid team and active character answers are per test. */
 function routeFetch(h: Harness) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -81,7 +84,7 @@ function routeFetch(h: Harness) {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     requests.push({ url, method, body })
 
-    if (url.startsWith('/api/guild-members')) return reply(200, { members: [] })
+    if (url.startsWith('/api/guild-members')) return reply(200, { members: h.members ?? [] })
     if (url.startsWith('/api/raid-teams?')) return reply(200, { teams: h.raidTeams ?? [] })
     if (url === '/api/characters' && method === 'POST') return reply(201, { character: CHARACTER })
     if (url === `/api/characters/${CHARACTER.id}/guilds` && method === 'POST') {
@@ -89,7 +92,11 @@ function routeFetch(h: Harness) {
       if (attach === 'reject') throw new TypeError('Failed to fetch')
       return reply(attach.status, attach.body)
     }
-    if (url === '/api/user/active-character' && method === 'PUT') return reply(200, {})
+    if (url === '/api/user/active-character' && method === 'PUT') {
+      const setActive = h.setActive ?? { status: 200, body: {} }
+      if (setActive === 'reject') throw new TypeError('Failed to fetch')
+      return reply(setActive.status, setActive.body)
+    }
     if (url.startsWith('/api/raid-teams/') && method === 'POST') {
       const teamAdd = h.teamAdd ?? { status: 200, body: { success: true, added: 1 } }
       if (teamAdd === 'reject') throw new TypeError('Failed to fetch')
@@ -107,9 +114,9 @@ function renderModal(h: Harness = {}) {
 }
 
 /** Fills the form the way a user does and submits it. */
-async function submit(options: { raidTeam?: string } = {}) {
+async function submit(options: { raidTeam?: string; name?: string } = {}) {
   const user = userEvent.setup()
-  await user.type(screen.getByPlaceholderText('e.g. Zevinall'), 'Thrall')
+  await user.type(screen.getByPlaceholderText('e.g. Zevinall'), options.name ?? 'Thrall')
   const [classSelect] = await screen.findAllByRole('combobox')
   await screen.findByRole('option', { name: 'Warrior' })
   await user.selectOptions(classSelect, 'Warrior')
@@ -127,18 +134,19 @@ async function submit(options: { raidTeam?: string } = {}) {
 beforeEach(() => {
   requests = []
   permissions = ['manage_roster']
+  userCharacters = []
   showNotification = vi.fn()
   refreshCharacters = vi.fn(async () => {})
   onClose = vi.fn()
   reload = vi.fn()
-  vi.mocked(useGuildContext).mockReturnValue({
+  vi.mocked(useGuildContext).mockImplementation(() => ({
     activeGuild: GUILD,
-    userCharacters: [],
+    userCharacters,
     refreshCharacters,
     switchCharacter: vi.fn(),
     currentExpansion: null,
     hasPermission: (permission: string) => permissions.includes(permission),
-  } as never)
+  }) as never)
   vi.mocked(useNotification).mockReturnValue({ showNotification } as never)
   vi.mocked(hasFeature).mockReturnValue(false)
   vi.mocked(trackClientEvent).mockReset()
@@ -313,5 +321,100 @@ describe('CreateCharacterModal raid team', () => {
     expect(put.body).toEqual({ character_id: CHARACTER.id, guild_id: GUILD.id })
     expect(refreshCharacters).toHaveBeenCalledTimes(1)
     expect(trackClientEvent).toHaveBeenCalledWith('character_created')
+  })
+})
+
+describe('CreateCharacterModal when the character is not set as active', () => {
+  const failures = [
+    ['is refused', { status: 404, body: { error: 'Character not found or unauthorized' } }],
+    ['fails on the server', { status: 500, body: { error: 'Failed to update active character' } }],
+    ['never reaches the server', 'reject'],
+  ] as const
+  const WARNING = ['warning', 'Character created, but not set as active. Switch to it in the character selector.', 10000]
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  it.each(failures)('says so and does not reload when the request %s', async (_case, setActive) => {
+    userCharacters = [{ id: 'char-0', name: 'Borin' }]
+    renderModal({ setActive })
+
+    await submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+
+    // A reload would wipe the warning before anyone could read it.
+    expect(reload).not.toHaveBeenCalled()
+    expect(showNotification.mock.calls).toEqual([WARNING])
+    expect(refreshCharacters).toHaveBeenCalledTimes(1)
+    expect(trackClientEvent).toHaveBeenCalledWith('character_created')
+  })
+
+  it.each(failures)('stays quiet for a first character, which is active anyway, when the request %s', async (_case, setActive) => {
+    renderModal({ setActive })
+
+    await submit()
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+
+    expect(showNotification).not.toHaveBeenCalled()
+  })
+
+  it.each(failures)('shows only the guild warning when the character is not in the guild either and the request %s', async (_case, setActive) => {
+    // The selector cannot switch to a character outside the guild.
+    userCharacters = [{ id: 'char-0', name: 'Borin' }]
+    renderModal({ attach: { status: 500, body: { error: 'Failed to add character to guild' } }, setActive })
+
+    await submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+
+    expect(showNotification).toHaveBeenCalledTimes(1)
+    expect(showNotification.mock.calls[0][1]).toContain('not added to Test Guild')
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('names both problems when the raid team add fails too', async () => {
+    vi.mocked(hasFeature).mockReturnValue(true)
+    userCharacters = [{ id: 'char-0', name: 'Borin' }]
+    renderModal({ raidTeams: [{ id: 'team-1', name: 'Team One', color_hex: '#fff' }], teamAdd: 'reject', setActive: 'reject' })
+
+    await submit({ raidTeam: 'Team One' })
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+
+    expect(showNotification.mock.calls).toEqual([
+      ['warning', 'Character created, but not added to Team One. Add them on the Raid Teams page.', 10000],
+      WARNING,
+    ])
+    expect(refreshCharacters).toHaveBeenCalledTimes(1)
+    expect(reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('CreateCharacterModal character name', () => {
+  it('creates a WoW Forever character with a first and last name (regression for #638)', async () => {
+    renderModal()
+
+    await submit({ name: 'asha  brightvale' })
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+
+    const [create] = requestsTo('/api/characters', 'POST')
+    expect(create.body).toMatchObject({ name: 'Asha Brightvale' })
+  })
+
+  it('says which part of the name is too long and sends nothing', async () => {
+    renderModal()
+
+    await submit({ name: 'Asha Abcdefghijklm' })
+
+    expect(await screen.findByText('First and last name must each be 12 letters or less')).toBeInTheDocument()
+    expect(requestsTo('/api/characters', 'POST')).toEqual([])
+  })
+
+  it('finds a full name already in the guild even when typed with extra spaces', async () => {
+    renderModal({ members: [{ characters: [{ name: 'Asha Brightvale' }] }] })
+
+    await submit({ name: 'asha   brightvale' })
+
+    expect(await screen.findByText('A character with this name already exists in the guild')).toBeInTheDocument()
+    expect(requestsTo('/api/characters', 'POST')).toEqual([])
   })
 })

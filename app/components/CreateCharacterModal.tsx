@@ -23,6 +23,7 @@ import { Download04Icon, Link01Icon } from '@hugeicons/core-free-icons'
 import { BattlenetCharacterPickerModal } from '@/app/components/BattlenetCharacterPickerModal'
 import Image from 'next/image'
 import { trackClientEvent } from '@/utils/analytics/client'
+import { validateCharacterName } from '@/domain/guild/character-name'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import { Card } from '@/components/ui/card'
 import { isClassAvailableForExpansion } from '@/domain/expansion/classes'
@@ -152,6 +153,22 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
     setSpecId('')
   }
 
+  /** Makes a character the active one through the API, which bypasses RLS issues. False when that failed. */
+  const saveActiveCharacter = async (selection: { character_id: string; guild_id?: string | null }) => {
+    try {
+      const response = await fetch('/api/user/active-character', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(selection),
+      })
+      if (response.ok) return true
+      console.error('Error setting active character:', await response.json().catch(() => null))
+    } catch (err) {
+      console.error('Error setting active character:', err)
+    }
+    return false
+  }
+
   // Ends a creation that left a warning to read. The usual reload would wipe it.
   const finishWithoutReload = async () => {
     trackClientEvent('character_created')
@@ -165,8 +182,9 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
     e.preventDefault()
     setError('')
 
-    if (!name.trim()) {
-      setError('Character name is required')
+    const nameCheck = validateCharacterName(name)
+    if (!nameCheck.valid) {
+      setError(nameCheck.error)
       return
     }
 
@@ -195,7 +213,7 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
               .flatMap((m: { characters?: { name?: string | null }[] }) => m.characters?.map((c: { name?: string | null }) => c.name?.toLowerCase()) || [])
               .filter(Boolean)
 
-            if (existingNames.includes(name.trim().toLowerCase())) {
+            if (existingNames.includes(nameCheck.formatted.toLowerCase())) {
               setError('A character with this name already exists in the guild')
               setLoading(false)
               return
@@ -213,7 +231,7 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          name: name.trim(),
+          name: nameCheck.formatted,
           realm: null,
           class_id: classId,
           spec_id: specId || null,
@@ -284,23 +302,9 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
         // The character exists but is not in the guild, so the raid team step
         // would be refused and a guild_id on the active-character PUT would be
         // rejected with 400. Omitting guild_id keeps the current active guild.
-        try {
-          const activeCharResponse = await fetch('/api/user/active-character', {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ character_id: data.character.id })
-          })
-          if (!activeCharResponse.ok) {
-            const activeCharError = await activeCharResponse.json()
-            console.error('Error setting active character:', activeCharError)
-          }
-        } catch (activeCharErr) {
-          console.error('Error setting active character:', activeCharErr)
-          showNotification('warning', 'Character created but couldn\'t set as active. Switch to it manually.')
-        }
-
+        // A failure here gets no warning of its own: the character selector
+        // cannot switch to a character outside the guild.
+        await saveActiveCharacter({ character_id: data.character.id })
         await finishWithoutReload()
         return
       }
@@ -329,31 +333,18 @@ export function CreateCharacterModal({ isOpen, onClose, onSuccess, suggestedName
         }
       }
 
-      // Set the new character as the active character using API (bypasses RLS issues)
+      let stillOnOldCharacter = false
       if (data.character) {
-        try {
-          const activeCharResponse = await fetch('/api/user/active-character', {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              character_id: data.character.id,
-              guild_id: targetGuildId || null
-            })
-          })
-
-          if (!activeCharResponse.ok) {
-            const activeCharError = await activeCharResponse.json()
-            console.error('Error setting active character:', activeCharError)
-          }
-        } catch (activeCharErr) {
-          console.error('Error setting active character:', activeCharErr)
-          showNotification('warning', 'Character created but couldn\'t set as active. Switch to it manually.')
+        const saved = await saveActiveCharacter({ character_id: data.character.id, guild_id: targetGuildId })
+        // A first character is active by default, so only someone with another
+        // character is left on the old one.
+        stillOnOldCharacter = !saved && userCharacters.length > 0
+        if (stillOnOldCharacter) {
+          showNotification('warning', 'Character created, but not set as active. Switch to it in the character selector.', 10000)
         }
       }
 
-      if (teamAddFailed) {
+      if (teamAddFailed || stillOnOldCharacter) {
         await finishWithoutReload()
         return
       }

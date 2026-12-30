@@ -2528,6 +2528,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_loot_list_reader_guild_ids: { Args: never; Returns: string[] }
       get_user_characters_in_guild: {
         Args: { p_guild_id: string; p_user_id: string }
         Returns: {
