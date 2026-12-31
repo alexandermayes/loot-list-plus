@@ -11,13 +11,12 @@ import {
   battlenetFetch,
   needsBattlenetReauth,
   getWowProfileNamespaces,
-  SLOT_MAPPING,
-  readEquippedItemLevel,
   type GameVersion,
 } from '@/lib/battlenet'
 import { resolveBaseItemLevels } from '@/lib/battlenet-item-levels'
+import { toEquippedItemRows, type BattlenetEquipmentResponse } from '@/lib/battlenet-equipment'
 import { invalidateCache, cacheKeys } from '@/utils/cache'
-import { trackEvent } from '@/utils/analytics/server'
+import { trackApiError, trackEvent } from '@/utils/analytics/server'
 import { evaluateGuildFunnel } from '@/utils/analytics/funnel'
 
 // Battle.net API returns localized strings as either a plain string
@@ -45,31 +44,6 @@ const BLIZZARD_CLASS_NAME_MAP: Record<string, string> = {
   Warlock: 'Warlock',
   Monk: 'Monk',
   Druid: 'Druid',
-}
-
-interface EquipmentResponse {
-  equipped_items?: Array<{
-    slot: {
-      type: string
-      name: LocalizedString
-    }
-    item: {
-      id: number
-      name: LocalizedString
-    }
-    enchantments?: Array<{
-      enchantment_id: number
-    }>
-    sockets?: Array<{
-      item?: {
-        id: number
-      }
-    }>
-    level?: {
-      value: number
-      display_string?: LocalizedString
-    }
-  }>
 }
 
 interface CharacterProfileResponse {
@@ -397,7 +371,7 @@ export async function POST(request: NextRequest) {
         )
 
         if (equipResponse.ok) {
-          const equipment: EquipmentResponse = await equipResponse.json()
+          const equipment: BattlenetEquipmentResponse = await equipResponse.json()
 
           if (equipment.equipped_items && equipment.equipped_items.length > 0) {
             // Classic profile equipment carries no level (261026-wpw), so the
@@ -410,24 +384,7 @@ export async function POST(request: NextRequest) {
               equipment.equipped_items.map((item) => item.item.id)
             )
 
-            const itemsToInsert = equipment.equipped_items
-              .filter((item) => {
-                // Only import slots we track
-                const mappedSlot = SLOT_MAPPING[item.slot.type]
-                return !!mappedSlot
-              })
-              .map((item) => ({
-                character_id: character.id,
-                slot: SLOT_MAPPING[item.slot.type],
-                wowhead_id: item.item.id,
-                item_name: resolveLocalized(item.item.name),
-                enchant_id: item.enchantments?.[0]?.enchantment_id || null,
-                gem_ids:
-                  item.sockets
-                    ?.map((s) => s.item?.id)
-                    .filter((id): id is number => !!id) || null,
-                item_level: readEquippedItemLevel(item) ?? baseLevels.get(item.item.id) ?? null,
-              }))
+            const itemsToInsert = toEquippedItemRows(character.id, equipment.equipped_items, baseLevels)
 
             if (itemsToInsert.length > 0) {
               const { error: gearError } = await supabase
@@ -444,6 +401,7 @@ export async function POST(request: NextRequest) {
         }
       } catch (gearErr) {
         console.error('Error fetching gear from Battle.net:', gearErr)
+        trackApiError(user.id, 'POST /api/battlenet/characters/import (gear)', gearErr instanceof Error ? gearErr : new Error(String(gearErr)))
         // Non-critical, character was still created
       }
     }

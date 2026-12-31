@@ -7,45 +7,11 @@ import {
   battlenetAppFetch,
   getWowProfileNamespaces,
   realmNameToSlug,
-  SLOT_MAPPING,
-  readEquippedItemLevel,
   type GameVersion,
 } from '@/lib/battlenet'
 import { resolveBaseItemLevels } from '@/lib/battlenet-item-levels'
-
-// Battle.net API returns localized strings as either a plain string
-// or an object with locale keys (e.g. { en_US: "Warrior", es_MX: "Guerrero" })
-type LocalizedString = string | Record<string, string>
-
-function resolveLocalized(value: LocalizedString): string {
-  if (typeof value === 'string') return value
-  return value.en_US || value.en_GB || Object.values(value)[0] || ''
-}
-
-interface EquipmentResponse {
-  equipped_items?: Array<{
-    slot: {
-      type: string
-      name: LocalizedString
-    }
-    item: {
-      id: number
-      name: LocalizedString
-    }
-    enchantments?: Array<{
-      enchantment_id: number
-    }>
-    sockets?: Array<{
-      item?: {
-        id: number
-      }
-    }>
-    level?: {
-      value: number
-      display_string?: LocalizedString
-    }
-  }>
-}
+import { trackApiError } from '@/utils/analytics/server'
+import { toEquippedItemRows, type BattlenetEquipmentResponse } from '@/lib/battlenet-equipment'
 
 /**
  * POST /api/battlenet/characters/sync-gear
@@ -167,18 +133,20 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const equipment: EquipmentResponse = await equipResponse.json()
+    const equipment: BattlenetEquipmentResponse = await equipResponse.json()
 
     // Classic profile equipment carries no level (261026-wpw), so the Game
     // Data base level fills it, and the profile level wins if Blizzard adds
-    // one. Resolved before the delete so the window with no gear rows stays
-    // as short as before.
+    // one. Rows are ready before the delete, so an unexpected response can't
+    // cost the character its saved gear.
+    const equippedItems = equipment.equipped_items ?? []
     const baseLevels = await resolveBaseItemLevels(
       supabase,
       account.region,
       appToken,
-      (equipment.equipped_items ?? []).map((item) => item.item.id)
+      equippedItems.map((item) => item.item.id)
     )
+    const itemsToInsert = toEquippedItemRows(characterId, equippedItems, baseLevels)
 
     // Delete existing gear
     await supabase
@@ -186,50 +154,27 @@ export async function POST(request: NextRequest) {
       .delete()
       .eq('character_id', characterId)
 
-    let gearCount = 0
+    if (itemsToInsert.length > 0) {
+      const { error: gearError } = await supabase
+        .from('character_equipped_items')
+        .insert(itemsToInsert)
 
-    if (equipment.equipped_items && equipment.equipped_items.length > 0) {
-      const itemsToInsert = equipment.equipped_items
-        .filter((item) => {
-          const mappedSlot = SLOT_MAPPING[item.slot.type]
-          return !!mappedSlot
-        })
-        .map((item) => ({
-          character_id: characterId,
-          slot: SLOT_MAPPING[item.slot.type],
-          wowhead_id: item.item.id,
-          item_name: resolveLocalized(item.item.name),
-          enchant_id: item.enchantments?.[0]?.enchantment_id || null,
-          gem_ids:
-            item.sockets
-              ?.map((s) => s.item?.id)
-              .filter((id): id is number => !!id) || null,
-          item_level: readEquippedItemLevel(item) ?? baseLevels.get(item.item.id) ?? null,
-        }))
-
-      if (itemsToInsert.length > 0) {
-        const { error: gearError } = await supabase
-          .from('character_equipped_items')
-          .insert(itemsToInsert)
-
-        if (gearError) {
-          console.error('Error inserting gear:', gearError)
-          return NextResponse.json(
-            { error: 'Fetched gear but couldn\'t save it. Try again.' },
-            { status: 500 }
-          )
-        }
-
-        gearCount = itemsToInsert.length
+      if (gearError) {
+        console.error('Error inserting gear:', gearError)
+        return NextResponse.json(
+          { error: 'Fetched gear but couldn\'t save it. Try again.' },
+          { status: 500 }
+        )
       }
     }
 
     return NextResponse.json({
-      gear_synced: gearCount,
+      gear_synced: itemsToInsert.length,
       character_id: characterId,
     })
   } catch (error) {
     console.error('Error in POST /api/battlenet/characters/sync-gear:', error)
+    trackApiError('unknown', 'POST /api/battlenet/characters/sync-gear', error instanceof Error ? error : new Error(String(error)))
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

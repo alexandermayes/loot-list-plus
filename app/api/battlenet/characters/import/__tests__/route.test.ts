@@ -313,8 +313,8 @@ describe('POST /api/battlenet/characters/import applies the guild rule before cr
   it('stores the Game Data base level for items the profile gives no level, and null when neither resolves', async () => {
     const equipment = {
       equipped_items: [
-        { slot: { type: 'HEAD', name: 'Head' }, item: { id: 101, name: 'Helm' } },
-        { slot: { type: 'CHEST', name: 'Chest' }, item: { id: 102, name: 'Chestpiece' } },
+        { slot: { type: 'HEAD', name: 'Head' }, item: { id: 101 }, name: 'Helm' },
+        { slot: { type: 'CHEST', name: 'Chest' }, item: { id: 102 }, name: 'Chestpiece' },
       ],
     }
     vi.mocked(battlenetFetch).mockImplementation(async (_account, path) =>
@@ -328,8 +328,8 @@ describe('POST /api/battlenet/characters/import applies the guild rule before cr
     const insert = service.writes().find(c => c.table === 'character_equipped_items')
     expect(insert?.op).toBe('insert')
     expect(insert?.payload).toEqual([
-      expect.objectContaining({ character_id: CHARACTER, slot: 'Head', wowhead_id: 101, item_level: 489 }),
-      expect.objectContaining({ character_id: CHARACTER, slot: 'Chest', wowhead_id: 102, item_level: null }),
+      expect.objectContaining({ character_id: CHARACTER, slot: 'Head', wowhead_id: 101, item_name: 'Helm', item_level: 489 }),
+      expect.objectContaining({ character_id: CHARACTER, slot: 'Chest', wowhead_id: 102, item_name: 'Chestpiece', item_level: null }),
     ])
     expect(resolveBaseItemLevels).toHaveBeenCalledTimes(1)
     expect(resolveBaseItemLevels).toHaveBeenCalledWith(service.client, 'us', 'test-token', [101, 102])
@@ -338,7 +338,7 @@ describe('POST /api/battlenet/characters/import applies the guild rule before cr
   it('stores the profile level over the base level when the response carries one', async () => {
     const equipment = {
       equipped_items: [
-        { slot: { type: 'HEAD', name: 'Head' }, item: { id: 101, name: 'Helm' }, level: { value: 496, display_string: 'Item Level 496' } },
+        { slot: { type: 'HEAD', name: 'Head' }, item: { id: 101 }, name: 'Helm', level: { value: 496, display_string: 'Item Level 496' } },
       ],
     }
     vi.mocked(battlenetFetch).mockImplementation(async (_account, path) =>

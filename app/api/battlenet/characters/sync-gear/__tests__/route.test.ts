@@ -7,6 +7,7 @@ import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { battlenetAppFetch, battlenetFetch, getBattlenetAccount, getBattlenetAppToken } from '@/lib/battlenet'
 import { resolveBaseItemLevels } from '@/lib/battlenet-item-levels'
+import { trackApiError } from '@/utils/analytics/server'
 
 vi.mock('@/utils/supabase/server', () => ({ createClient: vi.fn(), getAuthenticatedUser: vi.fn() }))
 vi.mock('@/utils/supabase/service-role', () => ({ createServiceRoleClient: vi.fn() }))
@@ -20,10 +21,11 @@ vi.mock('@/lib/battlenet', async (importOriginal) => ({
 vi.mock('@/lib/battlenet-item-levels', () => ({ resolveBaseItemLevels: vi.fn() }))
 vi.mock('@/utils/analytics/server', () => ({ trackEvent: vi.fn(), trackApiError: vi.fn() }))
 
+// Battle.net's shape: the name sits beside `item`, which holds only an id and a link.
 const EQUIPMENT = {
   equipped_items: [
-    { slot: { type: 'HEAD', name: 'Head' }, item: { id: 101, name: 'Test Helm' }, name: 'Test Helm' },
-    { slot: { type: 'CHEST', name: 'Chest' }, item: { id: 102, name: 'Test Chest' }, name: 'Test Chest' },
+    { slot: { type: 'HEAD', name: 'Head' }, item: { key: { href: '' }, id: 101 }, name: 'Test Helm' },
+    { slot: { type: 'CHEST', name: 'Chest' }, item: { key: { href: '' }, id: 102 }, name: { en_US: 'Test Chest', es_MX: 'Pechera' } },
   ],
 }
 
@@ -99,8 +101,8 @@ describe('POST /api/battlenet/characters/sync-gear', () => {
     expect(vi.mocked(resolveBaseItemLevels).mock.calls[0].slice(1)).toEqual(['us', 'app-token', [101, 102]])
     expect(writes.filter(w => w.table === 'character_equipped_items').map(w => w.op)).toEqual(['delete', 'insert'])
     expect(writes.find(w => w.op === 'insert')?.payload).toEqual([
-      expect.objectContaining({ wowhead_id: 101, item_level: 372 }),
-      expect.objectContaining({ wowhead_id: 102, item_level: 378 }),
+      expect.objectContaining({ wowhead_id: 101, item_name: 'Test Helm', item_level: 372 }),
+      expect.objectContaining({ wowhead_id: 102, item_name: 'Test Chest', item_level: 378 }),
     ])
   })
 
@@ -138,6 +140,13 @@ describe('POST /api/battlenet/characters/sync-gear', () => {
   it('keeps the saved gear when Battle.net does not know the character', async () => {
     vi.mocked(battlenetAppFetch).mockImplementation(async () => json({}, 404))
     expect((await sync()).status).toBe(502)
+    expect(writes).toEqual([])
+  })
+
+  it('keeps the saved gear when Battle.net sends something unexpected', async () => {
+    vi.mocked(battlenetAppFetch).mockImplementation(async () => json({ equipped_items: [{ name: 'No slot or item' }] }))
+    expect((await sync()).status).toBe(500)
+    expect(trackApiError).toHaveBeenCalled()
     expect(writes).toEqual([])
   })
 
