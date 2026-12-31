@@ -19,7 +19,7 @@ vi.mock('@/utils/cache', () => ({
 vi.mock('@/lib/cache/user-bundle', () => ({ revalidateUserBundle: vi.fn() }))
 vi.mock('@/utils/analytics/server', () => ({ trackApiError: vi.fn(), trackEvent: vi.fn() }))
 
-type Write = { kind: 'insert' | 'update'; payload: { name?: string } }
+type Write = { kind: 'insert' | 'update'; payload: { name?: string; realm?: string } }
 
 function makeClient() {
   const writes: Write[] = []
@@ -59,6 +59,25 @@ const rename = (name: string) => PUT(
   new Request('http://localhost/api/characters/char-1', { method: 'PUT', body: JSON.stringify({ name }) }),
   { params: Promise.resolve({ id: 'char-1' }) },
 )
+
+const edit = (body: Record<string, unknown>) => PUT(
+  new Request('http://localhost/api/characters/char-1', { method: 'PUT', body: JSON.stringify(body) }),
+  { params: Promise.resolve({ id: 'char-1' }) },
+)
+
+describe('realm on edit', () => {
+  // An open tab from before the fix still sends realm: null on every save.
+  it.each([null, ''])('never erases the saved realm when sent %j', async (realm) => {
+    expect((await edit({ name: 'Asha', realm })).status).toBe(200)
+    expect(writes).toHaveLength(1)
+    expect(writes[0].payload).not.toHaveProperty('realm')
+  })
+
+  it('saves a realm that is given', async () => {
+    expect((await edit({ realm: 'Pagle' })).status).toBe(200)
+    expect(writes[0].payload.realm).toBe('Pagle')
+  })
+})
 
 describe('character names on create and edit', () => {
   it('creates a character with a first and last name', async () => {

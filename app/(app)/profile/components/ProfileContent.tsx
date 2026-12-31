@@ -130,7 +130,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
     // Handle Battle.net OAuth callback status
     const battlenetStatus = searchParams.get('battlenet')
     if (battlenetStatus === 'connected') {
-      showNotification('success', 'Battle.net linked. Your characters are syncing.')
+      showNotification('success', 'Battle.net linked. You can import characters and sync gear now.')
       // Clean up URL params
       router.replace('/profile', { scroll: false })
     } else if (battlenetStatus === 'denied') {

@@ -2020,3 +2020,21 @@ Shown only while a guild has the new setting on, except for the setting itself a
   - Before: For a raider on several teams, that is their score with their best team.
   - After: For a raider on several teams, that is their score with their best team, unless your guild scores all their teams together.
   - After, new section: Scoring all of a raider's teams together
+
+## Follow-up: Battle.net gear sync that kept failing (finding 86)
+
+- `app/components/EditCharacterModal.tsx` and `app/(app)/characters/[id]/edit/_client.tsx` (Battle.net card, linked character with no realm saved)
+  - Before: Battle.net gear sync / Replace equipped gear with the latest data from Battle.net / button: Sync gear (it always failed)
+  - After: Relink to Battle.net / This character has no realm saved. Relink it to sync gear. / button: Relink (edit page: Relink character)
+- `app/api/battlenet/characters/sync-gear/route.ts` (error, no realm saved)
+  - Before: Character is missing realm data needed for Battle.net sync
+  - After: This character has no realm saved. Relink it to Battle.net, then sync again.
+- `app/api/battlenet/characters/sync-gear/route.ts` (error, Battle.net can't be reached)
+  - Before: Internal server error
+  - After: Couldn't connect to Battle.net. Your saved gear hasn't changed. Try again in a few minutes.
+- Importing or linking a character after the Battle.net sign-in has expired (`import/route.ts`, `link-battlenet/route.ts`)
+  - Before: Internal server error
+  - After: Battle.net session expired. Reconnect your account in profile settings. (the words the character list already used)
+- `app/(app)/profile/components/ProfileContent.tsx` (notification after connecting Battle.net)
+  - Before: Battle.net linked. Your characters are syncing. (nothing syncs at that point)
+  - After: Battle.net linked. You can import characters and sync gear now.

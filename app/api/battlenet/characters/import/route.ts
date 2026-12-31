@@ -6,8 +6,10 @@ import { getDefaultRoleName } from '@/domain/guild/default-role'
 import { resolveGuildJoinAccess, consumeGuildJoinGrant, type GuildJoinAccess } from '@/domain/guild/join-grants'
 import { resolveJoinMembershipFields } from '@/domain/guild/join-membership'
 import {
+  BATTLENET_SESSION_EXPIRED,
   getBattlenetAccount,
   battlenetFetch,
+  needsBattlenetReauth,
   getWowProfileNamespaces,
   SLOT_MAPPING,
   readEquippedItemLevel,
@@ -471,6 +473,9 @@ export async function POST(request: NextRequest) {
     )
   } catch (error) {
     console.error('Error in POST /api/battlenet/characters/import:', error)
+    if (needsBattlenetReauth(error)) {
+      return NextResponse.json({ error: BATTLENET_SESSION_EXPIRED }, { status: 401 })
+    }
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

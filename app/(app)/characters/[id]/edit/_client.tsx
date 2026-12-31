@@ -181,14 +181,13 @@ export default function EditCharacterPage() {
         headers: {
           'Content-Type': 'application/json'
         },
+        // Only what this page edits. Realm, level and region come from
+        // Battle.net, and gear sync needs the realm.
         body: JSON.stringify({
           name: name.trim(),
-          realm: null,
           class_id: classId,
           spec_id: specId || null,
-          level: null,
-          is_main: isMain,
-          region: 'us'
+          is_main: isMain
         })
       })
 
@@ -329,7 +328,12 @@ export default function EditCharacterPage() {
     ? characterGuildMemberships.find(m => m.guild_id === removeGuildId)
     : null
 
+  // Saving an edit used to erase the realm, and gear sync needs one.
+  const needsRelink = !!character?.battle_net_id && !character.realm
+
   const existingBattleNetIds = userCharacters
+    // A character being relinked must be able to pick itself again.
+    .filter((c) => !(needsRelink && c.id === characterId))
     .map((c: { battle_net_id?: number | null }) => c.battle_net_id)
     .filter((id): id is number => id != null)
 
@@ -547,7 +551,7 @@ export default function EditCharacterPage() {
         </form>
 
         {/* Gear Sync / Link Section */}
-        {character.battle_net_id ? (
+        {character.battle_net_id && !needsRelink ? (
           <Card className="p-6 mb-6">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -575,9 +579,11 @@ export default function EditCharacterPage() {
                   <Image src="/icons/battlenet.svg" alt="Battle.net" width={20} height={20} className="w-5 h-5" style={{ filter: 'brightness(0) saturate(100%) invert(30%) sepia(93%) saturate(1352%) hue-rotate(196deg) brightness(97%) contrast(101%)' }} />
                 </div>
                 <div>
-                  <Heading level={5}>Link to Battle.net</Heading>
+                  <Heading level={5}>{needsRelink ? 'Relink to Battle.net' : 'Link to Battle.net'}</Heading>
                   <p className="text-13 text-muted-foreground mt-1">
-                    Connect this character to your Battle.net account to enable gear sync
+                    {needsRelink
+                      ? 'This character has no realm saved. Relink it to sync gear.'
+                      : 'Connect this character to your Battle.net account to enable gear sync'}
                   </p>
                 </div>
               </div>
@@ -587,7 +593,7 @@ export default function EditCharacterPage() {
                 className="shrink-0"
               >
                 <HugeiconsIcon icon={Link01Icon} size={16} />
-                Link character
+                {needsRelink ? 'Relink character' : 'Link character'}
               </Button>
             </div>
           </Card>
@@ -653,6 +659,7 @@ export default function EditCharacterPage() {
         mode="link"
         linkCharacterId={character.id}
         linkCharacterName={character.name}
+        linkGameVersion={character.game_version}
         onLinkComplete={() => {
           refreshCharacters()
           router.refresh()

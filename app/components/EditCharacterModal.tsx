@@ -83,6 +83,12 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
   const [removeGuildId, setRemoveGuildId] = useState<string | null>(null)
   const [removingGuildId, setRemovingGuildId] = useState<string | null>(null)
 
+  // The parent can hold the character as it was when this window opened, so
+  // read the Battle.net link from the refreshed list: linking updates it.
+  const linkedCharacter = userCharacters.find((c) => c.id === character?.id) ?? character
+  // Saving an edit used to erase the realm, and gear sync needs one.
+  const needsRelink = !!linkedCharacter?.battle_net_id && !linkedCharacter.realm
+
   useEffect(() => {
     if (isOpen && character) {
       loadClasses()
@@ -183,7 +189,7 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
   // Same request as the character edit page. That page is not linked from
   // anywhere, so this modal is the only place most players can reach the sync.
   const handleSyncGear = async () => {
-    if (!character?.battle_net_id) return
+    if (!linkedCharacter?.battle_net_id) return
 
     setSyncingGear(true)
 
@@ -192,8 +198,8 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          characterId: character.id,
-          version: character.game_version || 'cata-classic',
+          characterId: linkedCharacter.id,
+          version: linkedCharacter.game_version || 'cata-classic',
         }),
       })
 
@@ -242,14 +248,13 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
         headers: {
           'Content-Type': 'application/json'
         },
+        // Only what this window edits. Realm, level and region come from
+        // Battle.net, and gear sync needs the realm.
         body: JSON.stringify({
           name: name.trim(),
-          realm: null,
           class_id: classId,
           spec_id: specId || null,
-          level: null,
-          is_main: isMain,
-          region: 'us'
+          is_main: isMain
         })
       })
 
@@ -331,6 +336,8 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
     ? characterGuildMemberships.find(m => m.guild_id === removeGuildId)
     : null
   const existingBattleNetIds = userCharacters
+    // A character being relinked must be able to pick itself again.
+    .filter((c) => !(needsRelink && c.id === character.id))
     .map((c: { battle_net_id?: number | null }) => c.battle_net_id)
     .filter((id): id is number => id != null)
 
@@ -485,7 +492,7 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
           )}
 
           {/* Battle.net gear sync */}
-          {!!character.battle_net_id && (
+          {!!linkedCharacter?.battle_net_id && !needsRelink && (
             <Card className="flex items-center justify-between gap-3 p-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 bg-brand-battlenet/10 border border-brand-battlenet/30 rounded-lg flex items-center justify-center shrink-0">
@@ -512,15 +519,19 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
           )}
 
           {/* Link to Battle.net */}
-          {!character.battle_net_id && hasBattlenet && (
+          {(!linkedCharacter?.battle_net_id || needsRelink) && hasBattlenet && (
             <Card className="flex items-center justify-between gap-3 p-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 bg-brand-battlenet/10 border border-brand-battlenet/30 rounded-lg flex items-center justify-center shrink-0">
                   <Image src="/icons/battlenet.svg" alt="Battle.net" width={20} height={20} className="w-5 h-5" style={{ filter: 'brightness(0) saturate(100%) invert(30%) sepia(93%) saturate(1352%) hue-rotate(196deg) brightness(97%) contrast(101%)' }} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-13 font-medium text-foreground">Link to Battle.net</p>
-                  <p className="text-12 text-muted-foreground">Enable gear sync by linking to your account</p>
+                  <p className="text-13 font-medium text-foreground">{needsRelink ? 'Relink to Battle.net' : 'Link to Battle.net'}</p>
+                  <p className="text-12 text-muted-foreground">
+                    {needsRelink
+                      ? 'This character has no realm saved. Relink it to sync gear.'
+                      : 'Enable gear sync by linking to your account'}
+                  </p>
                 </div>
               </div>
               <Button
@@ -530,7 +541,7 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
                 onClick={() => setShowLinkPicker(true)}
               >
                 <HugeiconsIcon icon={Link01Icon} size={14} />
-                Link
+                {needsRelink ? 'Relink' : 'Link'}
               </Button>
             </Card>
           )}
@@ -619,12 +630,14 @@ export function EditCharacterModal({ isOpen, onClose, character, onSuccess }: Ed
     </Modal>
 
     <BattlenetCharacterPickerModal
+      key={character.id}
       open={showLinkPicker}
       onClose={() => setShowLinkPicker(false)}
       existingBattleNetIds={existingBattleNetIds}
       mode="link"
       linkCharacterId={character.id}
       linkCharacterName={character.name}
+      linkGameVersion={linkedCharacter?.game_version}
       onLinkComplete={() => {
         refreshCharacters()
         onSuccess?.()
