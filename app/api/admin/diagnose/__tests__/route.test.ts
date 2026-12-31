@@ -20,13 +20,15 @@ vi.mock('@/utils/supabase/service-role', () => ({
         ? Object.fromEntries(columns.filter(column => column in row).map(column => [column, row[column]]))
         : row ?? null
       const query: Record<string, unknown> = {}
-      for (const method of ['gte', 'lte', 'ilike', 'is', 'order', 'limit', 'range']) query[method] = () => query
+      for (const method of ['ilike', 'is', 'order', 'limit', 'range']) query[method] = () => query
       query.select = (list: string) => {
         if (!list.includes('(')) columns = list.split(',').map(column => column.trim())
         return query
       }
       query.eq = (column: string, value: unknown) => { rows = rows.filter(row => row[column] === value); return query }
       query.in = (column: string, values: unknown[]) => { rows = rows.filter(row => values.includes(row[column])); return query }
+      query.gte = (column: string, value: string) => { rows = rows.filter(row => String(row[column]) >= value); return query }
+      query.lte = (column: string, value: string) => { rows = rows.filter(row => String(row[column]) <= value); return query }
       query.single = query.maybeSingle = async () => ({ data: shape(rows[0]), error: null })
       query.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows.map(shape), error: null }).then(resolve)
       return query
@@ -197,6 +199,79 @@ describe('GET /api/admin/diagnose', () => {
     const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
     const { attendance } = await res.json()
     expect(attendance.computed_score).toMatchObject({ raidsAttended: 7, raidsInWindow: 8 })
+  })
+
+  // The guild raids Wednesday, Thursday, Saturday and Sunday, and its raid week starts on Saturday. With a
+  // Tuesday reset, Saturday 26 December counts 24 November to 21 December. The raids go back a week further.
+  describe('when the first raid day is not the reset day', () => {
+    const raids = Array.from({ length: 41 }, (_, i) => new Date(2026, 10, 16 + i)).filter(date => [0, 3, 4, 6].includes(date.getDay())).map(date => {
+      const raid_date = `2026-${date.getMonth() + 1}-${String(date.getDate()).padStart(2, '0')}`
+      const raid_team_id = [3, 4].includes(date.getDay()) ? 'red' : 'blue'
+      return { id: raid_date, guild_id: 'guild-1', raid_date, is_skipped: false, raid_team_id, is_bonus: false }
+    })
+    const RED = { id: 'red', raid_days_override: { raid_days_per_week: 2, first_raid_day: 3, second_raid_day: 4 }, sort_order: 0 }
+    const BLUE = { id: 'blue', raid_days_override: { raid_days_per_week: 2, first_raid_day: 6, second_raid_day: 0 }, sort_order: 1 }
+
+    const diagnose = async (made: string[], teams: { id: string; raid_days_override: object; sort_order: number; rolling_weeks_override?: number }[] = [], settings: Row = {}) => {
+      vi.setSystemTime(new Date('2026-12-26T20:00:00Z'))
+      state.tables = {
+        characters: [{ id: 'char-1', name: 'Aldra', user_id: 'user-1', class: { name: 'Mage' } }],
+        character_guild_memberships: [{ character_id: 'char-1', guild_id: 'guild-1', role: 'Member', is_active: true, joined_at: null }],
+        guild_settings: [{
+          guild_id: 'guild-1', rolling_attendance_weeks: 4, week_reset_day: 2, max_attendance_bonus: 20, attendance_type: 'linear', use_signups: false,
+          weekly_attendance_minimum: null, ...settings,
+        }],
+        guilds: [{ id: 'guild-1', active_expansion_id: 'exp-1' }],
+        expansions: [{ id: 'exp-1', raid_days_per_week: 4, first_raid_day: 6, second_raid_day: 0, third_raid_day: 3, fourth_raid_day: 4 }],
+        raid_teams: [RED, BLUE].map(team => ({ guild_id: 'guild-1', raid_days_override: team.raid_days_override })),
+        raid_team_members: teams.map(team => ({ character_id: 'char-1', guild_id: 'guild-1', raid_team_id: team.id, raid_teams: team })),
+        raid_events: raids,
+        attendance_records: made.map(date => ({
+          character_id: 'char-1', raid_event_id: date, attended: true, signed_up: false, no_call_no_show: false, status: 'attended',
+        })),
+      }
+      const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
+      return (await res.json()).attendance
+    }
+    const datesOf = (attendance: { by_date: { date: string }[] }) => attendance.by_date.map(({ date }) => date)
+
+    it('counts every raid since the reset 4 weeks ago, and prints that day', async () => {
+      const wednesdays = ['2026-11-18', '2026-11-25', '2026-12-02', '2026-12-09', '2026-12-16', '2026-12-23']
+      const attendance = await diagnose(wednesdays)
+      expect(attendance).toMatchObject({
+        window: '2026-11-24 to 2026-12-26', weeks: 4, total_events: 19, records_found: 5,
+        computed_score: { score: 5, raidsAttended: 4, raidsInWindow: 16 },
+      })
+      expect(datesOf(attendance)).toEqual(wednesdays.slice(1))
+    })
+
+    it.each([
+      ['fewer weeks than the guild', 2, '2026-12-08', 5, 4],
+      ['more weeks than the guild', 5, '2026-11-17', 4, 10],
+    ])("counts a team's own %s", async (_name, rolling_weeks_override, from, score, raidsInWindow) => {
+      const made = rolling_weeks_override === 2 ? ['2026-12-16'] : ['2026-11-18', '2026-12-16']
+      const attendance = await diagnose(made, [{ ...RED, rolling_weeks_override }])
+      expect(attendance).toMatchObject({ window: `${from} to 2026-12-26`, weeks: rolling_weeks_override, computed_score: { score, raidsInWindow } })
+    })
+
+    it('counts each of several teams over its own weeks, and prints those of the best one', async () => {
+      // Every Red raid of its 2 weeks, and one of Blue's 8 in the guild's 4.
+      const made = ['2026-11-28', '2026-12-09', '2026-12-10', '2026-12-16', '2026-12-17']
+      const attendance = await diagnose(made, [{ ...RED, rolling_weeks_override: 2 }, BLUE])
+      expect(attendance).toMatchObject({
+        window: '2026-12-08 to 2026-12-26', weeks: 2, records_found: 4,
+        computed_score: { teamId: 'red', score: 20, raidsAttended: 4, raidsInWindow: 4 },
+      })
+      expect(datesOf(attendance)).toEqual(made.slice(1))
+    })
+
+    it("counts the guild's weeks when it scores a raider's teams together", async () => {
+      const attendance = await diagnose(['2026-11-25', '2026-11-28', '2026-12-16', '2026-12-19'],
+        [{ ...RED, rolling_weeks_override: 2 }, { ...BLUE, rolling_weeks_override: 2 }], { combined_team_attendance: true })
+      expect(attendance).toMatchObject({
+        window: '2026-11-24 to 2026-12-26', weeks: 4, records_found: 4, computed_score: { score: 5, raidsAttended: 4, raidsInWindow: 16 },
+      })
+    })
   })
 
   it.each(SCORED_SETTINGS)('scores by the guild\'s own $setting', async ({ over, marks, score }) => {

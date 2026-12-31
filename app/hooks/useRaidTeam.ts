@@ -6,7 +6,7 @@ import { createClient } from '@/utils/supabase/client'
 import { assertRead } from '@/utils/supabase/assert-read'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { hasFeature } from '@/domain/guild/feature-flags'
-import { resolveRollingWeeks, resolveRaidDays } from '@/domain/raid-team/settings'
+import { resolveRaidDays } from '@/domain/raid-team/settings'
 import { resolveTeamSelection, ALL_TEAMS_SENTINEL } from '@/domain/raid-team/select-default-team'
 import type { RaidTeam } from '@/domain/raid-team/types'
 
@@ -60,8 +60,6 @@ interface UseRaidTeamResult {
   retry: () => void
   /** Set the active team (updates URL param + persists to localStorage) */
   setTeam: (teamId: string | null) => void
-  /** Resolved rolling weeks (team override or guild default) */
-  resolvedRollingWeeks: (guildRollingWeeks: number) => number
   /** Resolved raid days (team override or guild defaults) */
   resolvedRaidDays: (guildSettings: {
     raid_days_per_week: number
@@ -186,10 +184,6 @@ export function useRaidTeam(): UseRaidTeamResult {
     router.replace(`${pathname}${qs ? `?${qs}` : ''}`, { scroll: false })
   }, [searchParams, router, pathname, guildId])
 
-  const resolvedRollingWeeksFn = useCallback((guildRollingWeeks: number) => {
-    return resolveRollingWeeks(guildRollingWeeks, activeTeam?.rolling_weeks_override)
-  }, [activeTeam])
-
   const resolvedRaidDaysFn = useCallback((guildSettings: {
     raid_days_per_week: number
     first_raid_day: number | null
@@ -211,7 +205,6 @@ export function useRaidTeam(): UseRaidTeamResult {
     loadFailed,
     retry,
     setTeam,
-    resolvedRollingWeeks: resolvedRollingWeeksFn,
     resolvedRaidDays: resolvedRaidDaysFn,
   }
 }
