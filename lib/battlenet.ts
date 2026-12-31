@@ -223,6 +223,82 @@ export async function battlenetFetch(
   return response
 }
 
+/** Shown wherever a player's own Battle.net sign-in is needed and has expired. */
+export const BATTLENET_SESSION_EXPIRED =
+  'Battle.net session expired. Reconnect your account in profile settings.'
+
+/** True when an error from battlenetFetch means the player has to sign in to Battle.net again. */
+export function needsBattlenetReauth(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('re-authenticate')
+}
+
+let cachedAppToken: { access_token: string; expires_at: number } | null = null
+
+/**
+ * The app's own Battle.net token (client credentials), cached until a minute
+ * before it expires. It reads public character and game data only; listing a
+ * player's characters still needs their own sign-in.
+ */
+export async function getBattlenetAppToken(): Promise<string> {
+  if (cachedAppToken && cachedAppToken.expires_at > Date.now() + 60_000) {
+    return cachedAppToken.access_token
+  }
+
+  const clientId = process.env.BLIZZARD_CLIENT_ID
+  const clientSecret = process.env.BLIZZARD_CLIENT_SECRET
+
+  const response = await fetch(`${REGION_AUTH_HOSTS.us}/token`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+    },
+    body: new URLSearchParams({ grant_type: 'client_credentials' }),
+  })
+
+  if (!response.ok) {
+    throw new Error(`Battle.net app token request failed: ${response.status}`)
+  }
+
+  const tokens = await response.json()
+  cachedAppToken = {
+    access_token: tokens.access_token,
+    expires_at: Date.now() + tokens.expires_in * 1000,
+  }
+  return cachedAppToken.access_token
+}
+
+/**
+ * Read public Battle.net data with the app's own token, so it keeps working
+ * after a player's own sign-in expires.
+ */
+export async function battlenetAppFetch(
+  region: string,
+  path: string,
+  namespace: string
+): Promise<Response> {
+  const apiHost = REGION_API_HOSTS[region] || REGION_API_HOSTS.us
+  const request = async () =>
+    fetch(`${apiHost}${path}`, {
+      headers: {
+        Authorization: `Bearer ${await getBattlenetAppToken()}`,
+        'Battlenet-Namespace': namespace,
+      },
+    })
+
+  const response = await request()
+  if (response.status !== 401) return response
+
+  // The cached token was refused before its stated expiry: get a new one, once.
+  cachedAppToken = null
+  return request()
+}
+
+/** Battle.net's URL form of a realm name: "Zandalar Tribe" -> "zandalar-tribe", "Jin'do" -> "jindo". */
+export function realmNameToSlug(realm: string): string {
+  return realm.trim().toLowerCase().replace(/['\u2019]/g, '').replace(/\s+/g, '-')
+}
+
 /**
  * Get the WoW profile namespace for the given game version and region.
  */

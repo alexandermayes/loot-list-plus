@@ -42,6 +42,8 @@ const CLASS_COLORS: Record<string, string> = {
   Druid: '#FF7C0A',
 }
 
+const GAME_VERSIONS: readonly GameVersion[] = ['cata-classic', 'tbc-anniversary', 'classic-era']
+
 interface BattlenetCharacterPickerModalProps {
   open: boolean
   onClose: () => void
@@ -50,6 +52,8 @@ interface BattlenetCharacterPickerModalProps {
   mode?: 'import' | 'link'
   linkCharacterId?: string
   linkCharacterName?: string
+  /** The character's saved game version, so link mode opens on the right list. */
+  linkGameVersion?: string | null
   onLinkComplete?: () => void
   /** Whether imported characters should be created as main (default: true) */
   isMain?: boolean
@@ -63,6 +67,7 @@ export function BattlenetCharacterPickerModal({
   mode = 'import',
   linkCharacterId,
   linkCharacterName,
+  linkGameVersion,
   onLinkComplete,
   isMain = true,
 }: BattlenetCharacterPickerModalProps) {
@@ -70,7 +75,9 @@ export function BattlenetCharacterPickerModal({
   const { activeGuild, refreshCharacters } = useGuildContext()
   const { showNotification } = useNotification()
 
-  const [version, setVersion] = useState<GameVersion>('cata-classic')
+  const [version, setVersion] = useState<GameVersion>(
+    () => GAME_VERSIONS.find((known) => known === linkGameVersion) ?? 'cata-classic'
+  )
   const [characters, setCharacters] = useState<BattlenetCharacter[]>([])
   const [loading, setLoading] = useState(false)
   const [importing, setImporting] = useState<number | null>(null)

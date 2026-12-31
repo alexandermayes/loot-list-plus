@@ -816,6 +816,84 @@ describe('a raider on no team, who backs up both teams', () => {
       }, 60_000)
     })
 
+    // The weeks that count start on the reset day, Tuesday. This guild's raid week starts on Saturday.
+    describe("when the guild's first raid day is not its reset day", () => {
+      afterEach(() => { vi.useRealTimers() })
+
+      const [WED_THU, SAT_SUN] = [[3, 4], [6, 0]].map(([first_raid_day, second_raid_day]) => ({ raid_days_per_week: 2, first_raid_day, second_raid_day }))
+      // From 22 to 28 December, the weeks that count are 24 November to 21 December.
+      const [FIRST_COUNTED, LAST_COUNTED] = ['2026-11-24', '2026-12-21']
+
+      /** Red raids Wednesday and Thursday, Blue Saturday and Sunday. Aldra made every raid too old or too new to count, and `made` of the rest. */
+      const saturdayGuild = (day: string, made: (date: string) => boolean) => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${day}T18:00:00Z`) })
+        set([], null, { attendance_type: 'linear' })
+        state.redDays = WED_THU
+        state.blueDays = SAT_SUN
+        tables.expansions = { ...expansion, raid_days_per_week: 4, first_raid_day: 6, second_raid_day: 0, third_raid_day: 3, fourth_raid_day: 4 }
+        const raids = Array.from({ length: 42 }, (_, i) => toDateString(new Date(2026, 10, 16 + i)))
+          .filter(date => [0, 3, 4, 6].includes(parseDate(date).getDay()))
+          .map(date => {
+            const raid_team_id = [3, 4].includes(parseDate(date).getDay()) ? 'red' : 'blue'
+            return { id: `${raid_team_id}-${date}`, guild_id: 'guild-1', raid_date: date, is_skipped: false, is_bonus: false, raid_team_id }
+          })
+        tables.raid_events = raids
+        tables.attendance_records = raids
+          .filter(({ raid_date }) => raid_date < FIRST_COUNTED || raid_date > LAST_COUNTED || made(raid_date))
+          .map(raid => mark('a', raid.id, { status: 'attended' }))
+      }
+      const isWednesday = (date: string) => parseDate(date).getDay() === 3
+
+      // Aldra made the Wednesday raid, one of four a week.
+      it.each([
+        ['Tuesday', '2026-12-22'], ['Wednesday', '2026-12-23'], ['Thursday', '2026-12-24'], ['Friday', '2026-12-25'],
+        ['Saturday', '2026-12-26'], ['Sunday', '2026-12-27'], ['Monday', '2026-12-28'],
+      ])('gives the same points everywhere on a %s', async (_day, day) => {
+        saturdayGuild(day, isWednesday)
+        const all = await scores()
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 5])))
+      }, 60_000)
+
+      it("counts a team's own number of weeks from the reset day too", async () => {
+        // Red counts 2 weeks, from 8 December. Aldra, on Red, made one of its four raids in them.
+        saturdayGuild('2026-12-26', date => date === '2026-12-16')
+        state.weeks.red = 2
+        tables.raid_team_members = [{
+          guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'red',
+          raid_teams: { id: 'red', name: 'Red', sort_order: 0, raid_days_override: WED_THU, rolling_weeks_override: 2 },
+        }]
+        const { overview, bot, 'loot rankings red': rankings } = await scores(['red'])
+        const attendance = await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'red')
+        expect({ overview, bot, rankings, attendance }).toEqual({ overview: 5, bot: 5, rankings: 5, attendance: 5 })
+      }, 60_000)
+
+      // A raid Attendance creates is empty, so everyone would have missed it. It goes no further back
+      // than the raid week it always has, whichever day the weeks that count start on.
+      it.each([
+        ['on a Saturday', '2026-12-26', null, FIRST_COUNTED, '2026-11-28'],
+        ['on a Wednesday', '2026-12-23', null, FIRST_COUNTED, '2026-11-21'],
+        ['when the expansion starts between the two', '2026-12-26', '2026-11-26', '2026-11-26', '2026-11-28'],
+        ['when the expansion starts after both', '2026-12-26', '2026-12-10', '2026-12-10', '2026-12-10'],
+      ])('reads the raids that count and creates no older ones than before, %s', async (_when, day, raid_start_date, readFrom, createdFrom) => {
+        saturdayGuild(day, isWednesday)
+        tables.expansions = { ...tables.expansions as Row, raid_start_date }
+        openOnTeam('')
+        render(<AttendanceContent />)
+        await screen.findByRole('rowheader', { name: 'Aldra' }, { timeout: 5000 })
+        expect(new Set(state.raidsFrom)).toEqual(new Set([readFrom]))
+        const [{ dates }] = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/raid-events/ensure').map(([, init]) => JSON.parse(String(init?.body)))
+        expect(dates[0]).toBe(createdFrom)
+
+        // The table has a column for each of those raids, and none for an older one.
+        const columns = screen.getAllByRole('columnheader').flatMap(header => {
+          const [, month, date] = header.textContent!.match(/^[A-Z][a-z]? (\d+)\/(\d+)$/) ?? []
+          return month ? [`2026-${month.padStart(2, '0')}-${date.padStart(2, '0')}`] : []
+        })
+        const raids = (tables.raid_events as Row[]).map(raid => String(raid.raid_date))
+        expect(columns.filter(date => date <= day).sort()).toEqual(raids.filter(date => date >= readFrom && date <= day))
+      })
+    })
+
     it('gives the same points everywhere in a Free guild that kept its teams', async () => {
       state.tier = 'free'
       set([0, 2], 2)
