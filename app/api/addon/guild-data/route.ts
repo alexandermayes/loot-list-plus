@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
         ? supabase.from('raid_tiers').select('id, name, phase').eq('expansion_id', activeExpansionId).order('phase')
         : Promise.resolve({ data: [], error: null }),
       supabase.from('character_guild_memberships').select(`
-        character_id, role, membership_status,
+        character_id, role, membership_status, joined_at,
         characters (id, name, wow_classes (name, color_hex), spec:class_specs (id, name))
       `).eq('guild_id', guildId).eq('is_active', true),
       fetchReceivedCounts(supabase, guildId),
@@ -327,6 +327,7 @@ export async function GET(request: NextRequest) {
       arr.push({ ...rec, raid_event_id: rec.raid_event_id })
       recordsByCharacter.set(rec.character_id, arr)
     }
+    const joinedAt = new Map(memberships.map(m => [m.character_id, m.joined_at]))
     const characterIds = new Set<string>([
       ...memberships.map(m => m.character_id),
       ...recordsByCharacter.keys(),
@@ -335,11 +336,13 @@ export async function GET(request: NextRequest) {
     const attendance: Record<string, AddonAttendance> = {}
     const markedRaidIds = new Set(attendanceRecords.flatMap(rec => rec.raid_event_id ?? []))
     for (const cid of characterIds) {
+      const joined = joinedAt.get(cid)
       attendance[cid] = summarizeAddonAttendance({
         events: allEvents,
         markedRaidIds,
         records: recordsByCharacter.get(cid) ?? [],
         teams: teams.get(cid) ?? [noTeam],
+        memberJoinedAt: joined ? guildToday(expansion?.timezone, new Date(joined)) : undefined,
         settings,
       })
     }

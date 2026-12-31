@@ -623,6 +623,28 @@ describe('a raider on no team, who backs up both teams', () => {
       }]
     }
 
+    /** Aldra joined on this day. Overview, Loot Rankings, the bot and the addon read it from one place, Attendance from another. */
+    const joinOn = (joined_at: string) => {
+      tables.character_guild_memberships = (tables.character_guild_memberships as Row[]).map(row => ({ ...row, joined_at }))
+      api['/api/guild-members'] = { members: [{ ...member('a', 'Aldra'), joined_at }, member('b', 'Borin'), member('c', 'Cass')] }
+    }
+    /** Aldra joined halfway through the 4 weeks, so none of the raids before that are marked. */
+    const joinHalfway = () => {
+      const day = dateOf(2, 0)
+      tables.attendance_records = (tables.attendance_records as Row[]).filter(row => String(row.raid_event_id).slice(-10) >= toDateString(day))
+      day.setHours(12)
+      joinOn(day.toISOString())
+    }
+    const NEW_MEMBER_MODES = [
+      ['Fair attendance', { new_member_mode: 'fair' }],
+      ['Minimum raids required', { new_member_mode: 'minimum_gate', minimum_raid_days_enabled: true, minimum_raid_days: 2 }],
+    ] as const
+    const putOnRed = () => {
+      tables.raid_team_members = [...tables.raid_team_members as Row[], {
+        guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'red', raid_teams: { id: 'red', name: 'Red', sort_order: 0, raid_days_override: redNights },
+      }]
+    }
+
     const request = (url: string, authorization = '') => ({
       url: `http://localhost${url}`, nextUrl: new URL(`http://localhost${url}`), headers: new Headers(authorization ? { authorization } : {}),
     }) as never
@@ -712,6 +734,24 @@ describe('a raider on no team, who backs up both teams', () => {
       expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
     }, 60_000)
 
+    describe.each(NEW_MEMBER_MODES)('and Aldra joined two weeks ago, in a guild on %s', (_mode, over) => {
+      it.each([
+        ['on no team, for every raid since', false, [0, 2, 4, 5], [], 20],
+        ['on one team, for every raid of it since', true, [0, 2], [], 20],
+        // Imported marks from before they joined: the raids count from the first one.
+        ['on no team, marked on a raid from before that', false, [0, 2, 4, 5], [[1, 0]], 15],
+        ['on one team, marked on a raid from before that', true, [0, 2], [[1, 0]], 16.67],
+      ])('gives the same points everywhere %s', async (_name, onRed, made, before, points) => {
+        set(made, null, { attendance_type: 'linear', ...over })
+        if (onRed) putOnRed()
+        joinHalfway()
+        tables.attendance_records = [...tables.attendance_records as Row[], ...before.map(([week, night]) => mark('a', raidId(week, night), { status: 'attended' }))]
+        const all = await scores(['red'])
+        if (onRed) all['attendance red'] = await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'red')
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+      }, 60_000)
+    })
+
     // The servers keep UTC, so a Monday evening in the US is already Tuesday,
     // the reset day, there. Every place must still count the guild's weeks.
     describe("on the evening before the guild's reset", () => {
@@ -759,6 +799,20 @@ describe('a raider on no team, who backs up both teams', () => {
         pacificGuild()
         const all = await scores(['red', 'blue'], { server, browser })
         expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+      }, 60_000)
+
+      // At 20:00 on Thursday 3 December in Los Angeles, already Friday on the server. They missed that night's raid.
+      it.each(['America/Los_Angeles', 'America/New_York'])('counts the raid on the night a new member joined, for a raider in %s', async browser => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T04:00:00Z') })
+        pacificGuild()
+        const row = { ...tables.guild_settings as Row, attendance_type: 'linear', weekly_attendance_minimum: null, new_member_mode: 'fair' }
+        tables.guild_settings = row
+        api['/api/guild-settings'] = { settings: row }
+        tables.attendance_records = (tables.attendance_records as Row[]).filter(({ raid_event_id }) => String(raid_event_id) > 'red-2026-12-03')
+        joinOn('2026-12-04T04:00:00+00:00')
+        const all = await scores(['red', 'blue'], { server: 'UTC', browser })
+        // 2 of 3: the week of 15 December is not over.
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 13.33])))
       }, 60_000)
     })
 
@@ -835,6 +889,33 @@ describe('a raider on no team, who backs up both teams', () => {
         expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 17.5])))
         expect(await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'blue')).toBe(20)
       }, 60_000)
+
+      describe.each(NEW_MEMBER_MODES)('and joined two weeks ago, in a guild on %s', (_mode, over) => {
+        it.each([
+          ['for every Red raid since', [0, 2], {}, 20],
+          ['for half of the Red raids since', [0], {}, 10],
+          ['for every raid since, when the guild scores their teams together', [0, 2, 4, 5], { combined_team_attendance: true }, 20],
+          ['for every Red raid since, when the guild scores their teams together', [0, 2], { combined_team_attendance: true }, 10],
+        ])('gives the same points everywhere %s', async (_name, made, together, points) => {
+          setBoth(made, null, { attendance_type: 'linear', ...over, ...together })
+          joinHalfway()
+          const all = await scoresOnBoth()
+          expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+        }, 60_000)
+
+        it("doesn't count a team's raids from the night of an older raid with the other team", async () => {
+          setBoth([0, 2], null, { attendance_type: 'linear', ...over })
+          joinHalfway()
+          // An extra Blue raid in the first week, which Aldra is marked on. Red's raids still count from when they joined.
+          const extra = { ...raidOn(0, 4), id: 'blue-extra', is_bonus: true }
+          tables.raid_events = [...tables.raid_events as Row[], extra]
+          tables.attendance_records = [...tables.attendance_records as Row[], mark('a', extra.id, { status: 'attended' })]
+          const { 'loot rankings blue': rankedBlue, 'attendance blue': blue, ...all } = await scoresOnBoth()
+          // Blue's count from the extra one: 1 of 8, and the 4 Red raids make up for 4 more.
+          expect([rankedBlue, blue]).toEqual([12.5, 12.5])
+          expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, 20])))
+        }, 60_000)
+      })
 
       it('says which team the score is from, and which raids made up for a missed one', async () => {
         setBoth([4], null, { attendance_type: 'linear' }, { raid_days_per_week: 1, first_raid_day: blueOne })

@@ -36,6 +36,7 @@ interface MembershipRow {
   role: string
   membership_status: string
   is_active: boolean
+  joined_at?: string | null
   characters: CharacterRow
 }
 
@@ -951,6 +952,25 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
     const attended = { signed_up: true, attended: true, no_call_no_show: false }
     expect(attendance.backup).toEqual({ totalRaids: 2, records: [attended] })
     expect(attendance.raider).toEqual({ totalRaids: 2, records: [attended] })
+  })
+
+  it.each([
+    ['since the day they joined (fair)', 'fair', [6, 7], 3],
+    ['since the day they joined (minimum_gate)', 'minimum_gate', [6, 7], 3],
+    ['since the first one they are marked on, when that is before they joined', 'fair', [1, 6, 7], 5],
+    ['when every raid counts (raw)', 'raw', [6, 7], 6],
+  ])('counts the raids %s, for a new member', async (_name, new_member_mode, made, totalRaids) => {
+    const fixture = baseFixture()
+    fixture.expansions = fixture.expansions.map(row => ({ ...row, timezone: 'America/New_York' }))
+    fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, new_member_mode }]
+    // They missed the raid on the night they joined: 9 PM on January 6 in the guild's zone, January 7 in UTC.
+    fixture.character_guild_memberships = fixture.character_guild_memberships.map(row => ({ ...row, joined_at: '2026-01-07T02:00:00+00:00' }))
+    fixture.raid_events = [0, 1, 2, 5, 6, 7].map(day => ({ guild_id: GUILD_ID, id: `ev${day}`, raid_date: raidDate(day), raid_team_id: null, is_bonus: false }))
+    fixture.attendance_records = made.map(day => ({ raid_event_id: `ev${day}`, character_id: 'c1', attended: true, signed_up: true, status: 'attended' }))
+    use(fixture)
+    const res = await GET(request())
+    const { attendance } = await res.json()
+    expect(attendance.c1).toEqual({ totalRaids, records: made.map(() => ({ signed_up: true, attended: true, no_call_no_show: false })) })
   })
 
   it.each([
