@@ -7,11 +7,11 @@ import {
   battlenetFetch,
   needsBattlenetReauth,
   getWowProfileNamespaces,
-  SLOT_MAPPING,
-  readEquippedItemLevel,
   type GameVersion,
 } from '@/lib/battlenet'
 import { resolveBaseItemLevels } from '@/lib/battlenet-item-levels'
+import { trackApiError } from '@/utils/analytics/server'
+import { toEquippedItemRows, type BattlenetEquipmentResponse } from '@/lib/battlenet-equipment'
 import { invalidateCache, cacheKeys } from '@/utils/cache'
 import { revalidateUserBundle } from '@/lib/cache/user-bundle'
 
@@ -56,31 +56,6 @@ interface CharacterProfileResponse {
     type: string
     name: LocalizedString
   }
-}
-
-interface EquipmentResponse {
-  equipped_items?: Array<{
-    slot: {
-      type: string
-      name: LocalizedString
-    }
-    item: {
-      id: number
-      name: LocalizedString
-    }
-    enchantments?: Array<{
-      enchantment_id: number
-    }>
-    sockets?: Array<{
-      item?: {
-        id: number
-      }
-    }>
-    level?: {
-      value: number
-      display_string?: LocalizedString
-    }
-  }>
 }
 
 /**
@@ -299,13 +274,13 @@ export async function POST(
         )
 
         if (equipResponse.ok) {
-          const equipment: EquipmentResponse = await equipResponse.json()
+          const equipment: BattlenetEquipmentResponse = await equipResponse.json()
 
           if (equipment.equipped_items && equipment.equipped_items.length > 0) {
             // Classic profile equipment carries no level (261026-wpw), so the
             // Game Data base level fills it, and the profile level wins if
-            // Blizzard adds one. Resolved before the delete so the window
-            // with no gear rows stays as short as before.
+            // Blizzard adds one. Rows are ready before the delete, so an
+            // unexpected response can't cost the character its saved gear.
             const baseLevels = await resolveBaseItemLevels(
               supabase,
               account.region,
@@ -313,29 +288,13 @@ export async function POST(
               equipment.equipped_items.map((item) => item.item.id)
             )
 
+            const itemsToInsert = toEquippedItemRows(characterId, equipment.equipped_items, baseLevels)
+
             // Delete existing gear first
             await supabase
               .from('character_equipped_items')
               .delete()
               .eq('character_id', characterId)
-
-            const itemsToInsert = equipment.equipped_items
-              .filter((item) => {
-                const mappedSlot = SLOT_MAPPING[item.slot.type]
-                return !!mappedSlot
-              })
-              .map((item) => ({
-                character_id: characterId,
-                slot: SLOT_MAPPING[item.slot.type],
-                wowhead_id: item.item.id,
-                item_name: resolveLocalized(item.item.name),
-                enchant_id: item.enchantments?.[0]?.enchantment_id || null,
-                gem_ids:
-                  item.sockets
-                    ?.map((s) => s.item?.id)
-                    .filter((id): id is number => !!id) || null,
-                item_level: readEquippedItemLevel(item) ?? baseLevels.get(item.item.id) ?? null,
-              }))
 
             if (itemsToInsert.length > 0) {
               const { error: gearError } = await supabase
@@ -352,6 +311,7 @@ export async function POST(
         }
       } catch (gearErr) {
         console.error('Error fetching gear during link:', gearErr)
+        trackApiError(user.id, 'POST /api/characters/[id]/link-battlenet (gear)', gearErr instanceof Error ? gearErr : new Error(String(gearErr)))
       }
     }
 
