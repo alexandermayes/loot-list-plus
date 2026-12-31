@@ -3,8 +3,10 @@ import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import {
   getBattlenetAccount,
-  battlenetFetch,
+  getBattlenetAppToken,
+  battlenetAppFetch,
   getWowProfileNamespaces,
+  realmNameToSlug,
   SLOT_MAPPING,
   readEquippedItemLevel,
   type GameVersion,
@@ -50,6 +52,10 @@ interface EquipmentResponse {
  *
  * Re-syncs equipped gear for an existing character from Battle.net.
  * Deletes existing gear and replaces with current equipped items.
+ *
+ * Reads Battle.net with the app's own token, because a player's sign-in
+ * expires and a sync must not depend on it. The linked account is still
+ * required, for its region and so that disconnecting Battle.net stops syncing.
  *
  * Body:
  * - characterId: Character ID (must have battle_net_id)
@@ -113,7 +119,7 @@ export async function POST(request: NextRequest) {
 
     if (!character.realm) {
       return NextResponse.json(
-        { error: 'Character is missing realm data needed for Battle.net sync' },
+        { error: 'This character has no realm saved. Relink it to Battle.net, then sync again.' },
         { status: 400 }
       )
     }
@@ -121,25 +127,36 @@ export async function POST(request: NextRequest) {
     const gameVersion = version as GameVersion
     const namespaces = getWowProfileNamespaces(gameVersion, account.region)
     const charNameLower = character.name.toLowerCase()
-    const realmSlug = character.realm.toLowerCase().replace(/\s+/g, '-')
+    const realmSlug = realmNameToSlug(character.realm)
     const equipPath = `/profile/wow/character/${realmSlug}/${charNameLower}/equipment`
 
     // Fetch equipment from Battle.net, trying fallback namespaces
     let equipResponse: Response | null = null
-    for (const ns of namespaces) {
-      const resp = await battlenetFetch(account, equipPath, ns)
-      if (resp.ok) {
-        equipResponse = resp
-        break
+    let appToken: string
+    try {
+      for (const ns of namespaces) {
+        const resp = await battlenetAppFetch(account.region, equipPath, ns)
+        if (resp.ok) {
+          equipResponse = resp
+          break
+        }
+        if (resp.status !== 404) {
+          const text = await resp.text()
+          console.error('Battle.net equipment fetch failed:', resp.status, text)
+          return NextResponse.json(
+            { error: 'Couldn\'t fetch gear from Battle.net. The character may not be accessible.' },
+            { status: 502 }
+          )
+        }
       }
-      if (resp.status !== 404) {
-        const text = await resp.text()
-        console.error('Battle.net equipment fetch failed:', resp.status, text)
-        return NextResponse.json(
-          { error: 'Couldn\'t fetch gear from Battle.net. The character may not be accessible.' },
-          { status: 502 }
-        )
-      }
+      // Cached; asked for after the gear so a token replaced above is the one used.
+      appToken = await getBattlenetAppToken()
+    } catch (connectionError) {
+      console.error('Battle.net connection error during gear sync:', connectionError)
+      return NextResponse.json(
+        { error: 'Couldn\'t connect to Battle.net. Your saved gear hasn\'t changed. Try again in a few minutes.' },
+        { status: 502 }
+      )
     }
 
     if (!equipResponse) {
@@ -159,7 +176,7 @@ export async function POST(request: NextRequest) {
     const baseLevels = await resolveBaseItemLevels(
       supabase,
       account.region,
-      account.access_token,
+      appToken,
       (equipment.equipped_items ?? []).map((item) => item.item.id)
     )
 

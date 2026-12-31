@@ -130,7 +130,7 @@ export async function PUT(
     const updateData: {
       updated_at: string
       name?: string
-      realm?: string | null
+      realm?: string
       class_id?: string
       spec_id?: string | null
       level?: number
@@ -152,7 +152,9 @@ export async function PUT(
       }
       updateData.name = nameValidation.formatted
     }
-    if (realm !== undefined) updateData.realm = realm || null
+    // An empty realm never erases a saved one: Battle.net gear sync needs it, and
+    // no screen lets a player clear it.
+    if (realm) updateData.realm = realm
     if (class_id !== undefined) updateData.class_id = class_id
     if (spec_id !== undefined) updateData.spec_id = spec_id || null
     if (level !== undefined) updateData.level = level
