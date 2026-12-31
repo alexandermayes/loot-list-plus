@@ -13,17 +13,22 @@ export interface UpdateEntry {
 }
 
 export const updates: UpdateEntry[] = [
-  // Copy signed off 2026-12-18. DO NOT MERGE before launch day: the owner chose
-  // launch day as the date, and the date below is a placeholder until that day is
-  // set. Merging publishes it: the Discord updates cron posts the newest entry
-  // within the hour, once per date, so leave the date alone afterwards.
+  // The owner signed off every line here (2026-12-18 and 2026-12-30). Merges are
+  // covered up to PR #650, except gear sync (#650), left out until it is seen
+  // working on the live site. "Attendance scores that didn't match" is only fully
+  // true once the join date and per-raid fading fixes are merged: check first.
+  // Discord refuses a post over 6,000 characters in all, so keep the entry under
+  // that. DO NOT MERGE before launch day: the owner chose launch day as the date,
+  // and the date below is a placeholder until that day is set. Merging publishes
+  // it: the Discord updates cron posts the newest entry within the hour, once per
+  // date, so leave the date alone afterwards.
   {
     date: 'December 18, 2026',
     items: [
       {
         category: 'feature',
         title: 'Ranked items for WoW Forever',
-        description: 'Raiders can now rank the real drops from Barrow Deeps, Hyjal Summit and Onyxia\'s Lair instead of picking five gear needs. Officers turn it on under Raid Tiers in Guild Settings by setting List mode to Ranked items. Switching clears the needs raiders already picked for those raids, so tell them first.',
+        description: 'Raiders can now rank the real drops from Barrow Deeps, Hyjal Summit and Onyxia\'s Lair, including recipes. New guilds start this way. If yours still uses gear needs, officers can set List mode to Ranked items under Raid Tiers in Guild Settings. Switching clears the needs raiders already picked for those raids, so tell them first.',
       },
       {
         category: 'feature',
@@ -39,6 +44,31 @@ export const updates: UpdateEntry[] = [
         category: 'feature',
         title: 'Record loot on a raid day',
         description: 'Officers who manage loot can click Record loot on any raid day in Raid Tracking, then pick the boss, the item and who got it. The window stays open for the next drop, and today\'s raid opens by itself.',
+      },
+      {
+        category: 'feature',
+        title: 'Raiders on several raid teams',
+        description: 'A character can now be on more than one raid team. Each team\'s Master Sheet counts that team\'s raids, and a raid with another of their teams can cover one they missed. To score all their teams together, change Raiders on several raid teams in Loot settings.',
+      },
+      {
+        category: 'feature',
+        title: 'Hide rankings until the deadline',
+        description: 'Officers can hide a phase\'s rankings from raiders until its submission deadline. When it passes, every raid with Ranks on opens by itself.',
+      },
+      {
+        category: 'feature',
+        title: 'Notes to officers on loot lists',
+        description: 'Raiders can add a note when they submit a loot list, to say what they changed and why. Only officers see it, when they review the list.',
+      },
+      {
+        category: 'improvement',
+        title: 'Easier to invite your raiders',
+        description: 'The setup guide on Overview now gives officers an invite link to copy. Guild owners can also link a Discord server in Guild Settings, so its members can join without a code.',
+      },
+      {
+        category: 'improvement',
+        title: 'Painted art across the app',
+        description: 'Pages and dialogs now have the painted art from our website, and the main buttons are no longer orange.',
       },
       {
         category: 'improvement',
@@ -62,6 +92,11 @@ export const updates: UpdateEntry[] = [
       },
       {
         category: 'improvement',
+        title: 'See what you already won',
+        description: 'Items a raider has received now show Won and the date on their ranked loot list. Officers see the same mark when they review it.',
+      },
+      {
+        category: 'improvement',
         title: 'Fuller answers from /help in Discord',
         description: '/help now reads whole help articles instead of only the start of each one, so it can give you every step. Help also has a new guide, Using Gargul with LootList+.',
       },
@@ -82,8 +117,23 @@ export const updates: UpdateEntry[] = [
       },
       {
         category: 'fix',
-        title: 'Team raid days after a refresh',
-        description: 'For raid teams with their own raid days, refreshing Attendance or Raid Tracking could use the guild\'s raid days instead, so raids and attendance could be wrong. Both pages now use the team\'s days.',
+        title: 'Attendance scores that didn\'t match',
+        description: 'The same raider could have a different attendance score on Overview, Attendance, the Master Sheet, Discord and in the addon. They now count the same raids, on the right raid days for each team. Raiders on no team also get credit for team raids they attend. Some scores went up or down because of this.',
+      },
+      {
+        category: 'fix',
+        title: 'First and last names in WoW Forever',
+        description: 'LootList+ refused WoW Forever characters with a first and last name. You can now add them, with up to 12 letters in each name.',
+      },
+      {
+        category: 'fix',
+        title: 'Raid teams that raid on the same night',
+        description: 'Deleting a raid team, or moving raids to one, could fail when two raids fell on the same night. Deleting now merges those raids and keeps their attendance and loot. Moving tells you which dates stayed behind.',
+      },
+      {
+        category: 'fix',
+        title: 'Gear needs picks you hadn\'t sent',
+        description: 'Leaving the page before sending your five gear needs lost your picks. They now stay on your device until you send them.',
       },
     ],
   },
