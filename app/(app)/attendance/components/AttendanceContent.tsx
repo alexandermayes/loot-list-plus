@@ -111,8 +111,9 @@ interface WeekGroup {
   label: string
   isMostRecent: boolean
   isUpcoming: boolean
+  /** True when none of its raids are in the weeks that count. */
   isOutsideWindow: boolean
-  raids: RaidEvent[]
+  raids: (RaidEvent & { isOutsideWindow: boolean })[]
 }
 
 const cellStyle: Record<RaidState, string> = {
@@ -343,6 +344,11 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
     const resetDay = guildSettings?.week_reset_day ?? null
     const windowStartStr = getAttendanceWindowStart(todayStr, scoredWeeks, resetDay)
     const windowEndStr = getAttendanceWindowEnd(todayStr, resetDay)
+    // Out-of-window covers BOTH ends — anything before windowStart OR
+    // after windowEnd (i.e. the in-progress reset week) is excluded by
+    // the scoring engine. Decided raid by raid: a group starts on the first
+    // raid day, not the reset day, so it can hold raids on both sides of a reset.
+    const isOutsideWindow = (raid: RaidEvent) => raid.raid_date < windowStartStr || raid.raid_date > windowEndStr
 
     return Object.entries(grouped)
       .sort(([a], [b]) => b.localeCompare(a))
@@ -351,14 +357,11 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
         label: parseDate(weekStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
         isMostRecent: weekStart === mostRecentTrackedWeek,
         isUpcoming: raids.every(r => r.raid_date > todayStr),
-        // Out-of-window covers BOTH ends — anything before windowStart OR
-        // after windowEnd (i.e. the in-progress reset week) is excluded by
-        // the scoring engine.
-        isOutsideWindow: raids.every(r => r.raid_date < windowStartStr || r.raid_date > windowEndStr),
+        isOutsideWindow: raids.every(isOutsideWindow),
         raids: raids.sort((a, b) =>
           a.raid_date.localeCompare(b.raid_date) ||
           (a.raid_team_id ?? '').localeCompare(b.raid_team_id ?? '')
-        )
+        ).map(raid => ({ ...raid, isOutsideWindow: isOutsideWindow(raid) }))
       }))
   }, [guildRaidEvents, scoredWeeks, expansionRaidSchedule, guildSettings, mostRecentTrackedWeek, configuredRaidDays])
 
@@ -1287,7 +1290,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                       <th
                         key={raid.id}
                         className={`px-2 py-1.5 text-center text-11 font-normal min-w-[50px] border-l border-border ${
-                          week.isOutsideWindow
+                          raid.isOutsideWindow
                             ? 'bg-muted/30 text-muted-foreground/30'
                             : week.isUpcoming
                               ? 'bg-muted/50 text-muted-foreground/50'
@@ -1358,12 +1361,12 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                         const state = getRaidState(status)
                         const notOwed = !raider.owedEventIds.has(raid.id) && state === 'empty'
                         const cell = notOwed ? OTHER_TEAM : RAID_STATES[state]
-                        const cellLabel = week.isOutsideWindow ? `${cell.label}, outside the scoring window` : cell.label
+                        const cellLabel = raid.isOutsideWindow ? `${cell.label}, outside the scoring window` : cell.label
                         return (
                           <td
                             key={raid.id}
                             className={`px-2 py-2.5 text-center border-l border-border ${
-                              week.isOutsideWindow
+                              raid.isOutsideWindow
                                 ? 'bg-muted/20'
                                 : notOwed ? 'bg-muted/10'
                                 : week.isMostRecent ? 'bg-success/5' : 'bg-accent/5'
@@ -1371,7 +1374,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                           >
                             <span
                               className={`inline-flex items-center justify-center w-6 h-6 rounded text-11 font-medium ${
-                                week.isOutsideWindow ? 'opacity-50 ' + cellStyle[state]
+                                raid.isOutsideWindow ? 'opacity-50 ' + cellStyle[state]
                                   : notOwed ? 'opacity-50 ' + cellStyle[state]
                                   : cellStyle[state]
                               }`}

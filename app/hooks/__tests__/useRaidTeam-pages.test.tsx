@@ -838,6 +838,46 @@ describe('a raider on no team, who backs up both teams', () => {
         const raids = (tables.raid_events as Row[]).map(raid => String(raid.raid_date))
         expect(columns.filter(date => date <= day).sort()).toEqual(raids.filter(date => date >= readFrom && date <= day))
       })
+
+      // The table groups raids by raid week, Saturday to Friday, so one group can hold raids on both sides of a reset.
+      describe('the raids its table fades', () => {
+        const isDate = /^[A-Z][a-z]? (\d+)\/(\d+)$/
+        const faded = (element: Element, look: string) => element.classList.contains(look)
+
+        it.each([
+          // 19 and 20 December count. 23 and 24 December, in the same group, wait for the reset.
+          ['on the day before the reset', '2026-12-28', [], ['2026-12-23', '2026-12-24', '2026-12-26', '2026-12-27'], ['Nov 14', 'Dec 26']],
+          // Those now count, and so do 26 and 27 December. The rest of their group is still to come.
+          ['on the day of the reset', '2026-12-29', ['2026-11-25', '2026-11-26', '2026-11-28', '2026-11-29'], [], ['Nov 14', 'Nov 21']],
+        ])('are the ones outside the weeks that count, %s', async (_when, day, nowTooOld, tooNew, weeksFaded) => {
+          saturdayGuild(day, isWednesday)
+          // The page reads no raids from before the weeks that count. With them there too, the table shows where the weeks start.
+          state.keepOlderRaids = true
+          openOnTeam('')
+          render(<AttendanceContent />)
+          const row = (await screen.findByRole('rowheader', { name: 'Aldra' }, { timeout: 5000 })).closest('tr')!
+
+          const headers = screen.getAllByRole('columnheader')
+          const marks = within(row).getAllByRole('img')
+          const columns = headers.filter(header => isDate.test(header.textContent!)).map((header, i) => {
+            const [, month, date] = header.textContent!.match(isDate)!
+            return { date: `2026-${month.padStart(2, '0')}-${date.padStart(2, '0')}`, header, mark: marks[i] }
+          }).sort((a, b) => a.date.localeCompare(b.date))
+          expect(columns).toHaveLength(marks.length)
+          const datesWhere = (keep: (column: typeof columns[number]) => boolean) => columns.filter(keep).map(({ date }) => date)
+
+          // Everything the page draws for a raid agrees: its label, its mark and its date.
+          const tooOld = ['2026-11-18', '2026-11-19', '2026-11-21', '2026-11-22', ...nowTooOld]
+          const upcoming = ['2026-12-30', '2026-12-31']
+          expect(datesWhere(({ mark }) => mark.getAttribute('aria-label')!.endsWith(', outside the scoring window'))).toEqual([...tooOld, ...tooNew])
+          expect(datesWhere(({ mark }) => faded(mark, 'opacity-50'))).toEqual([...tooOld, ...tooNew])
+          expect(datesWhere(({ header }) => faded(header, 'text-muted-foreground/30'))).toEqual([...tooOld, ...tooNew, ...upcoming])
+
+          // A group fades only when none of its raids count.
+          expect(headers.filter(header => header.textContent!.startsWith('Week of ') && faded(header, 'text-muted-foreground/50'))
+            .map(header => header.textContent!.replace('Week of ', '')).reverse()).toEqual(weeksFaded)
+        })
+      })
     })
 
     it('gives the same points everywhere in a Free guild that kept its teams', async () => {
