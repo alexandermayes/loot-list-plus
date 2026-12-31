@@ -157,10 +157,13 @@ const tables: Record<string, Row | Row[]> = {
 vi.mock('@/utils/supabase/client', () => {
   function from(table: string) {
     let rows: unknown = null
+    let teamColumns = '*'
     const read = () => {
       if (table !== 'raid_teams') return { data: rows, error: null }
       if (state.teams === 'failed') return { data: null, error: { message: 'boom' } }
-      return { data: state.teams === 'none' ? [] : [{ id: 'red', name: 'Red', is_default: true, raid_days_override: state.redDays, rolling_weeks_override: state.weeks.red }, { id: 'blue', name: 'Blue', is_default: false, raid_days_override: state.blueDays, schedule_history: state.blueHistory, rolling_weeks_override: state.weeks.blue }], error: null }
+      const teams: Row[] = state.teams === 'none' ? [] : [{ id: 'red', name: 'Red', is_default: true, raid_days_override: state.redDays, rolling_weeks_override: state.weeks.red }, { id: 'blue', name: 'Blue', is_default: false, raid_days_override: state.blueDays, schedule_history: state.blueHistory, rolling_weeks_override: state.weeks.blue }]
+      const columns = teamColumns.split(',').map(column => column.trim())
+      return { data: teams.map(team => teamColumns === '*' ? team : Object.fromEntries(columns.map(column => [column, team[column]]))), error: null }
     }
     rows = tables[table] ?? []
     const filter = (keep: (row: Row) => boolean) => { if (Array.isArray(rows)) rows = rows.filter(keep) }
@@ -173,6 +176,8 @@ vi.mock('@/utils/supabase/client', () => {
       if (list !== '*') rows = Object.fromEntries(Object.entries(rows as Row).filter(([column]) => columns.includes(column)))
       return chain
     }
+    // A Free guild's pages leave a team's own weeks out of the read.
+    if (table === 'raid_teams') chain.select = (list: string) => { teamColumns = list; return chain }
     if (table === 'raid_events') chain.gte = (column: string, value: string) => {
       state.raidsFrom.push(value)
       if (!state.keepOlderRaids) filter(row => !(column in row) || String(row[column]) >= value)
@@ -357,6 +362,7 @@ describe('the weeks Attendance says it counts', () => {
   }))
   beforeEach(() => {
     tables.raid_events = raids
+    tables.guild_settings = settings
     // The page reads fewer weeks than this. With the older raids there too, the table shows where the weeks start.
     state.keepOlderRaids = true
   })
@@ -385,7 +391,7 @@ describe('the weeks Attendance says it counts', () => {
     expect(markedOutside('Aldra')).toEqual(outside)
   })
 
-  it('follow the team that is picked, and are the guild\'s for All teams', async () => {
+  it('follow the team that is picked, and are each raider\'s own for All teams', async () => {
     state.weeks = { red: 8, blue: 2 }
     render(<AttendanceContent />)
     await row('Aldra')
@@ -397,10 +403,42 @@ describe('the weeks Attendance says it counts', () => {
     expect(weeksShown()).toEqual([2])
     expect(markedOutside('Borin')).toEqual([true, true])
 
+    // Aldra's own credit goes by Red's weeks. The table says whose weeks are not the guild's.
     pick('')
     await row('Aldra')
+    expect(weeksShown()).toEqual([8, 8, 8, 4])
+    expect(screen.getByText('Last 4 reset weeks (Red: 8, Blue: 2)')).toBeInTheDocument()
+    expect(markedOutside('Aldra')).toEqual([false, false])
+    expect(markedOutside('Borin')).toEqual([true, true])
+  })
+
+  it.each([
+    ['has no teams with weeks of their own', 'pro', { red: null, blue: 4 }, false],
+    ['left Premium', 'free', { red: 8, blue: 2 }, false],
+    ['scores teams together', 'pro', { red: 8, blue: 2 }, true],
+  ] as const)('are the guild\'s for everyone in All teams when the guild %s', async (_guild, tier, weeks, combined_team_attendance) => {
+    state.tier = tier
+    state.weeks = { ...weeks }
+    state.query = 'team=all'
+    tables.guild_settings = { ...settings, combined_team_attendance }
+    render(<AttendanceContent />)
+    await row('Aldra')
     expect(weeksShown()).toEqual([4, 4, 4, 4])
-    expect(markedOutside('Aldra')).toEqual([false, true])
+    expect(document.body.textContent).not.toMatch(/Red: 8|Blue: /)
+    expect([markedOutside('Aldra'), markedOutside('Borin')]).toEqual([[false, true], [false, true]])
+  })
+
+  it('leave raids too old for a raider out of the list of which of theirs counted', async () => {
+    state.weeks.red = 2
+    state.weeks.blue = 8
+    state.query = 'team=all'
+    tables.raid_events = [...raids, { ...raids[0], id: 'event-10', raid_date: toDateString(new Date(Date.now() - 10 * 86_400_000)) }]
+    render(<AttendanceContent />)
+    await row('Aldra')
+    const toggle = screen.getByRole('button', { name: 'Which raids counted?' })
+    fireEvent.click(toggle)
+    const listed = within(document.getElementById(toggle.getAttribute('aria-controls')!)!).getAllByRole('listitem')
+    expect(listed.map(item => item.textContent)).toEqual([expect.stringContaining('No record · Counts')])
   })
 })
 
@@ -752,6 +790,95 @@ describe('a raider on no team, who backs up both teams', () => {
       }, 60_000)
     })
 
+    // The guild counts 4 weeks.
+    describe('and a team counts its own number of weeks', () => {
+      const EIGHT_WEEKS = [-4, -3, -2, -1, 0, 1, 2, 3]
+      /** Eight weeks of raids. Aldra is on `teams`, and made `made` in the last so many weeks. */
+      const setWeeks = (weeks: Partial<typeof state.weeks>, teams: ('red' | 'blue')[], made: number[], lastWeeks: number, over: Row = {}) => {
+        set([], null, { attendance_type: 'linear', ...over })
+        state.weeks = { red: null, blue: null, ...weeks }
+        tables.raid_events = EIGHT_WEEKS.flatMap(week => NIGHTS.map(night => raidOn(week, night)))
+        tables.attendance_records = EIGHT_WEEKS.slice(-lastWeeks)
+          .flatMap(week => made.map(night => mark('a', raidId(week, night), { status: 'attended' })))
+        const team = (id: 'red' | 'blue') => ({
+          id, name: id === 'red' ? 'Red' : 'Blue', sort_order: id === 'red' ? 0 : 1,
+          raid_days_override: id === 'red' ? redNights : blueNights, rolling_weeks_override: state.weeks[id],
+        })
+        tables.raid_team_members = [
+          { guild_id: 'guild-1', character_id: 'char-b', raid_team_id: 'blue', raid_teams: team('blue') },
+          { guild_id: 'guild-1', character_id: 'char-c', raid_team_id: 'red', raid_teams: team('red') },
+          ...teams.map(id => ({ guild_id: 'guild-1', character_id: 'char-a', raid_team_id: id, raid_teams: team(id) })),
+        ]
+      }
+      const everywhere = (all: object, points: number) => Object.fromEntries(Object.keys(all).map(place => [place, points]))
+
+      it.each([
+        ['fewer than the guild, for a raider who started raiding two weeks ago', { red: 2 }, 2, 20],
+        ['more than the guild, for a raider who started raiding four weeks ago', { red: 8 }, 4, 10],
+        // Another team's number changes nothing for Red.
+        ['none of its own, next to a team that counts more', { blue: 8 }, 2, 10],
+        ['none of its own, next to a team that counts fewer', { blue: 2 }, 2, 10],
+      ])('gives a raider on one team the same points everywhere: %s', async (_name, weeks, lastWeeks, points) => {
+        setWeeks(weeks, ['red'], [0, 2], lastWeeks)
+        const all = await scores(['red'])
+        all['attendance red'] = await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'red')
+        expect(all).toEqual(everywhere(all, points))
+      }, 60_000)
+
+      it.each([
+        // Red's two weeks are full. Blue counts 4, and the Red raids make up for half of its raids.
+        ['the team that counts fewer weeks', { red: 2 }, [0, 2], 2, { best: 20, red: 20, blue: 10 }],
+        // Blue is only second in the guild's order.
+        ['the team that counts fewer weeks, listed second', { red: 8, blue: 2 }, [4, 5], 2, { best: 20, red: 5, blue: 20 }],
+        ['either team, when both count more than the guild', { red: 8, blue: 8 }, [0, 2], 4, { best: 10, red: 10, blue: 10 }],
+      ])('gives a raider on both teams the score of %s', async (_name, weeks, made, lastWeeks, points) => {
+        setWeeks(weeks, ['red', 'blue'], made, lastWeeks)
+        const { 'loot rankings red': rankedRed, 'loot rankings blue': rankedBlue, ...all } = await scores()
+        expect(all).toEqual(everywhere(all, points.best))
+        expect([rankedRed, await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'red')]).toEqual([points.red, points.red])
+        expect([rankedBlue, await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'blue')]).toEqual([points.blue, points.blue])
+      }, 60_000)
+
+      it.each([
+        ['on no team', 'pro', [], {}, [0, 2, 4, 5]],
+        ['on Red in a Free guild that kept its teams', 'free', ['red'], {}, [0, 2]],
+        ['on Red and Blue in a Free guild that kept its teams', 'free', ['red', 'blue'], {}, [0, 2]],
+        ['on Red and Blue in a guild that scores teams together', 'pro', ['red', 'blue'], { combined_team_attendance: true }, [0, 2, 4, 5]],
+      ] as const)("counts the guild's weeks everywhere for a raider %s", async (_name, tier, teams, over, made) => {
+        // Two of the guild's four weeks: more by Red's number, and less by Blue's.
+        state.tier = tier
+        setWeeks({ red: 2, blue: 8 }, [...teams], [...made], 2, over)
+        const all = await scores()
+        expect(all).toEqual(everywhere(all, 10))
+      }, 60_000)
+
+      // Three weeks ago is in the guild's weeks but not Blue's 2, and seven weeks ago is in Red's 8 but not the guild's.
+      it.each([
+        ['nothing about a raid too old for its team', { blue: 2 }, 'blue', 1, false],
+        ["about a raid in its team's own weeks", { red: 8 }, 'red', -3, true],
+      ] as const)("warns %s being outside the raid days, the same in All teams as on the team's page", async (_name, weeks, team, week, warns) => {
+        setWeeks(weeks, ['red', 'blue'], [0, 2], 2)
+        const stray = { ...raidOn(week, 6), id: 'stray', raid_team_id: team }
+        tables.raid_events = [...tables.raid_events as Row[], stray]
+        tables.attendance_records = [...tables.attendance_records as Row[], mark('a', stray.id, { status: 'attended' })]
+        for (const selected of ['', team]) {
+          openOnTeam(selected)
+          const { container, unmount } = render(<AttendanceContent />)
+          await waitFor(() => expect(container.textContent).toMatch(/AldraMember\d/), { timeout: 5000 })
+          expect(container.textContent!.includes('outside your raid schedule'), selected || 'All teams').toBe(warns)
+          unmount()
+        }
+      }, 60_000)
+
+      it('counts no raid from before the expansion started', async () => {
+        setWeeks({ red: 8 }, ['red'], [0, 2], 2)
+        tables.expansions = { ...tables.expansions as Row, raid_start_date: toDateString(dateOf(1, 0)) }
+        const all = await scores(['red'])
+        // 4 of 6 raids.
+        expect(all).toEqual(everywhere(all, 13.33))
+      }, 60_000)
+    })
+
     // The servers keep UTC, so a Monday evening in the US is already Tuesday,
     // the reset day, there. Every place must still count the guild's weeks.
     describe("on the evening before the guild's reset", () => {
@@ -891,6 +1018,17 @@ describe('a raider on no team, who backs up both teams', () => {
         })
         const raids = (tables.raid_events as Row[]).map(raid => String(raid.raid_date))
         expect(columns.filter(date => date <= day).sort()).toEqual(raids.filter(date => date >= readFrom && date <= day))
+      })
+
+      it('reads the weeks of the team that counts the most in All teams, and creates no older raids for it', async () => {
+        saturdayGuild('2026-12-26', isWednesday)
+        state.weeks = { red: 8, blue: 2 }
+        openOnTeam('')
+        render(<AttendanceContent />)
+        await screen.findByRole('rowheader', { name: 'Aldra' }, { timeout: 5000 })
+        expect(new Set(state.raidsFrom)).toEqual(new Set(['2026-10-27']))
+        const [{ dates }] = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/raid-events/ensure').map(([, init]) => JSON.parse(String(init?.body)))
+        expect(dates[0]).toBe('2026-11-28')
       })
     })
 

@@ -840,6 +840,14 @@ function membership(id: string): MembershipRow {
 }
 
 describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
+  // The day after the last of 28 raids that start on January 1 (raidDate), so the guild's 4 weeks hold the first one.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-29T20:00:00Z') })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: 'u1' }, error: null } as never)
     vi.mocked(verifyOfficerPermissions).mockResolvedValue({ hasPermission: true } as never)
@@ -919,6 +927,46 @@ describe('FIX-02: large guilds are never cut at the 1000-row cap', () => {
       const read = calls.find(call => call.table === 'raid_events')!
       expect(read.filters).toEqual(expect.arrayContaining([['gte:raid_date', from], ['raid_date', '2025-12-29']]))
       expect(read.limit).toBeUndefined()
+    })
+
+    // The guild counts 4 weeks. Teams stay when a guild leaves Premium, but not their own number of weeks.
+    it.each([
+      ['the longest number of weeks a team counts', 'pro', false, [2, 6], '2025-11-18'],
+      ["the guild's weeks when every team counts fewer", 'pro', false, [2, null], '2025-12-02'],
+      ["the guild's weeks in a Free guild that kept its teams", 'free', false, [2, 6], '2025-12-02'],
+      ["the guild's weeks when it scores teams together", 'pro', true, [2, 6], '2025-12-02'],
+    ])('go back %s', async (_name, subscription_tier, combined_team_attendance, weeks, from) => {
+      const fixture = baseFixture()
+      fixture.guilds = fixture.guilds.map(row => ({ ...row, subscription_tier }))
+      fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, week_reset_day: 2, combined_team_attendance }]
+      fixture.raid_teams = weeks.map((rolling_weeks_override, i) => ({ guild_id: GUILD_ID, id: `team${i}`, raid_days_override: null, rolling_weeks_override }))
+      const { calls } = use(fixture)
+      expect((await GET(request())).status).toBe(200)
+      expect(calls.find(call => call.table === 'raid_events')!.filters).toEqual(expect.arrayContaining([['gte:raid_date', from]]))
+    })
+
+    it("are each raider's own team's weeks", async () => {
+      const fixture = baseFixture()
+      fixture.guilds = fixture.guilds.map(row => ({ ...row, subscription_tier: 'pro' }))
+      fixture.guild_settings = [{ guild_id: GUILD_ID, rolling_attendance_weeks: 4, week_reset_day: 2, attendance_type: 'linear' }]
+      fixture.raid_teams = [['short', 2], ['long', 6], ['guild', null]].map(([id, rolling_weeks_override]) => ({
+        guild_id: GUILD_ID, id, raid_days_override: null, rolling_weeks_override,
+      }))
+      // One raid a week, on Wednesday, for 6 weeks. Everyone made the last two.
+      fixture.expansions = fixture.expansions.map(row => ({ ...row, raid_days_per_week: 1, first_raid_day: 3 }))
+      const raids = ['2025-11-19', '2025-11-26', '2025-12-03', '2025-12-10', '2025-12-17', '2025-12-24']
+      fixture.raid_events = raids.map(raid_date => ({ guild_id: GUILD_ID, id: raid_date, raid_date, raid_team_id: null, is_bonus: false }))
+      const teams = { onShort: ['short'], onLong: ['long'], onGuild: ['guild'], onBoth: ['long', 'short'], onNone: [] }
+      fixture.attendance_records = Object.keys(teams).flatMap(character_id => raids.slice(-2).map(raid_event_id => ({
+        raid_event_id, character_id, attended: true, signed_up: true, status: 'attended',
+      })))
+      fixture.raid_team_members = Object.entries(teams).flatMap(([character_id, ids]) => ids.map(raid_team_id => ({ guild_id: GUILD_ID, character_id, raid_team_id })))
+      use(fixture)
+      const res = await GET(request())
+      const { attendance } = await res.json()
+      const totals = Object.fromEntries(Object.keys(teams).map(id => [id, attendance[id].totalRaids]))
+      // On both, their score is from the team that counts 2 weeks: they made every raid.
+      expect(totals).toEqual({ onShort: 2, onLong: 6, onGuild: 4, onBoth: 2, onNone: 4 })
     })
 
     it('has the marks on all of them, asking for at most 100 raids at a time', async () => {

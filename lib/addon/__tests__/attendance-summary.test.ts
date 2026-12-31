@@ -12,6 +12,7 @@ describe('summarizeAddonAttendance', () => {
     const plain = { signed_up: true, attended: true, status: 'attended', was_late: false, was_benched: false, is_excused: false, points_override: null }
     const summary = summarizeAddonAttendance({
       events,
+      start: { guild: '2026-12-01', teams: new Map(), earliest: '2026-12-01' },
       markedRaidIds: new Set(events.map(event => event.id)),
       teams: [{ id: null, raidDays: [], raidsPerWeek: undefined }],
       settings,

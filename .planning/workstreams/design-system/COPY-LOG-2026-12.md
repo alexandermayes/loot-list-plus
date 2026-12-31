@@ -2038,3 +2038,6 @@ Shown only while a guild has the new setting on, except for the setting itself a
 - `app/(app)/profile/components/ProfileContent.tsx` (notification after connecting Battle.net)
   - Before: Battle.net linked. Your characters are syncing. (nothing syncs at that point)
   - After: Battle.net linked. You can import characters and sync gear now.
+- `app/(app)/attendance/components/AttendanceContent.tsx` (Attendance, All teams, under "Guild attendance", in a guild with a team that counts its own number of weeks)
+  - Before: Last 4 reset weeks
+  - After: Last 4 reset weeks (Red: 8, Blue: 2). Only teams whose number isn't the guild's are listed.
