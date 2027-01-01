@@ -75,9 +75,8 @@ export function BattlenetCharacterPickerModal({
   const { activeGuild, refreshCharacters } = useGuildContext()
   const { showNotification } = useNotification()
 
-  const [version, setVersion] = useState<GameVersion>(
-    () => GAME_VERSIONS.find((known) => known === linkGameVersion) ?? 'cata-classic'
-  )
+  const savedVersion = GAME_VERSIONS.find((known) => known === linkGameVersion)
+  const [version, setVersion] = useState<GameVersion>(savedVersion ?? 'cata-classic')
   const [characters, setCharacters] = useState<BattlenetCharacter[]>([])
   const [loading, setLoading] = useState(false)
   const [importing, setImporting] = useState<number | null>(null)
@@ -96,7 +95,9 @@ export function BattlenetCharacterPickerModal({
   // and could import one. Community probing (Blizzard API forum, Nov 2026)
   // found profile-forever lists account characters but per-character lookups
   // 404, so import and gear sync cannot work yet. Skip the fetch entirely.
-  const isForeverGuild = getGuildGame(activeGuild) === 'forever'
+  // A saved game version means the character already came from Classic, so it
+  // can be relinked whichever guild is open.
+  const isForeverGuild = getGuildGame(activeGuild) === 'forever' && !(mode === 'link' && savedVersion)
 
   useEffect(() => {
     if (open && !isForeverGuild) {

@@ -31,6 +31,7 @@ const PROFILE = {
 type Row = Record<string, unknown>
 let characters: Row[]
 let updates: Row[]
+let gear: Row[]
 
 /** characters answers from the rows above, honouring eq and neq; the rest is one class and one spec. */
 function serviceClient() {
@@ -50,7 +51,7 @@ function serviceClient() {
         select: () => builder,
         update: (payload: Row) => { update = payload; updates.push(payload); return builder },
         delete: () => builder,
-        insert: () => builder,
+        insert: (rows: Row[]) => { if (table === 'character_equipped_items') gear = rows; return builder },
         eq: (column: string, value: unknown) => { tests.push(row => row[column] === value); return builder },
         neq: (column: string, value: unknown) => { tests.push(row => row[column] !== value); return builder },
         single: async () => result(),
@@ -62,11 +63,11 @@ function serviceClient() {
   }
 }
 
-const link = () =>
+const link = (body: Row = {}) =>
   POST(
     new Request('http://localhost/api/characters/char-1/link-battlenet', {
       method: 'POST',
-      body: JSON.stringify({ realmSlug: 'pagle', characterName: 'Thrall', version: 'cata-classic', importGear: false }),
+      body: JSON.stringify({ realmSlug: 'pagle', characterName: 'Thrall', version: 'cata-classic', importGear: false, ...body }),
     }) as never,
     { params: Promise.resolve({ id: 'char-1' }) },
   )
@@ -78,6 +79,7 @@ const own = (overrides: Row = {}): Row => ({
 beforeEach(() => {
   characters = [own()]
   updates = []
+  gear = []
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.mocked(createServiceRoleClient).mockReturnValue(serviceClient() as never)
   vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: 'user-1' }, error: null } as never)
@@ -98,6 +100,17 @@ describe('POST /api/characters/[id]/link-battlenet', () => {
     expect(updates).toEqual([
       { battle_net_id: 123, realm: 'Pagle', game_version: 'cata-classic', level: 85, class_id: 'class-saved' },
     ])
+  })
+
+  it('brings the gear in with its names', async () => {
+    const equipment = { equipped_items: [{ slot: { type: 'HEAD', name: 'Head' }, item: { id: 101 }, name: 'Test Helm' }] }
+    vi.mocked(battlenetFetch).mockImplementation(async (_account, path) =>
+      new Response(JSON.stringify(path.endsWith('/equipment') ? equipment : PROFILE), { status: 200 }))
+
+    const response = await link({ importGear: true })
+
+    expect(await response.json()).toMatchObject({ gear_imported: 1 })
+    expect(gear).toEqual([expect.objectContaining({ slot: 'Head', wowhead_id: 101, item_name: 'Test Helm' })])
   })
 
   it('still takes class and spec from Battle.net on a first link', async () => {

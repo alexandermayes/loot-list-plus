@@ -1030,6 +1030,72 @@ describe('a raider on no team, who backs up both teams', () => {
         const [{ dates }] = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/raid-events/ensure').map(([, init]) => JSON.parse(String(init?.body)))
         expect(dates[0]).toBe('2026-11-28')
       })
+
+      // The table groups raids by raid week, Saturday to Friday, so one group can hold raids on both sides of a reset.
+      describe('the raids its table fades', () => {
+        const isDate = /^[A-Z][a-z]? (\d+)\/(\d+)$/
+        const faded = (element: Element, look: string) => element.classList.contains(look)
+        /** A raider's mark and the date above it, for every raid in the table. */
+        const columnsOf = async (name: string) => {
+          const row = (await screen.findByRole('rowheader', { name }, { timeout: 5000 })).closest('tr')!
+          const marks = within(row).getAllByRole('img')
+          const columns = screen.getAllByRole('columnheader').filter(header => isDate.test(header.textContent!)).map((header, i) => {
+            const [, month, date] = header.textContent!.match(isDate)!
+            return { date: `2026-${month.padStart(2, '0')}-${date.padStart(2, '0')}`, header, mark: marks[i] }
+          }).sort((a, b) => a.date.localeCompare(b.date))
+          expect(columns).toHaveLength(marks.length)
+          return columns
+        }
+
+        it.each([
+          // 19 and 20 December count. 23 and 24 December, in the same group, wait for the reset.
+          ['on the day before the reset', '2026-12-28', [], ['2026-12-23', '2026-12-24', '2026-12-26', '2026-12-27'], ['Nov 14', 'Dec 26']],
+          // Those now count, and so do 26 and 27 December. The rest of their group is still to come.
+          ['on the day of the reset', '2026-12-29', ['2026-11-25', '2026-11-26', '2026-11-28', '2026-11-29'], [], ['Nov 14', 'Nov 21']],
+        ])('are the ones outside the weeks that count, %s', async (_when, day, nowTooOld, tooNew, weeksFaded) => {
+          saturdayGuild(day, isWednesday)
+          // The page reads no raids from before the weeks that count. With them there too, the table shows where the weeks start.
+          state.keepOlderRaids = true
+          openOnTeam('')
+          render(<AttendanceContent />)
+          const columns = await columnsOf('Aldra')
+          const headers = screen.getAllByRole('columnheader')
+          const datesWhere = (keep: (column: typeof columns[number]) => boolean) => columns.filter(keep).map(({ date }) => date)
+
+          // Everything the page draws for a raid agrees: its label, its mark and its date.
+          const tooOld = ['2026-11-18', '2026-11-19', '2026-11-21', '2026-11-22', ...nowTooOld]
+          const upcoming = ['2026-12-30', '2026-12-31']
+          expect(datesWhere(({ mark }) => mark.getAttribute('aria-label')!.endsWith(', outside the scoring window'))).toEqual([...tooOld, ...tooNew])
+          expect(datesWhere(({ mark }) => faded(mark, 'opacity-50'))).toEqual([...tooOld, ...tooNew])
+          expect(datesWhere(({ header }) => faded(header, 'text-muted-foreground/30'))).toEqual([...tooOld, ...tooNew, ...upcoming])
+
+          // A group fades only when none of its raids count.
+          expect(headers.filter(header => header.textContent!.startsWith('Week of ') && faded(header, 'text-muted-foreground/50'))
+            .map(header => header.textContent!.replace('Week of ', '')).reverse()).toEqual(weeksFaded)
+        })
+
+        it("are also the ones too old for a raider's own team in All teams", async () => {
+          // Red counts 2 weeks, from 8 December. 5 and 6 December are too old for Aldra, and 9 and 10 December, in the same group, count.
+          saturdayGuild('2026-12-28', isWednesday)
+          state.weeks.red = 2
+          tables.raid_team_members = [{
+            guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'red',
+            raid_teams: { id: 'red', name: 'Red', sort_order: 0, raid_days_override: WED_THU, rolling_weeks_override: 2 },
+          }]
+          openOnTeam('')
+          render(<AttendanceContent />)
+
+          const tooNew = ['2026-12-23', '2026-12-24', '2026-12-26', '2026-12-27']
+          const tooOldForRed = ['2026-11-25', '2026-11-26', '2026-11-28', '2026-11-29', '2026-12-02', '2026-12-03', '2026-12-05', '2026-12-06']
+          // Borin is on no team, so the guild's 4 weeks count for them.
+          for (const [name, outside] of [['Aldra', [...tooOldForRed, ...tooNew]], ['Borin', tooNew]] as const) {
+            const columns = await columnsOf(name)
+            expect(columns.filter(({ mark }) => mark.getAttribute('aria-label')!.endsWith(', outside the scoring window')).map(({ date }) => date), name).toEqual(outside)
+            // The date above a raid fades only when it counts for nobody. 30 and 31 December are still to come.
+            expect(columns.filter(({ header }) => faded(header, 'text-muted-foreground/30')).map(({ date }) => date)).toEqual([...tooNew, '2026-12-30', '2026-12-31'])
+          }
+        })
+      })
     })
 
     it('gives the same points everywhere in a Free guild that kept its teams', async () => {
