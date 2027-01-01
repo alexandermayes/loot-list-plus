@@ -13,9 +13,8 @@ export interface UpdateEntry {
 }
 
 export const updates: UpdateEntry[] = [
-  // The owner signed off every line here (2026-12-18 and 2026-12-30). Merges are
-  // covered up to PR #650, except gear sync (#650), left out until it is seen
-  // working on the live site. "Attendance scores that didn't match" is only fully
+  // The owner signed off every line here (2026-12-18 to 2026-12-31). Merges are
+  // covered up to PR #654. "Attendance scores that didn't match" is only fully
   // true once PR #654 (team attendance weeks) is merged: check first.
   // Discord refuses a post over 6,000 characters in all, so keep the entry under
   // that. DO NOT MERGE before launch day: the owner chose launch day as the date,
@@ -124,6 +123,11 @@ export const updates: UpdateEntry[] = [
         category: 'fix',
         title: 'First and last names in WoW Forever',
         description: 'LootList+ refused WoW Forever characters with a first and last name. You can now add them, with up to 12 letters in each name.',
+      },
+      {
+        category: 'fix',
+        title: 'Gear sync from Battle.net',
+        description: 'Syncing a character\'s gear from Battle.net failed with an error. It now works for linked characters. If a character still won\'t sync, link it again.',
       },
       {
         category: 'fix',
