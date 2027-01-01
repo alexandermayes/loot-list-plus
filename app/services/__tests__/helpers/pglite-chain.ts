@@ -47,6 +47,8 @@ const SUPABASE_STUBS = `
  */
 export async function createChainedDb(files: string[]): Promise<PGlite> {
   const db = new PGlite({ extensions: { pg_trgm } })
+  // Supabase runs in UTC. PGlite starts in the computer's timezone.
+  await db.exec(`SET TIME ZONE 'UTC'`)
   await db.exec(SUPABASE_STUBS)
   for (const file of files) {
     await db.exec('SET search_path TO public, extensions; RESET role;')
