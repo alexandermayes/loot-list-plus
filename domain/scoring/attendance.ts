@@ -257,6 +257,36 @@ export function resolveOwnedEvents<E extends RaidEvent>(
   return Array.from(byDate.values())
 }
 
+// ─── raidsSinceJoining ──────────────────────────────────────
+
+/**
+ * The raids that count for a new member. With `new_member_mode` on `fair` or
+ * `minimum_gate` that is every raid since the day they joined, or since the
+ * first raid they have a record on when that is earlier (imported attendance).
+ * In every other mode, or with no join date, it is all of them.
+ *
+ * Pass the raids in the attendance window that are on the raider's raid days.
+ * For a raider scored on several teams, pass one team's at a time, so an old
+ * raid with one team doesn't bring back raids they missed with another.
+ *
+ * Exported for the addon routes, which don't go through computeAttendance.
+ */
+export function raidsSinceJoining<E extends RaidEvent>(
+  events: E[],
+  records: ReadonlyArray<{ raid_event_id: string }>,
+  newMemberMode: string | null | undefined,
+  /** YYYY-MM-DD */
+  memberJoinedAt: string | null | undefined,
+): E[] {
+  if (!newMemberMode || newMemberMode === 'raw' || !memberJoinedAt) return events
+  const recorded = new Set(records.map(r => r.raid_event_id))
+  const firstDay = events.reduce(
+    (first, e) => (recorded.has(e.id) && e.raid_date < first ? e.raid_date : first),
+    memberJoinedAt,
+  )
+  return events.filter(e => e.raid_date >= firstDay)
+}
+
 // ─── resolveStatus ──────────────────────────────────────────
 
 /**
@@ -549,9 +579,7 @@ export function hasMinimumRaids(raidsAttended: number, partialConfig: Partial<Sc
  * Pipeline:
  * 1. Apply rolling window (rolling_attendance_weeks * 7 days)
  * 2. Filter by configured raid days
- * 3. Apply new member effective start date (fair/minimum_gate)
- *    - Includes retroactive attendance check (earliest attended raid
- *      can push start date earlier than join date, matching master sheet)
+ * 3. Leave out raids from before a new member joined (raidsSinceJoining)
  * 4. Resolve one event per raid_date for the raider via resolveOwnedEvents
  *    (legacy date-dedup when `raiderTeamId` is omitted, team-aware otherwise)
  * 5. Find raids attended with another team instead (fill-in credit)
@@ -595,36 +623,8 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     return { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }
   }
 
-  // 3. New member effective start date
-  let effectiveStart = windowStart
-  if (newMemberMode !== 'raw' && input.memberJoinedAt) {
-    const joinDate = parseDateLocal(input.memberJoinedAt)
-    if (joinDate > windowStart) {
-      effectiveStart = joinDate
-    }
-
-    // Retroactive attendance check (matches master sheet lines 382-393):
-    // If member has attendance records before their join date (from import),
-    // use the earliest attended raid as the effective start date
-    const eventIdsWithRecords = new Set(input.records.map(r => r.raid_event_id))
-    const attendedRaidDates = eventsInWindow
-      .filter(e => eventIdsWithRecords.has(e.id))
-      .map(e => parseDateLocal(e.raid_date))
-
-    if (attendedRaidDates.length > 0) {
-      const earliestAttendance = new Date(Math.min(...attendedRaidDates.map(d => d.getTime())))
-      if (earliestAttendance < effectiveStart) {
-        effectiveStart = earliestAttendance
-      }
-    }
-  }
-
-  // Filter events to after effective start. Whole days: with no asOfDate the
-  // window starts at this time of day, which is after a raid on its first date.
-  const effectiveStartStr = formatDate(effectiveStart)
-  const effectiveEvents = (newMemberMode === 'raw')
-    ? eventsInWindow
-    : eventsInWindow.filter(e => e.raid_date >= effectiveStartStr)
+  // 3. New members: only the raids since they joined
+  const effectiveEvents = raidsSinceJoining(eventsInWindow, input.records, newMemberMode, input.memberJoinedAt)
 
   if (effectiveEvents.length === 0) {
     return { score: 0, raidsAttended: 0, raidsInWindow: 0, isEligible: true }

@@ -134,7 +134,8 @@ export async function GET(request: NextRequest) {
     // The guild's date, as the website reads it: the active expansion's time
     // zone, not this server's UTC clock, where a US Monday evening is already
     // the Tuesday reset. It dates both the bonuses and the attendance window.
-    const today = guildToday(expansion && expansion.id === guild.active_expansion_id ? expansion.timezone : null)
+    const timezone = expansion && expansion.id === guild.active_expansion_id ? expansion.timezone : null
+    const today = guildToday(timezone)
 
     // Collapse per-raider modifier entries into a flat active map so the Lua
     // engine reads a simple { characterId: amount } map and stays date-free.
@@ -191,6 +192,7 @@ export async function GET(request: NextRequest) {
         character_id,
         role,
         membership_status,
+        joined_at,
         characters (
           id, name, user_id,
           wow_classes (name, color_hex),
@@ -329,6 +331,7 @@ export async function GET(request: NextRequest) {
       arr.push({ ...rec, raid_event_id: rec.raid_event_id })
       recordsByCharacter.set(rec.character_id, arr)
     }
+    const joinedAt = new Map(memberships.map(m => [m.character_id, m.joined_at]))
     const characterIds = new Set<string>([
       ...(memberships ?? []).map(m => m.character_id),
       ...recordsByCharacter.keys(),
@@ -337,11 +340,13 @@ export async function GET(request: NextRequest) {
     const attendanceByCharacter: Record<string, AddonAttendance> = {}
     const markedRaidIds = new Set(attendanceRecords.flatMap(rec => rec.raid_event_id ?? []))
     for (const cid of characterIds) {
+      const joined = joinedAt.get(cid)
       attendanceByCharacter[cid] = summarizeAddonAttendance({
         events: allEvents,
         markedRaidIds,
         records: recordsByCharacter.get(cid) ?? [],
         teams: teams.get(cid) ?? [noTeam],
+        memberJoinedAt: joined ? guildToday(timezone, new Date(joined)) : undefined,
         settings,
       })
     }
@@ -430,7 +435,7 @@ interface BuildPayloadArgs {
   }>
   raidNameMap: Record<string, string>
   memberships: Array<{
-    character_id: string; role: string | null; membership_status: string | null;
+    character_id: string; role: string | null; membership_status: string | null; joined_at: string | null;
     characters: unknown
   }>
   /** characterId -> ranked items, from buildMemberRankedItems. */

@@ -382,6 +382,32 @@ describe('GET /api/bot/score: counts the raids the Master Sheet counts', () => {
     expect(body.attendance).toMatchObject({ raids_attended: 4, raids_in_window: 4 })
   })
 
+  // They missed the raid on the night they joined: 9 PM on Thursday the 10th in the guild's zone, the 11th in UTC.
+  describe('for a raider who joined partway through', () => {
+    const raids = [...WEDNESDAYS, ...THURSDAYS].sort()
+    const joinedScore = (new_member_mode: string, made: string[]) => score({
+      expansions: [expansion({ timezone: 'America/New_York' })],
+      character_guild_memberships: [{ ...baseTables().character_guild_memberships[0], joined_at: '2026-12-11T02:00:00+00:00' }],
+      guild_settings: [{ ...baseTables().guild_settings[0], attendance_type: 'linear', use_signups: false, new_member_mode }],
+      raid_events: raids.map(raid),
+      attendance_records: made.map(attendedRaid),
+    })
+
+    it.each([
+      ['fair', 5],
+      ['minimum_gate', 5],
+      ['raw', 8],
+    ])('counts the raids since the day they joined, unless every raid counts (%s)', async (mode, raids_in_window) => {
+      const { body } = await joinedScore(mode, raids.filter(date => date > '2026-12-10'))
+      expect(body.attendance).toMatchObject({ raids_attended: 4, raids_in_window })
+    })
+
+    it('counts from the first raid they are marked on, when that is before they joined', async () => {
+      const { body } = await joinedScore('fair', ['2026-12-03', ...raids.filter(date => date > '2026-12-10')])
+      expect(body.attendance).toMatchObject({ raids_attended: 5, raids_in_window: 7 })
+    })
+  })
+
   describe('for a raider on two teams', () => {
     const LATE = 'aaaaaaaa-0000-0000-0000-000000000010'
     const onTeam = (id: string, name: string, sort_order: number, day: number, over: Row = {}) => ({

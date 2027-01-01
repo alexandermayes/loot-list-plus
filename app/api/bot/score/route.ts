@@ -52,17 +52,19 @@ export async function GET(request: Request) {
     // Find character by name within this guild (case-insensitive)
     const { data: memberships } = await supabase
       .from('character_guild_memberships')
-      .select('character_id, characters(id, name)')
+      .select('character_id, joined_at, characters(id, name)')
       .eq('guild_id', guild.id)
       .eq('is_active', true)
 
     let characterId: string | null = null
     let resolvedName = characterName
+    let joinedAt: string | null = null
     for (const m of memberships || []) {
       const char = Array.isArray(m.characters) ? m.characters[0] : m.characters
       if (char && (char as { name: string }).name?.toLowerCase() === characterName.toLowerCase()) {
         characterId = (char as { id: string }).id
         resolvedName = (char as { name: string }).name
+        joinedAt = m.joined_at
         break
       }
     }
@@ -182,7 +184,9 @@ export async function GET(request: Request) {
       // The guild's date, not this server's: on UTC a US Monday evening is
       // already the Tuesday reset, and the bot would count the week early.
       asOfDate: guildToday(expansion?.timezone),
-      // Whether they made the minimum raids can decide which team is their best.
+      // Which raids count for a new member. Whether they made the minimum raids
+      // can also decide which team is their best.
+      memberJoinedAt: joinedAt ? guildToday(expansion?.timezone, new Date(joinedAt)) : undefined,
       newMemberMode: settings.new_member_mode as AttendanceInput['newMemberMode'],
     }
     // One score from all of their teams' raids, over the guild's weeks.
