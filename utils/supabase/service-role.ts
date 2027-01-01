@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
+import { getSupabaseServiceKey } from '@/utils/supabase/service-key'
 
 // Service role client bypasses RLS - use ONLY for authorized admin operations
 export function createServiceRoleClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const serviceRoleKey = getSupabaseServiceKey()
 
   if (!supabaseUrl) {
     console.error('NEXT_PUBLIC_SUPABASE_URL is missing')
@@ -11,8 +12,8 @@ export function createServiceRoleClient() {
   }
 
   if (!serviceRoleKey) {
-    console.error('SUPABASE_SERVICE_ROLE_KEY is missing')
-    throw new Error('SUPABASE_SERVICE_ROLE_KEY is required')
+    console.error('SUPABASE_SECRET_KEY and SUPABASE_SERVICE_ROLE_KEY are both missing')
+    throw new Error('SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY is required')
   }
 
   return createClient(

@@ -156,7 +156,8 @@
 **Required env vars (main app):**
 - `NEXT_PUBLIC_SUPABASE_URL` - Supabase project URL
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` - Supabase anon key
-- `SUPABASE_SERVICE_ROLE_KEY` - Server-side admin access
+- `SUPABASE_SECRET_KEY` - Server-side admin access in Production, managed by Vercel's Supabase integration. Read first (`utils/supabase/service-key.js`)
+- `SUPABASE_SERVICE_ROLE_KEY` - Same access, set by hand for previews, local development and scripts
 - `NEXT_PUBLIC_POSTHOG_KEY` - PostHog analytics
 - `BLIZZARD_CLIENT_ID`, `BLIZZARD_CLIENT_SECRET` - Battle.net OAuth
 - `WARCRAFTLOGS_CLIENT_ID`, `WARCRAFTLOGS_CLIENT_SECRET` - WCL API
