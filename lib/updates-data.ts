@@ -13,14 +13,9 @@ export interface UpdateEntry {
 }
 
 export const updates: UpdateEntry[] = [
-  // The owner signed off every line here (2026-12-18 to 2026-12-31). Merges are
-  // covered up to PR #654. "Attendance scores that didn't match" is only fully
-  // true once PR #654 (team attendance weeks) is merged: check first.
-  // Discord refuses a post over 6,000 characters in all, so keep the entry under
-  // that. DO NOT MERGE before launch day: the owner chose launch day as the date,
-  // January 1, 2027. If launch moves, change it before merging. Merging publishes
-  // it: the Discord updates cron posts the newest entry within the hour, once per
-  // date, so leave the date alone afterwards.
+  // The newest entry goes to Discord within the hour of a deploy, once per date,
+  // so leave a published date alone. Discord refuses a post over 25 items or
+  // 6,000 characters in all.
   {
     date: 'January 1, 2027',
     items: [
