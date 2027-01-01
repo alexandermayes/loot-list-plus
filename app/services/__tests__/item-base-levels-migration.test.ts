@@ -251,10 +251,12 @@ const OWNER_USER_ID = '00000000-0000-4000-8000-000000000111'
 let db: PGlite
 
 beforeAll(async () => {
-  // Every existing migration, in filename order, this file among them. The
-  // default 10 s hook timeout is too short for the chain.
-  const files = listMigrationFiles()
-  expect(files).toContain(MIGRATION_FILE)
+  // Every migration up to this file, in filename order. Later ones change the
+  // table: see item-base-levels-per-game-migration.test.ts. The default 10 s
+  // hook timeout is too short for the chain.
+  const allFiles = listMigrationFiles()
+  expect(allFiles).toContain(MIGRATION_FILE)
+  const files = allFiles.slice(0, allFiles.indexOf(MIGRATION_FILE) + 1)
   db = await createChainedDb(files)
 
   // Seed as the superuser, which stands in for the service role.

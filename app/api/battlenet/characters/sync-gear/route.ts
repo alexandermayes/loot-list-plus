@@ -98,12 +98,14 @@ export async function POST(request: NextRequest) {
 
     // Fetch equipment from Battle.net, trying fallback namespaces
     let equipResponse: Response | null = null
+    let workingNamespace = namespaces[0]
     let appToken: string
     try {
       for (const ns of namespaces) {
         const resp = await battlenetAppFetch(account.region, equipPath, ns)
         if (resp.ok) {
           equipResponse = resp
+          workingNamespace = ns
           break
         }
         if (resp.status !== 404) {
@@ -144,7 +146,8 @@ export async function POST(request: NextRequest) {
       supabase,
       account.region,
       appToken,
-      equippedItems.map((item) => item.item.id)
+      equippedItems.map((item) => item.item.id),
+      workingNamespace
     )
     const itemsToInsert = toEquippedItemRows(characterId, equippedItems, baseLevels)
 

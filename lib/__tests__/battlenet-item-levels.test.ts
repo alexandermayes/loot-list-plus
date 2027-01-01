@@ -13,7 +13,11 @@ import { readBaseItemLevel, resolveBaseItemLevels } from '@/lib/battlenet-item-l
 interface CacheRow {
   wowhead_id: number
   item_level: number
+  /** Left out means classic, the column's default. */
+  item_database?: string
 }
+
+const CLASSIC = 'profile-classic-us'
 
 interface FakeWorld {
   cached: CacheRow[]
@@ -39,11 +43,19 @@ function fakeClient(): SupabaseClient {
       return {
         select() {
           return {
-            in: async (_column: string, ids: number[]) => {
-              world.reads.push(ids)
-              if (world.readThrows) throw new Error('read boom')
-              if (world.readError) return { data: null, error: world.readError }
-              return { data: world.cached.filter(row => ids.includes(row.wowhead_id)), error: null }
+            eq: (column: string, database: string) => {
+              expect(column).toBe('item_database')
+              return {
+                in: async (_column: string, ids: number[]) => {
+                  world.reads.push(ids)
+                  if (world.readThrows) throw new Error('read boom')
+                  if (world.readError) return { data: null, error: world.readError }
+                  const rows = world.cached.filter(
+                    row => ids.includes(row.wowhead_id) && (row.item_database ?? 'classic') === database,
+                  )
+                  return { data: rows, error: null }
+                },
+              }
             },
           }
         },
@@ -103,7 +115,7 @@ describe('resolveBaseItemLevels', () => {
       { wowhead_id: 102, item_level: 476 },
     ]
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102], CLASSIC)
 
     expect(levels).toEqual(
       new Map([
@@ -118,7 +130,7 @@ describe('resolveBaseItemLevels', () => {
   it('fetches a missing id once with the bearer token and static-classic namespace, then upserts one row', async () => {
     fetchMock.mockImplementation(async () => itemResponse(489))
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101], CLASSIC)
 
     expect(levels).toEqual(new Map([[101, 489]]))
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -129,9 +141,9 @@ describe('resolveBaseItemLevels', () => {
       'Battlenet-Namespace': 'static-classic-us',
     })
     expect(world.upserts).toHaveLength(1)
-    expect(world.upserts[0].options).toEqual({ onConflict: 'wowhead_id' })
+    expect(world.upserts[0].options).toEqual({ onConflict: 'wowhead_id,item_database' })
     expect(world.upserts[0].rows).toEqual([
-      { wowhead_id: 101, item_level: 489, fetched_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) },
+      { wowhead_id: 101, item_database: 'classic', item_level: 489, fetched_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) },
     ])
   })
 
@@ -139,7 +151,7 @@ describe('resolveBaseItemLevels', () => {
     world.cached = [{ wowhead_id: 101, item_level: 463 }]
     fetchMock.mockImplementation(async () => itemResponse(489))
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102], CLASSIC)
 
     expect(levels).toEqual(
       new Map([
@@ -159,7 +171,7 @@ describe('resolveBaseItemLevels', () => {
       return itemResponse(489, 403)
     })
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102, 103])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102, 103], CLASSIC)
 
     expect(levels.size).toBe(0)
     expect(world.upserts).toEqual([])
@@ -175,7 +187,7 @@ describe('resolveBaseItemLevels', () => {
   ])('gives no entry for a bad level (%s)', async (_label, level) => {
     fetchMock.mockImplementation(async () => itemResponse(level))
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101], CLASSIC)
 
     expect(levels.size).toBe(0)
     expect(world.upserts).toEqual([])
@@ -184,7 +196,7 @@ describe('resolveBaseItemLevels', () => {
   it('reads and fetches each duplicate id once', async () => {
     fetchMock.mockImplementation(async () => itemResponse(470))
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 101, 102])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 101, 102], CLASSIC)
 
     expect(levels).toEqual(
       new Map([
@@ -202,7 +214,7 @@ describe('resolveBaseItemLevels', () => {
       return itemResponse(489)
     })
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102], CLASSIC)
 
     expect(levels).toEqual(new Map([[102, 489]]))
     expect(world.upserts[0].rows).toEqual([expect.objectContaining({ wowhead_id: 102 })])
@@ -216,7 +228,7 @@ describe('resolveBaseItemLevels', () => {
       throw error
     })
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101], CLASSIC)
 
     expect(levels.size).toBe(0)
   })
@@ -224,14 +236,14 @@ describe('resolveBaseItemLevels', () => {
   it('does not reject when the response body is not JSON', async () => {
     fetchMock.mockImplementation(async () => new Response('not json', { status: 200 }))
 
-    await expect(resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101])).resolves.toEqual(new Map())
+    await expect(resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101], CLASSIC)).resolves.toEqual(new Map())
   })
 
   it('treats a cache read error as all misses and fetches the ids', async () => {
     world.readError = { code: '42P01' }
     fetchMock.mockImplementation(async () => itemResponse(489))
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102], CLASSIC)
 
     expect(levels).toEqual(
       new Map([
@@ -246,7 +258,7 @@ describe('resolveBaseItemLevels', () => {
     world.readThrows = true
     fetchMock.mockImplementation(async () => itemResponse(489))
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101], CLASSIC)
 
     expect(levels).toEqual(new Map([[101, 489]]))
   })
@@ -255,7 +267,7 @@ describe('resolveBaseItemLevels', () => {
     world.upsertError = { code: '42501' }
     fetchMock.mockImplementation(async () => itemResponse(489))
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101], CLASSIC)
 
     expect(levels).toEqual(new Map([[101, 489]]))
   })
@@ -264,7 +276,7 @@ describe('resolveBaseItemLevels', () => {
     world.upsertThrows = true
     fetchMock.mockImplementation(async () => itemResponse(489))
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101], CLASSIC)
 
     expect(levels).toEqual(new Map([[101, 489]]))
   })
@@ -272,7 +284,7 @@ describe('resolveBaseItemLevels', () => {
   it('skips invalid ids with no request', async () => {
     fetchMock.mockImplementation(async () => itemResponse(489))
 
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [0, -1, 1.5, Number.NaN, 2147483648, 101])
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [0, -1, 1.5, Number.NaN, 2147483648, 101], CLASSIC)
 
     expect(levels).toEqual(new Map([[101, 489]]))
     expect(world.reads).toEqual([[101]])
@@ -280,8 +292,8 @@ describe('resolveBaseItemLevels', () => {
   })
 
   it('resolves an empty or all-invalid list to an empty Map with no read and no fetch', async () => {
-    expect(await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [])).toEqual(new Map())
-    expect(await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [0, -1, 1.5, Number.NaN])).toEqual(new Map())
+    expect(await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [], CLASSIC)).toEqual(new Map())
+    expect(await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [0, -1, 1.5, Number.NaN], CLASSIC)).toEqual(new Map())
     expect(world.reads).toEqual([])
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -289,9 +301,9 @@ describe('resolveBaseItemLevels', () => {
   it('uses the eu host and namespace for eu, and falls back to us for an unknown region', async () => {
     fetchMock.mockImplementation(async () => itemResponse(489))
 
-    await resolveBaseItemLevels(fakeClient(), 'eu', 'test-token', [101])
-    await resolveBaseItemLevels(fakeClient(), 'kr/../evil', 'test-token', [102])
-    await resolveBaseItemLevels(fakeClient(), 'constructor', 'test-token', [103])
+    await resolveBaseItemLevels(fakeClient(), 'eu', 'test-token', [101], CLASSIC)
+    await resolveBaseItemLevels(fakeClient(), 'kr/../evil', 'test-token', [102], CLASSIC)
+    await resolveBaseItemLevels(fakeClient(), 'constructor', 'test-token', [103], CLASSIC)
 
     const calls = fetchMock.mock.calls
     expect(calls[0][0]).toBe('https://eu.api.blizzard.com/data/wow/item/101?locale=en_US')
@@ -300,6 +312,39 @@ describe('resolveBaseItemLevels', () => {
     expect(calls[1][1].headers['Battlenet-Namespace']).toBe('static-classic-us')
     expect(calls[2][0]).toBe('https://us.api.blizzard.com/data/wow/item/103?locale=en_US')
     expect(calls[2][1].headers['Battlenet-Namespace']).toBe('static-classic-us')
+  })
+
+  it.each([
+    ['profile-classic-us', 'static-classic-us', 'classic'],
+    ['profile-classic1x-us', 'static-classic1x-us', 'classic1x'],
+    ['profile-classicann-us', 'static-classicann-us', 'classicann'],
+    ['profile-somethingelse-us', 'static-classic-us', 'classic'],
+    ['', 'static-classic-us', 'classic'],
+  ])('gear read from %s takes its levels from %s', async (profileNamespace, staticNamespace, database) => {
+    fetchMock.mockImplementation(async () => itemResponse(65))
+
+    await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101], profileNamespace)
+
+    expect(fetchMock.mock.calls[0][1].headers['Battlenet-Namespace']).toBe(staticNamespace)
+    expect(world.upserts[0].rows).toEqual([expect.objectContaining({ wowhead_id: 101, item_database: database, item_level: 65 })])
+  })
+
+  it("never gives one game's cached level to a character from another", async () => {
+    world.cached = [
+      { wowhead_id: 101, item_level: 53, item_database: 'classic' },
+      { wowhead_id: 102, item_level: 133, item_database: 'classicann' },
+    ]
+    fetchMock.mockImplementation(async () => itemResponse(65))
+
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101, 102], 'profile-classicann-us')
+
+    expect(levels).toEqual(
+      new Map([
+        [102, 133],
+        [101, 65],
+      ]),
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('never has more than 4 requests in flight with 9 missing ids', async () => {
@@ -314,7 +359,7 @@ describe('resolveBaseItemLevels', () => {
     })
 
     const ids = [201, 202, 203, 204, 205, 206, 207, 208, 209]
-    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', ids)
+    const levels = await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', ids, CLASSIC)
 
     expect(levels.size).toBe(9)
     expect(fetchMock).toHaveBeenCalledTimes(9)
@@ -327,7 +372,7 @@ describe('resolveBaseItemLevels', () => {
     world.upsertError = { code: '42501' }
     fetchMock.mockImplementation(async () => itemResponse(489))
 
-    await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101])
+    await resolveBaseItemLevels(fakeClient(), 'us', 'test-token', [101], CLASSIC)
 
     const logged = JSON.stringify(vi.mocked(console.error).mock.calls)
     expect(logged).not.toContain('test-token')
