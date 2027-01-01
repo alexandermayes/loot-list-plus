@@ -9,7 +9,7 @@ const TOKEN = '<span class="q whtt-extra whtt-ilvl"><br>Item Level <!--ilvl-->65
 // Trimmed from the answer for item 279319, 2026-12-20: the recipe, then the cloak it makes.
 const RECIPE = '<table><tr><td><b class="q4">Pattern: Cloak of Earth and Sky</b><span class="q whtt-extra whtt-ilvl"><br>Item Level 1</span></td></tr></table><table><tr><td>Requires <a href="/forever/skill=197/tailoring" class="q1">Tailoring</a> (300)<br><span class="q2">Use: <a href="/forever/spell=1306544/cloak-of-earth-and-sky">Teaches you how to craft Cloak of Earth and Sky.</a></span><br /><span class="q4"><a href="/forever/item=279270/cloak-of-earth-and-sky">Cloak of Earth and Sky</a></span><span class="q"><br>Item Level 65</span><table width="100%"><tr><td>Back</td></tr></table><div class="wowhead-tooltip-item-classes">Classes: <a href="/forever/class=7/shaman" class="c7">Shaman</a>, <a href="/forever/class=11/druid" class="c11">Druid</a></div></td></tr></table><div class="whtt-extra whtt-droppedby">Dropped by: The Wild King</div>'
 
-const parse = (tooltip: string, name = 'Test') => parseWowheadItem(1, { name, icon: 'x', tooltip })
+const parse = (tooltip: string, name = 'Test') => parseWowheadItem(1, { name, quality: 4, icon: 'x', tooltip })
 
 describe('parseWowheadItem', () => {
   it('reads slot, type, item level and dropper of a weapon', () => {

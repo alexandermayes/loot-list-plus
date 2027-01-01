@@ -12,7 +12,12 @@
  * reference/raid-loot-drops.json and run `npm run loot:forever`.
  *
  * Eight boss drops the feed does not have were added by hand from Method on
- * 2026-12-30, after raiders reported them missing.
+ * 2026-12-30, after raiders reported them missing. The tracker now also looks
+ * for unlisted epics on Wowhead, which had all eight.
+ *
+ * Legplates of Predatory Instinct is under Council of Thorns although the feed
+ * says Tracker Stillwind: Method lists it there, and Wowhead has it dropping from
+ * Mave Whisperwind, one of the council (checked 2026-12-31).
  *
  * Profession recipes drop off trash in Hyjal Summit and Barrow Deeps alike. 17
  * that the feed lists in only one of the two were added to the other's trash by
@@ -33,8 +38,9 @@ export const TRASH_KEY = 'trash'
 export const FOREVER_DROPS: Readonly<Record<string, Readonly<Record<string, readonly number[]>>>> = dropsFile.raids
 
 /**
- * Raid drops nobody has tied to a boss yet. They stay off every page and out of
- * every guild until the tracker can place them.
+ * Likely raid drops nobody has tied to a boss yet, by raid, or under "Unknown
+ * raid". They stay off every page and out of every guild until the tracker can
+ * place them.
  */
 export const FOREVER_UNPLACED_DROPS: Readonly<Record<string, readonly number[]>> = dropsFile.unplaced
 
@@ -71,6 +77,8 @@ const TOKEN_SLOTS: ReadonlyArray<readonly [RegExp, SlotGroup]> = [
   [/^Corrupted Helm of the /, 'Head'],
   [/^Corrupted Pauldrons of the /, 'Shoulder'],
   [/^Corrupted Chestguard of the /, 'Chest'],
+  [/^Corrupted Gloves of the /, 'Hands'],
+  [/^Corrupted Leggings of the /, 'Legs'],
   [/^Corrupted Boots of the /, 'Feet'],
 ]
 

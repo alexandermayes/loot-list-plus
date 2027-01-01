@@ -3,8 +3,8 @@
  *   data/expansions/forever/reference/raid-loot-drops.json
  *   data/expansions/forever/reference/raid-loot-items.json
  *
- *   npm run loot:forever                 # check the feed, then refresh details
- *   npm run loot:forever -- --no-feed    # after a hand edit of the drops file
+ *   npm run loot:forever                 # check the sources, then refresh details
+ *   npm run loot:forever -- --no-feed    # after a hand edit: refresh details only
  *
  * The daily Track raid loot workflow runs it and opens a pull request. The
  * rules are in scripts/lib/raid-loot-tracker.ts. Run `npm run icons:fetch` and
@@ -24,12 +24,15 @@ import {
   TOOLTIP_URL,
   fetchDetails,
   fetchFeed,
+  fetchSweep,
   formatDropsFile,
   formatSummary,
   idsToRead,
+  idsToSweep,
   itemsForFile,
   trackDrops,
   type DropsFile,
+  type ItemDetails,
 } from '../lib/raid-loot-tracker'
 
 const REFERENCE = resolve(process.cwd(), 'data/expansions/forever/reference')
@@ -53,9 +56,12 @@ async function main(): Promise<void> {
   const current = JSON.parse(readFileSync(DROPS_PATH, 'utf8')) as DropsFile
   const before = (JSON.parse(readFileSync(ITEMS_PATH, 'utf8')) as { items: RaidLootItem[] }).items
 
-  const feed = args.includes('--no-feed') ? [] : await fetchFeed(fetch)
-  const details = await fetchDetails(fetch, idsToRead(current, feed))
-  const result = trackDrops(current, feed, details)
+  const refreshOnly = args.includes('--no-feed')
+  const feed = refreshOnly ? [] : await fetchFeed(fetch)
+  const listed = await fetchDetails(fetch, idsToRead(current, feed))
+  const swept = refreshOnly ? new Map<number, ItemDetails>() : await fetchSweep(fetch, idsToSweep(current, feed))
+  const details = new Map([...listed, ...swept])
+  const result = trackDrops(current, feed, details, [...swept.keys()].sort((a, b) => a - b))
   const after = itemsForFile(result.drops.raids, details)
 
   const dropsText = formatDropsFile(result.drops)

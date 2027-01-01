@@ -2,13 +2,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import dropsFile from '@/data/expansions/forever/reference/raid-loot-drops.json'
 import {
+  SWEEP_RANGES,
   SourceOutageError,
+  UNKNOWN_RAID,
   USER_AGENT,
   fetchDetails,
   fetchFeed,
+  fetchSweep,
   formatDropsFile,
   formatSummary,
   idsToRead,
+  idsToSweep,
   itemsForFile,
   parseFeed,
   resolveBossKey,
@@ -49,6 +53,12 @@ describe('resolveBossKey', () => {
     // Every recipe the feed files this way drops off trash, by Wowhead's drop lists.
     ['Hyjal Summit', 'Recipes', 'trash'],
     [BD, 'Recipes', 'trash'],
+    // The characters Wowhead names for an encounter.
+    ['Hyjal Summit', 'Kathris', 'kathris-the-haunted'],
+    ['Hyjal Summit', 'Vaelorian', 'time-lost-battalion'],
+    ['Hyjal Summit', 'Lady Starsong', 'council-of-thorns'],
+    ['Hyjal Summit', 'Mave Whisperwind', 'council-of-thorns'],
+    ['Hyjal Summit', 'Valdrus Blackthorne', 'the-wild-king'],
     ['Hyjal Summit', 'Darlissa', null],
     ['Hyjal Summit', 'Somebody New', null],
     ['Molten Core', 'Lucifron', null],
@@ -157,10 +167,69 @@ describe('trackDrops', () => {
     expect(result.notes).toEqual([])
   })
 
+  it('drops the note about a boss the feed has wrong once Wowhead agrees with us', () => {
+    const feed = [drop(1, 'Amethrax')]
+    expect(trackDrops(current(), feed, details({ id: 1, droppedBy: 'Chillhowl' })).notes).toEqual([])
+    expect(trackDrops(current(), feed, details({ id: 1, droppedBy: 'Umbrinoth' })).notes).toHaveLength(1)
+  })
+
   it("skips the other faction's copy of a quest head", () => {
     const feed = [drop(18422, 'Onyxia', { raid: "Onyxia's Lair", name: 'Head of Onyxia' })]
     expect(trackDrops(current(), feed, details()).notes).toEqual([])
     expect(idsToRead(current(), feed)).toEqual([1, 2, 9])
+  })
+})
+
+describe('sweep', () => {
+  const [first] = SWEEP_RANGES[0]
+
+  it('looks for the unlisted ids in the ranges, never for one that is listed or known to come from elsewhere', () => {
+    const before: DropsFile = { raids: { [BD]: { chillhowl: [first] } }, unplaced: { [UNKNOWN_RAID]: [first + 1] } }
+    const ids = idsToSweep(before, [drop(first + 2, 'Chillhowl')])
+    expect(ids[0]).toBe(first + 3)
+    expect(ids).toContain(SWEEP_RANGES[0][1])
+    expect(ids).not.toContain(278468)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('places a new drop when Wowhead names one of our bosses', () => {
+    const result = trackDrops(current(), [], details({ id: 5, droppedBy: 'Vaelorian' }), [5])
+    expect(result.drops.raids[HS]).toEqual({ 'time-lost-battalion': [5] })
+    expect(result.added).toEqual([{ id: 5, name: 'Item 5', raid: HS, boss: 'Time-Lost Battalion' }])
+    expect(result.unknown).toEqual([])
+  })
+
+  it('sets a new epic aside when no boss is named, so the drops file changes and a person sees it', () => {
+    const result = trackDrops(current(), [], details({ id: 5 }, { id: 6, droppedBy: 'Some Mob' }), [5, 6])
+    expect(result.drops.raids).toEqual(current().raids)
+    expect(result.drops.unplaced).toEqual({ [BD]: [9], [UNKNOWN_RAID]: [5, 6] })
+    expect(formatDropsFile(result.drops)).not.toBe(formatDropsFile(current()))
+    const summary = formatSummary(result, [], [])
+    expect(summary).toContain('### Seen on Wowhead, boss unknown (2)')
+    expect(summary).toContain('- Item 5 (5): no source names a boss\n')
+    expect(summary).toContain('- Item 6 (6): Wowhead says "Some Mob"\n')
+  })
+
+  it('places one it set aside as soon as the feed or Wowhead names the boss', () => {
+    const before: DropsFile = { ...current(), unplaced: { [UNKNOWN_RAID]: [5, 6] } }
+    const result = trackDrops(before, [drop(5, 'Umbrinoth')], details({ id: 5 }, { id: 6, droppedBy: 'Onyxia' }))
+    expect(result.drops.raids[BD].umbrinoth).toEqual([5])
+    expect(result.drops.raids["Onyxia's Lair"].onyxia).toEqual([2, 6])
+    expect(result.drops.unplaced[UNKNOWN_RAID]).toEqual([])
+  })
+
+  it('keeps epics and boss drops, and leaves open-world finds out', async () => {
+    const tooltip = (quality: number, droppedBy = '') => ({
+      name: 'Found', quality, icon: 'x', tooltip: `<b>Found</b>Item Level 63<br>${droppedBy && `<div>Dropped by: ${droppedBy}</div>`}`,
+    })
+    const answers: Record<string, object> = {
+      1: tooltip(4), 2: tooltip(3, 'Scarlet Interrogator'), 3: tooltip(2, 'Gharalis the Abyssal'), 4: tooltip(1),
+    }
+    const fetchImpl = async (url: string) => {
+      const answer = answers[url.split('/').at(-1) as string]
+      return new Response(answer ? JSON.stringify(answer) : '', { status: answer ? 200 : 404 })
+    }
+    expect([...(await fetchSweep(fetchImpl as never, [1, 2, 3, 4, 5], 0)).keys()].sort()).toEqual([1, 3])
   })
 })
 
@@ -180,7 +249,7 @@ describe('files', () => {
 
   it('summarises what changed and is empty when nothing did', () => {
     const { droppedBy: _droppedBy, ...item } = details({ id: 1 }).get(1) as ItemDetails
-    const nothing = { drops: current(), added: [], notes: [] }
+    const nothing = { drops: current(), added: [], unknown: [], notes: [] }
     expect(formatSummary(nothing, [item], [item])).toBe('')
     expect(formatSummary(nothing, [item], [{ ...item, itemLevel: 72 }])).toContain('- Item 1 (1): item level 70 to 72')
   })

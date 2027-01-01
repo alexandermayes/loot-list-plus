@@ -5,9 +5,10 @@ name: Track raid loot
 # Can also be run from the Actions tab.
 #
 # Sources: That's My BIS's published Forever loot table (a public CSV export)
-# for which boss drops what, and Wowhead's item tooltips for the details and a
-# second opinion on the boss. Network access lives only in the script, never in
-# runtime or test code. A site that does not answer exits green with a notice.
+# for which boss drops what, and Wowhead's item tooltips for the details, a second
+# opinion on the boss and new epics the table does not have yet. Network access
+# lives only in the script, never in runtime or test code. A site that does not
+# answer exits green with a notice.
 #
 # Merging the PR ships the drops to the raid loot page and to new guilds. Guilds
 # that already exist get them when the owner runs the sync script after the

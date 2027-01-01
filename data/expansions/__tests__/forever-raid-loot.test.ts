@@ -70,6 +70,14 @@ describe('Forever raid loot data', () => {
     const stray = itemsFile.items.filter(i => i.slot !== null && slotGroupOf(i) === 'Other')
     expect(stray.map(i => `${i.name}: ${i.slot}`)).toEqual([])
   })
+
+  // regression: the glove and legging tokens had no slot group, so choosing
+  // Hands or Legs on the raid loot page left them out.
+  it('puts every tier token under the slot it becomes, and says so', () => {
+    const tokens = itemsFile.items.filter(i => /^Corrupted .+ of the (?:Harbinger|Sentinel|Warden)$/.test(i.name))
+    expect(new Set(tokens.map(slotGroupOf))).toEqual(new Set(['Head', 'Shoulder', 'Chest', 'Hands', 'Legs', 'Feet']))
+    expect(tokens.filter(i => !describeItem(i).startsWith(`${slotGroupOf(i)} token: `)).map(i => i.name)).toEqual([])
+  })
 })
 
 describe('slotGroupOf and describeItem', () => {
