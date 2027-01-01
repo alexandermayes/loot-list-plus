@@ -332,7 +332,7 @@ describe('POST /api/battlenet/characters/import applies the guild rule before cr
       expect.objectContaining({ character_id: CHARACTER, slot: 'Chest', wowhead_id: 102, item_name: 'Chestpiece', item_level: null }),
     ])
     expect(resolveBaseItemLevels).toHaveBeenCalledTimes(1)
-    expect(resolveBaseItemLevels).toHaveBeenCalledWith(service.client, 'us', 'test-token', [101, 102], 'profile-classic1x-us')
+    expect(resolveBaseItemLevels).toHaveBeenCalledWith(service.client, 'us', 'test-token', [101, 102], 'classic-era', 'profile-classic1x-us')
   })
 
   it('stores the profile level over the base level when the response carries one', async () => {

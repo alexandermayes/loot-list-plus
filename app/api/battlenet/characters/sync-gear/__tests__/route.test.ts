@@ -98,7 +98,7 @@ describe('POST /api/battlenet/characters/sync-gear', () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ gear_synced: 2 })
     expect(battlenetFetch).not.toHaveBeenCalled()
-    expect(vi.mocked(resolveBaseItemLevels).mock.calls[0].slice(1)).toEqual(['us', 'app-token', [101, 102], 'profile-classic-us'])
+    expect(vi.mocked(resolveBaseItemLevels).mock.calls[0].slice(1)).toEqual(['us', 'app-token', [101, 102], 'cata-classic', 'profile-classic-us'])
     expect(writes.filter(w => w.table === 'character_equipped_items').map(w => w.op)).toEqual(['delete', 'insert'])
     expect(writes.find(w => w.op === 'insert')?.payload).toEqual([
       expect.objectContaining({ wowhead_id: 101, item_name: 'Test Helm', item_level: 372 }),
@@ -110,12 +110,12 @@ describe('POST /api/battlenet/characters/sync-gear', () => {
     ['tbc-anniversary', 'profile-classicann-us'],
     ['classic-era', 'profile-classic1x-us'],
     ['classic-era', 'profile-classic-us'],
-  ])('a %s character found in %s gets that game\'s item levels', async (version, foundIn) => {
+  ])('a %s character found in %s has its item levels looked up for that game', async (version, foundIn) => {
     vi.mocked(battlenetAppFetch).mockImplementation(async (_region, _path, namespace) =>
       namespace === foundIn ? json(EQUIPMENT) : json({}, 404))
 
     expect((await sync({ version })).status).toBe(200)
-    expect(vi.mocked(resolveBaseItemLevels).mock.calls[0][4]).toBe(foundIn)
+    expect(vi.mocked(resolveBaseItemLevels).mock.calls[0].slice(4)).toEqual([version, foundIn])
   })
 
   it('drops the apostrophe from the realm in the Battle.net address', async () => {
