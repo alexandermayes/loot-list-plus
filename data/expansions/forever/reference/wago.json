@@ -2,9 +2,9 @@
   "source": "https://wago.tools/db2/{table}/csv?build={build}",
   "product": "wowf",
   "buildPrefix": "1.60.",
-  "build": "1.60.1.71427",
-  "fetchedAt": "2026-12-15T20:18:34.341Z",
-  "sha256": "4dd4d583e0c7bdad5dadd3be7d705f600df5eb2146e17af210ee7171d9607ff3",
+  "build": "1.60.1.71619",
+  "fetchedAt": "2026-12-28T16:37:17.467Z",
+  "sha256": "e0994af3060cfa828291c8de99cc16ad0ea94623184c7610fe0f050bf0038ad9",
   "tables": {
     "DungeonEncounter": [
       {
