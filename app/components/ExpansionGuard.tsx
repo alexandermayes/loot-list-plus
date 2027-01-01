@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { AlertCircleIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
-import { DashboardContentSkeleton } from '@/components/ui/skeletons'
+import { LoadingRegion, PageBodySkeleton } from '@/components/ui/skeletons'
 import { useRouter } from 'next/navigation'
 
 /**
@@ -27,13 +27,19 @@ import { useRouter } from 'next/navigation'
  * The optional `serverHeading` prop is rendered above the skeleton / no-expansion
  * message during loading states so the page's LCP element lands in the SSR HTML
  * instead of being swallowed by the guard's loading branch.
+ *
+ * Pass `fallback` (the page's own `<Name>PageSkeleton`, the one its loading.tsx
+ * renders) so the guard's wait looks like the page it guards. Without one the
+ * guard shows `serverHeading` over a neutral body.
  */
 export function ExpansionGuard({
   children,
   serverHeading,
+  fallback,
 }: {
   children: React.ReactNode
   serverHeading?: React.ReactNode
+  fallback?: React.ReactNode
 }) {
   const { activeGuild, isOfficer, loading } = useGuildContext()
   const router = useRouter()
@@ -41,13 +47,12 @@ export function ExpansionGuard({
   // Show loading state while guild data is being fetched. We still render
   // the heading so the LCP element exists in the SSR HTML.
   if (loading) {
+    if (fallback) return <>{fallback}</>
     return (
-      <div className="p-4 sm:p-6 lg:p-8 pb-1.5">
+      <LoadingRegion label="Loading page" className="p-4 sm:p-6 lg:p-8 space-y-6">
         {serverHeading}
-        <div className="mt-6">
-          <DashboardContentSkeleton />
-        </div>
-      </div>
+        <PageBodySkeleton />
+      </LoadingRegion>
     )
   }
 

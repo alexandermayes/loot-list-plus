@@ -140,6 +140,7 @@ Progress: [████░░░░░░] 3/8 phases ([████████
 - Owner: all four extra features are in (What would it take line, who's-interested responses, live Discord loot thread, loot style presets).
 - Owner: the Drop Desk is free for all guilds, gated by a server-side guild setting.
 - Owner: need rows are per raid tier, with one picker fanning out to every Discovery tier.
+- Owner, 2026-12-19: new Forever guilds start on ranked items, not gear needs (replaces 03 D-01); officers can still switch a raid to gear needs, and `sync:forever` no longer switches any raid (ends 03 D-05).
 - Owner: the simplicity audit starts Oct 26; its cuts ship after Nov 30.
 - Owner: the Known mode transition is deferred; raid assignments are out of scope.
 - Roadmap: the research's ranker-extraction phase is folded into Phase 5, and the Drop Desk is split into Phase 5 (core award path) and Phase 6 (live raid night).

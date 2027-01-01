@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title:
     'How to Run Loot in World of Warcraft Without a Spreadsheet',
   description:
-    'Spreadsheets were the default for Classic loot tracking, but they break at scale. Here\'s how to run a clean loot system without one.',
+    "Spreadsheets were the default for Classic loot tracking, but they break at scale. Why they break, what guilds use now, and a three-week plan to switch.",
   keywords: [
     'wow classic loot spreadsheet',
     'wow loot tracking without spreadsheet',
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'How to Run Loot in World of Warcraft Without a Spreadsheet',
     description:
-      'Spreadsheets were the default for Classic loot tracking, but they break at scale. Here\'s how to run a clean loot system without one.',
+      "Spreadsheets were the default for Classic loot tracking, but they break at scale. Why they break, what guilds use now, and a three-week plan to switch.",
     type: 'article',
     publishedTime: '2026-05-07T00:00:00Z',
     authors: ['LootList+'],
@@ -44,9 +44,9 @@ const jsonLd = {
   '@type': 'Article',
   headline: 'How to Run Loot in World of Warcraft Without a Spreadsheet',
   description:
-    'Spreadsheets were the default for Classic loot tracking, but they break at scale. Here\'s how to run a clean loot system without one.',
+    "Spreadsheets were the default for Classic loot tracking, but they break at scale. Why they break, what guilds use now, and a three-week plan to switch.",
   datePublished: '2026-05-07T00:00:00Z',
-  dateModified: '2026-09-08T00:00:00Z',
+  dateModified: '2026-12-20T00:00:00Z',
   author: {
     '@type': 'Person',
     '@id': 'https://www.getlootlist.com/about#creator',
@@ -139,10 +139,7 @@ export default function BlogPost() {
               How to Run Loot in World of Warcraft Without a Spreadsheet
             </h1>
             <p className="text-lg text-foreground-secondary leading-relaxed">
-              Every Classic guild starts with a spreadsheet. It works fine
-              for the first month. Then someone pastes into the wrong cell,
-              the formulas break, and the officer who built it is the only
-              person who can fix it. There&apos;s a better way.
+              Every Classic guild starts with a spreadsheet. It works fine for the first month. Then someone pastes into the wrong cell, the formulas break, and the officer who built it is the only person who can fix it.
             </p>
             <div className="flex items-center gap-4 mt-6 text-sm text-foreground-muted">
               <span>By <a href="/about" className="text-foreground-secondary hover:text-foreground underline underline-offset-2 transition-colors">Zev</a>, creator of LootList+</span>
@@ -156,203 +153,104 @@ export default function BlogPost() {
           {/* Content */}
           <div className="prose prose-invert prose-lg max-w-none [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-12 [&_h2]:mb-4 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-foreground [&_h3]:mt-8 [&_h3]:mb-3 [&_p]:text-foreground-secondary [&_p]:leading-relaxed [&_p]:mb-4 [&_li]:text-foreground-secondary [&_li]:leading-relaxed [&_ul]:mb-4 [&_ol]:mb-4 [&_strong]:text-foreground [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:text-accent/80">
             <p>
-              The spreadsheet era of WoW loot management lasted about 20
-              years. For most of that time, there was genuinely nothing
-              better. Google Sheets was free, everyone could access it, and
-              if you were willing to learn INDEX MATCH and conditional
-              formatting, you could build something that mostly worked.
+              The spreadsheet era of WoW loot management lasted about 20 years, and for most of that time there was nothing better. Google Sheets was free, everyone could access it, and if you were willing to learn INDEX MATCH and conditional formatting, you could build something that mostly worked.
             </p>
             <p>
-              Mostly. The spreadsheet worked until it didn&apos;t, and when
-              it broke, it broke at the worst possible time: right before a
-              raid, right after a contested drop, or right when the officer
-              who built it decided to take a break from the game.
+              When it broke, it broke at the worst possible time: right before a raid, right after a contested drop, or right when the officer who built it decided to take a break from the game.
             </p>
 
             <h2>Why Spreadsheets Break</h2>
             <p>
-              This isn&apos;t about spreadsheets being bad software.
-              They&apos;re great at what they do. The problem is that loot
-              management isn&apos;t what they do. A spreadsheet is a
-              general-purpose grid. Loot management is a specific workflow
-              with specific rules, and bending a grid to fit that workflow
-              creates problems that compound over time.
+              Spreadsheets are great software. They just don&apos;t know anything about loot. Class restrictions, attendance windows and tie-breakers all have to be built by hand in a grid that doesn&apos;t know what a warrior is, and every workaround makes the next one harder.
             </p>
 
-            <h3>Single point of failure</h3>
+            <h3>One person holds it all up</h3>
             <p>
-              The officer who builds the spreadsheet understands it. Nobody
-              else does. The formulas reference other sheets, the macros
-              are undocumented, and the conditional formatting logic was
-              written at 2 AM after a six-hour prog night. When that officer
-              takes a break, the spreadsheet becomes read-only. When they
-              quit, it becomes a museum exhibit.
+              The officer who builds the spreadsheet understands it. Nobody else does. The formulas reference other sheets, the macros are undocumented, and the conditional formatting logic was written at 2 AM after a six-hour prog night. When that officer takes a break, the spreadsheet becomes read-only. When they quit, it becomes a museum exhibit.
             </p>
             <p>
-              This is the{' '}
-              <a href="/blog/the-officer-burnout-problem-and-how-to-fix-it">
-                officer burnout problem
-              </a>{' '}
-              in miniature. The tool concentrates knowledge in one person,
-              which concentrates work in one person, which concentrates risk
-              in one person.
+              This is a small version of the <a href="/blog/the-officer-burnout-problem-and-how-to-fix-it">officer burnout problem</a>. One person has the knowledge, so one person gets the work, and the guild is stuck if they leave.
             </p>
 
             <h3>No validation</h3>
             <p>
-              A spreadsheet will let a raider rank a cloth item on their
-              warrior. It will let someone paste 60 items into a 50-item
-              list. It will let an officer type &quot;Thuderfury&quot;
-              instead of &quot;Thunderfury&quot; and break the VLOOKUP
-              chain. Every manual entry is a chance for human error, and
-              in a 25-person guild updating lists every week, those errors
-              stack up.
+              A spreadsheet will let a raider rank a cloth item on their warrior. It will let someone paste 60 items into a 50-item list. It will let an officer type &quot;Thuderfury&quot; instead of &quot;Thunderfury&quot; and break the VLOOKUP chain. In a 25-person guild updating lists every week, those errors stack up.
             </p>
 
             <h3>No history</h3>
             <p>
-              When a raider says &quot;I had that item ranked #3 last
-              week,&quot; can you prove them wrong? Probably not. Google
-              Sheets has version history, but good luck finding the exact
-              cell change from four days ago across 25 tabs. The
-              spreadsheet captures the current state. It doesn&apos;t
-              capture the decisions that led to it.
+              When a raider says &quot;I had that item ranked #3 last week,&quot; can you prove them wrong? Probably not. Google Sheets has version history, but good luck finding the exact cell change from four days ago across 25 tabs. You can see what the list says now. You can&apos;t easily see how it got there.
             </p>
 
             <h3>Attendance is a separate problem</h3>
             <p>
-              Most loot spreadsheets track loot but not attendance.
-              Attendance lives in a different sheet, or a Discord bot, or
-              the raid leader&apos;s head. Connecting attendance to loot
-              priority means manual data entry every week. As we covered in{' '}
-              <a href="/blog/why-attendance-tracking-matters-more-than-loot-rules">
-                why attendance tracking matters more than loot rules
-              </a>, your loot system is only as good as your attendance
-              data. If the two live in different tools, one of them is
-              always out of date.
+              Most loot spreadsheets leave attendance out. It lives in a different sheet, or a Discord bot, or the raid leader&apos;s head, so connecting it to loot priority means manual data entry every week. As we covered in <a href="/blog/why-attendance-tracking-matters-more-than-loot-rules">why attendance tracking matters more than loot rules</a>, your loot system is only as good as your attendance data. If the two live in different tools, one of them is always out of date.
             </p>
             <p>
-              Across our data,{' '}
-              <a href="/research/wow-classic-loot-systems-2026">
-                84.8% of active guilds run attendance settings that differ from the defaults
-              </a>
-              , proof that attendance rules are not one-size-fits-all.
+              Across our data, <a href="/research/wow-classic-loot-systems-2026">84.8% of active guilds run attendance settings that differ from the defaults</a>, so a sheet you copy from another guild probably won&apos;t match your rules.
             </p>
 
-            <h3>Scales badly</h3>
+            <h3>It doesn&apos;t scale</h3>
             <p>
-              A 10-person spreadsheet is manageable. A 25-person
-              spreadsheet with 50 items each, attendance records, point
-              calculations, and historical loot data is a part-time job.
-              The officer maintaining it spends more time fighting the tool
-              than making loot decisions. That&apos;s backwards.
+              A 10-person spreadsheet is manageable. A 25-person spreadsheet with 50 items each, attendance records, point calculations, and historical loot data is a part-time job. The officer maintaining it spends more time fighting the tool than making loot decisions.
             </p>
 
             <h2>What Replaced the Spreadsheet</h2>
             <p>
-              The spreadsheet didn&apos;t get replaced by one thing. It
-              got replaced by a combination of purpose-built tools, each
-              handling a piece of the puzzle better than a grid of cells
-              ever could.
+              No single tool took over. Guilds moved to a mix of them, and each one handles its piece better than a grid of cells did.
             </p>
 
             <h3>In-game addons</h3>
             <p>
-              Addons like Gargul handle the in-raid workflow: distributing
-              loot, running soft reserves, tracking who got what during the
-              run. They&apos;re good at the moment-to-moment logistics of
-              loot distribution. What they don&apos;t do is the strategic
-              layer: who should get priority, how attendance factors in,
-              what each raider wants.
+              Addons like Gargul handle the in-raid workflow: distributing loot, running soft reserves, tracking who got what during the run. They&apos;re good at that. They don&apos;t work out who should get priority, how attendance factors in, or what each raider wants.
             </p>
 
             <h3>Discord bots</h3>
             <p>
-              Some guilds use Discord bots for loot wishlists and
-              attendance tracking. These work as a basic input layer but
-              create data silos. Your attendance is in one bot, your loot
-              lists are in another, and your scores are still in a
-              spreadsheet connecting the two. You&apos;ve added complexity
-              without removing it.
+              Some guilds use Discord bots for loot wishlists and attendance tracking. They&apos;re fine for collecting the data, but then your attendance is in one bot, your loot lists are in another, and your scores are still in a spreadsheet connecting the two. You&apos;ve added tools and kept the spreadsheet.
             </p>
 
             <h3>Purpose-built loot management tools</h3>
             <p>
-              This is where the real shift happened. Tools designed
-              specifically for WoW guild loot management don&apos;t try to
-              be general-purpose. They understand item classifications,
-              class restrictions, attendance windows, scoring formulas, and
-              the actual workflow of running loot in a raid guild. The
-              spreadsheet was a workaround. A purpose-built tool is the
-              solution.
+              Tools built for WoW guild loot already know item classifications, class restrictions, attendance windows, scoring formulas, and how a raid guild actually hands out loot. You don&apos;t have to teach them any of it.
             </p>
 
             <h2>What a Spreadsheet-Free Loot System Looks Like</h2>
             <p>
-              Here&apos;s the workflow when you stop fighting a spreadsheet
-              and use a tool that was designed for the job:
+              Once you stop fighting the spreadsheet, a raid week goes like this:
             </p>
 
             <h3>Raiders manage their own lists</h3>
             <p>
-              Instead of an officer collecting wishlists via DMs and
-              pasting them into a sheet, raiders log in and rank items
-              themselves. The tool shows them what&apos;s available for
-              their class, prevents invalid selections, and saves
-              automatically. The officer&apos;s job goes from &quot;data
-              entry&quot; to &quot;review and approve.&quot;
+              Nobody collects wishlists via DMs and pastes them into a sheet. Raiders log in and rank items themselves. The tool shows them what&apos;s available for their class, prevents invalid selections, and saves automatically. The officer reviews and approves.
             </p>
 
             <h3>Attendance is automatic</h3>
             <p>
-              Instead of manually tracking who was at each raid,
-              attendance imports from your raid addon or gets marked in a
-              few clicks. The tool calculates attendance percentages,
-              handles excused absences, and factors the result into loot
-              scores without anyone touching a formula.
+              Attendance imports from your raid addon or gets marked in a few clicks. The tool calculates attendance percentages, handles excused absences, and factors the result into loot scores without anyone touching a formula.
             </p>
 
             <h3>Scores calculate themselves</h3>
             <p>
-              Item ranking, attendance, seniority bonuses, trial penalties,
-              role modifiers. All computed automatically based on the rules
-              your guild sets. When an item drops, you check the score
-              board. The winner is clear. No spreadsheet formula debugging
-              required.
+              Item ranking, attendance, seniority bonuses, trial penalties, and role modifiers are all computed from the rules your guild sets. When an item drops, you check the score board to see who&apos;s on top.
             </p>
 
             <h3>Loot decisions happen during the raid</h3>
             <p>
-              With a{' '}
-              <a href="/blog/loot-priority-lists-vs-loot-council">
-                priority list system
-              </a>, most loot resolves automatically. The officer opens the
-              item, sees the ranked candidates with scores, and awards it.
-              Edge cases get a quick council discussion. Either way,
-              it&apos;s a 30-second process, not a 5-minute spreadsheet
-              lookup.
+              With a <a href="/blog/loot-priority-lists-vs-loot-council">priority list system</a>, most loot is settled by the scores. The officer opens the item, sees the ranked candidates, and awards it. Edge cases get a quick council discussion. It takes about 30 seconds, where the spreadsheet lookup took 5 minutes.
             </p>
 
             <h3>History is built in</h3>
             <p>
-              Every loot award, every list change, every attendance record
-              is logged with a timestamp and who did it. When a raider asks
-              &quot;why didn&apos;t I get that item?&quot; the answer is
-              one click away: a score comparison showing exactly how the
-              numbers broke down.
+              Every loot award, every list change, and every attendance record is logged with a timestamp and who did it. When a raider asks &quot;why didn&apos;t I get that item?&quot; you can open a score comparison that shows exactly how the numbers broke down.
             </p>
 
             <h2>The Migration Isn&apos;t as Hard as You Think</h2>
             <p>
-              The biggest barrier to ditching the spreadsheet is the
-              migration. &quot;We have six months of data in this
-              sheet.&quot; Fair. But here&apos;s the thing: most of that
-              data doesn&apos;t matter going forward. You need current
-              rankings and recent attendance. Historical loot data is nice
-              but not critical.
+              The biggest barrier to ditching the spreadsheet is the migration. &quot;We have six months of data in this sheet.&quot; Fair, but you won&apos;t use most of it. You need current rankings and recent attendance. Historical loot data is nice to have.
             </p>
             <p>
-              A practical migration looks like this:
+              A practical migration takes three weeks:
             </p>
             <ul>
               <li>
@@ -372,29 +270,15 @@ export default function BlogPost() {
               </li>
             </ul>
             <p>
-              Most guilds find the migration lighter than expected once
-              rosters and rules are set up once.
-              The spreadsheet sits untouched in the Discord pins as a
-              historical artifact.
+              Most guilds find the migration lighter than expected once rosters and rules are set up. The spreadsheet can stay in the Discord pins.
             </p>
 
-            <h2>The Bottom Line</h2>
+            <h2>Is It Worth Switching?</h2>
             <p>
-              Spreadsheets were the best option for a long time. They
-              aren&apos;t anymore. The problems they create, concentrated
-              knowledge, manual errors, attendance disconnects, scaling
-              pain, are all solved by tools built for this specific job.
-              The guilds still using spreadsheets in 2026 aren&apos;t doing
-              it because the spreadsheet is better. They&apos;re doing it
-              because switching feels hard. It&apos;s not.
+              Spreadsheets were the best option for a long time, and they aren&apos;t anymore. One person holding all the knowledge, typos, attendance living somewhere else, and the weekly upkeep are all handled by tools built for this job. Most guilds still using one in 2026 are there because switching feels hard, and it isn&apos;t.
             </p>
             <p>
-              <a href={APP_URL}>LootList+</a> handles loot lists,
-              attendance tracking, score calculations, and loot history in
-              one place. Raiders submit their own lists, attendance imports
-              in clicks, and loot decisions happen in seconds during the
-              raid. Set it up before your next tier and stop being the
-              guild that runs loot from a spreadsheet.
+              <a href={APP_URL}>LootList+</a> handles loot lists, attendance tracking, score calculations, and loot history in one place. Raiders submit their own lists, attendance imports in a few clicks, and awarding an item takes seconds during the raid. If you want to switch, do it before your next tier starts.
             </p>
           </div>
         </div>

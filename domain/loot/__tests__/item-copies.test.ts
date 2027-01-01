@@ -130,6 +130,49 @@ describe('copyLimitState', () => {
   })
 })
 
+// Every rankings cell keyed like the loot list: "{rank}-{slot}".
+function placed(...cells: [string, string][]) {
+  return cells.map(([position, itemId]) => ({ rank: parseInt(position.split('-')[0], 10), itemId, position }))
+}
+
+describe('copyLimitState overLimitPositions (GH #594)', () => {
+  it('marks both copies of an item picked a second time', () => {
+    const state = copyLimitState(placed(['45-1', 'spectral'], ['30-2', 'spectral'], ['44-1', 'no-wh']), CATALOG)
+    expect(state.overLimitPositions).toEqual(new Set(['45-1', '30-2']))
+  })
+
+  it('marks every copy of an item from two bosses, counted as one item', () => {
+    const state = copyLimitState(placed(['48-1', 'des-a'], ['40-2', 'des-b']), CATALOG)
+    expect(state.overLimitPositions).toEqual(new Set(['48-1', '40-2']))
+  })
+
+  it('marks nothing at the limit, and all three copies of a ring listed three times', () => {
+    const atLimit = copyLimitState(placed(['45-1', 'band'], ['10-1', 'band']), CATALOG)
+    expect(atLimit.overLimitPositions.size).toBe(0)
+
+    const over = copyLimitState(placed(['45-1', 'band'], ['30-1', 'band'], ['10-2', 'band']), CATALOG)
+    expect(over.overLimitPositions).toEqual(new Set(['45-1', '30-1', '10-2']))
+  })
+
+  it('marks only the token copies in the spec group that is over', () => {
+    const state = copyLimitState(
+      placed(['48-1', 'bind-a'], ['40-1', 'bind-b'], ['30-1', 'bind-a'], ['10-1', 'bind-b']),
+      CATALOG,
+    )
+    // overLimit is by id and names both ids; the off-spec copy is within its limit.
+    expect(state.overLimitPositions).toEqual(new Set(['48-1', '40-1', '30-1']))
+  })
+
+  it('marks nothing for entries without a position or with an unknown id', () => {
+    const noPosition = copyLimitState(listed([45, 'spectral'], [10, 'spectral']), CATALOG)
+    expect(noPosition.overLimit.size).toBe(1)
+    expect(noPosition.overLimitPositions.size).toBe(0)
+
+    const unknown = copyLimitState(placed(['45-1', 'missing'], ['44-1', 'missing']), CATALOG)
+    expect(unknown.overLimitPositions.size).toBe(0)
+  })
+})
+
 describe('mixed token group (one wowhead_id in a Token row and a Quest row)', () => {
   const MIX_TOKEN: CopyLimitItem = { id: 'mix-token', name: 'Qiraji Bindings of Command', item_slot: 'Token', wowhead_id: 20928 }
   const MIX_QUEST: CopyLimitItem = { id: 'mix-quest', name: 'Qiraji Bindings of Command', item_slot: 'Quest', wowhead_id: 20928 }

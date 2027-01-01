@@ -75,11 +75,23 @@ export default function PremiumPricing() {
         >
           {canBuy && (
             <div className="flex flex-col sm:flex-row items-center gap-3">
-              <MagneticButton as="button" onClick={() => startCheckout('annual')} className={primaryBtn}>
-                {redirecting === 'annual' ? 'Redirecting…' : 'Upgrade yearly · $39'}
+              <MagneticButton
+                as="button"
+                onClick={() => startCheckout('annual')}
+                loading={redirecting === 'annual'}
+                disabled={redirecting !== null}
+                className={primaryBtn}
+              >
+                Upgrade yearly · $39
               </MagneticButton>
-              <MagneticButton as="button" onClick={() => startCheckout('monthly')} className={secondaryBtn}>
-                {redirecting === 'monthly' ? 'Redirecting…' : '$4.99/month'}
+              <MagneticButton
+                as="button"
+                onClick={() => startCheckout('monthly')}
+                loading={redirecting === 'monthly'}
+                disabled={redirecting !== null}
+                className={secondaryBtn}
+              >
+                $4.99/month
               </MagneticButton>
             </div>
           )}

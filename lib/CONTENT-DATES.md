@@ -26,15 +26,17 @@ to a reader, not the date the commit was written. An unshipped commit is
 not a content change from a crawler's point of view, and dating it as one
 claims freshness the public site has not earned yet.
 
-## The two derived routes
+## The three derived routes
 
-`/blog` and `/changelog` are never hand-maintained, and neither has a key
-in the `routes` map on purpose, so nobody edits either one directly by
+`/blog`, `/docs` and `/changelog` are never hand-maintained, and neither has a key
+in the `routes` map on purpose, so nobody edits one directly by
 mistake. `/blog`'s date is derived: it is the newest date across every
-entry in `blogPosts`. `/changelog`'s date is also derived: it is the
-newest entry date in `lib/updates-data.ts`. Both are computed by
+entry in `blogPosts`. `/docs` works the same way over `docs`, which holds
+one date per article in `lib/help-content.ts`. Bump an article's date when
+you edit its text there. `/changelog`'s date is also derived: it is the
+newest entry date in `lib/updates-data.ts`. All three are computed by
 `lib/content-dates.ts` as a maximum over their source values, not by
-reading the first or last entry, so neither result depends on key or
+reading the first or last entry, so no result depends on key or
 array order in the source file.
 
 ## The sitemap restates nothing

@@ -11,6 +11,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/loading-spinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +23,8 @@ import type { RaidEvent } from './types'
 
 interface RaidCardHeaderProps {
   raid: RaidEvent
+  /** Whose raid this is, when the page shows more than one team. */
+  teamLabel?: string
   isExpanded: boolean
   isPast: boolean
   today: string
@@ -36,6 +39,8 @@ interface RaidCardHeaderProps {
   isLinkingWcl: boolean
   isOpeningImport: boolean
   isOpeningRecordLoot: boolean
+  /** The unskip request for this raid day is running. */
+  isUnskipping?: boolean
   onToggleExpanded: (raidId: string) => void
   onImport: (raid: RaidEvent, hasImportedData: boolean) => void | Promise<void>
   onRecordLoot: (raid: RaidEvent) => void | Promise<void>
@@ -46,6 +51,7 @@ interface RaidCardHeaderProps {
 
 export function RaidCardHeader({
   raid,
+  teamLabel,
   isExpanded,
   isPast,
   today,
@@ -60,6 +66,7 @@ export function RaidCardHeader({
   isLinkingWcl,
   isOpeningImport,
   isOpeningRecordLoot,
+  isUnskipping = false,
   onToggleExpanded,
   onImport,
   onRecordLoot,
@@ -74,7 +81,8 @@ export function RaidCardHeader({
           variant="ghost"
           size="icon"
           onClick={() => onToggleExpanded(raid.id)}
-          aria-label={isExpanded ? 'Hide raiders' : 'Show raiders'}
+          // Two teams' raids can share a date, so the date alone does not say which.
+          aria-label={`${isExpanded ? 'Hide' : 'Show'} raiders${teamLabel ? ` for ${teamLabel}` : ''}`}
           aria-expanded={isExpanded}
           className="text-foreground hover:text-accent transition-colors h-auto w-auto p-0"
         >
@@ -85,7 +93,7 @@ export function RaidCardHeader({
           )}
         </Button>
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h3
               className={`text-18 font-bold ${
                 raid.is_skipped ? 'line-through opacity-50' : 'text-foreground'
@@ -106,6 +114,11 @@ export function RaidCardHeader({
                 })}
               </button>
             </h3>
+            {teamLabel && (
+              <Badge variant="outline" className="max-w-48" title={teamLabel}>
+                <span className="truncate">{teamLabel}</span>
+              </Badge>
+            )}
             {raid.is_skipped && (
               <Badge variant="destructive-subtle">Skipped: {raid.skip_reason}</Badge>
             )}
@@ -152,7 +165,7 @@ export function RaidCardHeader({
             onClick={() => onRecordLoot(raid)}
             loading={isOpeningRecordLoot}
           >
-            {!isOpeningRecordLoot && <HugeiconsIcon icon={PlusSignIcon} size={16} />}
+            <HugeiconsIcon icon={PlusSignIcon} size={16} />
             <span className="hidden sm:inline">Record loot</span>
             <span className="sm:hidden">Loot</span>
           </Button>
@@ -167,7 +180,7 @@ export function RaidCardHeader({
               hasImportedData ? 'border-success/50 text-success hover:bg-success/20' : ''
             }
           >
-            {!isOpeningImport && <HugeiconsIcon icon={Upload01Icon} size={16} />}
+            <HugeiconsIcon icon={Upload01Icon} size={16} />
             <span className="hidden sm:inline">
               {hasImportedData ? 'Edit import' : 'Import data'}
             </span>
@@ -192,6 +205,7 @@ export function RaidCardHeader({
             variant="destructive"
             size="sm"
             onClick={() => onSkipDay(raid.id, raid.is_skipped)}
+            loading={isUnskipping}
             className="bg-destructive/30 hover:bg-destructive/40"
           >
             Unskip
@@ -213,8 +227,11 @@ export function RaidCardHeader({
                 <DropdownMenuItem
                   onClick={() => onLinkWcl(raid.id)}
                   disabled={isLinkingWcl}
+                  aria-busy={isLinkingWcl || undefined}
+                  className="gap-2"
                 >
-                  {isLinkingWcl ? 'Linking WCL…' : 'Link WCL'}
+                  {isLinkingWcl && <Spinner size="sm" />}
+                  Link WCL
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem

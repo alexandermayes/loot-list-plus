@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
-import { Modal, ModalTitle } from '@/components/ui/modal'
+import { Modal, ModalFooter, ModalTitle } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
+import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { HeadlineWord } from '@/components/ui/typography'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { useGuildContext } from '@/app/contexts/GuildContext'
@@ -55,54 +56,45 @@ export default function UpgradeModal({ open, onClose, source }: UpgradeModalProp
   }, [open, source, activeGuild?.id])
 
   return (
-    <Modal open={open} onClose={onClose} size="full">
-      <ModalTitle className="sr-only">Upgrade to LootList+ Pro</ModalTitle>
-      <div className="grid grid-cols-1 md:grid-cols-[2fr_3fr]">
-        {/* The drop itself — Val'anyr above its legendary tooltip */}
-        <div className="relative flex flex-col items-center justify-center gap-2 p-6 md:p-7 bg-[#0c0b0e] border-b md:border-b-0 md:border-r border-border overflow-hidden">
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{ background: 'radial-gradient(circle at 50% 35%, rgba(255,128,0,0.18) 0%, transparent 60%)' }}
-            aria-hidden="true"
-          />
-          <div className="relative w-[150px] h-[140px] hidden md:block">
-            <Image src="/images/landing/items/valanyr.webp" alt="" fill sizes="150px" className="object-contain" style={{ transform: 'rotate(-14deg)' }} />
-          </div>
+    <Modal open={open} onClose={onClose} size="full" className="relative">
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto overflow-x-hidden md:grid-cols-[2fr_3fr]">
+        {/* The drop itself: the smith holds it up, and its tooltip says what it is. */}
+        <div className="flex flex-col items-center justify-center overflow-hidden border-border md:border-r md:px-6 md:pb-7">
+          <ArtStage className="h-[min(180px,26vh)] w-full md:h-[min(300px,40vh)]">
+            <PaintedArt name="forge" priority className="h-[94%] w-auto max-w-full" />
+          </ArtStage>
+          {/* On a phone the plan below says the same, so the words start sooner. */}
           <PremiumItemTooltip
             variant="compact"
             requirementMet={requirementMet}
-            className="relative w-full max-w-[320px]"
+            className="relative -mt-5 hidden w-full max-w-[320px] md:block"
           />
         </div>
 
         {/* Plan panel */}
-        <div className="flex flex-col gap-5 p-6">
-          <div className="flex items-start justify-between gap-4">
-            <SegmentedControl
-              options={[
-                { value: 'annual', label: 'Annual · save 35%' },
-                { value: 'monthly', label: 'Monthly' },
-              ]}
-              value={interval}
-              onChange={(v) => setInterval(v)}
-            />
-            <button
-              onClick={onClose}
-              aria-label="Close"
-              className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={20} />
-            </button>
-          </div>
+        <div className="flex flex-col gap-5 px-5 pb-6 pt-3 sm:px-6 md:pt-7">
+          <ModalTitle className="text-center text-24 font-bold text-balance md:pr-10 md:text-left md:text-28">
+            <HeadlineWord>Legendary</HeadlineWord> tools for bigger guilds
+          </ModalTitle>
 
-          <div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="font-bold text-40 leading-none text-foreground">{price.amount}</span>
+          <SegmentedControl
+            options={[
+              { value: 'annual', label: 'Annual · save 35%' },
+              { value: 'monthly', label: 'Monthly' },
+            ]}
+            value={interval}
+            onChange={(v) => setInterval(v)}
+            className="self-center md:self-start"
+          />
+
+          <div className="text-center md:text-left">
+            <div className="flex items-baseline justify-center gap-1.5 md:justify-start">
+              <span className="text-40 font-bold leading-none text-foreground">{price.amount}</span>
               <span className="text-14 text-muted-foreground">{price.per} per guild</span>
             </div>
-            <p className="text-13 text-muted-foreground mt-1.5">{price.note}</p>
+            <p className="mt-1.5 text-13 text-muted-foreground">{price.note}</p>
             {trialAvailable && (
-              <p className="text-13 text-[#ff8000] mt-1.5">
+              <p className="mt-2 text-13 text-foreground-secondary text-pretty">
                 Starts with a 14-day free trial, no credit card required. Premium
                 pauses when the trial ends unless you add a payment method.
               </p>
@@ -110,46 +102,45 @@ export default function UpgradeModal({ open, onClose, source }: UpgradeModalProp
           </div>
 
           <div>
-            <p className="text-13 font-medium text-foreground-secondary mb-2">Unlock for your whole guild:</p>
+            <p className="mb-2 text-13 font-medium text-foreground-secondary">Unlock for your whole guild:</p>
             <ul className="space-y-2">
               {FEATURES.map((feature) => (
                 <li key={feature} className="flex items-start gap-2 text-13 text-foreground">
-                  <span className="text-[#ff8000] shrink-0">✦</span>
+                  <span className="shrink-0 text-accent" aria-hidden="true">✦</span>
                   {feature}
                 </li>
               ))}
             </ul>
           </div>
-
-          <div className="mt-auto flex flex-col gap-3 pt-2">
-            {isOfficer ? (
-              <div className="flex items-center justify-end gap-3">
-                <Button asChild variant="outline">
-                  <Link href="/premium" onClick={onClose}>See full details</Link>
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => startCheckout(interval)}
-                  loading={redirecting !== null}
-                >
-                  {trialAvailable
-                    ? 'Start 14-day free trial'
-                    : `Upgrade · ${interval === 'annual' ? '$39/year' : '$4.99/month'}`}
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-13 text-muted-foreground">
-                  Only guild officers can upgrade. Send one this way.
-                </p>
-                <Button asChild variant="outline">
-                  <Link href="/premium" onClick={onClose}>See full details</Link>
-                </Button>
-              </div>
-            )}
-          </div>
         </div>
       </div>
+
+      <ModalFooter className="flex-wrap">
+        {!isOfficer && (
+          <p className="mr-auto text-13 text-muted-foreground">
+            Only guild officers can upgrade. Send one this way.
+          </p>
+        )}
+        <Button asChild variant="outline">
+          <Link href="/premium" onClick={onClose}>See full details</Link>
+        </Button>
+        {isOfficer && (
+          <Button onClick={() => startCheckout(interval)} loading={redirecting !== null}>
+            {trialAvailable
+              ? 'Start 14-day free trial'
+              : `Upgrade · ${interval === 'annual' ? '$39/year' : '$4.99/month'}`}
+          </Button>
+        )}
+      </ModalFooter>
+
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close"
+        className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full text-foreground-secondary transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <HugeiconsIcon icon={Cancel01Icon} size={20} />
+      </button>
     </Modal>
   )
 }

@@ -12,6 +12,7 @@ import { discordGuildIconUrl } from '@/lib/discord-guild-icon'
 import { getStripe } from '@/lib/billing/stripe'
 import { isLootStyleId, LOOT_STYLE_PRESETS } from '@/domain/guild/loot-style-presets'
 import { endGuildBillingBeforeDelete, GUILD_DELETE_BILLING_ERRORS } from '@/lib/billing/cancel-guild-subscription'
+import { readTimeZone } from '@/utils/time-zone'
 
 // API-only message, kept in step with the guild-settings route (route modules do
 // not import each other). The creation picker only offers the three ids.
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
 
     // Parse request body
     const body = await request.json()
-    const { name, realm, faction, discord_server_id, expansion, game: requestedGame, loot_style } = body
+    const { name, realm, faction, discord_server_id, expansion, game: requestedGame, loot_style, timezone } = body
 
     // Validate required fields
     if (!name || !faction) {
@@ -175,7 +176,8 @@ export async function POST(request: NextRequest) {
       guild.id,
       expansion,
       true, // setAsCurrent - set this expansion as the guild's current expansion
-      true  // useServiceRole - use direct inserts instead of RPC (bypasses RLS)
+      true, // useServiceRole - use direct inserts instead of RPC (bypasses RLS)
+      readTimeZone(timezone) // the creator's own zone; officers can change it in Guild Settings
     )
 
     if (seedError) {

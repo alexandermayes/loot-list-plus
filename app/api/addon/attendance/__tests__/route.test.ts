@@ -90,6 +90,8 @@ function makeClient(fixture: Fixture) {
         update: (payload: Record<string, unknown>) => { call.updatePayload = payload; return builder },
         eq: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
         in: (col: string, val: unknown) => { call.filters.push([col, val]); return builder },
+        order: () => builder,
+        range: () => builder,
         is: (col: string, val: unknown) => { call.filters.push([`is:${col}`, val]); return builder },
         maybeSingle: () => {
           if (table === 'guilds') {

@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import LootSettingsContent from './components/LootSettingsContent'
-import { LootSettingsPageSkeleton } from '@/components/ui/skeletons'
+import { LootManagementPageSkeleton } from '@/components/ui/skeletons'
 import { Heading } from '@/components/ui/typography'
 
 export default function LootSettingsPage() {
@@ -9,15 +9,15 @@ export default function LootSettingsPage() {
   // default viewMode ('items'); the client overrides as the user navigates.
   const serverHeading = (
     <div>
-      <Heading level={1}>Loot Management</Heading>
+      <Heading level={1} emblem="loot-chest">Loot Management</Heading>
       <p className="text-muted-foreground mt-1 text-base">
-        Manage loot items and configure classifications
+        Loot items and how each one is classified
       </p>
     </div>
   )
 
   return (
-    <Suspense fallback={<LootSettingsPageSkeleton />}>
+    <Suspense fallback={<LootManagementPageSkeleton />}>
       <LootSettingsContent serverHeading={serverHeading} />
     </Suspense>
   )

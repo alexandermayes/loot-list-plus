@@ -45,12 +45,20 @@ interface Item {
   }[]
 }
 
+const NO_IDS: ReadonlySet<string> = new Set()
+
 interface SearchableItemSelectProps {
   items: Item[]
   value: string
   onChange: (value: string) => void
   placeholder?: string
-  disabled?: Set<string>
+  disabled?: ReadonlySet<string>
+  /**
+   * Items already on the list as many times as they may be. They stay
+   * pickable and carry an "On list" tag; picking one makes a duplicate the
+   * list then flags on both copies (GH #594).
+   */
+  listed?: ReadonlySet<string>
   currentValue?: string
   isSlotDisabled?: boolean
   /** Shows error styling on the dropdown */
@@ -82,7 +90,8 @@ export default function SearchableItemSelect({
   value,
   onChange,
   placeholder = 'Select item',
-  disabled = new Set(),
+  disabled = NO_IDS,
+  listed = NO_IDS,
   currentValue,
   isSlotDisabled = false,
   hasError = false,
@@ -305,8 +314,8 @@ export default function SearchableItemSelect({
             : inert
               ? 'text-foreground border-border-strong'
               : hasError
-                ? 'text-foreground cursor-pointer border-destructive border-2 focus:border-destructive'
-                : 'text-foreground focus:border-accent cursor-pointer border-border-strong'
+                ? 'text-foreground cursor-pointer border-destructive border-2 focus-visible:border-destructive'
+                : 'text-foreground focus-visible:border-accent cursor-pointer border-border-strong'
         }`}
       >
         <span className="truncate flex items-center gap-2 min-w-0">
@@ -422,6 +431,7 @@ export default function SearchableItemSelect({
                     const isLc = item.is_loot_council === true
                     const isDisabled = (disabled.has(item.id) && currentValue !== item.id) || isLc
                     const isOwned = ownedWowheadIds.has(item.wowhead_id)
+                    const isListed = !isLc && listed.has(item.id) && currentValue !== item.id
                     return (
                       <Button
                         key={item.id}
@@ -453,6 +463,11 @@ export default function SearchableItemSelect({
                                 {isOwned && (
                                   <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0">
                                     Owned
+                                  </span>
+                                )}
+                                {isListed && (
+                                  <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-foreground/10 text-foreground-secondary flex-shrink-0">
+                                    On list
                                   </span>
                                 )}
 
@@ -538,6 +553,7 @@ export default function SearchableItemSelect({
                       const isLc = item.is_loot_council === true
                       const isDisabled = (disabled.has(item.id) && currentValue !== item.id) || isLc
                       const isOwned = ownedWowheadIds.has(item.wowhead_id)
+                      const isListed = !isLc && listed.has(item.id) && currentValue !== item.id
                       return (
                         <button
                           key={item.id}
@@ -570,6 +586,11 @@ export default function SearchableItemSelect({
                                   {isOwned && (
                                     <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0">
                                       Owned
+                                    </span>
+                                  )}
+                                  {isListed && (
+                                    <span className="text-11 font-medium px-1.5 py-0.5 rounded bg-foreground/10 text-foreground-secondary flex-shrink-0">
+                                      On list
                                     </span>
                                   )}
                                   {item.classification && item.classification !== 'Unlimited' && (

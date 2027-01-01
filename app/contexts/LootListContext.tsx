@@ -26,6 +26,7 @@ import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { buildSlotCoverageMap, computeUpgradeTier } from '@/domain/loot/slot-normalization'
 import { removeRankingAt, positionKey } from '@/domain/loot/list-row-updates'
 import type { ListSlotLock } from '@/domain/loot/slot-locks'
+import { pickWonRows } from '@/domain/loot/won-rows'
 // preloadItemIcons is lazy-loaded (190KB module) - only imported when items are ready
 import {
   type BracketLimits,
@@ -133,6 +134,11 @@ interface BisImportResult {
 export interface SaveSubmissionOptions {
   /** The list to save instead of the editor state; becomes the new state on success. */
   rankings?: Record<string, string>
+  /**
+   * The raider's note to officers, sent only with a submit. It belongs to that
+   * one submission: leaving it out removes the note sent last time.
+   */
+  note?: string
   /** Replaces the success notification text. */
   successMessage?: string
   /**
@@ -141,6 +147,8 @@ export interface SaveSubmissionOptions {
    * say it twice.
    */
   quiet?: boolean
+  /** Shows no notification on success only: the caller says it worked, failures still toast. */
+  quietSuccess?: boolean
 }
 
 /**
@@ -210,6 +218,8 @@ interface LootListDataContextType {
   removedItems: Array<{ loot_item_id: string; rank: number; slot: number }>
   /** Award slot locks of the open list, keyed "{rank}-{slot}" (quick task 261028-0gx). */
   lockedPositions: Record<string, ListSlotLock>
+  /** Rows of the open list this guild already awarded, "{rank}-{slot}" to the award date. */
+  wonPositions: Record<string, string>
 }
 
 // Separate interface for actions (stable functions, rarely trigger re-renders)
@@ -543,6 +553,20 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     }
     return ids
   }, [gearData?.items, gearData?.awarded_items])
+
+  // Rows this guild already awarded, by the Master Sheet's own rule. The gear
+  // read holds the raider's awards from every guild, and another guild's award
+  // never takes a raider out of the running here.
+  const wonPositions = useMemo(() => {
+    const awards = (gearData?.awarded_items ?? []).filter(award => award.guild_id === activeGuild?.id)
+    if (awards.length === 0) return {}
+    const itemById = new Map((itemsData?.items ?? []).map(item => [item.id, item]))
+    const rows = Object.entries(rankings).map(([key, itemId]) => {
+      const [rank, slot] = key.split('-').map(Number)
+      return { rank, slot, item: itemById.get(itemId) }
+    })
+    return pickWonRows(rows, awards.map(award => ({ item: award, awardedDate: award.awarded_date })))
+  }, [gearData?.awarded_items, activeGuild?.id, itemsData?.items, rankings])
 
   // Keep submissionDataRef in sync (must be after submissionData is declared)
   useEffect(() => {
@@ -1213,7 +1237,13 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         }
         recordSaved(scope, {
           ...submissionData,
-          submission: { ...submissionData.submission, ...upsertedSub, status } as LootSubmission,
+          submission: {
+            ...submissionData.submission,
+            ...upsertedSub,
+            status,
+            // Submitting clears the officer's note on the server too.
+            ...(status === 'pending' ? { review_notes: null, change_rejected_at: null } : {}),
+          } as LootSubmission,
           rankings: { ...toSave },
         }, toSave)
 
@@ -1226,7 +1256,10 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         const response = await fetch('/api/loot-submissions/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ submission_id: submissionId })
+          body: JSON.stringify({
+            submission_id: submissionId,
+            submission_note: options?.note?.trim() || undefined,
+          })
         })
 
         if (!response.ok) {
@@ -1240,7 +1273,7 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (!options?.quiet) {
+      if (!options?.quiet && !options?.quietSuccess) {
         showNotification(
           'success',
           options?.successMessage ??
@@ -1470,7 +1503,8 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     initialRankings,
     originalStatus,
     removedItems: submissionData?.removedItems || [],
-    lockedPositions
+    lockedPositions,
+    wonPositions
   }), [
     filteredLootItems,
     needTierSlots,
@@ -1498,7 +1532,8 @@ export function LootListProvider({ children }: { children: React.ReactNode }) {
     initialRankings,
     originalStatus,
     submissionData?.removedItems,
-    lockedPositions
+    lockedPositions,
+    wonPositions
   ])
 
   // Memoize actions value - these are stable functions that rarely change

@@ -116,7 +116,8 @@ export async function PATCH(
       if (error.code === '23505') {
         return NextResponse.json({ error: 'A team with that name already exists' }, { status: 409 })
       }
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error updating the team for PATCH /api/raid-teams/[id]:', error)
+      return NextResponse.json({ error: "Couldn't update the team. Try again." }, { status: 500 })
     }
 
     await logAudit({
@@ -139,7 +140,9 @@ export async function PATCH(
 
 /**
  * DELETE /api/raid-teams/[id]
- * Delete a raid team. Events become unassigned (ON DELETE SET NULL).
+ * Delete a raid team. Its raids stay with no team (ON DELETE SET NULL). One that
+ * shares a date with a raid that already has no team is merged into it first, by
+ * the merge_deleted_team_raids trigger.
  * Officer only, Pro only.
  */
 export async function DELETE(
@@ -182,7 +185,8 @@ export async function DELETE(
       .eq('id', teamId)
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error deleting the team for DELETE /api/raid-teams/[id]:', error)
+      return NextResponse.json({ error: "Couldn't delete the team. Try again." }, { status: 500 })
     }
 
     await logAudit({

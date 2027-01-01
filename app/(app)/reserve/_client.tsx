@@ -9,9 +9,10 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { Heading, Text } from '@/components/ui/typography'
-import { Skeleton } from '@/components/ui/skeletons'
+import { ReserveRunListSkeleton } from '@/components/ui/skeletons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Add01Icon, Copy01Icon, Calendar03Icon, UserMultiple02Icon, ArrowRight02Icon } from '@hugeicons/core-free-icons'
 import { trackClientEvent } from '@/utils/analytics/client'
@@ -49,6 +50,7 @@ export default function ReservePage() {
   const { showNotification } = useNotification()
   const [runs, setRuns] = useState<ReserveRun[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [filter, setFilter] = useState<StatusFilter>('all')
   const [createOpen, setCreateOpen] = useState(false)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
@@ -56,15 +58,19 @@ export default function ReservePage() {
 
   const loadRuns = useCallback(async () => {
     if (!activeGuild) return
+    setLoadFailed(false)
     try {
       const res = await fetch(`/api/reserve-runs?guild_id=${activeGuild.id}`)
       const data = await res.json()
       if (data.success) {
         setRuns(data.runs)
         setReserveAccess(data.reserve_access)
+      } else {
+        setLoadFailed(true)
       }
     } catch (err) {
       console.error('Failed to load reserve runs:', err)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -93,7 +99,7 @@ export default function ReservePage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <Heading level={1}>Reserve</Heading>
+          <Heading level={1} emblem="ribbon-sword">Reserve</Heading>
           <Text color="muted" size="sm">Fast soft reserves for raids</Text>
         </div>
         {reserve_access !== false && (
@@ -126,7 +132,8 @@ export default function ReservePage() {
         {(['all', 'open', 'locked', 'completed'] as StatusFilter[]).map((s) => (
           <Button
             key={s}
-            variant={filter === s ? 'accent-subtle' : 'outline'}
+            variant={filter === s ? 'selected' : 'outline'}
+            aria-pressed={filter === s}
             size="sm"
             onClick={() => setFilter(s)}
             className="capitalize"
@@ -136,27 +143,26 @@ export default function ReservePage() {
         ))}
       </div>
 
-      {/* Loading */}
-      {loading && (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} variant="unified">
-              <div className="flex items-center justify-between">
-                <div className="space-y-2">
-                  <Skeleton className="h-5 w-56" />
-                  <Skeleton className="h-4 w-40" />
-                </div>
-                <Skeleton className="h-6 w-16 rounded-full" />
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
+      {/* Loading: the run list of ReservePageSkeleton, as in this route's loading.tsx */}
+      {loading && <ReserveRunListSkeleton label="Loading reserve runs" />}
 
       {/* Empty state (the Premium notice above already explains the page
           when reserve_access is false, so no EmptyState renders then) */}
-      {!loading && runs.length === 0 && reserve_access !== false && (
+      {/* Failed is not empty: a failed read gets an error and a retry */}
+      {!loading && loadFailed && (
+        <ErrorState
+          message="Couldn't load your reserve runs. Check your connection and try again."
+          onRetry={() => {
+            setLoading(true)
+            loadRuns()
+          }}
+          variant="card"
+        />
+      )}
+
+      {!loading && !loadFailed && runs.length === 0 && reserve_access !== false && (
         <EmptyState
+          art="reserve"
           title="No reserve runs yet"
           description="Create your first reserve run to get started."
           size="lg"

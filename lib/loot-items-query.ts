@@ -14,7 +14,8 @@
  * independent of officer assignments: token class lists
  * (data/token-class-mapping.ts), per-item class locks
  * (domain/loot/class-restrictions.ts, GH #276) and armor and weapon
- * proficiency (data/class-proficiencies.ts).
+ * proficiency (data/class-proficiencies.ts). Weapon proficiency depends on the
+ * expansion, which is read from each item's raid tier.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -47,6 +48,13 @@ export interface LootItemCharacter {
   class_id: string | null
   spec_id: string | null
   class_name: string | null
+}
+
+type Embed<T> = T | T[] | null
+
+/** A joined record arrives as an object or a one-element array. */
+function firstEmbed<T>(embed: Embed<T> | undefined): T | null {
+  return (Array.isArray(embed) ? embed[0] : embed) ?? null
 }
 
 /**
@@ -149,7 +157,7 @@ export async function fetchFilteredLootItems(
     primary_stat: string | null
     raid_tier_id: string
     loot_item_classes: LootItemClassRestriction[] | null
-    raid_tiers: { name: string } | { name: string }[] | null
+    raid_tiers: Embed<{ name: string; expansions?: Embed<{ name: string }> }>
   }
   const includeNeeds = options.includeNeeds === true
   const items = await paginatedSelect<LootItemRow>(
@@ -161,7 +169,7 @@ export async function fetchFilteredLootItems(
           classification, item_type, allocation_cost, is_available, is_loot_council, roles,
           armor_type, weapon_type, primary_stat, raid_tier_id,
           loot_item_classes(class_id, spec_id, spec_type),
-          raid_tiers(name)
+          raid_tiers(name, expansions(name))
         `)
         .in('raid_tier_id', tierIds)
         .eq('is_available', true)
@@ -231,7 +239,10 @@ export async function fetchFilteredLootItems(
         weaponType = inferWeaponType(item.item_slot, item.name) || null
       }
 
-      if (weaponType && !canUseWeaponType(className, weaponType)) return false
+      // regression for #582: rogues can use one-handed axes in Forever and
+      // from Wrath on, but not in Classic or TBC.
+      const expansionName = firstEmbed(firstEmbed(item.raid_tiers)?.expansions)?.name ?? null
+      if (weaponType && !canUseWeaponType(className, weaponType, expansionName)) return false
 
       // Class-agnostic slots (Neck, Back, Trinket, etc.) skip armor checks.
       if (isClassAgnosticSlot(item.item_slot)) return true
@@ -279,11 +290,12 @@ export async function fetchFilteredLootItems(
 
   // Final shape: enrich class restrictions with display metadata.
   const enriched = withBracketFields.map((item) => {
-    const raidTier = item.raid_tiers as { name: string } | { name: string }[] | null
-    const raidTierName = Array.isArray(raidTier) ? raidTier[0]?.name : raidTier?.name
+    const raidTierName = firstEmbed(item.raid_tiers)?.name ?? null
     const classes = (item.loot_item_classes as LootItemClassRestriction[]) || []
     return {
       ...item,
+      // The joined expansion is only for the filter above.
+      raid_tiers: raidTierName === null ? null : { name: raidTierName },
       loot_item_classes: classes.map((lic) => ({
         ...lic,
         class_name: (classMap.get(lic.class_id) as { name: string } | undefined)?.name || null,

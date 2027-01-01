@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Bug01Icon, Camera01Icon, SentIcon } from '@hugeicons/core-free-icons'
-import { Spinner } from '@/components/ui/loading-spinner'
+import { Camera01Icon, SentIcon } from '@hugeicons/core-free-icons'
+import { Skeleton, LoadingRegion } from '@/components/ui/skeleton'
 import { useNotification } from '@/app/contexts/NotificationContext'
 // html2canvas is dynamically imported in captureScreenshot() to reduce initial bundle size (~140KB)
 import {
@@ -19,8 +19,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 
+import { replaceOklchColors } from '@/lib/screenshot-colors'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 interface FeedbackModalProps {
   isOpen: boolean
@@ -73,10 +75,10 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
         allowTaint: true,
         scale: 0.5, // Reduce size for Discord
         logging: false,
-        ignoreElements: (element) => {
-          // Ignore the modal backdrop
-          return element.classList?.contains('feedback-modal-backdrop')
-        }
+        onclone: replaceOklchColors,
+        // Leave out this dialog and its backdrop, which sit together directly in <body>
+        ignoreElements: (element) =>
+          element.parentElement === document.body && element.contains(modalRef.current),
       })
 
       const dataUrl = canvas.toDataURL('image/png', 0.8)
@@ -98,7 +100,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
     setError('')
 
     if (!description.trim()) {
-      setError('Please describe the bug or feedback')
+      setError('Describe the bug first')
       return
     }
 
@@ -143,37 +145,21 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
       <div ref={modalRef}>
         {success ? (
           <>
-            <ModalHeader onClose={onClose} showCloseButton={false}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
-                  <HugeiconsIcon icon={Bug01Icon} size={20} className="text-accent" />
-                </div>
-                <div>
-                  <ModalTitle>Report a bug</ModalTitle>
-                  <ModalDescription>Help us improve LootList+</ModalDescription>
-                </div>
-              </div>
+            <ModalHeader emblem="beetle-jar" onClose={onClose} showCloseButton={false}>
+              <ModalTitle>Report a bug</ModalTitle>
+              <ModalDescription>Tell us what broke</ModalDescription>
             </ModalHeader>
-            <ModalBody className="text-center py-8">
-              <div className="w-16 h-16 rounded-full bg-success/20 flex items-center justify-center mx-auto mb-4">
-                <HugeiconsIcon icon={SentIcon} size={32} className="text-success" />
-              </div>
+            <ModalBody className="text-center py-6 sm:py-6">
+              <PaintedArt name="bug" priority className="mx-auto mb-4 h-[min(200px,30vh)] w-auto max-w-full" />
               <h4 className="text-18 font-semibold text-foreground mb-2">Thanks for your feedback!</h4>
-              <p className="text-14 text-muted-foreground">We&apos;ll look into this and get back to you if needed.</p>
+              <p className="text-14 text-muted-foreground">We&apos;ll look into it and get back to you if we need more.</p>
             </ModalBody>
           </>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-            <ModalHeader onClose={onClose}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
-                  <HugeiconsIcon icon={Bug01Icon} size={20} className="text-accent" />
-                </div>
-                <div>
-                  <ModalTitle>Report a bug</ModalTitle>
-                  <ModalDescription>Help us improve LootList+</ModalDescription>
-                </div>
-              </div>
+            <ModalHeader emblem="beetle-jar" onClose={onClose}>
+              <ModalTitle>Report a bug</ModalTitle>
+              <ModalDescription>Tell us what broke</ModalDescription>
             </ModalHeader>
 
             <ModalBody className="space-y-5">
@@ -196,17 +182,17 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                     variant="link"
                     size="sm"
                     onClick={captureScreenshot}
-                    disabled={capturing}
+                    loading={capturing}
                     className="text-12 h-auto p-0"
                   >
-                    {capturing ? 'Capturing...' : 'Retake'}
+                    Retake
                   </Button>
                 </div>
                 <Card className="relative border-border-strong overflow-hidden aspect-video">
                   {capturing ? (
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <Spinner size="lg" className="text-muted-foreground" />
-                    </div>
+                    <LoadingRegion label="Taking a screenshot" className="absolute inset-0">
+                      <Skeleton className="h-full w-full rounded-none" />
+                    </LoadingRegion>
                   ) : screenshot ? (
                     <img
                       src={screenshot}
@@ -234,7 +220,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                   onChange={(e) => setDescription(e.target.value)}
                   rows={4}
                   variant="rounded"
-                  placeholder="Describe the bug or issue you encountered..."
+                  placeholder="What were you doing, and what happened?"
                   autoFocus
                 />
               </div>
@@ -251,7 +237,6 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
               </Button>
               <Button
                 type="submit"
-                variant="accent"
                 loading={submitting}
                 disabled={!description.trim()}
               >

@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Modal, ModalHeader, ModalTitle, ModalBody, ModalFooter } from '@/components/ui/modal'
+import { Modal, ModalTitle, ModalBody, ModalFooter } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
+import { ArtStage } from '@/components/ui/painted-art'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { trackClientEvent } from '@/utils/analytics/client'
 import {
@@ -17,13 +18,14 @@ import {
 } from '@/lib/announcements'
 
 // Approved copy (D-01), locked 2026-09-27; PARAGRAPH_2 rewritten 2026-12-15
-// because the raids have opened. Kept as module-level string
+// because the raids have opened, and 2026-12-19 because new guilds start on
+// ranked items. Kept as module-level string
 // constants with straight apostrophes so JSX needs no entity escaping.
 const TITLE = 'WoW Forever is here'
 const PARAGRAPH_1 =
   "You can now set up a LootList+ guild for World of Warcraft: Forever. Pick WoW Forever when you create a guild, then choose your region and ruleset instead of a realm."
 const PARAGRAPH_2 =
-  "Barrow Deeps, Hyjal Summit and Onyxia's Lair are ready to use. Once your guild is set up, raiders can pick the five gear needs they want most."
+  "Barrow Deeps, Hyjal Summit and Onyxia's Lair are ready to use. Once your guild is set up, raiders can rank the drops they want most."
 const CTA_LABEL = 'Create a Forever guild'
 const DISMISS_LABEL = 'Not now'
 
@@ -38,7 +40,7 @@ interface ForeverAnnouncementModalProps {
  *
  * The shared Modal owns the dialog semantics: its container is the single
  * dialog, named by ModalTitle through Modal's title context and described by
- * the body through aria-describedby. Modal also supplies the Tab trap, initial
+ * the two paragraphs through aria-describedby. Modal also supplies the Tab trap, initial
  * focus on the first control (Not now), Escape and focus restore on close,
  * makes the page behind the dialog inert while it is open and removes its
  * transitions under prefers-reduced-motion (GH #304 follow-up). Do not add a
@@ -96,21 +98,24 @@ export default function ForeverAnnouncementModal({ delayMs = 800 }: ForeverAnnou
 
   return (
     <Modal open={open} onClose={() => handleClose('dismiss')} size="sm" aria-describedby={bodyId}>
-      <ModalHeader showCloseButton={false}>
-        <div className="flex items-center gap-3">
+      {/* The art scrolls with the words, so a short screen still shows the text. */}
+      <ModalBody className="p-0 sm:p-0 text-center">
+        <ArtStage className="h-[min(180px,30vh)] sm:h-[min(208px,30vh)]">
           <Image
             src="/images/expansions/ForeverLogo.webp"
             alt=""
             width={274}
             height={224}
-            className="h-10 w-auto shrink-0"
+            className="h-[80%] w-auto"
           />
-          <ModalTitle>{TITLE}</ModalTitle>
+        </ArtStage>
+        <div className="px-4 pb-4 sm:px-6 sm:pb-6">
+          <ModalTitle className="text-24 font-bold">{TITLE}</ModalTitle>
+          <div id={bodyId} className="mt-3 space-y-3 text-14 text-foreground-secondary text-pretty">
+            <p>{PARAGRAPH_1}</p>
+            <p>{PARAGRAPH_2}</p>
+          </div>
         </div>
-      </ModalHeader>
-      <ModalBody id={bodyId} className="text-13 text-foreground-secondary space-y-3">
-        <p>{PARAGRAPH_1}</p>
-        <p>{PARAGRAPH_2}</p>
       </ModalBody>
       <ModalFooter className="flex-col-reverse sm:flex-row">
         <Button variant="outline" className="w-full sm:w-auto" onClick={() => handleClose('dismiss')}>

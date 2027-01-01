@@ -5,12 +5,13 @@ import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { useGuildContext } from '../contexts/GuildContext'
-import { Modal, ModalHeader, ModalTitle, ModalBody } from '@/components/ui/modal'
+import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { LoadingSpinner } from '@/components/ui/loading-spinner'
+import { DiscordGuildListSkeleton } from './DiscordGuildListSkeleton'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 interface DiscordGuildEntry {
   id: string
@@ -49,6 +50,8 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
   const [modalView, setModalView] = useState<'main' | 'discord'>(initialView)
   const [inviteCode, setInviteCode] = useState('')
   const [joining, setJoining] = useState(false)
+  // Which Discord guild's Join was pressed, so only that button spins.
+  const [joiningGuildId, setJoiningGuildId] = useState<string | null>(null)
   const [discordLoading, setDiscordLoading] = useState(false)
   const [availableGuilds, setAvailableGuilds] = useState<DiscordGuildEntry[]>([])
   const [discordError, setDiscordError] = useState('')
@@ -95,7 +98,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
       const data = await response.json()
       if (!response.ok) {
         const errorMessage = response.status === 429
-          ? 'Discord rate limit reached. Please wait a moment and try again.'
+          ? 'Discord rate limit reached. Wait a moment and try again.'
           : data.error || "Couldn't load guilds. Check your connection and try again."
         setDiscordError(errorMessage)
         setDiscordLoading(false)
@@ -121,7 +124,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
 
   const handleJoinWithCode = async () => {
     if (!inviteCode.trim()) {
-      onError('Please enter an invite code')
+      onError('Enter an invite code')
       return
     }
     setJoining(true)
@@ -146,6 +149,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
 
   const handleJoinDiscordGuild = async (guildId: string) => {
     setJoining(true)
+    setJoiningGuildId(guildId)
     setDiscordError('')
     try {
       const response = await fetch('/api/discord-guilds/join', {
@@ -179,52 +183,19 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
       size="lg"
       zIndex={100}
       maxHeight="90vh"
-      className={modalView === 'main' ? 'h-[480px]' : ''}
     >
       {modalView === 'main' ? (
         <>
-          <ModalHeader
-            onClose={handleClose}
-            showCloseButton={false}
-            className="bg-background-elevated"
-          >
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-3">
-                <img
-                  src="https://wow.zamimg.com/images/wow/icons/large/inv_shirt_guildtabard_01.jpg"
-                  alt="Guild Tabard"
-                  className="w-10 h-10 rounded-lg shadow-md outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-                />
-                <div>
-                  <ModalTitle className="text-20 font-bold text-foreground">Join a guild</ModalTitle>
-                  <p className="text-12 text-muted-foreground">Choose how you&apos;d like to join</p>
-                </div>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleClose}
-                className="text-muted-foreground hover:text-foreground"
-                aria-label="Close"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </Button>
-            </div>
+          <ModalHeader emblem="handshake" onClose={handleClose} className="bg-background-elevated">
+            <ModalTitle>Join a guild</ModalTitle>
+            <ModalDescription>Use your Discord server or an invite code</ModalDescription>
           </ModalHeader>
 
-          <ModalBody className="flex-1 flex flex-col justify-center">
+          <ModalBody className="flex-1">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              <Card className="border-border-strong p-5 pt-8 flex flex-col items-center">
-                <div className="flex flex-col gap-5 items-center w-full flex-1">
-                  <Image
-                    src="/icons/discord-large.svg"
-                    alt="Discord"
-                    width={40}
-                    height={40}
-                    className="icon-adaptive w-10 h-10"
-                  />
+              <Card className="border-border-strong p-5 flex flex-col items-center">
+                <div className="flex flex-col gap-4 items-center w-full flex-1">
+                  <PaintedArt name="portal" priority sizes="320px" className="h-[min(120px,15vh)] w-auto max-w-full lg:h-[min(144px,20vh)]" />
                   <div className="flex flex-col gap-1 text-center w-full">
                     <h2 className="font-poppins font-bold text-lg text-foreground">Join with Discord</h2>
                     <p className="font-poppins font-normal text-sm text-muted-foreground">
@@ -237,15 +208,9 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                 </Button>
               </Card>
 
-              <Card className="border-border-strong p-5 pt-8 flex flex-col items-center">
-                <div className="flex flex-col gap-5 items-center w-full flex-1">
-                  <Image
-                    src="/icons/password-validation.svg"
-                    alt="Code"
-                    width={40}
-                    height={40}
-                    className="icon-adaptive w-10 h-10"
-                  />
+              <Card className="border-border-strong p-5 flex flex-col items-center">
+                <div className="flex flex-col gap-4 items-center w-full flex-1">
+                  <PaintedArt name="door" priority sizes="320px" className="h-[min(120px,15vh)] w-auto max-w-full lg:h-[min(144px,20vh)]" />
                   <div className="flex flex-col gap-1 text-center w-full">
                     <h2 className="font-poppins font-bold text-lg text-foreground">Join with code</h2>
                     <p className="font-poppins font-normal text-sm text-muted-foreground">
@@ -297,48 +262,29 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
         </>
       ) : (
         <>
-          <ModalHeader
-            onClose={handleClose}
-            showCloseButton={false}
-            className="bg-background-elevated"
-          >
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-3">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setModalView('main')}
-                  className="text-muted-foreground hover:text-foreground"
-                  aria-label="Go back"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                  </svg>
-                </Button>
-                <div>
-                  <ModalTitle className="text-20 font-bold text-foreground">Select guild</ModalTitle>
-                  <p className="text-12 text-muted-foreground">Automatically join guilds from your Discord servers</p>
-                </div>
-              </div>
+          <ModalHeader onClose={handleClose} className="bg-background-elevated">
+            <div className="flex items-center gap-3">
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={handleClose}
+                onClick={() => setModalView('main')}
                 className="text-muted-foreground hover:text-foreground"
-                aria-label="Close"
+                aria-label="Go back"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                 </svg>
               </Button>
+              <div>
+                <ModalTitle>Select guild</ModalTitle>
+                <ModalDescription>Guilds linked to your Discord servers</ModalDescription>
+              </div>
             </div>
           </ModalHeader>
 
           <ModalBody>
             {discordLoading ? (
-              <div className="flex items-center justify-center py-12">
-                <LoadingSpinner text="Loading available guilds..." />
-              </div>
+              <DiscordGuildListSkeleton />
             ) : discordError ? (
               <Alert variant="destructive" className="flex flex-col gap-4">
                 <AlertDescription>{discordError}</AlertDescription>
@@ -371,10 +317,11 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                 )}
               </Alert>
             ) : availableGuilds.length === 0 ? (
-              <div className="text-center py-8">
+              <div className="text-center py-4">
+                <PaintedArt name="spyglass" sizes="320px" className="mx-auto mb-4 h-[min(160px,24vh)] w-auto max-w-full" />
                 <p className="font-bold text-18 text-foreground mb-2">No guilds found</p>
                 <p className="text-14 text-muted-foreground mb-4">
-                  We didn&apos;t find any LootList+ guilds linked to your Discord servers.
+                  None of your Discord servers are linked to a LootList+ guild.
                 </p>
                 <Card className="border-border-strong p-4 text-left space-y-2">
                   <p className="text-14 text-foreground font-medium">Why this might happen:</p>
@@ -384,7 +331,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                     <li>Discord integration isn&apos;t set up yet</li>
                   </ul>
                   <p className="text-13 text-muted-foreground mt-3">
-                    Use an invite code, or ask a guild officer to enable Discord integration.
+                    Use an invite code, or ask a guild officer to link your Discord server.
                   </p>
                 </Card>
               </div>
@@ -418,7 +365,8 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                         <Button
                           size="sm"
                           onClick={() => handleJoinDiscordGuild(guild.id)}
-                          loading={joining}
+                          loading={joining && joiningGuildId === guild.id}
+                          disabled={joining}
                           className="shrink-0"
                         >
                           Join
@@ -438,7 +386,7 @@ export function JoinGuildModal({ open, initialView = 'main', onClose, onError }:
                 <path d="M10 6v4M10 14h.01" strokeLinecap="round" />
               </svg>
               <p className="text-12 text-muted-foreground">
-                We check which Discord servers you&apos;re a member of and match them with LootList+ guilds that have Discord integration enabled.
+                We check which Discord servers you&apos;re in and match them with LootList+ guilds.
               </p>
             </div>
           </div>

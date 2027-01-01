@@ -39,7 +39,7 @@ export function LootItemSelectionModal({
 }: LootItemSelectionModalProps) {
   return (
     <Modal open={!!target} onClose={onSkip} size="default" zIndex={60}>
-      <ModalHeader>
+      <ModalHeader emblem="magnifier">
         <ModalTitle>Item not found</ModalTitle>
         {target && (
           <ModalDescription>

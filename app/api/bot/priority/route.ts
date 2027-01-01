@@ -16,7 +16,9 @@
  * raid tier: only Loot-on tiers are searched, and rankings are only ever shown for
  * Ranks-on tiers. When the only matching item sits in a Loot-on, Ranks-off tier, the
  * route answers 403 { error: 'rankings_hidden' } instead of a false "nobody ranked
- * this". Every query here checks its error; a failed read returns 500, never an
+ * this". A phase whose rankings are hidden until the submission deadline (GH #626)
+ * answers the same 403 plus hidden_until_deadline: true and opens_at, the deadline or
+ * null when none is set. Every query here checks its error; a failed read returns 500, never an
  * empty or unfiltered list. The paged reads use the shared selectAllPagesOrThrow
  * (utils/supabase/paginate.ts), which checks each page's error unlike paginatedSelect.
  *
@@ -33,6 +35,7 @@ import { checkBotAuth, resolveGuildFromDiscord, requireBotLookupAccess } from '.
 import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
 import { fetchReceivedCounts } from '@/lib/addon/member-ranked-items'
 import { splitBotTiers, collectItemCandidates, orderItemCandidates } from '@/domain/loot/bot-item-priority'
+import { heldPhases, resolveRankingsHold, type RankingsHoldConfig } from '@/domain/loot/rankings-hold'
 import { wowheadItemUrl } from '@/domain/expansion/wowhead'
 
 const MAX_RAIDERS = 5
@@ -73,13 +76,30 @@ export async function GET(request: Request) {
 
     const { data: tiers, error: tiersError } = await supabase
       .from('raid_tiers')
-      .select('id, is_guild_active, master_sheet_visible')
+      .select('id, phase, is_guild_active, master_sheet_visible')
       .eq('expansion_id', guild.active_expansion_id)
     if (tiersError) {
       throw new Error(`Failed to read raid tiers: ${tiersError.message}`)
     }
 
-    const { lootTierIds, rankedTierIds, hiddenTierIds } = splitBotTiers(tiers || [])
+    // Read before the search: its hold decides which tiers may show rankings, and
+    // its name decides the item link further down.
+    const { data: expansion, error: expansionError } = await supabase
+      .from('expansions')
+      .select('name, phase_groups, phase_deadlines, deadline_hidden_phases')
+      .eq('id', guild.active_expansion_id)
+      .maybeSingle()
+    if (expansionError) {
+      throw new Error(`Failed to read the active expansion: ${expansionError.message}`)
+    }
+    const holdConfig: RankingsHoldConfig = {
+      hiddenPhases: expansion?.deadline_hidden_phases,
+      phaseDeadlines: expansion?.phase_deadlines,
+      phaseGroups: expansion?.phase_groups as number[][] | null | undefined,
+    }
+    const now = new Date()
+
+    const { lootTierIds, rankedTierIds, hiddenTierIds } = splitBotTiers(tiers || [], heldPhases(holdConfig, now))
     if (lootTierIds.length === 0) {
       return NextResponse.json({ error: 'no_items_in_expansion' }, { status: 404 })
     }
@@ -113,7 +133,7 @@ export async function GET(request: Request) {
     } else if (hiddenTierIds.length > 0) {
       const { data, error } = await supabase
         .from('loot_items')
-        .select('id, name, wowhead_id')
+        .select('id, name, wowhead_id, raid_tier_id')
         .eq('kind', 'item')
         .in('raid_tier_id', hiddenTierIds)
         .ilike('name', `%${itemQuery}%`)
@@ -125,8 +145,20 @@ export async function GET(request: Request) {
       const hiddenMatches = data || []
       if (hiddenMatches.length > 0) {
         const hiddenItem = hiddenMatches.reduce((best, cur) => (cur.name.length < best.name.length ? cur : best))
+        // With Ranks off the deadline changes nothing, so only a Ranks-on tier
+        // gets the deadline answer.
+        const tier = (tiers || []).find((t) => t.id === hiddenItem.raid_tier_id)
+        const hold =
+          tier?.master_sheet_visible === true && tier.phase !== null
+            ? resolveRankingsHold(tier.phase, holdConfig, now)
+            : null
         return NextResponse.json(
-          { error: 'rankings_hidden', item_name: hiddenItem.name, item_wowhead_id: hiddenItem.wowhead_id },
+          {
+            error: 'rankings_hidden',
+            item_name: hiddenItem.name,
+            item_wowhead_id: hiddenItem.wowhead_id,
+            ...(hold?.held ? { hidden_until_deadline: true, opens_at: hold.deadline } : {}),
+          },
           { status: 403 }
         )
       }
@@ -139,14 +171,6 @@ export async function GET(request: Request) {
     // The server decides the item link (Forever guilds get wowhead.com/forever);
     // the bot is a separate deploy that cannot import app code, so it renders
     // item_url after a shape check. A missing expansion row keeps today's retail link.
-    const { data: expansion, error: expansionError } = await supabase
-      .from('expansions')
-      .select('name')
-      .eq('id', guild.active_expansion_id)
-      .maybeSingle()
-    if (expansionError) {
-      throw new Error(`Failed to read the active expansion: ${expansionError.message}`)
-    }
     const itemUrl = item.wowhead_id != null ? wowheadItemUrl(expansion?.name, item.wowhead_id) : null
 
     // Same real item can have several loot_items rows (several bosses or tiers)

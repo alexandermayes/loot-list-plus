@@ -15,12 +15,6 @@ interface SegmentedControlProps<T extends string> {
   size?: 'sm' | 'default'
   /** Disables every option, e.g. while the change is being saved */
   disabled?: boolean
-  /**
-   * Visual variant for the active state
-   * - accent: Orange highlight (default, on-brand)
-   * - primary: White/light highlight (neutral)
-   */
-  variant?: 'accent' | 'primary'
 }
 
 export function SegmentedControl<T extends string>({
@@ -29,8 +23,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   className,
   size = 'default',
-  disabled = false,
-  variant = 'accent'
+  disabled = false
 }: SegmentedControlProps<T>) {
   return (
     <div
@@ -50,9 +43,7 @@ export function SegmentedControl<T extends string>({
             'font-medium transition-colors disabled:opacity-60 disabled:cursor-not-allowed',
             size === 'sm' ? 'px-3 py-1.5 text-12 rounded-[40px]' : 'px-5 py-2.5 text-13 rounded-[40px]',
             value === option.value
-              ? variant === 'accent'
-                ? 'bg-accent/20 text-accent hover:bg-accent/30'
-                : 'bg-primary text-primary-foreground hover:bg-primary/90'
+              ? 'bg-foreground/10 text-foreground ring-1 ring-inset ring-foreground/50 hover:bg-foreground/15 dark:bg-foreground/20 dark:hover:bg-foreground/25'
               : 'text-muted-foreground hover:text-foreground'
           )}
         >

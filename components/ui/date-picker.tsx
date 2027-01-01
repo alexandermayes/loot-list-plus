@@ -25,7 +25,7 @@ const datePickerVariants = cva(
     "flex w-full bg-transparent border text-foreground transition-colors",
     "placeholder:text-muted-foreground",
     "hover:border-border-strong hover:bg-background-elevated/50",
-    "focus-within:border-accent",
+    "focus-visible-within:border-accent",
     "disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-muted/20",
   ],
   {

@@ -7,6 +7,7 @@ import { trackApiError, trackEvent } from '@/utils/analytics/server'
 import { batchGetDisplayNames } from '@/utils/batch-display-names'
 import { logAudit } from '@/utils/audit/log'
 import { revalidateUserBundle } from '@/lib/cache/user-bundle'
+import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 
 // GET - List all members of a guild (uses service role to bypass RLS)
 export async function GET(request: NextRequest) {
@@ -117,7 +118,7 @@ export async function GET(request: NextRequest) {
       role: string
       class: { name: string; color_hex: string } | null
       spec: { name: string } | null
-      raid_team?: RaidTeamRef | null
+      raid_teams?: RaidTeamRef[]
     }
 
     const userCharacterMap = new Map<string, {
@@ -214,41 +215,30 @@ export async function GET(request: NextRequest) {
 
     // Optionally fetch raid team assignments
     if (includeStats) {
-      const allCharIds = members.flatMap(m => m.characters.map((c: CharacterData) => c.id))
+      const teamRows = await selectAllPagesOrThrow('raid team members', (start, end) =>
+        serviceSupabase
+          .from('raid_team_members')
+          .select('character_id, raid_team:raid_teams(id, name, color_hex, sort_order)')
+          .eq('guild_id', guildId)
+          .order('id', { ascending: true })
+          .range(start, end)
+      ).catch(error => {
+        // The list still loads. No raid_teams at all means "not known", not "on no team".
+        console.error('Error loading raid teams for members:', error)
+        return null
+      })
 
-      const { data: raidTeamMembers } = await serviceSupabase
-        .from('raid_team_members')
-        .select('character_id, raid_team:raid_teams(id, name, color_hex)')
-        .in('character_id', allCharIds)
-
-      if (raidTeamMembers) {
-        const charTeamMap = new Map<string, { id: string; name: string; color: string }>()
-        for (const rtm of raidTeamMembers) {
-          const team = Array.isArray(rtm.raid_team) ? rtm.raid_team[0] : rtm.raid_team
-          if (team) {
-            charTeamMap.set(rtm.character_id, { id: team.id, name: team.name, color: team.color_hex || '#808080' })
-          }
-        }
-
-        for (const member of members) {
-          // Attach team to each character individually
-          for (const c of member.characters) {
-            c.raid_team = charTeamMap.get(c.id) ?? null
-          }
-          // Member-level aggregate: main's team, falling back to first alt with a team
-          const mainId = member.mainCharacter?.id
-          let raidTeam: { id: string; name: string; color: string } | null = null
-          if (mainId && charTeamMap.has(mainId)) {
-            raidTeam = charTeamMap.get(mainId)!
-          } else {
-            for (const c of member.characters) {
-              if (charTeamMap.has(c.id)) {
-                raidTeam = charTeamMap.get(c.id)!
-                break
-              }
-            }
-          }
-          ;(member as typeof member & { raid_team?: RaidTeamRef | null }).raid_team = raidTeam
+      if (teamRows) {
+        const teams = teamRows
+          .flatMap(row => {
+            const team = Array.isArray(row.raid_team) ? row.raid_team[0] : row.raid_team
+            return team ? [{ characterId: row.character_id, team }] : []
+          })
+          .sort((a, b) => (a.team.sort_order ?? 0) - (b.team.sort_order ?? 0))
+        for (const c of members.flatMap(m => m.characters)) {
+          c.raid_teams = teams
+            .filter(({ characterId }) => characterId === c.id)
+            .map(({ team }) => ({ id: team.id, name: team.name, color: team.color_hex || '#808080' }))
         }
       }
     }

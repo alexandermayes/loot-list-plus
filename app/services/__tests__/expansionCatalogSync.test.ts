@@ -42,9 +42,7 @@ interface FakeCall {
  * Stateful fake for the two tables the sync touches. raid_tiers: select(cols)
  * .eq('expansion_id', id) resolves the stored rows for that expansion;
  * insert(array) appends rows with ids tier-new-<n> and can be followed by
- * select(); update succeeds only with exactly { list_mode: 'discovery' } and
- * applies its in/eq filters to the stored rows (the one write the sync may
- * make, D-05). loot_items: the need-key read (eq kind, in raid_tier_id, order,
+ * select(). loot_items: the need-key read (eq kind, in raid_tier_id, order,
  * range) and a bulk insert that is refused, all or nothing, for a tier whose
  * stored list_mode is not 'discovery', mirroring enforce_loot_item_need_rules
  * (D-17). Every other write records the call and throws 'forbidden write', and
@@ -67,18 +65,11 @@ function createCatalogFake(
   let nextId = 1
   let nextNeedId = 1
 
-  const isDiscoveryFlip = (body: unknown) =>
-    typeof body === 'object' &&
-    body !== null &&
-    Object.keys(body).length === 1 &&
-    (body as { list_mode?: unknown }).list_mode === 'discovery'
-
   function buildBuilder(table: 'raid_tiers' | 'loot_items') {
     let selectedColumns: string[] | null = null
     let expansionFilter: string | null = null
     const eqFilters: Array<[string, unknown]> = []
     let inFilter: { column: string; values: string[] } | null = null
-    let updateBody: unknown = null
 
     const project = (list: Array<Record<string, unknown>>) =>
       list.map(row =>
@@ -174,11 +165,7 @@ function createCatalogFake(
       },
       update(body: unknown) {
         calls.push({ table, method: 'update', args: [body] })
-        if (table !== 'raid_tiers' || !isDiscoveryFlip(body)) {
-          throw new Error('forbidden write: update')
-        }
-        updateBody = body
-        return builder
+        throw new Error('forbidden write: update')
       },
       delete() {
         calls.push({ table, method: 'delete', args: [] })
@@ -192,10 +179,6 @@ function createCatalogFake(
         onFulfilled?: (value: { data: unknown; error: unknown }) => unknown,
         onRejected?: (reason: unknown) => unknown
       ) {
-        if (updateBody !== null) {
-          for (const row of rows) if (matches(row as never)) row.list_mode = 'discovery'
-          return Promise.resolve({ data: null, error: null }).then(onFulfilled, onRejected)
-        }
         const result = options.readError
           ? { data: null, error: { message: options.readError } }
           : {
@@ -222,15 +205,8 @@ function createCatalogFake(
 
   const tierInserts = () => calls.filter(c => c.table === 'raid_tiers' && c.method === 'insert')
   const needInserts = () => calls.filter(c => c.table === 'loot_items' && c.method === 'insert')
-  // The one write the sync may make: the Discovery flip.
-  const flips = () => calls.filter(c => c.method === 'update' && isDiscoveryFlip(c.args[0]))
-  // Anything else that tried to write; the fake throws on each, so a pass means none was attempted.
-  const writes = () =>
-    calls.filter(
-      c =>
-        ['delete', 'upsert'].includes(c.method) ||
-        (c.method === 'update' && !isDiscoveryFlip(c.args[0]))
-    )
+  // The fake throws on each of these, so an empty list means none was attempted.
+  const writes = () => calls.filter(c => ['update', 'delete', 'upsert'].includes(c.method))
   // Index of the first call matching table, method, in the recorded order.
   const firstIndex = (table: string, method: string) =>
     calls.findIndex(c => c.table === table && c.method === method)
@@ -243,7 +219,6 @@ function createCatalogFake(
     fromCalls,
     inserts: tierInserts,
     needInserts,
-    flips,
     writes,
     firstIndex,
   }
@@ -251,10 +226,10 @@ function createCatalogFake(
 
 const EXP = 'exp-1'
 
-// Stored tiers default to 'discovery' so the older scenarios stay about tier matching;
-// the Discovery scenarios below set list_mode on purpose.
+// Stored tiers default to ranked items, like a guild created today; the gear
+// needs scenarios below set list_mode on purpose.
 function tierRow(id: string, name: string, extra: Record<string, unknown> = {}): FakeRow {
-  return { id, expansion_id: EXP, name, list_mode: 'discovery', ...extra }
+  return { id, expansion_id: EXP, name, phase: 1, list_mode: 'known', ...extra }
 }
 
 function needRow(tierId: string, key: string): StoredNeed {
@@ -264,10 +239,11 @@ function needRow(tierId: string, key: string): StoredNeed {
 const ALL_KEYS = NEED_DEFINITIONS.map(definition => definition.key)
 const FULL = ALL_KEYS.length
 
-const THREE_KNOWN = [
-  tierRow('t1', 'Barrow Deeps', { list_mode: 'known' }),
-  tierRow('t2', 'Hyjal Summit', { list_mode: 'known' }),
-  tierRow('t3', "Onyxia's Lair", { list_mode: 'known' }),
+const NEEDS = { list_mode: 'discovery' }
+const THREE_ON_NEEDS = [
+  tierRow('t1', 'Barrow Deeps', NEEDS),
+  tierRow('t2', 'Hyjal Summit', NEEDS),
+  tierRow('t3', "Onyxia's Lair", NEEDS),
 ]
 
 const EXPECTED_ROWS = [
@@ -279,7 +255,7 @@ const EXPECTED_ROWS = [
     master_sheet_visible: true,
     phase: 1,
     sort_order: 1,
-    list_mode: 'discovery',
+    list_mode: 'known',
   },
   {
     expansion_id: EXP,
@@ -289,7 +265,7 @@ const EXPECTED_ROWS = [
     master_sheet_visible: true,
     phase: 1,
     sort_order: 2,
-    list_mode: 'discovery',
+    list_mode: 'known',
   },
   {
     expansion_id: EXP,
@@ -299,12 +275,12 @@ const EXPECTED_ROWS = [
     master_sheet_visible: true,
     phase: 1,
     sort_order: 3,
-    list_mode: 'discovery',
+    list_mode: 'known',
   },
 ]
 
 describe('syncExpansionCatalog', () => {
-  it('[DISC-01 empty] an expansion with zero tiers ends with three Discovery tiers and 435 need rows, tiers first', async () => {
+  it('gives an expansion with no raids three ranked raids and no gear needs', async () => {
     const fake = createCatalogFake()
 
     const result = await syncExpansionCatalog(fake.supabase, {
@@ -312,17 +288,9 @@ describe('syncExpansionCatalog', () => {
       expansionName: 'Forever',
     })
 
-    expect(fake.rows.map(row => row.list_mode)).toEqual(['discovery', 'discovery', 'discovery'])
-    expect(fake.needs).toHaveLength(435)
-    expect(result.needRowsInserted).toBe(435)
-    expect(result.tiersFlipped).toBe(0)
-    expect(fake.needInserts()).toHaveLength(1)
-    expect(fake.firstIndex('raid_tiers', 'insert')).toBeLessThan(
-      fake.firstIndex('loot_items', 'insert')
-    )
-    for (const tier of fake.rows) {
-      expect(fake.needs.filter(need => need.raid_tier_id === tier.id)).toHaveLength(145)
-    }
+    expect(fake.rows.map(row => row.list_mode)).toEqual(['known', 'known', 'known'])
+    expect(fake.needs).toEqual([])
+    expect(result.needRowsInserted).toBe(0)
   })
 
   it('[EXPN-05 idempotent] a second run inserts nothing and leaves the rows deep-equal', async () => {
@@ -386,7 +354,7 @@ describe('syncExpansionCatalog', () => {
       { id: 't1', name: 'Mount Hyjal' },
       { id: 't2', name: 'Barrow Deeps' },
       { id: 't3', name: "Onyxia's Lair" },
-    ]
+    ].map(tier => ({ ...tier, phase: 1, list_mode: 'known' }))
 
     const plan = planCatalogSync({ expansionId: EXP, existingTiers, raids })
 
@@ -524,13 +492,13 @@ describe('syncExpansionCatalog', () => {
     }
   )
 
-  it('[D-05] makes no write other than the Discovery flip in any scenario', async () => {
+  it('never updates, deletes or upserts in any scenario', async () => {
     const scenarios: FakeRow[][] = [
       [],
       [tierRow('t1', 'Barrow Deeps')],
       [tierRow('t1', 'Onyxia’s Lair'), tierRow('t2', 'Custom Raid')],
       [tierRow('t1', 'Barrow Deeps'), tierRow('t2', 'Barrow Deeps')],
-      THREE_KNOWN,
+      THREE_ON_NEEDS,
     ]
     for (const initial of scenarios) {
       const fake = createCatalogFake(initial)
@@ -545,169 +513,114 @@ describe('syncExpansionCatalog', () => {
   })
 })
 
-describe('syncExpansionCatalog Discovery flip and need rows', () => {
+describe('syncExpansionCatalog list modes and need rows', () => {
   const run = (fake: ReturnType<typeof createCatalogFake>, dryRun = false) =>
     syncExpansionCatalog(fake.supabase, { expansionId: EXP, expansionName: 'Forever', dryRun })
+  const modes = (fake: ReturnType<typeof createCatalogFake>) => fake.rows.map(row => row.list_mode)
 
-  it('[D-05] switches three known, need-less tiers to Discovery with one filtered update, then seeds 435 rows in one insert', async () => {
-    const fake = createCatalogFake(THREE_KNOWN)
-
-    const result = await run(fake)
-
-    expect(result.tiersFlipped).toBe(3)
-    expect(result.needRowsInserted).toBe(3 * FULL)
-    expect(result.inserted).toEqual([])
-    expect(fake.flips()).toEqual([
-      { table: 'raid_tiers', method: 'update', args: [{ list_mode: 'discovery' }] },
-    ])
-    expect(fake.calls).toContainEqual({
-      table: 'raid_tiers',
-      method: 'in',
-      args: ['id', ['t1', 't2', 't3']],
-    })
-    expect(fake.calls).toContainEqual({
-      table: 'raid_tiers',
-      method: 'eq',
-      args: ['list_mode', 'known'],
-    })
-    expect(fake.rows.map(row => row.list_mode)).toEqual(['discovery', 'discovery', 'discovery'])
-    expect(fake.needInserts()).toHaveLength(1)
-    expect(fake.needs).toHaveLength(3 * FULL)
-    // [D-17] the flip lands before the first need row (the fake refuses a need row in a Known tier).
-    expect(fake.firstIndex('raid_tiers', 'update')).toBeLessThan(
-      fake.firstIndex('loot_items', 'insert')
-    )
-    expect(fake.inserts()).toHaveLength(0)
-  })
-
-  it('[EXPN-05 idempotent] a second run flips nothing, inserts nothing and leaves the rows deep-equal', async () => {
-    const fake = createCatalogFake(THREE_KNOWN)
+  // regression: the sync used to switch every ranked raid without need rows to
+  // gear needs, which would undo what new guilds start with on the owner's next run.
+  it('leaves a guild on ranked items there, run after run', async () => {
+    const fake = createCatalogFake()
     await run(fake)
-    const rowsAfterFirst = structuredClone(fake.rows)
-    const needsAfterFirst = structuredClone(fake.needs)
+    await run(fake)
+    const result = await run(fake)
 
-    const second = await run(fake)
-
-    expect(second.tiersFlipped).toBe(0)
-    expect(second.needRowsInserted).toBe(0)
-    expect(fake.flips()).toHaveLength(1)
-    expect(fake.needInserts()).toHaveLength(1)
-    expect(fake.rows).toEqual(rowsAfterFirst)
-    expect(fake.needs).toEqual(needsAfterFirst)
+    expect(modes(fake)).toEqual(['known', 'known', 'known'])
+    expect(fake.needs).toEqual([])
+    expect(result.needRowsInserted).toBe(0)
   })
 
-  it('[D-03] a known tier that already holds need rows is neither flipped nor seeded', async () => {
-    const fake = createCatalogFake(
-      [tierRow('t1', 'Barrow Deeps', { list_mode: 'known' }), tierRow('t2', 'Hyjal Summit'), tierRow('t3', "Onyxia's Lair")],
-      { initialNeeds: [needRow('t1', ALL_KEYS[0])] }
-    )
+  it('leaves a guild on gear needs there and has nothing to add when its needs are complete', async () => {
+    const fake = createCatalogFake(THREE_ON_NEEDS, {
+      initialNeeds: THREE_ON_NEEDS.flatMap(tier => ALL_KEYS.map(key => needRow(tier.id, key))),
+    })
 
     const result = await run(fake)
 
-    expect(result.tiersFlipped).toBe(0)
-    expect(fake.rows[0].list_mode).toBe('known')
-    expect(fake.flips()).toEqual([])
-    // Only the two Discovery tiers are seeded.
-    expect(result.needRowsInserted).toBe(2 * FULL)
-    expect(fake.needs.filter(need => need.raid_tier_id === 't1')).toHaveLength(1)
+    expect(modes(fake)).toEqual(['discovery', 'discovery', 'discovery'])
+    expect(result.needRowsInserted).toBe(0)
+    expect(fake.needInserts()).toEqual([])
   })
 
-  it('[D-05] a Discovery tier missing two keys gets exactly those two', async () => {
+  it('gives a raid on gear needs exactly the needs it is missing', async () => {
     const missing = [ALL_KEYS[3], ALL_KEYS[40]]
     const fake = createCatalogFake(
-      [tierRow('t1', 'Barrow Deeps'), tierRow('t2', 'Hyjal Summit'), tierRow('t3', "Onyxia's Lair")],
-      {
-        initialNeeds: [
-          ...ALL_KEYS.filter(key => !missing.includes(key)).map(key => needRow('t1', key)),
-          ...ALL_KEYS.map(key => needRow('t2', key)),
-          ...ALL_KEYS.map(key => needRow('t3', key)),
-        ],
-      }
+      [tierRow('t1', 'Barrow Deeps', NEEDS), tierRow('t2', 'Hyjal Summit'), tierRow('t3', "Onyxia's Lair")],
+      { initialNeeds: ALL_KEYS.filter(key => !missing.includes(key)).map(key => needRow('t1', key)) }
     )
 
     const result = await run(fake)
 
-    expect(result.tiersFlipped).toBe(0)
     expect(result.needRowsInserted).toBe(2)
     const payload = fake.needInserts()[0].args[0] as Array<{ raid_tier_id: string; need_key: string }>
     expect(payload.map(row => [row.raid_tier_id, row.need_key])).toEqual([
       ['t1', missing[0]],
       ['t1', missing[1]],
     ])
-    expect(fake.flips()).toEqual([])
   })
 
-  it('[D-05] a duplicate manifest tier and an unmatched custom tier are neither flipped nor seeded', async () => {
-    const fake = createCatalogFake([
-      tierRow('t1', 'Barrow Deeps', { list_mode: 'known' }),
-      tierRow('t2', 'Barrow Deeps', { list_mode: 'known' }),
-      tierRow('t3', 'Custom Raid', { list_mode: 'known' }),
-      tierRow('t4', 'Hyjal Summit'),
-      tierRow('t5', "Onyxia's Lair"),
-    ])
+  it('a new raid in a phase the guild runs on gear needs starts there, with its needs', async () => {
+    const fake = createCatalogFake(THREE_ON_NEEDS.slice(0, 2), {
+      initialNeeds: ['t1', 't2'].flatMap(id => ALL_KEYS.map(key => needRow(id, key))),
+    })
 
     const result = await run(fake)
 
-    expect(result.tiersFlipped).toBe(1)
-    expect(fake.rows.map(row => [row.id, row.list_mode])).toEqual([
-      ['t1', 'discovery'],
-      ['t2', 'known'],
-      ['t3', 'known'],
-      ['t4', 'discovery'],
-      ['t5', 'discovery'],
-    ])
-    const seededTiers = new Set(fake.needs.map(need => need.raid_tier_id))
-    expect([...seededTiers].sort()).toEqual(['t1', 't4', 't5'])
+    expect(result.inserted).toEqual([{ ...EXPECTED_ROWS[2], list_mode: 'discovery' }])
+    expect(result.needRowsInserted).toBe(FULL)
+    expect(fake.needs.filter(need => need.raid_tier_id === 'tier-new-1')).toHaveLength(FULL)
+    // [D-17] the fake refuses a need row in a tier that is not on gear needs yet.
+    expect(fake.firstIndex('raid_tiers', 'insert')).toBeLessThan(fake.firstIndex('loot_items', 'insert'))
   })
 
-  it('[D-05] seeds a missing raid tier and flips a known one in the same run, tier insert then flip then seed', async () => {
-    const fake = createCatalogFake([
-      tierRow('t1', 'Barrow Deeps', { list_mode: 'known' }),
-      tierRow('t2', 'Hyjal Summit'),
-    ])
+  it.each([
+    ['a ranked raid in the phase', [tierRow('t1', 'Barrow Deeps', NEEDS), tierRow('t2', 'Hyjal Summit')]],
+    ['gear needs only in another phase', [tierRow('t9', 'Custom Raid', { ...NEEDS, phase: 2 })]],
+  ])('a new raid starts on ranked items with %s', async (_label, initial) => {
+    const fake = createCatalogFake(initial)
 
     const result = await run(fake)
 
-    expect(result.inserted.map(row => row.name)).toEqual(["Onyxia's Lair"])
-    expect(result.tiersFlipped).toBe(1)
-    expect(result.needRowsInserted).toBe(3 * FULL)
-    expect(fake.firstIndex('raid_tiers', 'insert')).toBeLessThan(fake.firstIndex('raid_tiers', 'update'))
-    expect(fake.firstIndex('raid_tiers', 'update')).toBeLessThan(fake.firstIndex('loot_items', 'insert'))
-    expect(fake.needInserts()).toHaveLength(1)
+    expect(result.inserted.length).toBeGreaterThan(0)
+    expect(result.inserted.every(row => row.list_mode === 'known')).toBe(true)
+  })
+
+  it('never seeds a duplicate raid or one the officers made', async () => {
+    const fake = createCatalogFake([
+      ...THREE_ON_NEEDS,
+      tierRow('t4', 'Barrow Deeps', NEEDS),
+      tierRow('t5', 'Custom Raid', NEEDS),
+    ])
+
+    await run(fake)
+
+    expect([...new Set(fake.needs.map(need => need.raid_tier_id))].sort()).toEqual(['t1', 't2', 't3'])
   })
 
   it('dryRun writes nothing and reports the counts the real run would produce', async () => {
-    const fake = createCatalogFake(THREE_KNOWN)
+    const fake = createCatalogFake(THREE_ON_NEEDS.slice(0, 2))
 
     const result = await run(fake, true)
 
     expect(result.dryRun).toBe(true)
-    expect(result.tiersFlipped).toBe(3)
     expect(result.needRowsInserted).toBe(3 * FULL)
-    expect(fake.flips()).toEqual([])
     expect(fake.needInserts()).toEqual([])
     expect(fake.inserts()).toEqual([])
-    expect(fake.rows.map(row => row.list_mode)).toEqual(['known', 'known', 'known'])
-
-    const empty = createCatalogFake()
-    const emptyResult = await run(empty, true)
-    expect(emptyResult.needRowsInserted).toBe(3 * FULL)
-    expect(emptyResult.tiersFlipped).toBe(0)
-    expect(empty.calls.filter(c => ['insert', 'update'].includes(c.method))).toEqual([])
+    expect((await run(fake)).needRowsInserted).toBe(3 * FULL)
   })
 
   it('throws with the label on a need-key read error and writes nothing', async () => {
-    const fake = createCatalogFake(THREE_KNOWN, { needReadError: 'boom' })
+    const fake = createCatalogFake(THREE_ON_NEEDS, { needReadError: 'boom' })
 
     await expect(run(fake)).rejects.toThrow('Failed to read loot_items need keys: boom')
-    expect(fake.flips()).toEqual([])
     expect(fake.needInserts()).toEqual([])
   })
 
   it('throws with the tier ids on a need-row insert error', async () => {
-    const fake = createCatalogFake([], { needInsertError: 'nope' })
+    const fake = createCatalogFake(THREE_ON_NEEDS, { needInsertError: 'nope' })
 
-    await expect(run(fake)).rejects.toThrow(/Failed to insert need rows for raid tiers tier-new-1, tier-new-2, tier-new-3: nope/)
+    await expect(run(fake)).rejects.toThrow('Failed to insert need rows for raid tiers t1, t2, t3: nope')
   })
 })
 
@@ -719,7 +632,7 @@ describe('planCatalogSync', () => {
   })
 
   it('is pure: the same input gives the same plan and the input is not mutated', () => {
-    const existingTiers = [{ id: 't1', name: 'Hyjal Summit' }]
+    const existingTiers = [{ id: 't1', name: 'Hyjal Summit', phase: 1, list_mode: 'known' }]
     const snapshot = structuredClone(existingTiers)
 
     const a = planCatalogSync({ expansionId: EXP, existingTiers })
@@ -755,13 +668,11 @@ describe('expansionCatalogSync source', () => {
     expect(/\.(update|delete|upsert)\(/.test(source)).toBe(false)
   })
 
-  it('[D-05] the seeder file has exactly one update, the Discovery flip, and no delete or upsert', () => {
+  it('the seeder file contains no update, delete or upsert call either', () => {
     const source = readFileSync(join(process.cwd(), 'app/services/need-row-seeder.ts'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/\/\/.*$/gm, '')
 
-    expect(source.match(/\.update\(/g) ?? []).toHaveLength(1)
-    expect(source).toContain(".update({ list_mode: 'discovery' })")
-    expect(/\.(delete|upsert)\(/.test(source)).toBe(false)
+    expect(/\.(update|delete|upsert)\(/.test(source)).toBe(false)
   })
 })

@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
 import { Heading, Text } from '@/components/ui/typography'
 import { useEffect } from 'react'
 import posthog from 'posthog-js'
@@ -37,15 +38,9 @@ export default function AppError({
   return (
     <div className="flex flex-col items-center justify-center px-8 py-16">
       <div className="max-w-2xl w-full text-center">
-        {/* Gnome Image */}
-        <div className="mb-8">
-          <img
-            src="/images/404-gnome.webp"
-            alt="Gnome engineer looking confused at a broken contraption"
-            className="w-full max-w-md mx-auto"
-            draggable={false}
-          />
-        </div>
+        <ArtStage className="mb-6 h-[260px]">
+          <PaintedArt name="backfire" priority className="h-full w-auto max-w-full" />
+        </ArtStage>
 
         {/* Message */}
         <div className="space-y-3">

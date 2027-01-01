@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import LoginPage from '../LoginPage'
 
 // Isolate the rendered copy from real OAuth/analytics side effects.
@@ -74,5 +75,39 @@ describe('LoginPage, an invite that cannot be used', () => {
     render(<LoginPage nextParam={next} />)
     expect(await screen.findByText(/Couldn't check this invite/)).toBeInTheDocument()
     expect(screen.queryByText(/Internal server error/)).not.toBeInTheDocument()
+  })
+})
+
+describe('LoginPage, a working invite', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const next = '/guild-select/join?code=ABC123'
+  const guild = { name: 'Big Yikes', realm: 'Whitemane', faction: 'Horde' }
+  const stub = (post: { ok: boolean; body: unknown }) =>
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? { ok: post.ok, status: post.ok ? 200 : 400, json: async () => post.body }
+        : { ok: true, status: 200, json: async () => ({ guild }) }))
+
+  it('names the guild and asks a signed-out raider to sign in', async () => {
+    stub({ ok: true, body: {} })
+    render(<LoginPage nextParam={next} />)
+    const dialog = await screen.findByRole('dialog', { name: "You're invited to Big Yikes" })
+    expect(dialog).toHaveTextContent('Whitemane · Horde')
+    expect(screen.getByRole('button', { name: /Sign in with Discord to join/ })).toBeInTheDocument()
+  })
+
+  it('welcomes the raider once the join worked', async () => {
+    stub({ ok: true, body: {} })
+    render(<LoginPage nextParam={next} isAuthenticated />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Join guild' }))
+    expect(await screen.findByRole('dialog', { name: 'Welcome to Big Yikes' })).toBeInTheDocument()
+  })
+
+  it('keeps the invite open with the reason when the join failed', async () => {
+    stub({ ok: false, body: { error: 'This invite is used up' } })
+    render(<LoginPage nextParam={next} isAuthenticated />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Join guild' }))
+    expect(await screen.findByText('This invite is used up')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: "You're invited to Big Yikes" })).toBeInTheDocument()
   })
 })

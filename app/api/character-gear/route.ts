@@ -113,6 +113,7 @@ export async function GET(request: NextRequest) {
       .from('loot_history')
       .select(`
         id,
+        guild_id,
         awarded_date,
         loot_items (
           wowhead_id,
@@ -137,6 +138,7 @@ export async function GET(request: NextRequest) {
     // Convert awarded items to a similar format and collect wowhead_ids
     interface AwardedItemRow {
       id: string
+      guild_id: string
       awarded_date: string
       loot_items: { wowhead_id: number | null; name: string; item_slot: string; kind?: string | null } | null
     }
@@ -155,6 +157,7 @@ export async function GET(request: NextRequest) {
         item_name: item.loot_items?.name,
         slot: item.loot_items?.item_slot,
         awarded_date: item.awarded_date,
+        guild_id: item.guild_id,
         source: 'loot_history' as const
       })).filter((item) => item.wowhead_id)
 

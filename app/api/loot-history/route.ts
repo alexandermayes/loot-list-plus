@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
+import { assertRead } from '@/utils/supabase/assert-read'
 import { trackApiError } from '@/utils/analytics/server'
 import { batchGetDisplayNames } from '@/utils/batch-display-names'
 import { wowheadIdForDisplay } from '@/domain/loot/item-identity'
@@ -65,25 +66,29 @@ export async function GET(request: NextRequest) {
 
     const supabase = createServiceRoleClient()
 
-    // Verify user is in the guild via character_guild_memberships
-    const { data: userCharacters } = await supabase
+    // Verify user is in the guild via character_guild_memberships. A lookup that
+    // fails, here or below, throws into the catch (500): it must not answer
+    // "not a member" or an empty history.
+    const charactersResult = await supabase
       .from('characters')
       .select('id')
       .eq('user_id', user.id)
+    assertRead(charactersResult)
 
-    const characterIds = userCharacters?.map(c => c.id) || []
+    const characterIds = charactersResult.data?.map(c => c.id) || []
     let isMember = false
 
     if (characterIds.length > 0) {
-      const { data: membership } = await supabase
+      const membershipResult = await supabase
         .from('character_guild_memberships')
         .select('id')
         .eq('guild_id', guildId)
         .in('character_id', characterIds)
         .eq('is_active', true)
         .limit(1)
+      assertRead(membershipResult)
 
-      isMember = (membership?.length ?? 0) > 0
+      isMember = (membershipResult.data?.length ?? 0) > 0
     }
 
     if (!isMember) {
@@ -132,21 +137,22 @@ export async function GET(request: NextRequest) {
     // Content phase (1-6) -> the guild's raid tiers in that phase.
     let phaseTierIds: string[] | null = null
     if (phaseFilter && phaseFilter !== 'all') {
-      const { data: guildExpansions } = await supabase
+      const expansionsResult = await supabase
         .from('expansions')
         .select('id')
         .eq('guild_id', guildId)
-      const expansionIds = guildExpansions?.map(e => e.id) || []
+      assertRead(expansionsResult)
+      const expansionIds = expansionsResult.data?.map(e => e.id) || []
+      if (expansionIds.length === 0) return emptyResult
 
-      const { data: phaseTiers } = expansionIds.length > 0
-        ? await supabase
-            .from('raid_tiers')
-            .select('id')
-            .in('expansion_id', expansionIds)
-            .eq('phase', Number(phaseFilter))
-        : { data: [] as { id: string }[] }
+      const tiersResult = await supabase
+        .from('raid_tiers')
+        .select('id')
+        .in('expansion_id', expansionIds)
+        .eq('phase', Number(phaseFilter))
+      assertRead(tiersResult)
 
-      phaseTierIds = phaseTiers?.map(t => t.id) || []
+      phaseTierIds = tiersResult.data?.map(t => t.id) || []
       if (phaseTierIds.length === 0) return emptyResult
     }
 
@@ -154,25 +160,27 @@ export async function GET(request: NextRequest) {
     // filtered on the parent rows directly via PostgREST).
     let itemIdFilter: string[] | null = null
     if (!lootItemId && itemFilter) {
-      const { data: matchingItems } = await supabase
+      const itemsResult = await supabase
         .from('loot_items')
         .select('id')
         .ilike('name', `%${itemFilter}%`)
         .limit(100)
+      assertRead(itemsResult)
 
-      itemIdFilter = matchingItems?.map(i => i.id) || []
+      itemIdFilter = itemsResult.data?.map(i => i.id) || []
       if (itemIdFilter.length === 0) return emptyResult
     }
 
     // Raid team -> the team's character_ids.
     let teamCharIds: string[] | null = null
     if (raidTeamId) {
-      const { data: teamMembers } = await supabase
+      const teamMembersResult = await supabase
         .from('raid_team_members')
         .select('character_id')
         .eq('raid_team_id', raidTeamId)
+      assertRead(teamMembersResult)
 
-      teamCharIds = teamMembers?.map(m => m.character_id) || []
+      teamCharIds = teamMembersResult.data?.map(m => m.character_id) || []
       if (teamCharIds.length === 0) return emptyResult
     }
 

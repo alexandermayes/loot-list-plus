@@ -1,18 +1,16 @@
 /**
  * Owner-run sync: give every existing Forever guild the manifest raid tiers
  * (Barrow Deeps, Hyjal Summit, Onyxia's Lair) that guilds created before the
- * onboarding manifest do not have yet, switch its pre-Discovery tiers to
- * Discovery, seed each Discovery tier's need rows (D-05) and add the known drops.
- * Idempotent, so a
- * second run changes nothing, and re-running it after a manifest addition is
- * how new tiers reach existing guilds (D-08, D-10; EXPN-05). It never deletes
- * or renames a row; the only update is list_mode 'known' to 'discovery' on a
- * tier that holds no need rows.
+ * onboarding manifest do not have yet, add the known drops, and fill in missing
+ * need rows on tiers that use gear needs. Idempotent, so a second run changes
+ * nothing, and re-running it after a manifest addition is how new tiers reach
+ * existing guilds (D-08, D-10; EXPN-05). It only inserts: no existing row is
+ * changed, so a guild's choice of ranked items or gear needs stays as it is.
  *
  * SAFE BY DEFAULT: dry-run unless you pass --apply.
  *
- *   npm run sync:forever               # dry run, lists what would be inserted and switched
- *   npm run sync:forever -- --apply    # inserts missing tiers, need rows and items, switches tiers
+ *   npm run sync:forever               # dry run, lists what would be inserted
+ *   npm run sync:forever -- --apply    # inserts missing tiers, need rows and items
  *   npm run sync:forever -- --help
  *
  * Run from the repo root with .env.local present. Prints expansion ids, guild
@@ -34,8 +32,8 @@ import { mainCheckoutRoot } from './lib/main-checkout'
 
 const USAGE = [
   'Usage:',
-  '  npm run sync:forever               dry run (default): lists the tiers each Forever expansion would get or switch to Discovery, and the need rows and items it would get',
-  '  npm run sync:forever -- --apply    inserts the missing tiers, need rows and items and switches Forever tiers to Discovery',
+  '  npm run sync:forever               dry run (default): lists the tiers, need rows and items each Forever expansion would get',
+  '  npm run sync:forever -- --apply    inserts the missing tiers, need rows and items',
   '  npm run sync:forever -- --help     prints this message',
   '',
   'Prints expansion ids, guild ids, tier names and counts only. Requires .env.local.',

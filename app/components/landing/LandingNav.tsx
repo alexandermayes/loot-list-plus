@@ -1,26 +1,27 @@
 'use client'
 
-import { useRef, useState, useEffect } from 'react'
+import { useRef, useState, useEffect, type MouseEvent } from 'react'
 import { motion } from 'framer-motion'
 import Image from 'next/image'
+import Link from 'next/link'
 import { scrollToSection } from '@/lib/animations'
 import { trackClientEvent, trackMarketingPageView, trackMarketingCta } from '@/utils/analytics/client'
 import { ForeverAnnouncementBar, ForeverAnnouncementSpacer } from '@/app/components/landing/ForeverAnnouncementBar'
 
 const APP_URL = 'https://www.lootlistplus.com'
 
-function navigateToSection(sectionId: string) {
-  const el = document.getElementById(sectionId)
-  if (el) {
-    scrollToSection(sectionId)
-  } else {
-    window.location.href = `/#${sectionId}`
-  }
+// These are real links so crawlers and new tabs can follow them. On the home
+// page itself the click scrolls instead; anywhere else the browser navigates.
+function scrollIfOnPage(event: MouseEvent<HTMLAnchorElement>, sectionId: string) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  if (!document.getElementById(sectionId)) return
+  event.preventDefault()
+  scrollToSection(sectionId)
 }
 
 export default function LandingNav() {
   const [scrolled, setScrolled] = useState(false)
-  const logoButtonRef = useRef<HTMLButtonElement>(null)
+  const logoLinkRef = useRef<HTMLAnchorElement>(null)
 
   // LandingNav is on every marketing page, so it owns the standardized
   // acquisition page-view event and first-touch attribution.
@@ -46,15 +47,16 @@ export default function LandingNav() {
             : 'bg-transparent'
         }`}
       >
-        <ForeverAnnouncementBar onDismiss={() => logoButtonRef.current?.focus()} />
+        <ForeverAnnouncementBar onDismiss={() => logoLinkRef.current?.focus()} />
         <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-[120px] py-4">
           <nav className="flex items-center justify-between">
             {/* Logo */}
-            <button
-              ref={logoButtonRef}
-              onClick={() => navigateToSection('hero')}
+            <Link
+              ref={logoLinkRef}
+              href="/"
+              onClick={(event) => scrollIfOnPage(event, 'hero')}
               aria-label="LootList+ home"
-              className="p-0 h-auto bg-transparent border-none cursor-pointer hover:opacity-80 transition-opacity"
+              className="hover:opacity-80 transition-opacity"
             >
               <Image
                 src="/images/landing/logo-landing.svg"
@@ -63,30 +65,33 @@ export default function LandingNav() {
                 height={16}
                 className="h-4 w-auto"
               />
-            </button>
+            </Link>
 
             {/* Nav Links + Buttons */}
             <div className="hidden md:flex items-center gap-6">
-              {/* Links */}
-              <div className="flex items-center gap-10 font-poppins font-semibold text-14 text-white">
-                <button
-                  onClick={() => {
+              {/* Links. The two that only scroll the home page drop out first
+                  when the row runs short of room. */}
+              <div className="flex items-center gap-8 xl:gap-10 whitespace-nowrap font-poppins font-semibold text-14 text-white">
+                <Link
+                  href="/#features"
+                  onClick={(event) => {
                     trackClientEvent('landing_nav_clicked', { target: 'features', source: 'nav' })
-                    navigateToSection('features')
+                    scrollIfOnPage(event, 'features')
                   }}
-                  className="bg-transparent border-none cursor-pointer text-white hover:text-[#9940ec] transition-colors"
+                  className="hidden lg:block text-white hover:text-[#9940ec] transition-colors no-underline"
                 >
                   Features
-                </button>
-                <button
-                  onClick={() => {
+                </Link>
+                <Link
+                  href="/#how-it-works"
+                  onClick={(event) => {
                     trackClientEvent('landing_nav_clicked', { target: 'how-it-works', source: 'nav' })
-                    navigateToSection('how-it-works')
+                    scrollIfOnPage(event, 'how-it-works')
                   }}
-                  className="bg-transparent border-none cursor-pointer text-white hover:text-[#9940ec] transition-colors"
+                  className="hidden xl:block text-white hover:text-[#9940ec] transition-colors no-underline"
                 >
                   How it works
-                </button>
+                </Link>
                 <a
                   href="/pricing"
                   onClick={() => trackClientEvent('landing_nav_clicked', { target: 'pricing', source: 'nav' })}
@@ -101,6 +106,13 @@ export default function LandingNav() {
                 >
                   Compare
                 </a>
+                <Link
+                  href="/docs"
+                  onClick={() => trackClientEvent('landing_nav_clicked', { target: 'docs', source: 'nav' })}
+                  className="text-white hover:text-[#9940ec] transition-colors no-underline"
+                >
+                  Docs
+                </Link>
                 <a
                   href="/blog"
                   onClick={() => trackClientEvent('landing_nav_clicked', { target: 'blog', source: 'nav' })}

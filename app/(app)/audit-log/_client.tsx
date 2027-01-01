@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useGuildContext } from '@/app/contexts/GuildContext'
-import { Skeleton } from '@/components/ui/skeletons'
+import { AuditLogContentSkeleton, AuditLogPageSkeleton } from '@/components/ui/skeletons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Button } from '@/components/ui/button'
@@ -539,37 +539,6 @@ function DateGroupHeader({ label }: { label: string }) {
   )
 }
 
-function LoadingSkeleton() {
-  return (
-    <Card className="overflow-hidden">
-      {/* Skeleton stats */}
-      <div className="flex gap-4 p-5 border-b border-border">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3 flex-1">
-            <Skeleton className="w-9 h-9 rounded-lg" />
-            <div className="space-y-1.5">
-              <Skeleton className="h-5 w-10" />
-              <Skeleton className="h-3 w-16" />
-            </div>
-          </div>
-        ))}
-      </div>
-      {/* Skeleton entries */}
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 px-5 py-3.5 border-b border-border last:border-0">
-          <Skeleton className="w-8 h-8 rounded-lg" />
-          <div className="flex-1 space-y-1.5">
-            <Skeleton className="h-4 w-64" />
-            <Skeleton className="h-3 w-32" />
-          </div>
-          <Skeleton className="h-5 w-16 rounded-full" />
-          <Skeleton className="h-3 w-12" />
-        </div>
-      ))}
-    </Card>
-  )
-}
-
 // --- Filters ---
 
 const TABLE_OPTIONS = [
@@ -596,7 +565,7 @@ const PAGE_SIZE = 30
 const AUDIT_LOAD_ERROR = "Couldn't load the audit log. Check your connection and try again."
 
 export default function AuditLogPage() {
-  const { activeGuild, hasPermission } = useGuildContext()
+  const { activeGuild, hasPermission, loading: guildLoading } = useGuildContext()
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
@@ -664,6 +633,14 @@ export default function AuditLogPage() {
     setOffset(0)
   }, [tableFilter, actionFilter, debouncedSearch])
 
+  const isFiltered = Boolean(tableFilter || actionFilter || debouncedSearch)
+  const clearFilters = () => {
+    setTableFilter('')
+    setActionFilter('')
+    setSearch('')
+    setDebouncedSearch('')
+  }
+
   // Group logs by date
   const groupedLogs = useMemo(() => {
     const groups: { label: string; logs: AuditLog[] }[] = []
@@ -684,13 +661,16 @@ export default function AuditLogPage() {
   // Stats from current page
   const stats = useMemo(() => computeStats(logs), [logs])
 
+  // Until the guild is in, permissions read false: show the page's shape, not "Officers only"
+  if (guildLoading) return <AuditLogPageSkeleton />
+
   if (!hasPermission('view_audit_log') || !hasFeature(activeGuild, 'audit_log')) {
     return (
       <div className="p-8">
         <EmptyState
-          icon={Search01Icon}
-          title={!hasPermission('view_audit_log') ? 'Officers only' : 'Pro feature'}
-          description={!hasPermission('view_audit_log') ? 'You need officer permissions to view audit logs.' : 'Audit log is available on the Pro plan.'}
+          art={!hasPermission('view_audit_log') ? 'sentinel' : 'lockedtome'}
+          title={!hasPermission('view_audit_log') ? 'Officers only' : 'Premium feature'}
+          description={!hasPermission('view_audit_log') ? 'You need officer permissions to view audit logs.' : 'The audit log is part of LootList+ Premium.'}
         />
       </div>
     )
@@ -704,9 +684,9 @@ export default function AuditLogPage() {
       {/* Header + Filters */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex-shrink-0">
-          <Heading level={2}>Audit log</Heading>
+          <Heading level={2} emblem="logbook">Audit log</Heading>
           <Text size="sm" color="muted" className="mt-1">
-            Track every officer action across your guild.
+            Every change officers make in your guild.
           </Text>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -754,16 +734,28 @@ export default function AuditLogPage() {
       </div>
 
       {loading ? (
-        <LoadingSkeleton />
+        <AuditLogContentSkeleton label="Loading the audit log" />
       ) : loadFailed ? (
         <ErrorState message={AUDIT_LOAD_ERROR} onRetry={fetchLogs} size="lg" />
       ) : logs.length === 0 ? (
-        <EmptyState
-          icon={Search01Icon}
-          title="All quiet on the logs"
-          description={debouncedSearch ? 'No results matched your search.' : 'Activity shows up here when officers make changes.'}
-          size="lg"
-        />
+        isFiltered ? (
+          <EmptyState
+            icon={Search01Icon}
+            title="No changes match"
+            description={searchExhausted
+              ? 'Nothing in the log fits your search and filters.'
+              : 'Search covers recent entries only, and nothing there fits.'}
+            size="lg"
+            action={{ label: 'Clear filters', onClick: clearFilters }}
+          />
+        ) : (
+          <EmptyState
+            art="nightwatch"
+            title="All quiet on the logs"
+            description="Activity shows up here when officers make changes."
+            size="lg"
+          />
+        )
       ) : (
         <>
           {/* Stats bar */}

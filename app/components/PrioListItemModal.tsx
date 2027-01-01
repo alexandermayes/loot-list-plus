@@ -252,7 +252,7 @@ export function PrioListItemModal({
 
   return (
     <Modal open={true} onClose={onClose} size="lg" maxHeight="90vh">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="gem-laurel" onClose={onClose}>
         <ModalTitle>Set item priority</ModalTitle>
         <div className="flex items-center gap-2 mt-2">
           <ItemLink name={item.name} wowheadId={item.wowhead_id} />
@@ -429,7 +429,7 @@ export function PrioListItemModal({
       </ModalBody>
 
       <ModalFooter>
-        <Button variant="outline" onClick={onClose}>
+        <Button variant="outline" onClick={onClose} disabled={saving}>
           Cancel
         </Button>
         <Button variant="primary" onClick={handleSave} loading={saving} disabled={!hasChanges}>

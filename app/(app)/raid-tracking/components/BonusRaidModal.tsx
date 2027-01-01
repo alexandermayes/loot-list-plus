@@ -47,7 +47,7 @@ export function BonusRaidModal({
 
   return (
     <Modal open={open} onClose={() => !creating && onCancel()} size="sm">
-      <ModalHeader onClose={() => !creating && onCancel()}>
+      <ModalHeader emblem="star-calendar" onClose={() => !creating && onCancel()}>
         <ModalTitle>Add bonus raid day</ModalTitle>
         <ModalDescription>
           Track an off-schedule raid. Attendance and loot count like a regular raid day.{teamHint}

@@ -83,7 +83,8 @@ export async function GET(
       .order('joined_at', { ascending: true })
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error loading members for GET /api/raid-teams/[id]/members:', error)
+      return NextResponse.json({ error: "Couldn't load the team's members. Try again." }, { status: 500 })
     }
 
     return NextResponse.json({ members: members || [] })
@@ -95,7 +96,8 @@ export async function GET(
 
 /**
  * POST /api/raid-teams/[id]/members
- * Bulk add characters to a team. Officer only, Pro only.
+ * Bulk add characters to a team, on top of any other teams they are on.
+ * Officer only, Pro only.
  * Body: { character_ids: string[] }
  */
 export async function POST(
@@ -156,16 +158,8 @@ export async function POST(
       }, { status: 400 })
     }
 
-    // Remove characters from any existing team in this guild first
-    // (one character per team per guild constraint)
-    await serviceSupabase
-      .from('raid_team_members')
-      .delete()
-      .eq('guild_id', team.guild_id)
-      .in('character_id', character_ids)
-      .neq('raid_team_id', teamId)
-
-    // Insert members (ignore conflicts for idempotency on same team)
+    // A character can be on several teams, so their other teams stay as they are.
+    // Conflicts are ignored: adding someone who is already on this team is a no-op.
     const rows = character_ids.map(characterId => ({
       raid_team_id: teamId,
       character_id: characterId,
@@ -178,7 +172,8 @@ export async function POST(
       .select('id, character_id')
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error adding members for POST /api/raid-teams/[id]/members:', error)
+      return NextResponse.json({ error: `Couldn't add members to ${team.name}. Try again.` }, { status: 500 })
     }
 
     await logAudit({
@@ -251,7 +246,8 @@ export async function DELETE(
       .in('character_id', character_ids)
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error removing members for DELETE /api/raid-teams/[id]/members:', error)
+      return NextResponse.json({ error: `Couldn't remove members from ${team.name}. Try again.` }, { status: 500 })
     }
 
     await logAudit({

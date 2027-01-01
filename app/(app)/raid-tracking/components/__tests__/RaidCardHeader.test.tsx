@@ -238,7 +238,7 @@ describe('RaidCardHeader', () => {
     expect(onLinkWcl).toHaveBeenCalledExactlyOnceWith('raid-1')
   })
 
-  it('overflow Link WCL shows "Linking WCL…" and is disabled while isLinkingWcl is true', async () => {
+  it('overflow Link WCL shows a spinner, is busy and is disabled while isLinkingWcl is true', async () => {
     const user = userEvent.setup()
     render(
       <RaidCardHeader
@@ -249,7 +249,9 @@ describe('RaidCardHeader', () => {
       />
     )
     await user.click(screen.getByRole('button', { name: 'More raid actions' }))
-    const item = await screen.findByRole('menuitem', { name: /Linking WCL/ })
+    const item = await screen.findByRole('menuitem', { name: 'Link WCL' })
+    expect(item).toHaveAttribute('aria-busy', 'true')
+    expect(item.querySelector('[data-spinner]')).not.toBeNull()
     // Radix marks disabled menu items with data-disabled.
     expect(item).toHaveAttribute('data-disabled')
   })

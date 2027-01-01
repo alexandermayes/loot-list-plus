@@ -204,7 +204,10 @@ which `token-contrast.test.ts` measures on the status tints they sit on.
 
 Poppins (`--font-poppins`) carries every weight of UI text, from body copy through the display
 headings. Friz Quadrata (`--font-wow`) is loaded by `localFont` from `public/fonts/FrizQuadrata.woff`
-and reserved for class and faction identity moments through the `font-wow` utility. Figtree
+and reserved, through the `font-wow` utility, for class and faction identity moments and for the one
+highlighted word or guild name in the headline beside painted art (see Painted art). In a headline it
+takes the weight of the Poppins words next to it and runs about a tenth larger, since its capitals are
+shorter. `HeadlineWord` does both in the app. Figtree
 (`--font-tabular`) is applied only by the `.tabular-nums` rule, chosen for zero glyph-advance
 jitter across weights so tabular figures line up; a bare `td`/`th` gets tabular alignment but
 not the Figtree face, since the shared tabular-numerals rule carries no `font-family` on those
@@ -308,6 +311,20 @@ divider, no radius; padding passes through via className exactly like every othe
 divider is suppressed when the nested card is the first child of its parent, via
 `first:border-t-0`, so no call site has to remember to turn it off.
 
+**Buttons are never orange.** The main button is white in dark mode and dark in light mode
+(`primary`, also the default), the same button as on getlootlist.com. One per view or dialog; the
+rest are `outline` or `ghost`. Every button gives a little when pressed, unless the reader asked for
+reduced motion.
+
+- **A choice that is on** (a filter, a tab, a day, the current page in the sidebar) uses `selected`:
+  a soft `foreground` fill with a `foreground/50` outline, which clears 3:1 in both themes. Say it
+  to screen readers as well, with `aria-pressed` or `aria-current`. `SegmentedControl` does both.
+- **Orange is for small marks and words:** icons, check marks, radio dots, switches, badges, text
+  links and the highlighted word in a headline. A card you pick one of (a raid type, an item) works
+  like a radio button and keeps its orange outline.
+
+`__tests__/no-orange-buttons.test.ts` fails when a button is filled with orange.
+
 **One label convention.** `Label` for form fields, `Text` for section headings. The former
 `LabelText` and `.section-label` primitives are gone; do not reintroduce them.
 
@@ -319,6 +336,17 @@ utility string, drawn from `--ring`. Dark mode clears 3:1 against every surface 
 `focus ring vs card` dark rows); light mode clears it only against the card (its own
 `focus ring vs card` row), falling short against the page and the modal surface, a known,
 accepted gap.
+
+**Focus is drawn for keyboard users only.** A click, a tap, typing in a field, or closing a dialog
+with Escape never turns a control orange; Tab does. Browsers match `:focus-visible` on every
+clicked text field and select, so the browser rule is not enough: `lib/input-modality.ts` marks
+`<html data-input-modality="pointer">` after a click or tap and `"keyboard"` after Tab, and the
+`focus-visible:` variant in `tailwind.config.js` replaces Tailwind's own so that it respects the
+mark. Before the first click, or without JavaScript, the ring shows. Write every focus border or
+ring with `focus-visible:`, or `focus-visible-within:` on a wrapper that draws the state of the
+field inside it. `focus:border-*`, `focus:ring-*` and `focus-within:` show on a click, and
+`__tests__/keyboard-focus-ring.test.ts` fails on them. The highlighted row of an open menu
+(`focus:bg-background-subtle`) is a selection cue, not a focus ring, and stays.
 
 **Modal follows the WAI-ARIA dialog pattern.** `role="dialog"` and `aria-modal="true"` on the
 container, an accessible name supplied by `ModalTitle` via `aria-labelledby`, a focus trap that
@@ -336,9 +364,105 @@ the button it wraps.
 Do not dim status text with an opacity modifier in light mode (`text-warning/70`): it drops back
 under 4.5:1.
 
-**Skeleton counts are coupled, not independent.** `components/ui/skeletons.tsx`'s placeholder
-counts track the real layouts they stand in for; a skeleton's count drifts when the screen it
-precedes changes shape, and needs updating alongside it.
+### Loading
+
+Loading should feel fast and stay still: a short wait shows nothing, a longer one shows the shape
+of what is coming, and nothing moves when it arrives. There is one primitive for each kind of wait.
+
+| Primitive | Use it when | Source |
+|---|---|---|
+| `Skeleton`, `SkeletonText` | The layout is known: a page, a table, rows, a card | `components/ui/skeleton.tsx` |
+| `LoadingRegion` | Wrapping any loading screen or region, so screen readers hear what is loading | `components/ui/skeleton.tsx` |
+| `Button` `loading` | Someone clicked to save, send, award or delete | `components/ui/button.tsx` |
+| `Spinner` | A small action with no button to hold it, such as a refresh icon | `components/ui/loading-spinner.tsx` |
+| `LoadingSpinner` | The shape is unknown, such as search results from Blizzard | `components/ui/loading-spinner.tsx` |
+
+**The bone.** A `Skeleton` is a shape the size of what replaces it, filled with `--foreground` at 8%, so it reads the same on the page, the sidebar and a card in both themes. Every bone on a
+screen shares one light sweep, because the `.skeleton` gradient in `app/globals.css` is fixed to
+the viewport, so a page shines as one surface instead of forty boxes blinking out of step. Bones
+wait 150ms and then fade in over 200ms (`animate-loading-in`), so a load that finishes quickly
+never flashes a placeholder. With reduced motion the sweep stops and only the fade is left.
+`SkeletonText` draws lines of text: each line is exactly one line box of the text size set on it
+(`<SkeletonText className="text-sm" />`), so the words land where the bone was.
+
+**Pages.** Every route has its own `loading.tsx`, shaped like its page; `__tests__/loading-routes.test.ts`
+fails when a page has none (pages that only redirect are exempt). The route's `loading.tsx` and
+the page's own loading branch render the same `<Name>PageSkeleton` from
+`components/ui/skeletons.tsx`, so the screen never swaps one placeholder for another. Where the
+page title is fixed text, the skeleton shows the real `Heading` and its emblem rather than a bone,
+so the title is there at once and never moves. The root of every page skeleton is a
+`LoadingRegion` whose label names the page ("Loading attendance").
+
+**Counts are coupled.** A skeleton's counts, padding and radii track the real layout it stands in
+for. When a screen changes shape, its skeleton changes with it; `components/ui/__tests__/skeletons.test.tsx`
+pins the counts that matter.
+
+**Busy buttons.** `loading` disables the button, marks it `aria-busy`, keeps its colour (a busy
+primary button stays primary, it does not turn grey) and keeps its width, swapping the label for a
+spinner while the label stays readable to screen readers. `loadingText` puts words beside the
+spinner, only for a wait worth naming ("Importing raids…"). Only the button that started the
+action is busy; Cancel and the rest are `disabled`. One click still makes one request.
+
+**Spinners.** `Spinner` is a thin ring with one rounded arc in the current text colour, turning
+every 750ms (`animate-spinner`). With reduced motion it turns at half speed rather than freezing,
+because a frozen spinner reads as a hang. `LoadingSpinner` centres one with an optional line,
+announces itself, and waits 150ms like a bone.
+
+**Words.** In-progress words use the ellipsis character and a specific verb: "Saving…",
+"Removing award…". Never three dots, and never "Loading..." as the whole loading state.
+
+**Failed is not empty.** A load that fails gets `ErrorState` with a retry. It never leaves a
+skeleton on screen and never falls through to "none yet".
+
+### Painted art
+
+Painted art brings the getlootlist.com look into the app. There are two kinds, and they do not mix:
+**objects mark pages and dialogs, characters mark moments.** Everything wears the LootList+ emblem or none, never
+Horde or Alliance colours.
+
+**Page emblems** (`components/ui/page-emblem.tsx`). One small painted object in front of a page
+title: a bell for Attendance, a cup for Loot Rankings. Set it with the `emblem` prop on `Heading`. It is as tall as the title text (40px).
+
+- It sits inside the title's own line, so it adds no height, and it is hidden below `sm`.
+- Every page has its own. A new page gets a new object, not a borrowed one.
+- Pages with their own picture already (Updates, Help, a profile's avatar, an expansion's logo) take
+  none. Where a page also has a server-rendered heading in `page.tsx`, set the same emblem there.
+
+**Dialog emblems** (`components/ui/dialog-emblem.tsx`). The same kind of object beside a dialog's
+title: a loot sack for Record loot, a helmet in a nightcap for Skip raid day. Set it with the
+`emblem` prop on `ModalHeader` (40px, 48px from `sm`).
+
+- Work dialogs get an object, never a scene: the form is what people came for.
+- Every dialog has its own, and none is shared with a page.
+- Dialogs that delete, reset, leave or remove have none.
+
+**Scenes** (`PaintedArt` and `ArtStage`, `components/ui/painted-art.tsx`). All eight original races,
+a few animals and a few objects, acting out what just happened: a troll runs off with a sent list, a
+squire leans on an empty podium.
+
+- Use them for moments: a welcome, an announcement, an award, a screen that is really empty, or an
+  officers only screen (`EmptyState` takes an `art` name in place of `icon`).
+- One scene per moment. `__tests__/painted-art.test.ts` fails when a scene or an emblem is used
+  twice, unless the two screens show the same moment and are listed there.
+- The scene has to fit the words next to it. A picture that reads as a failure (a broken machine, a
+  404) never goes on a success.
+- `ArtStage` sets the height and centres the art. The art stands on the plain surface: no rays, glow
+  or other light behind it. Only the art moves, and only when the step changes.
+- Cap the height by the screen as well (`h-[min(200px,30vh)]`), so a short window keeps the words and
+  the button. Never centre a dialog body that can scroll: its top is cut off and cannot be reached.
+
+Neither kind goes beside data, on an error, or where a search or filter matched nothing. Those keep
+the icon. Both are decoration with an empty `alt`; the heading says what happened. Files are
+transparent WebP in `public/images/app/`: scenes up to 800px on the long side, emblems 224px.
+
+**Setup guide and expansion art** is a set of its own: step items in `public/images/setup/`, and a boss
+and a backdrop for each expansion in `public/images/expansions/art/`, read through
+`getExpansionVisuals`. Backdrops are dark and out of focus, so text stays clear. Bosses face left,
+towards the text, so they go on the right.
+
+**`MomentModal`** (`components/ui/moment-modal.tsx`) is the small dialog for a one-time moment: a
+scene, a headline with one highlighted word, a line or two, and one button that has focus. Use it for
+something that happens once and is worth stopping for. Anything routine keeps its toast.
 
 ### Motion
 
@@ -360,14 +484,17 @@ precedes changes shape, and needs updating alongside it.
 - **No purple in the authenticated app.** Marketing purple (`#9940ec`) is a deliberate accent
   reserved for public pages only, a decision the user recorded on 2026-09-15; it has no place
   inside the authenticated app.
+- **No orange buttons.** Use `variant="primary"` for the main action, and never paint a
+  button with `bg-accent` by hand.
 - **Item quality, third-party brand and WoW class colours stay tokenised.** Item quality
   (`quality-epic` `#a335ee`, `quality-uncommon` `#1eff00`) and third-party brand colours
   (Battle.net `#0074e0`, Discord `#5865f2`, Warcraft Logs `#e35e15`) resolve through their own
   named tokens, never a hand-typed hex at the call site.
 - **Monospace is reserved.** `font-mono` is for type-to-confirm targets and invite codes only,
   not a stylistic choice elsewhere in the app.
-- **`animate-pulse` is a skeleton-only signal.** Reusing it elsewhere overloads the "this is
-  loading" cue it exists to give.
+- **Loading goes through the primitives.** No `animate-pulse`, no `animate-spin`, no hand-built
+  grey placeholder boxes, no `{saving ? 'Saving...' : 'Save'}` button labels. Use `Skeleton`,
+  `Button` `loading` and `Spinner`; `__tests__/loading-states.test.ts` fails on the old patterns.
 - **`.tabular-nums` on numeric columns.** Scores, rankings and attendance figures line up only
   when the class is applied explicitly; a bare `td`/`th` gets tabular alignment but not the
   Figtree face.

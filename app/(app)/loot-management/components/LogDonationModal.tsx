@@ -14,6 +14,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { Text } from '@/components/ui/typography'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { classTextColor } from '@/lib/class-text-color'
+import { toDateString } from '@/utils/date'
 
 export type DonationKind = 'gold' | 'materials' | 'consumables' | 'other'
 
@@ -56,7 +57,8 @@ const KIND_LABELS: Record<DonationKind, string> = {
   other: 'Other',
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+// The officer's own day; in the US the UTC day is already tomorrow by evening.
+const today = () => toDateString(new Date())
 
 export default function LogDonationModal({
   open, onClose, guildId, members, editing, onSaved,
@@ -151,11 +153,11 @@ export default function LogDonationModal({
 
   return (
     <Modal open={open} onClose={onClose} size="default">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="coin-purse" onClose={onClose}>
         <ModalTitle>{isEdit ? 'Edit donation' : 'Log donation'}</ModalTitle>
         <ModalDescription>
           {isEdit
-            ? 'Update the details. The original timestamp is preserved.'
+            ? 'Update the details. The original date and time are kept.'
             : 'Record a bank donation. Points apply to the raider’s Loot Score.'}
         </ModalDescription>
       </ModalHeader>
@@ -230,7 +232,7 @@ export default function LogDonationModal({
               maxLength={200}
             />
             <Text size="xs" color="muted" className="mt-1 ml-1">
-              Free-form description for the audit trail.
+              What they gave, in your own words. It shows in the audit log.
             </Text>
           </div>
 
@@ -247,7 +249,7 @@ export default function LogDonationModal({
               placeholder="5"
             />
             <Text size="xs" color="muted" className="mt-1 ml-1">
-              Signed. Negative values clawback prior bonuses. Range: -1000 to 1000.
+              Use a negative number to take back an earlier bonus. Range: -1000 to 1000.
             </Text>
           </div>
 

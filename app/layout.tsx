@@ -9,6 +9,7 @@ import { ThemeProvider } from "./components/ThemeProvider";
 import { SWRProvider } from "./components/SWRProvider";
 import { PostHogProviderDeferred } from "./components/PostHogProviderDeferred";
 import { ChunkErrorReload } from "./components/ChunkErrorReload";
+import { InputModalityTracker } from "./components/InputModalityTracker";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import NotificationContainer from "./components/NotificationContainer";
@@ -53,7 +54,7 @@ export const metadata: Metadata = {
   // The one definitive product description — keep identical across the
   // homepage, About page, GitHub README, JSON-LD, and directory listings.
   // Never claim "completely free" or "no paid tier": say "free core plan".
-  description: "LootList+ is a transparent loot-management system for World of Warcraft guilds. Raiders submit ranked loot lists, officers track attendance, and Loot Scores show who has priority for each item and why. Core features are free; Premium adds multi-team support, an officer activity feed, and reserve runs for $4.99 per month or $39 per year per guild.",
+  description: "LootList+ is loot management for World of Warcraft guilds. Raiders submit ranked loot lists, officers track attendance, and Loot Scores show who has priority for each item and why. Core features are free; Premium adds multi-team support, an officer activity feed, and reserve runs for $4.99 per month or $39 per year per guild.",
   keywords: ["WoW Forever", "WoW Classic", "loot management", "guild management", "raid loot", "loot tracking", "World of Warcraft", "loot council", "DKP alternative", "TBC Classic", "WotLK Classic"],
   authors: [{ name: "LootList+" }],
   creator: "LootList+",
@@ -114,7 +115,8 @@ const jsonLd = {
       "@id": "https://www.getlootlist.com/#website",
       "url": "https://www.getlootlist.com",
       "name": "LootList+",
-      "description": "LootList+ combines ranked loot lists, attendance, and transparent item-priority scores for World of Warcraft guilds.",
+      "alternateName": ["LootList", "LootList Plus", "Loot List Plus"],
+      "description": "LootList+ turns ranked loot lists and attendance into a Loot Score, so World of Warcraft guilds can see who has priority for each item and why.",
       "publisher": {
         "@id": "https://www.getlootlist.com/#organization"
       }
@@ -123,6 +125,7 @@ const jsonLd = {
       "@type": "Organization",
       "@id": "https://www.getlootlist.com/#organization",
       "name": "LootList+",
+      "alternateName": ["LootList", "LootList Plus", "Loot List Plus"],
       "url": "https://www.getlootlist.com",
       "logo": {
         "@type": "ImageObject",
@@ -144,7 +147,7 @@ const jsonLd = {
       "url": "https://www.getlootlist.com",
       "sameAs": ["https://www.lootlistplus.com"],
       "installUrl": "https://www.lootlistplus.com",
-      "description": "LootList+ combines ranked loot lists, attendance, and transparent item-priority scores for World of Warcraft guilds.",
+      "description": "LootList+ turns ranked loot lists and attendance into a Loot Score, so World of Warcraft guilds can see who has priority for each item and why.",
       "offers": [
         {
           "@type": "Offer",
@@ -236,6 +239,7 @@ export default function RootLayout({
                 <ExpansionProvider>
                   <PostHogProviderDeferred>
                     <ChunkErrorReload />
+                    <InputModalityTracker />
                     <NotificationContainer />
                     {children}
                     <SpeedInsights />

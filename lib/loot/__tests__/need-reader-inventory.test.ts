@@ -313,7 +313,7 @@ export const NEED_READERS: readonly NeedReader[] = [
     file: 'app/api/loot-submissions/item-counts/route.ts',
     dispositions: ['ok'],
     plan: '03-17',
-    note: 'counts by id',
+    note: 'counts a need once per rank and need key, not once per raid',
     test: 'app/api/loot-submissions/item-counts/__tests__/route.test.ts',
   },
   {
@@ -355,7 +355,7 @@ export const NEED_READERS: readonly NeedReader[] = [
     file: 'app/api/master-sheet/visibility/route.ts',
     dispositions: ['ok'],
     plan: '03-17',
-    note: 'rankings by id; earned-phase filter by tier',
+    note: 'rankings by id',
     test: 'app/api/master-sheet/visibility/__tests__/route.test.ts',
   },
   {
@@ -430,7 +430,7 @@ export const NEED_READERS: readonly NeedReader[] = [
     file: 'app/services/need-row-seeder.ts',
     dispositions: ['writer'],
     plan: '03-13',
-    note: 'need rows from NEED_DEFINITIONS; one guarded list_mode flip',
+    note: 'need rows from NEED_DEFINITIONS; inserts only',
   },
   {
     file: 'companion/src/main/addon-format.ts',
@@ -461,10 +461,28 @@ export const NEED_READERS: readonly NeedReader[] = [
     via: ['app/api/bot/priority/route.ts'],
   },
   {
+    file: 'lib/addon/loot-history-export.ts',
+    dispositions: ['guard'],
+    plan: 'addon-2.1',
+    note: 'export history skips need awards (isNeedRow) and rows with no wowhead id',
+  },
+  {
     file: 'lib/addon/member-ranked-items.ts',
     dispositions: ['guard'],
     plan: '03-06',
     note: 'need rankings skipped with the scope',
+  },
+  {
+    file: 'lib/addon/reserve-award-import.ts',
+    dispositions: ['exclude'],
+    plan: 'addon-2.1',
+    note: 'reserve award item resolves to a kind item row of the run tier only',
+  },
+  {
+    file: 'lib/addon/reserve-runs-export.ts',
+    dispositions: ['exclude'],
+    plan: 'addon-2.1',
+    note: 'reserve run items read as kind item rows only',
   },
   {
     file: 'lib/discord-loot-announcements.ts',
@@ -492,6 +510,13 @@ export const NEED_READERS: readonly NeedReader[] = [
     plan: '03-18',
     note: 'wowhead lookups never return a need; need ids resolve like item ids',
     test: 'lib/loot/__tests__/guild-scoped-lookup.test.ts',
+  },
+  {
+    file: 'lib/loot/master-sheet-access.ts',
+    dispositions: ['ok'],
+    plan: '03-17',
+    note: 'earned-phase filter by the row\'s tier, for the visibility and BLP routes',
+    test: 'app/api/master-sheet/visibility/__tests__/route.test.ts',
   },
   {
     file: 'lib/loot/master-sheet-summary.ts',
@@ -685,6 +710,12 @@ export const NEED_READERS: readonly NeedReader[] = [
     dispositions: ['script'],
     plan: '-',
     note: SCRIPT_NOTES.catalog,
+  },
+  {
+    file: 'scripts/fix-forever-recipe-slots.ts',
+    dispositions: ['script'],
+    plan: '-',
+    note: 'one-time recipe slot fix; item rows only, by Wowhead id',
   },
   {
     file: 'scripts/fix-missing-items.ts',
@@ -1013,6 +1044,18 @@ export const SQL_FUNCTION_READERS: readonly SqlFunctionReader[] = [
     dispositions: ['agnostic'],
     definedIn: '20260101000000',
     note: 'same',
+  },
+  {
+    name: 'merge_deleted_team_raids',
+    dispositions: ['agnostic'],
+    definedIn: '20261222130000',
+    note: 'moves loot_history and blp_credits rows to another raid event by id when a raid team is deleted; need awards move like item awards',
+  },
+  {
+    name: 'move_raids_to_team',
+    dispositions: ['agnostic'],
+    definedIn: '20261222150000',
+    note: 'only checks whether a raid event has any loot_history row before replacing a blank one; a need award counts like an item award',
   },
   {
     name: 'recompute_blp_for_event',

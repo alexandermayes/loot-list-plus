@@ -12,6 +12,9 @@ export interface ScheduleHistoryEntry {
   effective_from: string
 }
 
+/** What scoring needs to know about a team: the days it raids, and raided before. */
+export type TeamSchedule = Pick<RaidTeam, 'id' | 'raid_days_override' | 'schedule_history'>
+
 export interface RaidTeam {
   id: string
   guild_id: string

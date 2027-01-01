@@ -67,7 +67,7 @@ export default function LandingCTA() {
             variants={fadeInUp}
             className="font-poppins font-bold text-40 md:text-72 leading-[1.05] text-white max-w-[696px]"
           >
-            A better way to run{' '}
+            Sort out your guild&apos;s{' '}
             <span className="font-wow text-shimmer-purple text-48 md:text-80">loot</span>.
           </motion.h2>
 
@@ -76,7 +76,7 @@ export default function LandingCTA() {
             variants={fadeInUp}
             className="font-poppins font-medium text-16 text-[#bababa] max-w-[696px]"
           >
-            Bring loot lists, attendance, and fair distribution into one system your whole guild can trust.
+            Set up your guild, import your roster, and have raiders submit their lists before your next raid night.
           </motion.p>
 
           {/* CTA Button - Magnetic */}

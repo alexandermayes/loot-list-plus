@@ -40,14 +40,9 @@ export default function GlobalError({
           {/* Main Content */}
           <main className="flex-1 flex flex-col items-center justify-center p-8">
             <div className="max-w-2xl w-full text-center">
-              {/* Gnome Image */}
-              <div className="mb-8">
-                <img
-                  src="/images/404-gnome.webp"
-                  alt="Gnome engineer looking confused"
-                  className="w-full max-w-md mx-auto"
-                  draggable={false}
-                />
+              {/* A plain file: the app itself is what just failed. */}
+              <div className="mb-6">
+                <img src="/images/app/backfire.webp" alt="" className="mx-auto h-[260px] w-auto max-w-full" draggable={false} />
               </div>
 
               {/* Message */}
@@ -64,7 +59,7 @@ export default function GlobalError({
               <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
                 <button
                   onClick={reset}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#ff8000] text-[#ffffff] font-medium hover:bg-[#e67300] transition-colors"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#ffffff] text-[#0a0a0a] font-semibold hover:bg-[#e6e6e6] transition-colors"
                 >
                   Try again
                 </button>

@@ -4,18 +4,22 @@
  * NeedPicker: the five-row list a Discovery group's raider fills in instead of
  * the 50-rank editor (D-11, D-12, D-27).
  *
- * Edits stay local until the primary button: the editor's autosave does not run
- * here, because saveSubmission with explicit rankings writes the whole list at
- * once (five picks fanned out over every Discovery tier, D-02). Both save
- * buttons submit to officer review; nothing is approved here (D-27).
+ * Edits stay off the server until the primary button: the editor's autosave does
+ * not run here, because saveSubmission with explicit rankings writes the whole
+ * list at once (five picks fanned out over every Discovery tier, D-02). Until
+ * then they are kept on this device, so leaving the page does not lose them
+ * (LL-04). Both save buttons submit to officer review; nothing is approved here
+ * (D-27).
  *
- * All copy was signed off by the owner on 2026-11-11 (04-19), so it sits in one table.
+ * All copy was signed off by the owner on 2026-11-11 (04-19), so it sits in one
+ * table. The LL-04 lines are logged in the UX audit.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { UserAdd01Icon } from '@hugeicons/core-free-icons'
 
 import { NeedPickerRow } from '@/app/(app)/loot-list/components/NeedPickerRow'
+import { ListSentMoment } from '@/app/components/ListSentMoment'
+import { SubmissionNoteField } from '@/app/components/SubmissionNoteField'
 import { BudgetLine } from '@/app/components/need-picker/BudgetLine'
 import { NeedQuestionSheet } from '@/app/components/need-picker/NeedQuestionSheet'
 import type { NeedOptionContext } from '@/app/components/need-picker/NeedQuestionFlow'
@@ -25,7 +29,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm-modal'
 import { StatusBadge, type SubmissionStatus } from '@/components/ui/status-badge'
-import { NeedPickerSkeleton } from '@/components/ui/skeletons'
+import { LoadingRegion, NeedPickerSkeleton } from '@/components/ui/skeletons'
 import { badgeVariants } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
@@ -55,6 +59,15 @@ import {
 import type { NeedQuestion, NeedOptionKey } from '@/domain/loot/need-questions'
 import type { NeedDefinition, NeedSlotKey } from '@/domain/loot/needs'
 import { lockedRankTitle } from '@/domain/loot/slot-locks'
+import { SUBMISSION_NOTE_NOT_SAVED_CODE, SUBMISSION_NOTE_NOT_SAVED_ERROR } from '@/domain/loot/submission-note'
+import {
+  forgetUnsentNeeds,
+  keepUnsentNeeds,
+  readUnsentNeeds,
+  sameNeedPositions,
+  unsentNeedsKey,
+  type NeedPositions,
+} from '@/lib/loot/unsent-needs'
 import { cn } from '@/lib/utils'
 import { classTextColor } from '@/lib/class-text-color'
 
@@ -75,7 +88,7 @@ export const NEED_PICKER_COPY = {
   duplicate: 'That need is already in your 5.',
   lookRight: 'Looks right',
   save: 'Save my 5',
-  saving: 'Saving...',
+  saving: 'Saving…',
   noCharacterTitle: 'Create a character first',
   noCharacterBody: 'You need a character in this guild before you can set your 5.',
   noCharacterAction: 'Create character',
@@ -85,6 +98,13 @@ export const NEED_PICKER_COPY = {
 // Change my 5 confirm. One frozen table, so a sign-off edit touches this
 // constant and NeedPicker.test.tsx only. No em dashes.
 export const NEED_PICKER_STATUS_COPY = Object.freeze({
+  // LL-04, finding 59: the not sent lines and Undo my changes.
+  notSent: 'Not sent yet. Save your 5 to send it to officers.',
+  notSentDefault: 'Not sent yet. Tap Looks right to send these to officers.',
+  undo: 'Undo my changes',
+  undoTitle: 'Undo your changes?',
+  undoBody: 'Your 5 goes back to the last one you sent.',
+  undoCancel: 'Keep them',
   pending: 'Waiting for an officer to review your 5.',
   approved: 'Officers approved your 5.',
   sentBack: 'Officers sent your 5 back. Change what they asked for, then save to send it again.',
@@ -104,15 +124,12 @@ export const NEED_PICKER_STATUS_COPY = Object.freeze({
 
 const officerNote = (notes: string) => `Officer note: ${notes}`
 
-const defaultHelper = (spec: string, className: string) =>
-  `We picked these for ${spec} ${className}. Tap a row to change it.`
+const defaultHelper = (specLabel: string) => `We picked these for ${specLabel}. Tap a row to change it.`
 const incompleteHelper = (picked: number) => `Pick all 5 to save. ${picked} of ${NEED_PICK_COUNT} picked.`
 const scopeLine = (raids: number) =>
   raids === 1 ? 'One list for the Forever raid this phase.' : `One list for all ${raids} Forever raids this phase.`
 
-type Positions = ReadonlyArray<string | null>
-
-const EMPTY_POSITIONS: Positions = Array.from({ length: NEED_PICK_COUNT }, () => null)
+const EMPTY_POSITIONS: NeedPositions = Array.from({ length: NEED_PICK_COUNT }, () => null)
 
 interface StatusBlock {
   badge: SubmissionStatus
@@ -122,18 +139,35 @@ interface StatusBlock {
 }
 
 /**
- * The one badge and sentence a submitted list shows above its rows (D-27,
- * UI-SPEC "After submit"). Unsaved edits read as Draft, except on a list the
- * officers sent back: their note says what to change, so it stays in view
- * while the raider changes it.
+ * The one badge and sentence above the rows (D-27, UI-SPEC "After submit").
+ * Unsent edits read as Draft, except on a list the officers sent back: their
+ * note says what to change, so it stays in view while the raider changes it. A
+ * list that was never sent says so, because five filled rows look done (LL-04).
  */
 function statusBlockFor(
   status: string | null,
-  options: { changed: boolean; recentChangeRejected: boolean; notes: string | null; justSaved: boolean },
+  options: {
+    changed: boolean
+    /** An earlier version of this list went to officers. */
+    sentBefore: boolean
+    picked: number
+    looksRight: boolean
+    recentChangeRejected: boolean
+    notes: string | null
+    justSaved: boolean
+  },
 ): StatusBlock | null {
   // Right after a save the list is pending, whatever the cache has caught up to yet.
   if (options.justSaved) return { badge: 'pending', sentence: NEED_PICKER_STATUS_COPY.saved, note: null }
-  if (status === null) return null
+  if (status === null || status === 'draft') {
+    if (options.picked === 0) return null
+    const sentence = options.sentBefore
+      ? NEED_PICKER_STATUS_COPY.changed
+      : options.looksRight
+        ? NEED_PICKER_STATUS_COPY.notSentDefault
+        : NEED_PICKER_STATUS_COPY.notSent
+    return { badge: 'draft', sentence, note: null }
+  }
   const sentBack = status === 'needs_revision' || status === 'rejected'
   if (options.changed && !sentBack) {
     return { badge: 'draft', sentence: NEED_PICKER_STATUS_COPY.changed, note: null }
@@ -207,21 +241,17 @@ function NeedPickerLoadError({ onRetry }: { onRetry: () => void }) {
   )
 }
 
-function samePositions(a: Positions, b: Positions): boolean {
-  return a.length === b.length && a.every((key, index) => key === b[index])
-}
-
 /** Gate: the picker needs a character in this guild and a loaded list. */
 export function NeedPicker() {
-  const { activeCharacter } = useGuildContext()
-  const { isLoading, isContentLoading, loadFailed, refreshData } = useLootList()
+  const { activeCharacter, activeGuild, viewingExpansionId, currentExpansion } = useGuildContext()
+  const { isLoading, isContentLoading, loadFailed, refreshData, selectedPhase } = useLootList()
   const [creating, setCreating] = useState(false)
 
   if (!activeCharacter) {
     return (
       <>
         <EmptyState
-          icon={UserAdd01Icon}
+          art="tailor"
           title={NEED_PICKER_COPY.noCharacterTitle}
           description={NEED_PICKER_COPY.noCharacterBody}
           action={{ label: NEED_PICKER_COPY.noCharacterAction, onClick: () => setCreating(true) }}
@@ -234,13 +264,27 @@ export function NeedPicker() {
   }
   // The skeleton stands in for the title, rows and footer, so the footer is
   // absent until the list is in and the layout does not jump.
-  if (isLoading || isContentLoading) return <NeedPickerSkeleton />
+  if (isLoading || isContentLoading) {
+    return (
+      <LoadingRegion label="Loading your 5">
+        <NeedPickerSkeleton />
+      </LoadingRegion>
+    )
+  }
   // Without the raider's list the picker would show a default and invite a save over it.
   if (loadFailed) return <NeedPickerLoadError onRetry={refreshData} />
-  return <NeedPickerBody character={activeCharacter} />
+  const unsentKey = unsentNeedsKey({
+    guildId: activeGuild?.id,
+    characterId: activeCharacter.id,
+    specId: activeCharacter.spec_id,
+    expansionId: viewingExpansionId || currentExpansion?.expansion_id,
+    phase: selectedPhase,
+  })
+  // The key keeps one list's edits from showing on another.
+  return <NeedPickerBody key={unsentKey} character={activeCharacter} unsentKey={unsentKey} />
 }
 
-function NeedPickerBody({ character }: { character: Character }) {
+function NeedPickerBody({ character, unsentKey }: { character: Character; unsentKey: string }) {
   const {
     lootItems,
     submission,
@@ -297,24 +341,51 @@ function NeedPickerBody({ character }: { character: Character }) {
 
   const hasSavedList = saved.positions.some((key) => key !== null)
   const defaults = defaultNeedsFor(className, specName)
-  const base: Positions = hasSavedList ? saved.positions : (defaults ?? EMPTY_POSITIONS)
+  const base: NeedPositions = hasSavedList ? saved.positions : (defaults ?? EMPTY_POSITIONS)
+  const keptBase = hasSavedList ? saved.positions : null
 
-  // null until the raider changes something; the saved or default list shows until then.
-  const [edited, setEdited] = useState<Positions | null>(null)
-  const positions = edited ?? base
+  // D-05: an award on this rank in any tier, turned-off ones included, pins the row.
+  const allSlots = useMemo(() => Object.values(needTierSlots ?? {}), [needTierSlots])
+  const locks = useMemo(
+    () =>
+      NEED_PICK_RANKS.map((rank) => {
+        for (const slot of allSlots) {
+          const lock = lockedPositions[positionKey(rank, slot)]
+          if (lock) return lock
+        }
+        return null
+      }),
+    [allSlots, lockedPositions],
+  )
+
+  // Picks left here unsent last time. They come back only on the list they were
+  // made on, and only if no row they changed has been awarded since. Checked on
+  // every render, because the saved list can still be on its way in.
+  const [kept, setKept] = useState(() => readUnsentNeeds(unsentKey))
+  const restored =
+    kept !== null &&
+    sameNeedPositions(kept.base, keptBase) &&
+    locks.every((lock, row) => lock === null || kept.positions[row] === base[row])
+      ? kept.positions
+      : null
+
+  // null until the raider changes something; the kept, saved or default list shows until then.
+  const [edited, setEdited] = useState<NeedPositions | null>(null)
+  const positions = edited ?? restored ?? base
+  const unsent = !sameNeedPositions(positions, base)
 
   // A saved list the picker cannot read back cleanly opens as changed, so a
   // re-save writes the rows that were missing.
-  const changed =
-    (edited !== null && !samePositions(edited, base)) ||
-    (hasSavedList && (!saved.consistent || saved.missingTiers.length > 0))
+  const changed = unsent || (hasSavedList && (!saved.consistent || saved.missingTiers.length > 0))
   const status = submission?.status ?? null
   // An approved list stays read-only until the raider confirms Change my 5. The
   // confirm only unlocks the rows: the audited reopen runs inside
   // saveSubmission when the change is saved, so nothing is demoted before the
   // raider has actually changed something (D-05, D-27).
   const [unlocked, setUnlocked] = useState(false)
-  const readOnly = status === 'approved' && !unlocked
+  // Unsent edits always show as edits: never under an Approved badge, whether
+  // they came back after a reload or an officer approved the older list meanwhile.
+  const readOnly = status === 'approved' && !unlocked && !unsent
   const isDefaultList = matchesSpecDefault(positions, className, specName)
   const looksRight = isDefaultList && !changed && (status === null || status === 'draft')
 
@@ -330,22 +401,12 @@ function NeedPickerBody({ character }: { character: Character }) {
   const [footerRefusal, setFooterRefusal] = useState<string | null>(null)
   const [refusedNeeds, setRefusedNeeds] = useState<readonly string[]>([])
   const [failedPayload, setFailedPayload] = useState<Record<string, string> | null>(null)
+  // The server had no trouble with the list, only with the note sent along.
+  const [noteFailed, setNoteFailed] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
   const [rowsMissing, setRowsMissing] = useState(false)
-
-  // D-05: an award on this rank in any tier, turned-off ones included, pins the row.
-  const allSlots = useMemo(() => Object.values(needTierSlots ?? {}), [needTierSlots])
-  const locks = useMemo(
-    () =>
-      NEED_PICK_RANKS.map((rank) => {
-        for (const slot of allSlots) {
-          const lock = lockedPositions[positionKey(rank, slot)]
-          if (lock) return lock
-        }
-        return null
-      }),
-    [allSlots, lockedPositions],
-  )
+  // Goes out with the next save, and only that one.
+  const [note, setNote] = useState('')
 
   // Unlocking is a local choice; a server call happens only at save time.
   const { confirm, ConfirmDialog } = useConfirm()
@@ -362,6 +423,9 @@ function NeedPickerBody({ character }: { character: Character }) {
   const statusBlock = statusBlockFor(status, {
     // A saved list that reads back short only counts as changed once it can be changed.
     changed: changed && !readOnly,
+    sentBefore: Boolean(submission?.submitted_at),
+    picked,
+    looksRight,
     recentChangeRejected: Boolean(submission?.change_rejected_at),
     notes: submission?.review_notes ?? null,
     justSaved,
@@ -373,6 +437,70 @@ function NeedPickerBody({ character }: { character: Character }) {
   useEffect(() => {
     if (justSaved) statusRef.current?.focus()
   }, [justSaved])
+  // The first five a raider sends also gets its moment. Closing it lands back on
+  // the status line.
+  const [listSentOpen, setListSentOpen] = useState(false)
+
+  // Picks the browser would not store are lost on the way out, so only then
+  // does it ask before the page closes or reloads.
+  const notKept = useRef(false)
+  useEffect(() => {
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (notKept.current) event.preventDefault()
+    }
+    window.addEventListener('beforeunload', onLeave)
+    return () => window.removeEventListener('beforeunload', onLeave)
+  }, [])
+
+  const forgetEdits = () => {
+    forgetUnsentNeeds(unsentKey)
+    notKept.current = false
+    setKept(null)
+    setEdited(null)
+  }
+
+  // The rows stay usable while a save runs, so this holds a change made during one.
+  const editedWhileSaving = useRef<NeedPositions | null>(null)
+
+  const edit = (next: NeedPositions) => {
+    setEdited(next)
+    editedWhileSaving.current = next
+    // An edit that lands back on the saved list leaves nothing to send.
+    if (sameNeedPositions(next, base)) {
+      forgetUnsentNeeds(unsentKey)
+      notKept.current = false
+    } else {
+      notKept.current = !keepUnsentNeeds(unsentKey, { positions: next, base: keptBase })
+    }
+  }
+
+  // Leaving no longer drops the edits, so this is the way back to the list
+  // officers have.
+  const canUndo = unsent && !justSaved && status !== null && status !== 'draft'
+  const undone = useRef(false)
+  const askToUndo = () =>
+    confirm({
+      title: NEED_PICKER_STATUS_COPY.undoTitle,
+      description: NEED_PICKER_STATUS_COPY.undoBody,
+      confirmLabel: NEED_PICKER_STATUS_COPY.undo,
+      cancelLabel: NEED_PICKER_STATUS_COPY.undoCancel,
+      variant: 'default',
+      onConfirm: () => {
+        undone.current = true
+        forgetEdits()
+        setUnlocked(false)
+        clearOutcome()
+        setRefusedNeeds([])
+      },
+    })
+
+  // The button that had focus is gone after an undo, so the status line takes it
+  // once the confirm has closed.
+  useEffect(() => {
+    if (ConfirmDialog !== null || !undone.current) return
+    undone.current = false
+    statusRef.current?.focus()
+  }, [ConfirmDialog])
 
   const [sheetRow, setSheetRow] = useState(0)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -425,6 +553,7 @@ function NeedPickerBody({ character }: { character: Character }) {
   const clearOutcome = () => {
     setFooterRefusal(null)
     setFailedPayload(null)
+    setNoteFailed(false)
     setJustSaved(false)
   }
 
@@ -432,7 +561,7 @@ function NeedPickerBody({ character }: { character: Character }) {
     const next = [...positions]
     const replaced = positions[row]
     next[row] = key
-    setEdited(next)
+    edit(next)
     clearOutcome()
     setRefusedNeeds((marked) => marked.filter((marker) => marker !== replaced))
     setHighlightRow(row)
@@ -443,7 +572,7 @@ function NeedPickerBody({ character }: { character: Character }) {
     const next = [...positions]
     ;[next[row - 1], next[row]] = [next[row], next[row - 1]]
     pendingFocus.current = row - 1
-    setEdited(next)
+    edit(next)
     clearOutcome()
     setAnnouncement(`Moved to number ${row}.`)
   }
@@ -472,11 +601,24 @@ function NeedPickerBody({ character }: { character: Character }) {
   const send = async (payload: Record<string, string>) => {
     clearOutcome()
     setRefusedNeeds([])
-    const result = await saveSubmission(true, { rankings: payload, quiet: true })
+    const sent = positions
+    editedWhileSaving.current = null
+    const neverSent = !submission?.submitted_at && (status === null || status === 'draft')
+    const result = await saveSubmission(true, { rankings: payload, quiet: true, note })
     if (result.ok) {
+      // The field stays usable during a save, so text typed since then is kept.
+      setNote((current) => (current === note ? '' : current))
       // The saved list is pending now; the next approval starts locked again.
       setUnlocked(false)
+      const newer = editedWhileSaving.current
+      if (newer !== null && !sameNeedPositions(newer, sent)) {
+        // Changed again during the save: still unsent, now on top of what went out.
+        notKept.current = !keepUnsentNeeds(unsentKey, { positions: newer, base: sent })
+        return
+      }
+      forgetEdits()
       setJustSaved(true)
+      setListSentOpen(neverSent)
       return
     }
     if (result.code === NEED_BUDGET_CODE) {
@@ -493,6 +635,7 @@ function NeedPickerBody({ character }: { character: Character }) {
     }
     // Anything else, or a refusal that names no row: a fixed sentence and a
     // retry of exactly this list. The server's text is never shown.
+    setNoteFailed(result.code === SUBMISSION_NOTE_NOT_SAVED_CODE)
     setFailedPayload(payload)
   }
 
@@ -529,7 +672,8 @@ function NeedPickerBody({ character }: { character: Character }) {
     )
   }
 
-  const specLabel = specName ? `${specName} ${className}` : `${className ?? 'Class'}`
+  // Some specs carry the class name, and "Mage Mage" reads as a mistake.
+  const specLabel = specName && specName !== className ? `${specName} ${className}` : `${className ?? 'Class'}`
   const showDefaultHelper = defaults !== null && isDefaultList
   const showNoDefaultHelper = picked === 0
 
@@ -572,9 +716,14 @@ function NeedPickerBody({ character }: { character: Character }) {
             {statusBlock.note ? <p className="break-words text-md text-foreground">{statusBlock.note}</p> : null}
           </div>
         ) : null}
+        {canUndo ? (
+          <Button type="button" variant="outline" className="mt-2 min-h-11" disabled={isSaving} onClick={askToUndo}>
+            {NEED_PICKER_STATUS_COPY.undo}
+          </Button>
+        ) : null}
 
         {showDefaultHelper ? (
-          <p className="mt-4 text-md text-foreground-secondary">{defaultHelper(specName ?? '', className ?? '')}</p>
+          <p className="mt-4 text-md text-foreground-secondary">{defaultHelper(specLabel)}</p>
         ) : showNoDefaultHelper ? (
           <p className="mt-4 text-md text-foreground-secondary">{NEED_PICKER_COPY.noDefaultHelper}</p>
         ) : null}
@@ -607,6 +756,15 @@ function NeedPickerBody({ character }: { character: Character }) {
         </ol>
 
         <p className="mt-4 text-12 text-muted-foreground">{scopeLine(raidCount)}</p>
+        {readOnly ? null : (
+          <SubmissionNoteField
+            className="mt-4"
+            value={note}
+            onChange={setNote}
+            // Right after a save the loaded copy can still lack its sent date.
+            sentBefore={Boolean(submission?.submitted_at) || (status !== null && status !== 'draft')}
+          />
+        )}
         <p role="status" aria-live="polite" className="sr-only">
           {announcement}
         </p>
@@ -618,7 +776,7 @@ function NeedPickerBody({ character }: { character: Character }) {
       >
         {failedPayload ? (
           <Alert variant="destructive" className="mb-4 flex flex-col items-start gap-2 text-foreground">
-            <p className="text-md">{NEED_PICKER_STATUS_COPY.saveError}</p>
+            <p className="text-md">{noteFailed ? SUBMISSION_NOTE_NOT_SAVED_ERROR : NEED_PICKER_STATUS_COPY.saveError}</p>
             <Button type="button" variant="outline" disabled={isSaving} onClick={() => send(failedPayload)}>
               {NEED_PICKER_STATUS_COPY.retrySave}
             </Button>
@@ -660,6 +818,8 @@ function NeedPickerBody({ character }: { character: Character }) {
       />
 
       {ConfirmDialog}
+
+      <ListSentMoment open={listSentOpen} onClose={() => setListSentOpen(false)} mode="needs" />
 
       {specOpen ? <EditCharacterModal isOpen onClose={() => setSpecOpen(false)} character={character} /> : null}
     </section>

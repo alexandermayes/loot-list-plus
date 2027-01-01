@@ -258,6 +258,35 @@ describe('GET /api/bot/priority (tracer, GH #325)', () => {
     const body = await res.json()
     expect(body).toEqual({ error: 'rankings_hidden', item_name: 'Bilegrip Boots', item_wowhead_id: 1001 })
   })
+
+  describe('rankings hidden until the deadline (GH #626)', () => {
+    const FUTURE = '2099-12-30T20:00:00.000Z'
+    const ask = async (deadline: string | null, ranksOn = true) => {
+      const { client } = makeClient(baseTables({
+        raid_tiers: [{ id: TIER, phase: 1, expansion_id: EXP, is_guild_active: true, master_sheet_visible: ranksOn }],
+        expansions: [{ id: EXP, name: 'Mists of Pandaria', phase_groups: null, phase_deadlines: { '1': deadline }, deadline_hidden_phases: [1] }],
+      }))
+      vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+      const res = await GET(request({ discord_guild_id: DISCORD, item_query: 'bilegrip' }))
+      return { status: res.status, body: await res.json() }
+    }
+    const hidden = { error: 'rankings_hidden', item_name: 'Bilegrip Boots', item_wowhead_id: 1001 }
+
+    it('answers 403 with the opening time before it, and with null when none is set', async () => {
+      expect(await ask(FUTURE)).toEqual({ status: 403, body: { ...hidden, hidden_until_deadline: true, opens_at: FUTURE } })
+      expect(await ask(null)).toEqual({ status: 403, body: { ...hidden, hidden_until_deadline: true, opens_at: null } })
+    })
+
+    it('lists raiders once it has passed', async () => {
+      const { status, body } = await ask('2020-01-01T00:00:00.000Z')
+      expect(status).toBe(200)
+      expect(body.raiders).toEqual([{ name: 'Active', class: 'Mage', rank: 40 }])
+    })
+
+    it('does not promise an opening time for a raid with Ranks off', async () => {
+      expect(await ask(FUTURE, false)).toEqual({ status: 403, body: hidden })
+    })
+  })
 })
 
 function uuidFrom(suffix: string): string {
@@ -973,7 +1002,7 @@ describe('FIX-03: item_url on /priority answers (plan 01-04)', () => {
     await GET(request({ discord_guild_id: DISCORD, item_query: 'bilegrip' }))
     const expansionCalls = calls.filter((c) => c.table === 'expansions')
     expect(expansionCalls).toHaveLength(1)
-    expect(expansionCalls[0].select).toBe('name')
+    expect(expansionCalls[0].select).toBe('name, phase_groups, phase_deadlines, deadline_hidden_phases')
     expect(expansionCalls[0].filters).toEqual([{ type: 'eq', col: 'id', val: EXP }])
   })
 })

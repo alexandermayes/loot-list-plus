@@ -184,6 +184,11 @@ function blpItemsToRecompute(rows: ReadonlyArray<{ loot_item_id: string | null; 
  * the raider's next free copy (null when 10 copies exist; omitted if that
  * lookup failed), so the award modal can offer to record another copy.
  *
+ * GH #619: raid_event_guessed: true says the caller filled in raid_event_id
+ * itself and no officer picked it (the master sheet with "All teams"). It is
+ * not stored. For a raider on several teams the award then goes to the raid that
+ * night they are marked present at, or is saved with no raid.
+ *
  * Each successful result carries the raid_event_id the award was saved to.
  * Team routing can move an award off the night that was sent, and the caller
  * needs to know where it went to show it.
@@ -360,10 +365,11 @@ export async function POST(request: NextRequest) {
         .single()
 
       if (error) {
+        if (error.code !== '23505') console.error('Error saving an award for POST /api/loot-history/bulk:', error)
         const failure: (typeof results)[number] = {
           index: i,
           success: false,
-          error: error.code === '23505' ? 'duplicate' : error.message,
+          error: error.code === '23505' ? 'duplicate' : "The award wasn't saved. Try again.",
         }
         if (error.code === '23505' && item.raid_event_id && item.character_id) {
           try {
@@ -524,7 +530,8 @@ export async function DELETE(request: NextRequest) {
         .eq('guild_id', guild_id)
 
       if (readError) {
-        return NextResponse.json({ error: readError.message }, { status: 500 })
+        console.error('Error reading raid loot for DELETE /api/loot-history/bulk:', readError)
+        return NextResponse.json({ error: "Couldn't clear loot data. Try again." }, { status: 500 })
       }
 
       const { error } = await serviceSupabase
@@ -534,7 +541,8 @@ export async function DELETE(request: NextRequest) {
         .eq('guild_id', guild_id)
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error deleting raid loot for DELETE /api/loot-history/bulk:', error)
+        return NextResponse.json({ error: "Couldn't clear loot data. Try again." }, { status: 500 })
       }
 
       // Audit log each deleted entry
@@ -566,7 +574,8 @@ export async function DELETE(request: NextRequest) {
         .eq('guild_id', guild_id)
 
       if (readError) {
-        return NextResponse.json({ error: readError.message }, { status: 500 })
+        console.error('Error reading loot entries for DELETE /api/loot-history/bulk:', readError)
+        return NextResponse.json({ error: "The loot entry wasn't removed. Try again." }, { status: 500 })
       }
 
       const { error } = await serviceSupabase
@@ -576,7 +585,8 @@ export async function DELETE(request: NextRequest) {
         .eq('guild_id', guild_id)
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error deleting loot entries for DELETE /api/loot-history/bulk:', error)
+        return NextResponse.json({ error: "The loot entry wasn't removed. Try again." }, { status: 500 })
       }
 
       // Audit log each deleted entry
@@ -686,7 +696,8 @@ export async function PATCH(request: NextRequest) {
     // today's 200. Any other read failure stops before the write, since the
     // BLP recompute below depends on this row.
     if (beforeError && beforeError.code !== 'PGRST116') {
-      return NextResponse.json({ error: beforeError.message }, { status: 500 })
+      console.error('Error reading the loot entry for PATCH /api/loot-history/bulk:', beforeError)
+      return NextResponse.json({ error: "Couldn't reassign loot. Try again." }, { status: 500 })
     }
     const before = beforeRow
       ? { character_id: beforeRow.character_id, character_name: beforeRow.character_name, notes: beforeRow.notes }
@@ -716,7 +727,8 @@ export async function PATCH(request: NextRequest) {
       .eq('guild_id', guild_id)
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error updating the loot entry for PATCH /api/loot-history/bulk:', error)
+      return NextResponse.json({ error: "Couldn't reassign loot. Try again." }, { status: 500 })
     }
 
     // Audit log the reassignment

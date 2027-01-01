@@ -56,7 +56,7 @@ export interface PersistRaiderModifiersDeps {
   guildId: string
   /** The map before this change, restored if the save fails. */
   previous: RaiderBonusMap
-  /** Local YYYY-MM-DD; entries that ended before it are dropped on save. */
+  /** The guild's date (YYYY-MM-DD); entries that ended before it are dropped on save. */
   today: string
   setMods: (mods: RaiderBonusMap) => void
   setSaving: (saving: boolean) => void

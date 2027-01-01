@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { verifyPermission } from '@/utils/server-roles'
-import { computeAttendance } from '@/domain/scoring/attendance'
+import { computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, guildToday, resolveAttendanceWindow } from '@/domain/scoring'
+import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
+import { countBusiestTeamRaidDays, resolveRaidDays } from '@/domain/raid-team/settings'
+import { findOldNightRaids } from '@/domain/raid-team/old-nights'
+import type { RaidTeam, TeamSchedule } from '@/domain/raid-team/types'
+import { readMarkedRaidIds, readTeamSchedules } from '@/lib/attendance/marked-raids'
+import { ATTENDANCE_SETTINGS_COLUMNS } from '@/lib/attendance/settings-columns'
 import { toDateString, parseDate } from '@/utils/date'
 
 /**
@@ -96,7 +102,7 @@ export async function GET(request: NextRequest) {
     // Get guild settings
     const { data: settings } = await serviceSupabase
       .from('guild_settings')
-      .select('rolling_attendance_weeks, max_attendance_bonus, max_attendance_threshold, attendance_type, new_member_mode, first_raid_day, second_raid_day, raid_days_per_week, decimal_places')
+      .select(ATTENDANCE_SETTINGS_COLUMNS)
       .eq('guild_id', guildId)
       .single()
 
@@ -107,45 +113,69 @@ export async function GET(request: NextRequest) {
       .eq('id', guildId)
       .single()
 
-    let expansionRaidDays: { first_raid_day: number | null; second_raid_day: number | null; raid_days_per_week: number | null; raid_start_date?: string | null } | null = null
+    let expansionRaidDays: RaidScheduleRow & { raid_start_date?: string | null; timezone?: string | null } | null = null
     if (guild?.active_expansion_id) {
       const { data: exp } = await serviceSupabase
         .from('expansions')
-        .select('first_raid_day, second_raid_day, raid_days_per_week, raid_start_date')
+        .select('first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_days_per_week, raid_start_date, timezone')
         .eq('id', guild.active_expansion_id)
         .single()
       expansionRaidDays = exp
     }
 
-    // Calculate attendance window
-    const weeks = settings?.rolling_attendance_weeks || 4
     const raidDaysSource = expansionRaidDays || settings
-    const firstRaidDay = raidDaysSource?.first_raid_day ?? 0
-    const today = new Date()
-    const currentDay = today.getDay()
-    const daysToSubtract = (currentDay - firstRaidDay + 7) % 7
-    const windowStart = new Date(today)
-    windowStart.setDate(windowStart.getDate() - daysToSubtract - (weeks * 7))
-    windowStart.setHours(0, 0, 0, 0)
+    // The guild's date, as the website and the bot score it, not this server's.
+    const today = guildToday(expansionRaidDays?.timezone)
+
+    // Look up this character's raid teams for team-aware scoring
+    const { data: charTeams } = await serviceSupabase
+      .from('raid_team_members')
+      .select('raid_team_id, raid_teams(raid_days_override, rolling_weeks_override, schedule_history, sort_order)')
+      .eq('guild_id', guildId)
+      .eq('character_id', charId)
+    const teams = (charTeams ?? []).map(row => {
+      const team = (Array.isArray(row.raid_teams) ? row.raid_teams[0] : row.raid_teams) as Partial<RaidTeam> | null
+      return {
+        id: row.raid_team_id as string,
+        raid_days_override: team?.raid_days_override ?? null,
+        rolling_weeks_override: team?.rolling_weeks_override ?? null,
+        schedule_history: team?.schedule_history ?? null,
+        sort_order: team?.sort_order ?? 0,
+      } satisfies TeamSchedule & Pick<RaidTeam, 'rolling_weeks_override' | 'sort_order'>
+    }).sort((a, b) => a.sort_order - b.sort_order)
+    // Null for a raider on no team, and for one on several: they have their best team's
+    // score, or one from all of their teams together.
+    const team = teams.length === 1 ? teams[0] : null
+    const raiderTeamId = team?.id ?? null
+    const combined = settings?.combined_team_attendance && teams.length > 0
+
+    // The weeks a team's raids are scored over, and the first raid day of them.
+    // Scored together, the teams go by the guild's number of weeks.
+    const windowFor = (scored: typeof team) => resolveAttendanceWindow({
+      guildRollingWeeks: settings?.rolling_attendance_weeks,
+      teamRollingWeeksOverride: combined ? null : scored?.rolling_weeks_override,
+      asOfDate: today,
+      weekResetDay: settings?.week_reset_day,
+    })
+    // The longest of the raider's teams, when they are on several.
+    const readFrom = (teams.length > 1 ? teams : [team]).map(scored => windowFor(scored).fetchStart).sort()[0]
 
     // Get raid events in window (include raid_team_id for team-aware scoring)
     const { data: raidEvents } = await serviceSupabase
       .from('raid_events')
       .select('id, raid_date, is_skipped, raid_team_id, is_bonus')
       .eq('guild_id', guildId)
-      .gte('raid_date', toDateString(windowStart))
-      .lte('raid_date', toDateString(today))
+      .gte('raid_date', readFrom)
+      .lte('raid_date', today)
       .eq('is_skipped', false)
       .order('raid_date', { ascending: true })
 
-    // Look up this character's raid team for team-aware scoring
-    const { data: charTeam } = await serviceSupabase
-      .from('raid_team_members')
-      .select('raid_team_id')
+    // A raider on no team can join any team's raids
+    const { data: guildTeams } = await serviceSupabase
+      .from('raid_teams')
+      .select('raid_days_override')
       .eq('guild_id', guildId)
-      .eq('character_id', charId)
-      .maybeSingle()
-    const raiderTeamId = charTeam?.raid_team_id ?? null
+    const guildRaidDays = pickScheduleSource(expansionRaidDays, settings)
 
     // Get attendance records for this character
     const eventIds = raidEvents?.map(e => e.id) || []
@@ -169,29 +199,60 @@ export async function GET(request: NextRequest) {
       }
     }).sort((a, b) => (a.date || '').localeCompare(b.date || ''))
 
-    // Compute attendance score
-    const raidDays = [
-      raidDaysSource?.first_raid_day,
-      raidDaysSource?.second_raid_day,
-    ].filter((d): d is number => d !== null && d !== undefined)
-      .slice(0, raidDaysSource?.raid_days_per_week || 2)
+    // Compute attendance score on the raider's own raid days: their team's, else the guild's
+    const raidDays = guildRaidDays ? resolveRaidDays(guildRaidDays, team?.raid_days_override) : []
+    const allRaidDays = guildRaidDays && teams.length > 1
+      ? [...new Set(teams.flatMap(t => resolveRaidDays(guildRaidDays, t.raid_days_override)))].sort((a, b) => a - b)
+      : raidDays
+
+    // Raids the team held before it changed its nights. They still count.
+    const oldNightRaidIds = team
+      ? await readMarkedRaidIds(serviceSupabase, findOldNightRaids(raidEvents ?? [], { id: team.id, raidDays, history: team.schedule_history }))
+      : undefined
 
     let computedScore = null
+    /** The team the score is from: their only one, or the best of several. */
+    let scoredTeam = team
     if (attendanceRecords?.length && raidEvents?.length) {
       const newMemberMode = (settings?.new_member_mode || 'raw') as 'raw' | 'fair' | 'minimum_gate'
-      computedScore = computeAttendance({
+      const input = {
         records: attendanceRecords,
-        raidEvents: raidEvents || [],
-        config: settings || {},
-        raidDays,
+        raidEvents,
+        config: { ...settings, rolling_attendance_weeks: windowFor(team).rollingWeeks },
         memberJoinedAt: membership.joined_at ? toDateString(new Date(membership.joined_at)) : undefined,
         newMemberMode,
-        asOfDate: toDateString(today),
+        asOfDate: today,
         raidStartDate: expansionRaidDays?.raid_start_date || undefined,
         weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
-        raiderTeamId,
-      })
+      }
+      if (guildRaidDays && (combined || teams.length > 1)) {
+        const schedules = await readTeamSchedules(serviceSupabase, guildRaidDays, teams, raidEvents)
+        if (combined) {
+          computedScore = computeCombinedAttendance(input, schedules)
+        } else {
+          const best = computeBestTeamAttendance(
+            input, schedules.map((schedule, i) => ({ ...schedule, rollingWeeks: windowFor(teams[i]).rollingWeeks })))
+          scoredTeam = teams.find(t => t.id === best.teamId) ?? null
+          computedScore = best
+        }
+      } else {
+        computedScore = computeAttendance({
+          ...input,
+          raidDays,
+          raiderTeamId,
+          teamRaidDays: team
+            ? team.raid_days_override?.raid_days_per_week ?? raidDaysSource?.raid_days_per_week ?? undefined
+            : guildRaidDays ? countBusiestTeamRaidDays(guildRaidDays, guildTeams ?? []) : undefined,
+          oldNightRaidIds,
+        })
+      }
     }
+
+    // The weeks that score is over, and the raids since they began. The ones
+    // since the last weekly reset are listed too, but don't count yet.
+    const { rollingWeeks: weeks, fetchStart: windowStart } = windowFor(scoredTeam)
+    const listedRaids = raidEvents?.filter(e => e.raid_date >= windowStart) ?? []
+    const listedRecords = attendanceByDate?.filter(r => (r.date ?? '') >= windowStart) ?? []
 
     return NextResponse.json({
       character: {
@@ -219,12 +280,12 @@ export async function GET(request: NextRequest) {
         updated_at: s.updated_at,
       })) || [],
       attendance: {
-        window: `${toDateString(windowStart)} to ${toDateString(today)}`,
+        window: `${windowStart} to ${today}`,
         weeks,
-        raid_days: raidDays.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]),
-        total_events: raidEvents?.length || 0,
-        records_found: attendanceRecords?.length || 0,
-        by_date: attendanceByDate,
+        raid_days: allRaidDays.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]),
+        total_events: listedRaids.length,
+        records_found: listedRecords.length,
+        by_date: listedRecords,
         computed_score: computedScore,
       },
       settings_loaded: !!settings,

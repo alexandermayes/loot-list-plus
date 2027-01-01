@@ -3,7 +3,6 @@
 import { useEffect } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
-  Notification03Icon,
   SparklesIcon,
   Wrench01Icon,
   Bug01Icon,
@@ -12,6 +11,7 @@ import { Heading, Text } from '@/components/ui/typography'
 import { updates, type UpdateCategory, type UpdateItem, type UpdateEntry } from '@/lib/updates-data'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 // Category styling
 const categoryConfig: Record<UpdateCategory, { label: string; icon: typeof SparklesIcon; color: string }> = {
@@ -92,10 +92,8 @@ export default function UpdatesPage() {
     <div className="p-4 sm:p-6 lg:p-8">
       <div className="max-w-2xl mx-auto">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-8">
-          <div className="w-10 h-10 bg-accent/10 rounded-lg flex items-center justify-center">
-            <HugeiconsIcon icon={Notification03Icon} size={20} className="text-accent" />
-          </div>
+        <div className="flex items-center gap-3 sm:gap-4 mb-8">
+          <PaintedArt name="horn" priority sizes="160px" className="h-24 w-auto shrink-0 sm:h-36" />
           <div>
             <Heading level={1}>Updates</Heading>
             <Text color="muted" size="sm">What&apos;s new in LootList+</Text>

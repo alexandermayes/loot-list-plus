@@ -4,7 +4,8 @@ import { createClient } from '@/utils/supabase/client'
 import { useState, useEffect } from 'react'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Skeleton } from '@/components/ui/skeletons'
+import { SkeletonText, LoadingRegion, ProfileAccountSkeleton } from '@/components/ui/skeletons'
+import { Spinner } from '@/components/ui/loading-spinner'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import {
@@ -47,6 +48,7 @@ import { GuildIcon } from '@/app/components/GuildIcon'
 import { useTheme } from 'next-themes'
 import { useAccentColor, ACCENT_COLORS, DEFAULT_ACCENT_COLOR } from '@/app/contexts/AccentColorContext'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 type TabId = 'account' | 'preferences' | 'guilds'
 
@@ -101,6 +103,8 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
   // Discord connection state (verified + live OAuth token availability)
   const [discordVerified, setDiscordVerified] = useState<boolean | null>(null)
   const [reconnectingDiscord, setReconnectingDiscord] = useState(false)
+  // The guild whose "Go to Guild Settings" is switching the active guild.
+  const [switchingGuildId, setSwitchingGuildId] = useState<string | null>(null)
 
   const { theme, setTheme } = useTheme()
   const { accentColor, setAccentColor, saveAccentColor } = useAccentColor()
@@ -126,7 +130,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
     // Handle Battle.net OAuth callback status
     const battlenetStatus = searchParams.get('battlenet')
     if (battlenetStatus === 'connected') {
-      showNotification('success', 'Battle.net linked. Your characters are syncing.')
+      showNotification('success', 'Battle.net linked. You can import characters and sync gear now.')
       // Clean up URL params
       router.replace('/profile', { scroll: false })
     } else if (battlenetStatus === 'denied') {
@@ -431,27 +435,26 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
     <>
       {/* Hearthstone cast bar during logout */}
       {loggingOut && (
-        <div className="fixed inset-0 bg-background z-[9999] flex flex-col items-center justify-center gap-6">
+        <div role="status" className="fixed inset-0 bg-background z-[9999] flex flex-col items-center justify-center gap-6">
           <img
             src="/images/hearthstone-icon.png"
             alt=""
-            className="w-12 h-12 animate-pulse"
+            className="w-12 h-12"
           />
           <div className="w-64 sm:w-80">
-            <p className="text-sm text-muted-foreground text-center mb-2">Hearthing...</p>
-            <div className="h-2.5 bg-muted rounded-full overflow-hidden border border-border">
-              <div
-                className="h-full bg-accent rounded-full"
-                style={{
-                  animation: 'cast-bar 1.2s ease-in-out forwards',
-                }}
-              />
+            <p className="text-sm text-muted-foreground text-center mb-2">Hearthing…</p>
+            <div aria-hidden="true" className="h-2.5 bg-muted rounded-full overflow-hidden border border-border">
+              <div className="cast-bar-fill h-full bg-accent rounded-full" />
             </div>
           </div>
           <style>{`
+            .cast-bar-fill { animation: cast-bar 1.2s ease-in-out forwards; }
             @keyframes cast-bar {
               0% { width: 0%; }
               100% { width: 100%; }
+            }
+            @media (prefers-reduced-motion: reduce) {
+              .cast-bar-fill { animation: none; width: 100%; }
             }
           `}</style>
         </div>
@@ -480,9 +483,9 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                 <span>Member since {user?.created_at ? new Date(user.created_at).toLocaleDateString() : ''}</span>
               </div>
               {discordVerified === null ? (
-                <div className="flex items-center gap-1.5">
-                  <Skeleton className="h-4 w-32" />
-                </div>
+                <LoadingRegion label="Checking Discord link" className="flex items-center gap-1.5">
+                  <SkeletonText className="w-32" />
+                </LoadingRegion>
               ) : discordVerified ? (
                 <div className="flex items-center gap-1.5">
                   <HugeiconsIcon icon={CheckmarkCircle01Icon} size={14} className="text-success" />
@@ -492,9 +495,11 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                     type="button"
                     onClick={handleReconnectDiscord}
                     disabled={reconnectingDiscord}
-                    className="text-accent hover:underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                    aria-busy={reconnectingDiscord || undefined}
+                    className="inline-flex items-center gap-1 text-accent hover:underline disabled:opacity-50 aria-busy:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                   >
-                    {reconnectingDiscord ? 'Reconnecting…' : 'Reconnect'}
+                    {reconnectingDiscord && <Spinner size="xs" />}
+                    Reconnect
                   </button>
                 </div>
               ) : (
@@ -506,9 +511,11 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                     type="button"
                     onClick={handleReconnectDiscord}
                     disabled={reconnectingDiscord}
-                    className="text-accent hover:underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                    aria-busy={reconnectingDiscord || undefined}
+                    className="inline-flex items-center gap-1 text-accent hover:underline disabled:opacity-50 aria-busy:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                   >
-                    {reconnectingDiscord ? 'Connecting…' : 'Reconnect Discord'}
+                    {reconnectingDiscord && <Spinner size="xs" />}
+                    Reconnect Discord
                   </button>
                 </div>
               )}
@@ -527,7 +534,8 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
         {tabs.map((tab) => (
           <Button
             key={tab.id}
-            variant={activeTab === tab.id ? 'accent-subtle' : 'outline'}
+            variant={activeTab === tab.id ? 'selected' : 'outline'}
+            aria-pressed={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className="px-5 py-2.5 rounded-[40px] whitespace-nowrap text-13 font-medium"
           >
@@ -537,46 +545,9 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
         ))}
       </div>
 
-      {/* Tab Content */}
+      {/* Tab Content: the Account tab's shape, as in this route's loading.tsx */}
       {loading ? (
-        <div className="space-y-6">
-          <Card className="overflow-hidden">
-            <div className="px-6 py-4 border-b border-border">
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="h-4 w-64 mt-2" />
-            </div>
-            <div className="p-4 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1.5">
-                  <Skeleton className="h-4 w-40" />
-                  <Skeleton className="h-3.5 w-72" />
-                </div>
-                <Skeleton className="h-6 w-10 rounded-full" />
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="space-y-1.5">
-                  <Skeleton className="h-4 w-36" />
-                  <Skeleton className="h-3.5 w-80" />
-                </div>
-                <Skeleton className="h-4 w-16" />
-              </div>
-            </div>
-          </Card>
-          <Card className="overflow-hidden">
-            <div className="px-6 py-4 border-b border-border">
-              <Skeleton className="h-5 w-36" />
-              <Skeleton className="h-4 w-56 mt-2" />
-            </div>
-            <div className="p-4 sm:p-6">
-              <Skeleton className="h-4 w-72 mb-4" />
-              <div className="flex items-center gap-3">
-                <Skeleton className="h-4 w-16" />
-                <Skeleton className="h-9 w-24 rounded-[52px]" />
-                <Skeleton className="h-9 w-36 rounded-[52px]" />
-              </div>
-            </div>
-          </Card>
-        </div>
+        <ProfileAccountSkeleton label="Loading your profile" />
       ) : (
       <>
       {activeTab === 'account' && (
@@ -585,7 +556,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
           <Card className="overflow-hidden">
             <div className="px-6 py-4 border-b border-border">
               <Heading level={4}>Discord notifications</Heading>
-              <p className="text-muted-foreground text-13 mt-1">Control what Discord DMs you receive from the LootList+ bot</p>
+              <p className="text-muted-foreground text-13 mt-1">Choose which Discord DMs you get from the LootList+ bot</p>
             </div>
             <div className="p-4 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-4">
@@ -715,7 +686,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
           <div className="bg-background-elevated border border-destructive/30 rounded-xl overflow-hidden">
             <div className="px-6 py-4 border-b border-destructive/30">
               <Heading level={4} className="text-destructive">Danger zone</Heading>
-              <p className="text-muted-foreground text-13 mt-1">Irreversible and destructive actions</p>
+              <p className="text-muted-foreground text-13 mt-1">Disconnect Discord or delete your account</p>
             </div>
             <div className="p-4 sm:p-6 space-y-4">
               {/* Disconnect Discord */}
@@ -774,7 +745,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
           <Card className="overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-border">
               <Heading level={4}>Appearance</Heading>
-              <p className="text-muted-foreground text-13 mt-1">Customize how LootList+ looks</p>
+              <p className="text-muted-foreground text-13 mt-1">Theme and accent color</p>
             </div>
             <div className="p-4 sm:p-6 space-y-6">
               {/* Theme Toggle */}
@@ -785,7 +756,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                   </div>
                   <div>
                     <p className="text-foreground font-medium">Theme</p>
-                    <p className="text-13 text-muted-foreground">Choose your preferred appearance</p>
+                    <p className="text-13 text-muted-foreground">Light, dark, or match your system</p>
                   </div>
                 </div>
                 <div className="relative flex items-center bg-background-subtle border border-border rounded-full p-1">
@@ -858,7 +829,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                   </div>
                   <div className="min-w-0">
                     <p className="text-foreground font-medium">Accent Color</p>
-                    <p className="text-13 text-muted-foreground hidden sm:block">Choose your preferred accent color</p>
+                    <p className="text-13 text-muted-foreground hidden sm:block">Used for buttons, links and highlights</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 sm:gap-1.5">
@@ -947,9 +918,17 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                             <Button
                               variant="link"
                               onClick={async () => {
-                                await switchGuild(membership.guild.id)
-                                router.push('/guild-settings')
+                                setSwitchingGuildId(membership.guild.id)
+                                try {
+                                  await switchGuild(membership.guild.id)
+                                  router.push('/guild-settings')
+                                } catch (err) {
+                                  setSwitchingGuildId(null)
+                                  throw err
+                                }
                               }}
+                              loading={switchingGuildId === membership.guild.id}
+                              disabled={switchingGuildId !== null}
                               className="text-accent text-13 p-0 h-auto"
                             >
                               Go to Guild Settings
@@ -973,9 +952,7 @@ export default function ProfileContent({ serverHeading }: ProfileContentProps = 
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <div className="mb-4 rounded-full bg-muted p-3">
-                    <HugeiconsIcon icon={Shield01Icon} size={24} className="text-muted-foreground" />
-                  </div>
+                  <PaintedArt name="campfire" sizes="320px" className="mb-4 h-40 w-auto max-w-full" />
                   <h3 className="text-lg font-semibold text-foreground mb-1">No guilds yet</h3>
                   <p className="text-sm text-muted-foreground max-w-sm mb-4">Join a guild to start tracking loot with your team.</p>
                   <Button variant="outline" onClick={() => router.push('/overview')}>

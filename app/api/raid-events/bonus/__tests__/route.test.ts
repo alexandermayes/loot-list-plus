@@ -532,7 +532,7 @@ describe('POST /api/raid-events/bonus', () => {
     expect(json.error).toBe('A scheduled raid already exists on this date for this team. Use that event instead.')
   })
 
-  it('B-9: an insert error returns 500 with the database message', async () => {
+  it('B-9: an insert error returns 500 with our message and logs the real one', async () => {
     const fixture = baseFixture()
     fixture.errors = { 'raid_events:insert': 'db exploded' }
     const { res, json } = await run(fixture, {
@@ -540,6 +540,7 @@ describe('POST /api/raid-events/bonus', () => {
       raid_date: '2026-09-01',
     })
     expect(res.status).toBe(500)
-    expect(json.error).toBe('db exploded')
+    expect(json.error).toBe("Couldn't add bonus raid day. Try again.")
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: 'db exploded' }))
   })
 })

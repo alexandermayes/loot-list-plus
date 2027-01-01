@@ -8,9 +8,10 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Add01Icon } from '@hugeicons/core-free-icons'
 import { Heading } from '@/components/ui/typography'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeletons'
+import { ManageCharactersPageSkeleton } from '@/components/ui/skeletons'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 
 // Lazy load modals to reduce initial bundle size
 const CreateCharacterModal = dynamic(() => import('@/app/components/CreateCharacterModal').then(mod => ({ default: mod.CreateCharacterModal })), {
@@ -34,46 +35,17 @@ export default function ManageCharactersPage() {
     return characterMemberships.filter(m => m.character_id === characterId).length
   }
 
-  if (loading) {
-    return (
-      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
-        {/* Header skeleton */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="h-5 w-72 mt-1" />
-          </div>
-          <Skeleton className="h-12 w-48 rounded-[52px]" />
-        </div>
-        {/* Section label skeleton */}
-        <div>
-          <Skeleton className="h-6 w-36 mb-4 ml-2" />
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <Card key={i} className="p-5">
-                <div className="flex items-center gap-4">
-                  <Skeleton className="w-12 h-12 rounded-full" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-5 w-32" />
-                    <Skeleton className="h-4 w-24" />
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </div>
-    )
-  }
+  // Same skeleton as this route's loading.tsx
+  if (loading) return <ManageCharactersPageSkeleton />
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <Heading level={1}>My characters</Heading>
+          <Heading level={1} emblem="helmet">My characters</Heading>
           <p className="text-muted-foreground mt-1 text-base">
-            Manage your characters and their guild memberships
+            Your characters and the guilds they&apos;re in
           </p>
         </div>
 
@@ -91,14 +63,12 @@ export default function ManageCharactersPage() {
       {userCharacters.length === 0 ? (
         <Card className="p-12 text-center">
           <div className="max-w-md mx-auto">
-            <div className="w-16 h-16 bg-background-elevated rounded-full flex items-center justify-center mx-auto mb-4">
-              <HugeiconsIcon icon={Add01Icon} size={32} className="text-foreground-muted" />
-            </div>
+            <PaintedArt name="armorstand" sizes="320px" className="mx-auto mb-4 h-48 w-auto max-w-full" />
             <h3 className="text-24 font-bold text-foreground mb-2">
               No characters yet
             </h3>
             <p className="text-14 text-foreground-muted mb-6">
-              Create your first character to start managing loot lists and joining guilds
+              Create your first character to join a guild and start a loot list
             </p>
             <Button
               variant="primary"
@@ -168,7 +138,7 @@ export default function ManageCharactersPage() {
             <li>• Each character can join multiple guilds</li>
             <li>• Each character has separate loot lists per raid tier</li>
             <li>• Main characters are prioritized in character selection</li>
-            <li>• Battle.net integration for automatic character import coming soon</li>
+            <li>• Connect Battle.net in your profile to import characters and gear</li>
           </ul>
         </Card>
       )}

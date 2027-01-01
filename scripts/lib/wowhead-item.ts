@@ -21,10 +21,14 @@ export function parseWowheadItem(id: number, response: WowheadTooltip): RaidLoot
   const itemLevel = /Item Level (\d+)/.exec(markup)
   if (!response.name || !itemLevel) throw new Error(`Item ${id}: the tooltip has no name or item level`)
 
+  // A recipe's tooltip goes on with the whole tooltip of the item it makes. That
+  // item's slot, type and classes say nothing about who can use the recipe.
+  const own = markup.split('Teaches you how to')[0]
+
   // The slot row is the first full-width table. Its second cell, the armor or
   // weapon type, is missing for cloaks and empty for rings and necks.
-  const slotRow = /<table width="100%"><tr><td>([^<]+)<\/td>(?:<th>([\s\S]*?)<\/th>)?<\/tr>/.exec(markup)
-  const classes = /Classes: ([\s\S]*?)<\/(?:div|td)>/.exec(markup)
+  const slotRow = /<table width="100%"><tr><td>([^<]+)<\/td>(?:<th>([\s\S]*?)<\/th>)?<\/tr>/.exec(own)
+  const classes = /Classes: ([\s\S]*?)<\/(?:div|td)>/.exec(own)
   const droppedBy = /Dropped by: ([^<]+)/.exec(markup)
 
   return {

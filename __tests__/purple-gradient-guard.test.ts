@@ -129,6 +129,8 @@ function report(matches: SourceMatch[]): string {
 // TrialMark fill, so yellow is now 18 lines in 6 files.
 // Lowered again the same day: the Loot List's sent-back block and deadline
 // warning moved to the warning tokens, so yellow is now 13 lines in 6 files.
+// Lowered 2026-12-19: the onboarding dialog was rebuilt on accent tokens, so
+// yellow is now 12 lines in 5 files.
 const PURPLE_CEILING: Record<string, number> = {
   'app/reserve/join/[token]/page.tsx': 1,
 }
@@ -138,7 +140,6 @@ const YELLOW_CEILING: Record<string, number> = {
   'app/(app)/loot-submissions/components/LootSubmissionsContent.tsx': 2,
   'app/(app)/overview/components/DashboardContent.tsx': 1,
   'app/compare/page.tsx': 1,
-  'app/components/OnboardingModal.tsx': 1,
   'app/components/ScoreComparisonModal.tsx': 2,
 }
 

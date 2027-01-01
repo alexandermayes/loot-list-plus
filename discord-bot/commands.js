@@ -21,7 +21,7 @@ const COMMANDS = [
     .toJSON(),
   new SlashCommandBuilder()
     .setName('help')
-    .setDescription('Ask a question — answered from the LootList+ FAQ and known issues')
+    .setDescription('Ask a question and get an answer from the LootList+ FAQ and known issues')
     .addStringOption((opt) =>
       opt.setName('question')
         .setDescription('What do you need help with?')

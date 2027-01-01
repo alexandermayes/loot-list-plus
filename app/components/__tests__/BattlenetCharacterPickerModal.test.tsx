@@ -59,6 +59,30 @@ describe('BattlenetCharacterPickerModal: WoW Forever guilds', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('lets a Classic character be relinked while a Forever guild is open', async () => {
+    useGuild('forever')
+    render(
+      <BattlenetCharacterPickerModal open onClose={() => {}} mode="link" linkCharacterId="char-1" linkGameVersion="classic-era" />
+    )
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/battlenet/characters?version=classic-era'))
+    expect(screen.queryByText(NOT_AVAILABLE)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['tbc-anniversary', 'tbc-anniversary'],
+    ['mop-classic', 'cata-classic'],
+    [null, 'cata-classic'],
+  ])('opens link mode on the saved game version: %s loads %s', async (saved, loaded) => {
+    useGuild('classic')
+    render(
+      <BattlenetCharacterPickerModal open onClose={() => {}} mode="link" linkCharacterId="char-1" linkGameVersion={saved} />
+    )
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`/api/battlenet/characters?version=${loaded}`))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('still loads Classic characters for a Classic guild', async () => {
     useGuild('classic')
     render(<BattlenetCharacterPickerModal open onClose={() => {}} />)

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title:
     'Why Attendance Tracking Matters More Than Loot Rules',
   description:
-    'Your loot system is only as good as your attendance data. Learn why tracking attendance consistently is the single most important thing a WoW guild can do for fair loot.',
+    "Your loot system is only as good as your attendance data. Why tracking attendance matters more than which loot system you run, and how to do it every raid.",
   keywords: [
     'wow attendance tracking',
     'wow raid attendance',
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Why Attendance Tracking Matters More Than Loot Rules',
     description:
-      'Your loot system is only as good as your attendance data. Here\'s why attendance is the foundation of fair loot.',
+      "Your loot system is only as good as your attendance data. Why tracking it matters more than which loot system you run.",
     type: 'article',
     publishedTime: '2026-03-26T00:00:00Z',
     authors: ['LootList+'],
@@ -42,9 +42,9 @@ const jsonLd = {
   '@type': 'Article',
   headline: 'Why Attendance Tracking Matters More Than Loot Rules',
   description:
-    'Your loot system is only as good as your attendance data. Learn why tracking attendance consistently is the single most important thing a WoW guild can do for fair loot.',
+    "Your loot system is only as good as your attendance data. Why tracking attendance matters more than which loot system you run, and how to do it every raid.",
   datePublished: '2026-03-26T00:00:00Z',
-  dateModified: '2026-09-08T00:00:00Z',
+  dateModified: '2026-12-20T00:00:00Z',
   author: {
     '@type': 'Person',
     '@id': 'https://www.getlootlist.com/about#creator',
@@ -137,10 +137,7 @@ export default function BlogPost() {
               Why Attendance Tracking Matters More Than Loot Rules
             </h1>
             <p className="text-lg text-foreground-secondary leading-relaxed">
-              Your loot system is only as good as your attendance data. If
-              you&apos;re spending hours debating DKP vs EPGP but tracking
-              attendance in a spreadsheet that&apos;s three weeks out of date,
-              you&apos;re solving the wrong problem.
+              Your loot system is only as good as your attendance data. If you&apos;re spending hours debating DKP vs EPGP but tracking attendance in a spreadsheet that&apos;s three weeks out of date, fix the spreadsheet first.
             </p>
             <div className="flex items-center gap-4 mt-6 text-sm text-foreground-muted">
               <span>By <a href="/about" className="text-foreground-secondary hover:text-foreground underline underline-offset-2 transition-colors">Zev</a>, creator of LootList+</span>
@@ -154,49 +151,26 @@ export default function BlogPost() {
           {/* Content */}
           <div className="prose prose-invert prose-lg max-w-none [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-12 [&_h2]:mb-4 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-foreground [&_h3]:mt-8 [&_h3]:mb-3 [&_p]:text-foreground-secondary [&_p]:leading-relaxed [&_p]:mb-4 [&_li]:text-foreground-secondary [&_li]:leading-relaxed [&_ul]:mb-4 [&_ol]:mb-4 [&_strong]:text-foreground [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:text-accent/80">
             <p>
-              Guild leaders love to debate loot systems. DKP vs EPGP vs Loot
-              Council vs whatever hybrid someone cooked up on their server&apos;s
-              Discord. But after running guilds across multiple expansions, I can
-              tell you the single biggest factor in whether your loot system
-              feels fair has nothing to do with the system itself.
-            </p>
-            <p>
-              It&apos;s whether you track attendance consistently.
+              Guild leaders love to debate loot systems. DKP vs EPGP vs Loot Council vs whatever hybrid someone cooked up on their server&apos;s Discord. I&apos;ve run guilds across multiple expansions, and the biggest factor in whether a loot system feels fair is whether you track attendance consistently.
             </p>
 
             <h2>The Attendance Gap</h2>
             <p>
-              Here&apos;s a scenario every guild leader has seen. Two raiders
-              want the same weapon. Raider A has been at every raid for two
-              months straight. Raider B shows up maybe half the time, sometimes
-              late, sometimes leaves early. Under pure loot council, the
-              officers probably give it to Raider A. Under DKP, it depends on
-              who hoarded more points. Under rolls, it&apos;s a coin flip.
+              Every guild leader has seen this one. Two raiders want the same weapon. Raider A has been at every raid for two months straight. Raider B shows up maybe half the time, sometimes late, sometimes leaves early. Under pure loot council, the officers probably give it to Raider A. Under DKP, it depends on who hoarded more points. Under rolls, it&apos;s a coin flip.
             </p>
             <p>
-              But here&apos;s the thing: in most guilds, when Raider B
-              complains, nobody can actually prove that Raider A attended more.
-              The attendance data is incomplete, outdated, or just doesn&apos;t
-              exist. And without that data, every loot decision becomes a
-              judgment call that someone will feel was unfair.
+              In most guilds, when Raider B complains, nobody can prove that Raider A attended more. The attendance data is incomplete, outdated, or just doesn&apos;t exist. Without it, every loot decision becomes a judgment call that someone will feel was unfair.
             </p>
             <p>
-              Attendance is the one metric that nearly every raider agrees
-              should matter. The person who shows up every week should have an
-              edge over the person who doesn&apos;t. But if you can&apos;t
-              prove it with numbers, you can&apos;t act on it.
+              Nearly every raider agrees attendance should matter. The person who shows up every week should have an edge over the person who doesn&apos;t. But if you can&apos;t prove it with numbers, you can&apos;t act on it.
             </p>
 
             <h2>Why Most Guilds Fail at Tracking</h2>
             <p>
-              It&apos;s not that guilds don&apos;t try. Most start with
-              something: a Google Sheet, a Discord bot, a hastily written note
-              after raid. The problem is consistency. Attendance tracking has to
-              happen every single raid night, without exception, or the data
-              becomes unreliable.
+              Most guilds start with something: a Google Sheet, a Discord bot, a hastily written note after raid. Keeping it going is the hard part. Attendance has to be recorded every single raid night, or the data becomes unreliable.
             </p>
             <p>
-              Here&apos;s how it usually falls apart:
+              It usually falls apart in one of these ways:
             </p>
             <ul>
               <li>
@@ -217,77 +191,44 @@ export default function BlogPost() {
                 replace.
               </li>
               <li>
-                <strong>Nobody can verify the numbers.</strong> Even when
-                attendance is tracked, it&apos;s often locked in an officer-only
-                sheet. Raiders can&apos;t check their own record, which defeats
-                the purpose of transparent loot.
+                <strong>Nobody can verify the numbers.</strong> Even when attendance is tracked, it&apos;s often locked in an officer-only sheet. Raiders can&apos;t check their own record, so they have to take your word for it.
               </li>
             </ul>
 
             <h2>What Good Attendance Tracking Looks Like</h2>
             <p>
-              Good attendance tracking isn&apos;t complicated. It just needs to
-              be consistent, complete, and visible.
+              You need four habits, and none of them are complicated.
             </p>
 
             <h3>1. Every raid, no exceptions</h3>
             <p>
-              If a raid happened, attendance gets recorded. Not &quot;when we
-              remember&quot; or &quot;for progression nights only.&quot; Every
-              farm night, every alt run that counts toward loot. If it affects
-              standings, it gets tracked.
+              If a raid happened, attendance gets recorded. That includes every farm night and every alt run that counts toward loot. If it affects standings, it gets tracked.
             </p>
 
             <h3>2. Handle the gray areas upfront</h3>
             <p>
-              Decide your rules before they come up. Does a late join get full
-              credit? Half credit? Is a benched player counted as present? What
-              about excused absences? These decisions are less important than
-              the fact that you made them in advance and apply them the same way
-              every time.
+              Decide your rules before they come up. Does a late join get full credit? Half credit? Is a benched player counted as present? What about excused absences? What you decide matters less than deciding it in advance and applying it the same way every time.
             </p>
 
             <h3>3. Make it visible to everyone</h3>
             <p>
-              Raiders should be able to see their own attendance record and
-              everyone else&apos;s. This does two things: it lets people verify
-              the data is correct, and it creates social accountability. When
-              everyone can see who shows up and who doesn&apos;t, attendance
-              tends to improve on its own.
+              Raiders should be able to see their own attendance record and everyone else&apos;s. They&apos;ll catch mistakes in the data for you. And when everyone can see who shows up and who doesn&apos;t, attendance tends to improve on its own.
             </p>
 
             <h3>4. Connect it to loot priority</h3>
             <p>
-              Attendance data that doesn&apos;t affect anything is just
-              bookkeeping. For it to matter, it needs to feed directly into your
-              loot system. Higher attendance should measurably improve your
-              position, and that improvement should be visible before loot
-              drops, not justified after the fact.
+              If attendance doesn&apos;t affect anything, you&apos;re just doing bookkeeping. It needs to feed directly into your loot system. Higher attendance should measurably improve your position, and raiders should be able to see that before loot drops.
             </p>
 
             <h2>Attendance and the Loot Score</h2>
             <p>
-              This is the core idea behind how{' '}
-              <a href={APP_URL}>LootList+</a> handles loot priority. Your Loot
-              Score is a combination of where an item falls on your ranked list,
-              your attendance points, and any modifiers (trial penalty, officer
-              bonus, etc.). Attendance isn&apos;t a tiebreaker. It&apos;s a
-              major component of the score.
+              <a href={APP_URL}>LootList+</a> scores loot this way. Your Loot Score is a combination of where an item falls on your ranked list, your attendance points, and any modifiers (trial penalty, officer bonus, etc.). Attendance is a major part of the score, so it does more than break ties.
             </p>
             <p>
-              What this means in practice: two raiders want the same item. One
-              has it ranked #3 on their list, the other has it ranked #1. But
-              the first raider has near-perfect attendance while the second has
-              missed a third of the raids. The Loot Score balances these factors
-              automatically. Everyone can see the math. No arguments, no
-              judgment calls.
+              Say two raiders want the same item. One has it ranked #3 on their list, the other has it ranked #1. But the first raider has near-perfect attendance while the second has missed a third of the raids. The Loot Score weighs both, and everyone can see the math.
             </p>
             <p>
-              See{' '}
-              <a href="/research/wow-classic-loot-systems-2026">
-                how 84.8% of active guilds tune their attendance weighting
-              </a>{' '}
-              away from the shipped defaults.
+              See <a href="/research/wow-classic-loot-systems-2026">how 84.8% of active guilds tune their attendance weighting</a> away from the shipped defaults.
             </p>
             <p>
               LootList+ tracks attendance per raid with support for:
@@ -311,32 +252,18 @@ export default function BlogPost() {
               </li>
             </ul>
             <p>
-              The attendance data feeds directly into each raider&apos;s Loot
-              Score, which is visible to everyone in the guild. When an item
-              drops, the priority order is already settled. No spreadsheets, no
-              debates.
+              The attendance data feeds directly into each raider&apos;s Loot Score, which is visible to everyone in the guild. When an item drops, the priority order is already there.
             </p>
 
-            <h2>The Compounding Effect</h2>
+            <h2>What Changes After a Month or Two</h2>
             <p>
-              Here&apos;s what guilds discover after a month or two of
-              consistent attendance tracking: the loot arguments mostly stop.
-              Not because people stop wanting the same items, but because the
-              answer to &quot;why did they get it over me?&quot; is always
-              available and always verifiable.
+              After a month or two of consistent attendance tracking, the loot arguments mostly stop. People still want the same items, but anyone who asks &quot;why did they get it over me?&quot; can look it up.
             </p>
             <p>
-              Attendance tracking also has a secondary effect that guild leaders
-              underestimate: it improves attendance. When raiders know their
-              attendance directly affects their loot priority, and they can see
-              the number, they show up more consistently. No nagging in Discord
-              required.
+              Attendance itself goes up too, which guild leaders underestimate. When raiders know their attendance directly affects their loot priority, and they can see the number, they show up more consistently. You can stop nagging in Discord.
             </p>
             <p>
-              And when attendance improves, progression improves. You&apos;re
-              not subbing in undergeared pugs. You&apos;re not adjusting strats
-              for a different comp every week. Your core team is there, they
-              know the fights, and they know the system rewards them for it.
+              Progression follows. You&apos;re not subbing in undergeared pugs or adjusting strats for a different comp every week. Your core team is there, and they know the fights.
             </p>
 
             <h2>Getting Started</h2>
@@ -346,9 +273,7 @@ export default function BlogPost() {
             </p>
             <ol>
               <li>
-                <strong>Pick one method and stick with it.</strong> Doesn&apos;t
-                matter if it&apos;s a spreadsheet, a bot, or a dedicated tool.
-                What matters is doing it every raid.
+                <strong>Pick one method and stick with it.</strong> A spreadsheet, a bot, or a dedicated tool will all do, as long as you use it every raid.
               </li>
               <li>
                 <strong>Define your edge cases now.</strong> Late, benched,
@@ -361,19 +286,11 @@ export default function BlogPost() {
                 trust that it&apos;s accurate.
               </li>
               <li>
-                <strong>Tie it to loot.</strong> Attendance that doesn&apos;t
-                affect anything is just a number. Make it count.
+                <strong>Tie it to loot.</strong> Otherwise raiders have no reason to care about the number.
               </li>
             </ol>
             <p>
-              If you want to skip the spreadsheet entirely,{' '}
-              <a href={APP_URL}>LootList+</a> handles attendance tracking,
-              score calculation, and loot priority in one place. Set it up
-              before your next raid night and let the data speak for itself.
-            </p>
-            <p>
-              The best loot system in the world fails without good attendance
-              data. Fix attendance first. The rest gets easier.
+              If you want to skip the spreadsheet entirely, <a href={APP_URL}>LootList+</a> handles attendance tracking, score calculation, and loot priority in one place. Set it up before your next raid night.
             </p>
           </div>
         </div>

@@ -14,6 +14,7 @@ import { addonAwardKey } from '@/lib/loot/addon-award-insert'
 import { lockAwardedSlots } from '@/lib/loot/slot-locks'
 import { importAttendanceByTeam, findAwardRaidEvent } from '@/utils/raid-events/team-routing'
 import { linkUnlinkedAddonAwards } from '@/utils/raid-events/link-unlinked-awards'
+import { importReserveAwards } from '@/lib/addon/reserve-award-import'
 
 // GH #321: the back-linker has its own tests (utils/raid-events/__tests__);
 // here only the route's wiring to it is checked.
@@ -21,15 +22,23 @@ vi.mock('@/utils/raid-events/link-unlinked-awards', () => ({
   linkUnlinkedAddonAwards: vi.fn(async () => ({ linked: [], itemIds: [], skipped: [] })),
 }))
 vi.mock('@/utils/supabase/service-role', () => ({ createServiceRoleClient: vi.fn() }))
+// Addon 2.1: the reserve award rules have their own tests
+// (lib/addon/__tests__/reserve-award-import.test.ts); here only the wiring.
+vi.mock('@/lib/addon/reserve-award-import', async (importOriginal) => ({
+  isReserveAward: (await importOriginal<typeof import('@/lib/addon/reserve-award-import')>()).isReserveAward,
+  importReserveAwards: vi.fn(async () => ({ processed: 0, errors: 0, already_recorded: 0 })),
+}))
 vi.mock('@/utils/supabase/server', () => ({ getAuthenticatedUser: vi.fn() }))
 vi.mock('@/utils/server-roles', () => ({ verifyOfficerPermissions: vi.fn() }))
 vi.mock('@/utils/analytics/server', () => ({ trackEvent: vi.fn(), trackApiError: vi.fn() }))
 vi.mock('@/lib/discord-loot-announcements', () => ({ notifyLootAward: vi.fn() }))
 vi.mock('@/lib/loot/slot-locks', () => ({ lockAwardedSlots: vi.fn(async () => 0) }))
 vi.mock('@/utils/blp/recompute', () => ({ recomputeBlpForEvents: vi.fn(), recomputeBlpForItems: vi.fn() }))
-// toRaidNightDate stays real: lib/addon/award-session.ts uses it.
+// toRaidNightDate stays real: lib/addon/award-session.ts uses it. So does
+// parseAttendanceMarks, so the route's marks reach importAttendanceByTeam parsed.
 vi.mock('@/utils/raid-events/team-routing', async (importOriginal) => ({
   toRaidNightDate: (await importOriginal<typeof import('@/utils/raid-events/team-routing')>()).toRaidNightDate,
+  parseAttendanceMarks: (await importOriginal<typeof import('@/utils/raid-events/team-routing')>()).parseAttendanceMarks,
   importAttendanceByTeam: vi.fn(async () => ({ eventIds: [] })),
   findAwardRaidEvent: vi.fn(async () => ({ raidEventId: null, outcome: 'no_raid_night' })),
 }))
@@ -1121,5 +1130,83 @@ describe('POST /api/addon/import-string', () => {
       expect(body.data.attendance).toEqual({ processed: 1, errors: 0 })
       expect(trackApiError).toHaveBeenCalledWith('unknown', 'POST /api/addon/import-string', expect.any(Error))
     })
+  })
+})
+
+describe('POST /api/addon/import-string, addon 2.1', () => {
+  const RUN_ID = '11111111-1111-4111-8111-111111111111'
+  const SUB_ID = '33333333-3333-4333-8333-333333333333'
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: 'user-1', email: 'officer@example.com' }, error: null } as never)
+    vi.mocked(verifyOfficerPermissions).mockResolvedValue({ hasPermission: true } as never)
+    vi.mocked(importAttendanceByTeam).mockImplementation(async () => ({ eventIds: [], attendedCount: 0, absentCount: 0 }))
+    vi.mocked(findAwardRaidEvent).mockImplementation(async () => ({ raidEventId: null, outcome: 'no_raid_night' }))
+    vi.mocked(importReserveAwards).mockImplementation(async () => ({ processed: 0, errors: 0, already_recorded: 0 }))
+  })
+
+  it('sends an award with reserveRunId to the reserve award import, never to loot_history, and reports results.reserveAwards', async () => {
+    const { client, calls } = makeClient(singleItemFixture({ id: ITEM_ID, wowhead_id: 19003 }))
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+    vi.mocked(importReserveAwards).mockResolvedValueOnce({ processed: 1, errors: 0, already_recorded: 0 })
+
+    const reserveAward = {
+      wowheadId: 17063,
+      // The run's tier belongs to another guild: this id must not sink the import.
+      lootItemId: FOREIGN_ITEM_ID,
+      characterName: 'Jaina',
+      awardedAt: '2026-09-20T21:00:00Z',
+      reserveRunId: RUN_ID,
+      submissionId: SUB_ID,
+    }
+    const lootAward = { wowheadId: 19003, characterName: 'Thrall', awardedAt: '2026-09-20T20:00:00Z' }
+    const payload = { guildId: GUILD_ID, exportedAt: '2026-09-20T23:00:00Z', awards: [reserveAward, lootAward], attendance: [] }
+    const res = await POST(request({ importString: importString(payload) }))
+    const body = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(body.data.awards).toEqual({ processed: 1, errors: 0, already_recorded: 0 })
+    expect(body.data.reserveAwards).toEqual({ processed: 1, errors: 0, already_recorded: 0 })
+    expect(importReserveAwards).toHaveBeenCalledWith(client, GUILD_ID, { id: 'user-1', email: 'officer@example.com' }, [reserveAward])
+    const inserts = lootHistoryInserts(calls)
+    expect(inserts).toHaveLength(1)
+    expect((inserts[0].insertPayload as { character_name: string }).character_name).toBe('Thrall')
+    // The foreign lootItemId never reached the guild-scoped pre-check.
+    expect(lootItemsLookups(calls).some(c => (c.filters.find(([col]) => col === 'id')?.[1] as string[] | undefined)?.includes(FOREIGN_ITEM_ID))).toBe(false)
+  })
+
+  it('reports zero reserve awards for an export without any', async () => {
+    const { client } = makeClient(singleItemFixture({ id: ITEM_ID, wowhead_id: 19003 }))
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+    const payload = { guildId: GUILD_ID, exportedAt: '2026-09-20T23:00:00Z', awards: [], attendance: [] }
+    const body = await (await POST(request({ importString: importString(payload) }))).json()
+    expect(body.data.reserveAwards).toEqual({ processed: 0, errors: 0, already_recorded: 0 })
+    expect(importReserveAwards).toHaveBeenCalledWith(client, GUILD_ID, expect.anything(), [])
+  })
+
+  it('passes an attendance record\'s marks to importAttendanceByTeam, parsed and lowercased', async () => {
+    const { client } = makeClient(singleItemFixture({ id: ITEM_ID, wowhead_id: 19003 }))
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+    const session = {
+      raidDate: '2026-09-20', raidName: 'BWL', startTime: '2026-09-20T19:00:00Z', endTime: '2026-09-20T23:00:00Z',
+      bossKills: [], attended: ['Thrall'],
+      marks: { Thrall: 'late', Jaina: 'benched', Uther: 'excused', Arthas: 'left_early', Kel: 'nonsense' },
+    }
+    const payload = { guildId: GUILD_ID, exportedAt: '2026-09-20T23:00:00Z', awards: [], attendance: [session] }
+    const res = await POST(request({ importString: importString(payload) }))
+
+    expect(res.status).toBe(200)
+    const call = vi.mocked(importAttendanceByTeam).mock.calls[0]
+    expect(call[4]).toEqual(new Set(['thrall']))
+    expect(call[5]).toEqual(new Map([['thrall', 'late'], ['jaina', 'benched'], ['uther', 'excused'], ['arthas', 'left_early']]))
+  })
+
+  it('an attendance record without marks passes an empty map', async () => {
+    const { client } = makeClient(singleItemFixture({ id: ITEM_ID, wowhead_id: 19003 }))
+    vi.mocked(createServiceRoleClient).mockReturnValue(client as never)
+    const session = { raidDate: '2026-09-20', raidName: 'BWL', startTime: '2026-09-20T19:00:00Z', endTime: '2026-09-20T23:00:00Z', bossKills: [], attended: ['Thrall'] }
+    await POST(request({ importString: importString({ guildId: GUILD_ID, exportedAt: '2026-09-20T23:00:00Z', awards: [], attendance: [session] }) }))
+    expect(vi.mocked(importAttendanceByTeam).mock.calls[0][5]).toEqual(new Map())
   })
 })

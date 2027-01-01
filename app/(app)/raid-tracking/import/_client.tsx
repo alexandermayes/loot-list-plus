@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { RaidImportPageSkeleton } from '@/components/ui/skeletons'
 
 export default function ImportPage() {
   const [loading, setLoading] = useState(false)
@@ -278,14 +279,17 @@ export default function ImportPage() {
 
     // This would need to match users by Discord ID or email
     // For now, just show a message that this requires manual setup
-    throw new Error('Member import requires user authentication. Please add members through the app interface.')
+    throw new Error('Members can\'t be imported from a CSV. Add them in the app instead.')
   }
+
+  // Same skeleton as this route's loading.tsx, until we know this officer may import
+  if (guildLoading) return <RaidImportPageSkeleton />
 
   return (
       <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
         {/* Header */}
         <div>
-          <Heading level={1}>Import raid data</Heading>
+          <Heading level={1} emblem="scroll-crate">Import raid data</Heading>
           <p className="text-muted-foreground mt-1 text-base">Import raid tracking data from CSV files</p>
         </div>
 
@@ -313,7 +317,7 @@ export default function ImportPage() {
                 type="file"
                 accept=".csv"
                 onChange={handleFileChange}
-                className="w-full px-5 py-3 bg-background-elevated border border-border-strong rounded-[52px] text-foreground text-13 focus:outline-none focus:border-accent"
+                className="w-full px-5 py-3 bg-background-elevated border border-border-strong rounded-pill text-foreground text-13 focus:outline-none focus-visible:border-accent"
               />
             </div>
 
@@ -346,6 +350,7 @@ Thunderfury,Prince,Weapon,19019`}
               onClick={handleImport}
               disabled={!file}
               loading={loading}
+              loadingText="Importing…"
               className="w-full"
             >
               Import data

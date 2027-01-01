@@ -26,7 +26,7 @@ type Call = { table: string; op: Op; filters: Array<[string, unknown]>; payload?
  * the raid_tiers and expansions guild check, and the loot_item_classes
  * delete, insert and read-back.
  */
-function makeClient(item: Record<string, unknown>) {
+function makeClient(item: Record<string, unknown>, writeError: { code?: string; message: string } | null = null) {
   const calls: Call[] = []
   const client = {
     from(table: string) {
@@ -45,7 +45,8 @@ function makeClient(item: Record<string, unknown>) {
           if (table === 'expansions') return Promise.resolve({ data: { guild_id: GUILD_ID }, error: null })
           return Promise.resolve({ data: null, error: null })
         },
-        then: (resolve: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve),
+        then: (resolve: (v: unknown) => unknown) =>
+          Promise.resolve({ data: [], error: call.op === 'select' ? null : writeError }).then(resolve),
       }
       return builder
     },
@@ -62,8 +63,8 @@ function request(body: unknown) {
 
 const classWrites = (calls: Call[]) => calls.filter((c) => c.table === 'loot_item_classes' && c.op !== 'select')
 
-async function run(item: Record<string, unknown>, body: Record<string, unknown>) {
-  const { client, calls } = makeClient(item)
+async function run(item: Record<string, unknown>, body: Record<string, unknown>, writeError?: { code?: string; message: string }) {
+  const { client, calls } = makeClient(item, writeError)
   vi.mocked(createServiceRoleClient).mockReturnValue(client as unknown as ReturnType<typeof createServiceRoleClient>)
   vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: OFFICER_USER_ID }, error: null } as unknown as Awaited<ReturnType<typeof getAuthenticatedUser>>)
   vi.mocked(verifyPermission).mockResolvedValue({ hasPermission: true } as unknown as Awaited<ReturnType<typeof verifyPermission>>)
@@ -86,6 +87,36 @@ describe('POST /api/loot-items/specs', () => {
     expect(res.status).toBe(400)
     expect(json).toEqual({ error: NEED_ROW_FIXED_ERROR })
     expect(classWrites(calls)).toHaveLength(0)
+  })
+
+  it.each([
+    ['remove_all', { remove_all: { spec_type: 'primary' } }],
+    ['remove', { remove: [{ spec_id: 'spec-1', spec_type: 'primary' }] }],
+    ['add', { add: [{ class_id: 'class-1', spec_id: 'spec-1', spec_type: 'primary' }] }],
+  ])('returns 500 with our message and logs the real error when the write fails: %s', async (_name, body) => {
+    const writeError = { code: '23503', message: 'insert or update on table "loot_item_classes" violates foreign key constraint' }
+    const { res, json } = await run({ id: ITEM_ID, raid_tier_id: 'tier-1', kind: 'item' }, body, writeError)
+    expect(res.status).toBe(500)
+    expect(json).toEqual({ error: "Couldn't save spec change. Try again." })
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), writeError)
+  })
+
+  it('does not return the text of a thrown error', async () => {
+    const { res, json } = await run(
+      { id: ITEM_ID, raid_tier_id: 'tier-1', kind: 'item' },
+      { add: [{ class_id: 'class-1', spec_id: '', spec_type: 'primary' }] },
+    )
+    expect(res.status).toBe(500)
+    expect(json).toEqual({ error: "Couldn't save spec change. Try again." })
+  })
+
+  it('still treats a spec that is already there as saved', async () => {
+    const { res } = await run(
+      { id: ITEM_ID, raid_tier_id: 'tier-1', kind: 'item' },
+      { add: [{ class_id: 'class-1', spec_id: 'spec-1', spec_type: 'primary' }] },
+      { code: '23505', message: 'duplicate key value violates unique constraint' },
+    )
+    expect(res.status).toBe(200)
   })
 
   it('still edits an item row: records the insert and answers 200', async () => {

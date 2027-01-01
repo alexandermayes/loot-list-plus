@@ -6,6 +6,7 @@
  *
  * Reference: https://wowwiki-archive.fandom.com/wiki/Class_proficiencies
  */
+import { FOREVER_EXPANSION_NAME } from '@/domain/expansion/game'
 
 // Weapon types that exist in the game
 export type WeaponType =
@@ -51,6 +52,9 @@ export interface ClassProficiency {
 /**
  * Class proficiencies for TBC (level 70)
  * Note: Hunters/Shamans wear Mail at 40+, which applies to all TBC content
+ *
+ * Every expansion shares this table. A weapon a class can use in only some of
+ * them is left out here and added in canUseWeaponType.
  */
 export const CLASS_PROFICIENCIES: Record<WowClassName, ClassProficiency> = {
   Warrior: {
@@ -204,13 +208,34 @@ export function canWearArmorType(
 }
 
 /**
- * Check if a class can use a specific weapon type
+ * Expansions, by stored name, where rogues can use one-handed axes. Patch 3.2
+ * added them, so Classic and TBC rogues cannot. Forever added them again:
+ * "Rogues can now learn to equip one-handed axes" (Blizzard, Oct 7 2026,
+ * worldofwarcraft.blizzard.com/en-us/news/24310968).
+ */
+const ROGUE_AXE_EXPANSIONS: ReadonlySet<string> = new Set([
+  'Wrath of the Lich King',
+  'Cataclysm',
+  'Mists of Pandaria',
+  FOREVER_EXPANSION_NAME,
+])
+
+/**
+ * Check if a class can use a specific weapon type in an expansion (the stored
+ * expansions.name). An unknown expansion gets the Classic and TBC rules.
  */
 export function canUseWeaponType(
   className: WowClassName,
-  weaponType: WeaponType
+  weaponType: WeaponType,
+  expansionName: string | null
 ): boolean {
-  return CLASS_PROFICIENCIES[className].weapons.includes(weaponType)
+  if (CLASS_PROFICIENCIES[className].weapons.includes(weaponType)) return true
+  return (
+    className === 'Rogue' &&
+    weaponType === 'One-Handed Axe' &&
+    expansionName !== null &&
+    ROGUE_AXE_EXPANSIONS.has(expansionName)
+  )
 }
 
 /**

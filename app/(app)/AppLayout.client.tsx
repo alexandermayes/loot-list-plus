@@ -7,8 +7,8 @@ import Image from 'next/image'
 import Link from 'next/link'
 import Sidebar from '@/app/components/Sidebar'
 import { MobileMenuButton } from '@/app/components/MobileMenuButton'
-import { Skeleton } from '@/components/ui/skeletons'
-import { Button } from '@/components/ui/button'
+import { LoadingRegion } from '@/components/ui/skeleton'
+import { SidebarShellSkeleton, MobileHeaderSkeleton } from '@/app/components/SidebarSkeleton'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Notification03Icon } from '@hugeicons/core-free-icons'
 import { SidebarProvider, useSidebar } from '@/app/contexts/SidebarContext'
@@ -16,7 +16,6 @@ import { AccentColorProvider } from '@/app/contexts/AccentColorContext'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { DeploymentCheck } from '@/app/components/DeploymentCheck'
 import { KonamiEasterEgg } from '@/app/components/KonamiEasterEgg'
-import { Card } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/error-state'
 
 const GuildModalFromUrl = dynamic(() => import('@/app/components/GuildModalFromUrl'), { ssr: false })
@@ -62,69 +61,11 @@ function AppLayoutContent({
   if (loading) {
     return (
       <div className="min-h-screen bg-background-elevated">
-        {/* Sidebar skeleton - desktop only */}
-        {!isMobile && (
-          <aside
-            className="fixed left-0 top-0 h-screen bg-background-subtle flex flex-col px-2.5 z-50"
-            style={{ width: sidebarWidth }}
-          >
-            {/* Logo area */}
-            <div className="px-3 pt-9 pb-6">
-              <Skeleton className="h-4 w-[102px]" />
-            </div>
-
-            {/* Guild selector skeleton */}
-            <div className="flex flex-col gap-1 mb-6">
-              <div className="px-3">
-                <Skeleton className="h-2.5 w-10 mb-1" />
-              </div>
-              <Card className="px-3.5 py-2 flex items-center gap-3">
-                <Skeleton className="w-5 h-5 rounded" />
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton className="h-3 w-24" />
-                  <Skeleton className="h-2 w-16" />
-                </div>
-              </Card>
-            </div>
-
-            {/* Character selector skeleton */}
-            <div className="flex flex-col gap-1 mb-6">
-              <div className="px-3">
-                <Skeleton className="h-2.5 w-16 mb-1" />
-              </div>
-              <Card className="px-3.5 py-2 flex items-center gap-3">
-                <Skeleton className="w-5 h-5 rounded-full" />
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton className="h-3 w-20" />
-                  <Skeleton className="h-2 w-14" />
-                </div>
-              </Card>
-            </div>
-
-            {/* Nav items skeleton */}
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-10 w-[88px] rounded-[40px]" />
-              <Skeleton className="h-10 w-[108px] rounded-[40px]" />
-              <Skeleton className="h-10 w-[80px] rounded-[40px]" />
-              <Skeleton className="h-10 w-[96px] rounded-[40px]" />
-            </div>
-          </aside>
-        )}
-
-        {/* Mobile header skeleton */}
-        {isMobile && (
-          <header className="fixed top-0 left-0 right-0 h-14 bg-background-elevated border-b border-border z-30 flex items-center justify-between px-4">
-            <div className="flex items-center gap-3">
-              <Skeleton className="w-10 h-10 rounded-full" />
-              <Skeleton className="h-4 w-[102px]" />
-            </div>
-            <div className="flex items-center gap-2">
-              <Skeleton className="w-8 h-8 rounded-full" />
-              <Skeleton className="w-8 h-8 rounded-full" />
-              <Skeleton className="w-8 h-8 rounded-full" />
-            </div>
-          </header>
-        )}
+        {/* The chrome while the guild loads. The logo and section labels are
+            real; bones stand where guild, character and profile go. */}
+        <LoadingRegion label="Loading LootList+">
+          {isMobile ? <MobileHeaderSkeleton /> : <SidebarShellSkeleton width={sidebarWidth} />}
+        </LoadingRegion>
 
         {/* Main area — render children alongside the chrome skeleton so the
             page's server-rendered headings land in the SSR HTML and LCP

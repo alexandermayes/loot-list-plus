@@ -126,14 +126,14 @@ export function discordServerAccessError(reason: DiscordServerAccessReason): {
       return {
         status: 403,
         body: {
-          error: 'Discord connection expired. Please log in again to reconnect.',
+          error: 'Discord connection expired. Log in again to reconnect.',
           code: 'discord_token_expired',
         },
       }
     case 'rate_limited':
       return {
         status: 429,
-        body: { error: 'Discord rate limit reached. Please wait a moment and try again.' },
+        body: { error: 'Discord rate limit reached. Wait a moment and try again.' },
       }
     case 'discord_error':
       return {

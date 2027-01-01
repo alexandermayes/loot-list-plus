@@ -4,6 +4,7 @@ import { verifyPermission } from '@/utils/server-roles'
 import { NextRequest, NextResponse } from 'next/server'
 import { getExpansionGame, gameMismatchError } from '@/app/services/expansionSeeder'
 import { getGuildGame } from '@/domain/expansion/game'
+import { phasesSharingList } from '@/domain/loot/rankings-hold'
 
 /**
  * PATCH /api/guilds/[id]/expansions/[expansionId]
@@ -19,7 +20,13 @@ import { getGuildGame } from '@/domain/expansion/game'
  *   fourthRaidDay?: number | null
  *   fifthRaidDay?: number | null
  *   timezone?: string (IANA timezone, e.g. 'America/New_York')
+ *   phaseDeadlines?: Record<string, string | null> (phase number to ISO moment)
+ *   hideRankingsUntilDeadline?: { phase: number, enabled: boolean }
  * }
+ *
+ * hideRankingsUntilDeadline (GH #626) hides that phase's rankings from raiders
+ * until its deadline (domain/loot/rankings-hold.ts). Phases merged with it change
+ * together, because they share one list. The answer adds deadline_hidden_phases.
  *
  * setAsCurrent refuses an expansion from the other game version (400) before
  * any write; other fields are not game-checked.
@@ -42,7 +49,18 @@ export async function PATCH(
       fifthRaidDay,
       timezone,
       phaseDeadlines,
+      hideRankingsUntilDeadline,
     } = body
+
+    if (
+      hideRankingsUntilDeadline !== undefined &&
+      (!Number.isInteger(hideRankingsUntilDeadline?.phase) || typeof hideRankingsUntilDeadline?.enabled !== 'boolean')
+    ) {
+      return NextResponse.json(
+        { error: 'hideRankingsUntilDeadline needs a phase number and enabled true or false' },
+        { status: 400 }
+      )
+    }
 
     // Fast auth check using getSession (no network call)
     const { user, error: authError } = await getAuthenticatedUser()
@@ -66,6 +84,32 @@ export async function PATCH(
 
     if (expError || !expansion) {
       return NextResponse.json({ error: 'Expansion not found' }, { status: 404 })
+    }
+
+    // Worked out before the first write, so a refused or failed read changes nothing.
+    let deadlineHiddenPhases: number[] | undefined
+    if (hideRankingsUntilDeadline !== undefined) {
+      const { phase, enabled } = hideRankingsUntilDeadline as { phase: number; enabled: boolean }
+      const [tierResult, holdResult] = await Promise.all([
+        serviceSupabase.from('raid_tiers').select('id').eq('expansion_id', expansionId).eq('phase', phase).limit(1),
+        serviceSupabase
+          .from('expansions')
+          .select('phase_groups, deadline_hidden_phases')
+          .eq('id', expansionId)
+          .single(),
+      ])
+      if (tierResult.error || holdResult.error || !holdResult.data) {
+        console.error('Error loading ranking visibility:', tierResult.error || holdResult.error)
+        return NextResponse.json({ error: 'Failed to update expansion' }, { status: 500 })
+      }
+      if (!tierResult.data || tierResult.data.length === 0) {
+        return NextResponse.json({ error: `No raids found for phase ${phase}` }, { status: 400 })
+      }
+
+      const affected = phasesSharingList(phase, holdResult.data.phase_groups as number[][] | null)
+      const current = (holdResult.data.deadline_hidden_phases as number[] | null) ?? []
+      const others = current.filter(p => !affected.includes(p))
+      deadlineHiddenPhases = (enabled ? [...others, ...affected] : others).sort((a, b) => a - b)
     }
 
     // Update guild's active expansion if requested
@@ -130,6 +174,9 @@ export async function PATCH(
     if (phaseDeadlines !== undefined) {
       (expansionUpdate as Record<string, unknown>).phase_deadlines = phaseDeadlines
     }
+    if (deadlineHiddenPhases !== undefined) {
+      (expansionUpdate as Record<string, unknown>).deadline_hidden_phases = deadlineHiddenPhases
+    }
 
     // Update expansion if any fields provided
     if (Object.keys(expansionUpdate).length > 0) {
@@ -148,7 +195,8 @@ export async function PATCH(
       success: true,
       message: setAsCurrent
         ? `${expansion.name} is now your current expansion`
-        : 'Expansion updated successfully'
+        : 'Expansion updated successfully',
+      ...(deadlineHiddenPhases !== undefined ? { deadline_hidden_phases: deadlineHiddenPhases } : {}),
     })
   } catch (error) {
     console.error('Error in PATCH /api/guilds/[id]/expansions/[expansionId]:', error)

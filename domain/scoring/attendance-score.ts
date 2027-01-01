@@ -1,6 +1,42 @@
 import type { AttendanceRecord, ScoringConfig } from '../types'
 import { DEFAULT_SETTINGS } from './defaults'
 
+/** What one raid is worth in points-per-raid mode, from 0 to 1. */
+export function raidPoints(record: AttendanceRecord, config: ScoringConfig): number {
+  if (record.no_call_no_show || record.is_excused) return 0
+
+  // Officer override: use exact points value instead of computed
+  if (record.points_override != null) return Math.min(record.points_override, 1.0)
+
+  const attendancePointsPerRaid = 1 - config.signup_weight
+  let points = record.signed_up ? config.signup_weight : 0
+  // Benched = full attendance credit (available but not needed)
+  if (record.was_benched) {
+    points += attendancePointsPerRaid
+  } else if (record.attended) {
+    // Late penalty: reduce attendance portion
+    points += record.was_late && config.late_early_penalty_enabled
+      ? Math.max(0, attendancePointsPerRaid - (config.late_early_penalty_value || 0))
+      : attendancePointsPerRaid
+  }
+  return Math.min(points, 1.0)
+}
+
+/**
+ * What one raid adds to the score next to the other raids of its week, for
+ * picking the best ones. Only comparable within one guild's settings: the
+ * percentage modes give every raid the same weight, take off the late penalty,
+ * and count a signup only where the score does.
+ */
+export function raidWorth(record: AttendanceRecord, config: ScoringConfig): number {
+  if (config.attendance_type === 'points-per-raid') return raidPoints(record, config)
+  if (record.no_call_no_show || record.is_excused) return 0
+  const signup = record.signed_up && config.attendance_type === 'linear' && config.use_signups ? config.signup_weight : 0
+  if (record.was_benched) return 1 + signup
+  if (!record.attended) return signup
+  return 1 + signup - (record.was_late && config.late_early_penalty_enabled ? config.late_early_penalty_value || 0 : 0)
+}
+
 /**
  * Calculate attendance score based on guild settings.
  *
@@ -47,38 +83,7 @@ export function calculateAttendanceScore(
   const attendancePercentage = adjustedAttended / effectiveTotal
 
   if (config.attendance_type === 'points-per-raid') {
-    const attendancePointsPerRaid = 1 - config.signup_weight
-    const signupPointsPerRaid = config.signup_weight
-
-    let totalScore = 0
-
-    records.forEach(r => {
-      if (r.no_call_no_show || r.is_excused) return // Both skip the per-raid loop
-
-      // Officer override: use exact points value instead of computed
-      if (r.points_override != null) {
-        totalScore += Math.min(r.points_override, 1.0)
-        return
-      }
-
-      let raidPoints = 0
-      if (r.signed_up) {
-        raidPoints += signupPointsPerRaid
-      }
-      // Benched = full attendance credit (available but not needed)
-      if (r.was_benched) {
-        raidPoints += attendancePointsPerRaid
-      } else if (r.attended) {
-        let attendPoints = attendancePointsPerRaid
-        // Late penalty: reduce attendance portion
-        if (r.was_late && latePenaltyEnabled) {
-          attendPoints = Math.max(0, attendPoints - latePenaltyValue)
-        }
-        raidPoints += attendPoints
-      }
-      totalScore += Math.min(raidPoints, 1.0)
-    })
-
+    const totalScore = records.reduce((sum, record) => sum + raidPoints(record, config), 0)
     return Math.min(totalScore, config.max_attendance_bonus)
   } else if (config.attendance_type === 'linear') {
     const baseScore = attendancePercentage * config.max_attendance_bonus

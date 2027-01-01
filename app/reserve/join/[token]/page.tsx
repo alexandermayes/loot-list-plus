@@ -4,12 +4,14 @@ import { useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { ArtStage, PaintedArt } from '@/components/ui/painted-art'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Heading, Text } from '@/components/ui/typography'
-import { Skeleton } from '@/components/ui/skeletons'
+import { ReserveJoinPageSkeleton } from '@/components/ui/skeletons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import ReserveItemPicker from '@/app/components/ReserveItemPicker'
 import ItemLink from '@/app/components/ItemLink'
@@ -191,7 +193,7 @@ function ColoredPicker({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-2 h-11 px-4 rounded-xl border border-border-strong bg-background-elevated text-13 text-foreground hover:border-border hover:bg-muted focus:outline-none focus:border-accent transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full flex items-center justify-between gap-2 h-11 px-4 rounded-xl border border-border-strong bg-background-elevated text-13 text-foreground hover:border-border hover:bg-muted focus:outline-none focus-visible:border-accent transition-colors disabled:cursor-not-allowed disabled:opacity-50"
       >
         {selected ? (
           <span
@@ -728,27 +730,21 @@ export default function ReserveJoinPage() {
     })
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-background">
-        <div className="p-4 sm:p-6 lg:p-8 pt-8 space-y-6">
-          <Skeleton className="h-8 w-48 mx-auto" />
-          <Skeleton className="h-40 w-full rounded-xl" />
-          <Skeleton className="h-60 w-full rounded-xl" />
-        </div>
-      </div>
-    )
-  }
+  // Same skeleton as this route's loading.tsx
+  if (loading) return <ReserveJoinPageSkeleton />
 
   if (notFound || !run) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center p-8">
+          <ArtStage className="mb-4 h-[220px]">
+            <PaintedArt name="lostmap" priority className="h-full w-auto" />
+          </ArtStage>
           <Heading level={2} className="mb-2">Run not found</Heading>
           <Text color="muted">This reserve link is invalid or has expired.</Text>
-          <Link href="/" className="text-accent text-sm mt-4 block hover:underline">
-            Go to LootList+
-          </Link>
+          <Button asChild className="mt-5">
+            <Link href="/">Go to LootList+</Link>
+          </Button>
         </div>
       </div>
     )
@@ -829,7 +825,7 @@ export default function ReserveJoinPage() {
               alt="LootList+"
               width={88}
               height={14}
-              className="h-3.5 w-auto"
+              className="logo-adaptive h-3.5 w-auto"
               priority
             />
             <span className="text-muted-foreground/60 text-14 font-light" aria-hidden="true">|</span>
@@ -862,12 +858,9 @@ export default function ReserveJoinPage() {
               </span>
             </Link>
           ) : (
-            <Link
-              href={loginHref}
-              className="inline-flex items-center justify-center h-8 px-4 rounded-full bg-white text-13 font-semibold text-black hover:bg-white/90 transition-colors"
-            >
-              Log in
-            </Link>
+            <Button asChild size="sm">
+              <Link href={loginHref}>Log in</Link>
+            </Button>
           )}
         </div>
       </div>
@@ -887,50 +880,61 @@ export default function ReserveJoinPage() {
 
         {/* Run info card */}
         <Card variant="unified">
-          <div className="flex items-start gap-4">
-            {run.raid_tier_name && (
-              <img
-                src={getRaidIcon(run.raid_tier_name, getExpansionGame(run.expansion_name) ?? 'classic')}
-                alt=""
-                className="w-14 h-14 rounded-lg border border-border/50 flex-shrink-0"
-              />
-            )}
-            <div className="flex-1 min-w-0">
-              {run.guild_name && (
-                <Text size="xs" color="muted" className="uppercase tracking-wide font-semibold mb-1">{run.guild_name}</Text>
-              )}
-              <Heading level={2} className="mb-2">{run.title}</Heading>
+          <div className="flex flex-col-reverse gap-4 md:flex-row md:items-center md:justify-between md:gap-6">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start gap-4">
+                {run.raid_tier_name && (
+                  <img
+                    src={getRaidIcon(run.raid_tier_name, getExpansionGame(run.expansion_name) ?? 'classic')}
+                    alt=""
+                    className="w-14 h-14 rounded-lg border border-border/50 flex-shrink-0"
+                  />
+                )}
+                <div className="flex-1 min-w-0">
+                  {run.guild_name && (
+                    <Text size="xs" color="muted" className="uppercase tracking-wide font-semibold mb-1">{run.guild_name}</Text>
+                  )}
+                  <Heading level={2} className="mb-2">{run.title}</Heading>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13 text-muted-foreground mb-3 mt-3">
+                {run.expansion_name && (
+                  <span>{EXPANSION_SHORT_NAME[run.expansion_name] || run.expansion_name}</span>
+                )}
+                {run.raid_tier_name && <span>{run.raid_tier_name}</span>}
+                <span className="flex items-center gap-1.5">
+                  <HugeiconsIcon icon={Calendar03Icon} size={14} />
+                  {formatDate(run.raid_at)}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className={statusInfo.className}>
+                  {statusInfo.text}
+                </Badge>
+                <span className="text-12 text-muted-foreground">
+                  <span className="tabular-nums">{run.max_reserves}</span> reserve{run.max_reserves !== 1 ? 's' : ''} / player
+                </span>
+                {run.max_reserves_per_item && (
+                  <span className="text-12 text-muted-foreground">
+                    Max <span className="tabular-nums">{run.max_reserves_per_item}</span> per item
+                  </span>
+                )}
+                {run.enforce_class_restrictions && (
+                  <span className="text-12 text-muted-foreground">
+                    Class restrictions enforced
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-13 text-muted-foreground mb-3 mt-3">
-            {run.expansion_name && (
-              <span>{EXPANSION_SHORT_NAME[run.expansion_name] || run.expansion_name}</span>
-            )}
-            {run.raid_tier_name && <span>{run.raid_tier_name}</span>}
-            <span className="flex items-center gap-1.5">
-              <HugeiconsIcon icon={Calendar03Icon} size={14} />
-              {formatDate(run.raid_at)}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className={statusInfo.className}>
-              {statusInfo.text}
-            </Badge>
-            <span className="text-12 text-muted-foreground">
-              <span className="tabular-nums">{run.max_reserves}</span> reserve{run.max_reserves !== 1 ? 's' : ''} / player
-            </span>
-            {run.max_reserves_per_item && (
-              <span className="text-12 text-muted-foreground">
-                Max <span className="tabular-nums">{run.max_reserves_per_item}</span> per item
-              </span>
-            )}
-            {run.enforce_class_restrictions && (
-              <span className="text-12 text-muted-foreground">
-                Class restrictions enforced
-              </span>
-            )}
+            {/* On a phone it makes way once your reserves are in and the form is what you came for. */}
+            <PaintedArt
+              name="meetup"
+              priority
+              sizes="240px"
+              className={cn('mx-auto h-[132px] w-auto shrink-0 md:-my-2 md:mx-0 md:block md:h-[160px]', submitted && 'hidden')}
+            />
           </div>
 
           {/* Manager: inline settings editor. Raider: read-only display. */}
@@ -1191,10 +1195,8 @@ export default function ReserveJoinPage() {
             form below. */}
         {submitted && reservedItems.length > 0 && (
           <Card variant="unified" className="border-success/40 bg-success/[0.04]">
-            <div className="flex items-start gap-3 mb-3">
-              <div className="w-9 h-9 rounded-full bg-success/15 flex items-center justify-center flex-shrink-0">
-                <HugeiconsIcon icon={CheckmarkCircle01Icon} size={18} className="text-success" />
-              </div>
+            <div className="flex items-center gap-4 mb-3">
+              <PaintedArt name="nametag" sizes="120px" className="h-24 w-auto shrink-0 sm:h-28" />
               <div className="flex-1 min-w-0">
                 <Heading level={3} className="mb-0.5">You&apos;re in</Heading>
                 <Text size="sm" color="muted">
@@ -1458,7 +1460,7 @@ export default function ReserveJoinPage() {
                 alt="LootList+"
                 width={120}
                 height={19}
-                className="h-5 w-auto opacity-70"
+                className="logo-adaptive h-5 w-auto opacity-70"
               />
               <p className="text-xs text-muted-foreground/50">
                 &copy; {new Date().getFullYear()} LootList+. All rights reserved.
@@ -1480,7 +1482,7 @@ export default function ReserveJoinPage() {
             <p className="text-xs text-muted-foreground/50 text-center md:text-right">
               Made with love by{' '}
               <a
-                href="https://discord.gg/JNJewThYAB"
+                href="https://yikesgaming.com"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-muted-foreground hover:text-foreground transition-colors"

@@ -122,13 +122,26 @@ function rankingsHiddenEmbed(itemName) {
   };
 }
 
+// GH #626: the phase hides its rankings until the submission deadline. Discord
+// shows <t:...:f> in each reader's own timezone. opensAt is null when the
+// officers have not set a deadline.
+function rankingsHeldEmbed(itemName, opensAt) {
+  const seconds = typeof opensAt === 'string' ? Math.floor(Date.parse(opensAt) / 1000) : NaN;
+  const until = Number.isNaN(seconds) ? 'the submission deadline' : `<t:${seconds}:f>, the submission deadline`;
+  return {
+    color: EMBED_COLOR_ORANGE,
+    description: `Rankings for **${itemName}** are hidden until ${until}.`,
+  };
+}
+
 /**
  * Builds the embed for a /priority answer (GH #325). Pure: takes the route's
  * result and the raw item text the raider typed, returns one embed.
  * - no_guild_linked: the existing "server isn't linked" embed.
  * - item_not_found, no_items_in_expansion or no_active_expansion: the existing
  *   "couldn't find an item matching" embed (retrying a no-raids expansion can't help).
- * - rankings_hidden (403): the item's raid tier has Ranks off (COPY C-1).
+ * - rankings_hidden (403): the item's raid tier has Ranks off (COPY C-1), or, with
+ *   hidden_until_deadline, its phase is hidden until the submission deadline (GH #626).
  * - premium_required (403, UE3): the guild needs LootList+ Premium (C-5/C-5b).
  * - any other non-ok answer: the existing generic "try again" embed.
  * - ok: the existing priorityEmbed, with a footer naming the sort order (COPY C-2)
@@ -147,7 +160,9 @@ function priorityReply(res, itemQuery) {
     return errorEmbed(`Couldn't find an item matching **${itemQuery}**.`);
   }
   if (res.status === 403 && res.body?.error === 'rankings_hidden') {
-    return rankingsHiddenEmbed(res.body.item_name);
+    return res.body.hidden_until_deadline === true
+      ? rankingsHeldEmbed(res.body.item_name, res.body.opens_at)
+      : rankingsHiddenEmbed(res.body.item_name);
   }
   if (res.status === 403 && res.body?.error === 'premium_required') {
     return premiumRequiredEmbed(res.body);

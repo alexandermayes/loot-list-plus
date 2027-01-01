@@ -4,6 +4,7 @@ import { memo } from 'react'
 import { RaidCardHeader } from './RaidCardHeader'
 import { RaidMemberList } from './RaidMemberList'
 import type { CellState } from './cell-state'
+import { withRecordedRaiders, type RaidRoster } from './raid-nights'
 import type {
   AttendanceStatus,
   Member,
@@ -23,6 +24,10 @@ interface RaidCardProps {
   signupCount: number
   lootCount: number
   members: Member[]
+  /** Who belongs on this raid in the All teams view. Without it, all of `members`. */
+  roster?: RaidRoster
+  /** Whose raid this is, when the page shows more than one team. */
+  teamLabel?: string
   attendanceMap: Record<string, AttendanceStatus> | undefined
   attendanceFailed?: boolean
   onRetryAttendance?: (raidId: string) => void
@@ -36,6 +41,7 @@ interface RaidCardProps {
   isLinkingWcl: boolean
   isOpeningImport: boolean
   isOpeningRecordLoot: boolean
+  isUnskipping?: boolean
   onToggleExpanded: (raidId: string) => void
   onImport: (raid: RaidEvent, hasImportedData: boolean) => void | Promise<void>
   onRecordLoot: (raid: RaidEvent) => void | Promise<void>
@@ -71,6 +77,8 @@ function RaidCardInner(props: RaidCardProps) {
     signupCount,
     lootCount,
     members,
+    roster,
+    teamLabel,
     attendanceMap,
     attendanceFailed,
     onRetryAttendance,
@@ -84,6 +92,7 @@ function RaidCardInner(props: RaidCardProps) {
     isLinkingWcl,
     isOpeningImport,
     isOpeningRecordLoot,
+    isUnskipping,
     onToggleExpanded,
     onImport,
     onRecordLoot,
@@ -99,10 +108,16 @@ function RaidCardInner(props: RaidCardProps) {
     onDeleteLootEntry,
   } = props
 
+  const isOpen = isExpanded && !raid.is_skipped
+  const shown = isOpen && roster
+    ? withRecordedRaiders(roster, members, attendanceMap, loot)
+    : undefined
+
   return (
     <Card className="overflow-hidden">
       <RaidCardHeader
         raid={raid}
+        teamLabel={teamLabel}
         isExpanded={isExpanded}
         isPast={isPast}
         today={today}
@@ -117,6 +132,7 @@ function RaidCardInner(props: RaidCardProps) {
         isLinkingWcl={isLinkingWcl}
         isOpeningImport={isOpeningImport}
         isOpeningRecordLoot={isOpeningRecordLoot}
+        isUnskipping={isUnskipping}
         onToggleExpanded={onToggleExpanded}
         onImport={onImport}
         onRecordLoot={onRecordLoot}
@@ -125,10 +141,11 @@ function RaidCardInner(props: RaidCardProps) {
         onSkipDay={onSkipDay}
       />
 
-      {isExpanded && !raid.is_skipped && (
+      {isOpen && (
         <RaidMemberList
           raidId={raid.id}
-          members={members}
+          members={shown?.raiders ?? members}
+          otherMembers={shown?.others}
           attendanceMap={attendanceMap}
           attendanceFailed={attendanceFailed}
           onRetryAttendance={onRetryAttendance}

@@ -127,7 +127,7 @@ describe('ScoreComparisonModal wording (MS-08)', () => {
     })
 
     expect(screen.getByRole('columnheader', { name: 'Leading' })).toBeInTheDocument()
-    expect(screen.getByText(/The leading raider matched a priority/)).toBeInTheDocument()
+    expect(screen.getByText(/the leading raider matched it/)).toBeInTheDocument()
     expect(screen.getByRole('dialog').outerHTML).not.toMatch(/winner/i)
   })
 
@@ -213,9 +213,9 @@ describe('ScoreComparisonModal tip (MS-22)', () => {
   // explainScore leaves out a part that is zero, so none of these are in the
   // raider's own lines. Attendance is a smaller gap and must not take the credit.
   it.each([
-    ['priority', { priority_bonus: 5 }, /The leading raider matched a priority/],
+    ['priority', { priority_bonus: 5 }, /the leading raider matched it/],
     ['raid role', { role_bonus: 5 }, /Their raid role/],
-    ['guild rank', { role_modifier: 5 }, /Guild rank contributed to their score/],
+    ['guild rank', { role_modifier: 5 }, /Their guild rank adds to their score/],
   ])('names a %s only the leading raider has', (_name, part, tip) => {
     renderModal({
       userRanking: ranking({ player_name: 'Youname', loot_score: 52, rank: 50, attendance_score: 2 }),

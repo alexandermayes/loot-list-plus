@@ -135,12 +135,12 @@ export async function POST(request: NextRequest) {
       },
       rejected: {
         title: '❌ Loot list rejected',
-        tail: 'Please review the feedback and resubmit.',
+        tail: 'Check the feedback, then resubmit.',
         fallbackColor: 0xef4444, // red
       },
       needs_revision: {
         title: '📝 Revisions requested',
-        tail: 'Please review the feedback and make the requested changes.',
+        tail: 'Check the feedback and make the changes they asked for.',
         fallbackColor: 0xf59e0b, // amber
       },
       changes_reverted: {

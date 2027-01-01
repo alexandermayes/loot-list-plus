@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
-import { getBattlenetAccount, battlenetFetch, getWowProfileNamespace, type GameVersion } from '@/lib/battlenet'
+import {
+  BATTLENET_SESSION_EXPIRED,
+  getBattlenetAccount,
+  battlenetFetch,
+  getWowProfileNamespace,
+  needsBattlenetReauth,
+  type GameVersion,
+} from '@/lib/battlenet'
 
 // Battle.net API returns localized strings as either a plain string
 // or an object with locale keys (e.g. { en_US: "Warrior", es_MX: "Guerrero" })
@@ -79,11 +86,10 @@ export async function GET(request: NextRequest) {
         namespace
       )
     } catch (tokenError: unknown) {
-      const tokenErrorMessage = tokenError instanceof Error ? tokenError.message : String(tokenError)
-      console.error('Battle.net token/fetch error:', tokenErrorMessage)
-      const needsReauth = tokenErrorMessage.includes('re-authenticate') || tokenErrorMessage.includes('refresh')
+      console.error('Battle.net token/fetch error:', tokenError instanceof Error ? tokenError.message : String(tokenError))
+      const needsReauth = needsBattlenetReauth(tokenError)
       return NextResponse.json(
-        { error: needsReauth ? 'Battle.net session expired. Please reconnect your account in profile settings.' : 'Could not connect to Battle.net. Try again.' },
+        { error: needsReauth ? BATTLENET_SESSION_EXPIRED : 'Could not connect to Battle.net. Try again.' },
         { status: needsReauth ? 401 : 502 }
       )
     }

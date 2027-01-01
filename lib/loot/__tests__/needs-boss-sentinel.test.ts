@@ -126,9 +126,19 @@ export const BOSS_NAME_READERS: readonly BossNameReader[] = [
     note: 'sorts groups through getBossOrder',
   },
   {
+    file: 'app/(app)/overview/components/AwardMoment.tsx',
+    dispositions: ['display'],
+    note: 'where an award dropped, left out for a need',
+  },
+  {
     file: 'app/(app)/overview/components/DashboardContent.tsx',
     dispositions: ['display'],
     note: 'plain text',
+  },
+  {
+    file: 'app/(app)/overview/components/low-competition.ts',
+    dispositions: ['display'],
+    note: 'passes boss_name through to the Overview list, shown as plain text',
   },
   {
     file: 'app/(app)/raid-tracking/_client.tsx',
@@ -304,6 +314,16 @@ export const BOSS_NAME_READERS: readonly BossNameReader[] = [
     file: 'lib/addon/award-session.ts',
     dispositions: ['catalog'],
     note: 'addon session boss name',
+  },
+  {
+    file: 'lib/addon/loot-history-export.ts',
+    dispositions: ['items-only'],
+    note: 'export history skips need awards with isNeedRow',
+  },
+  {
+    file: 'lib/addon/reserve-runs-export.ts',
+    dispositions: ['items-only'],
+    note: 'reserve run items read with kind item only',
   },
   {
     file: 'lib/loot-items-query.ts',

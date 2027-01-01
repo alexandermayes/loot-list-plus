@@ -4,16 +4,13 @@
  * A server's icon URL contains the icon's hash, so it goes dead as soon as the
  * server changes its icon. Saved URLs therefore have to be re-read from Discord.
  */
+import { discordGuildIconUrl } from '@/lib/discord-icon-url'
+
+export { discordGuildIconUrl }
+
 const DISCORD_TIMEOUT_MS = 5000
 
 export type DiscordGuildIconResult = { ok: true; iconUrl: string | null } | { ok: false }
-
-/** The CDN URL for an icon hash, or null for a server with no icon. */
-export function discordGuildIconUrl(serverId: string, iconHash: unknown): string | null {
-  if (typeof iconHash !== 'string' || iconHash === '') return null
-  const extension = iconHash.startsWith('a_') ? 'gif' : 'png'
-  return `https://cdn.discordapp.com/icons/${serverId}/${iconHash}.${extension}?size=256`
-}
 
 /**
  * The server's current icon. Not ok when Discord gives no answer about it, for

@@ -96,7 +96,8 @@ function makeClient(tables: Record<string, Row[]>, options?: { fail?: Array<{ ta
         if (shouldFail(call)) {
           return Promise.resolve({ data: null, error: { message: 'boom' } }).then(resolve, reject)
         }
-        const rows = applyFilters(tables[table] ?? [], call.filters)
+        // The API answers with 1,000 rows at most, whatever was asked for.
+        const rows = applyFilters(tables[table] ?? [], call.filters).slice(0, 1000)
         return Promise.resolve({ data: rows, error: null }).then(resolve, reject)
       },
     }
@@ -288,6 +289,17 @@ describe('loadMasterSheetSummary', () => {
     expect(playerIds).toContain(ACTIVE)
     expect(playerIds).toContain(NO_TEAM_RAIDER)
     expect(playerIds).not.toContain(TEAM_B_RAIDER)
+  })
+
+  it('S7b: a raider on another team stays off the sheet in a guild with more than 1,000 team members', async () => {
+    const tables = baseTables({
+      raid_team_members: [
+        ...Array.from({ length: 1000 }, (_, i) => ({ character_id: `other-${i}`, raid_team_id: TEAM_A, guild_id: GUILD })),
+        { character_id: ACTIVE, raid_team_id: TEAM_B, guild_id: GUILD },
+      ],
+    })
+    const result = await loadMasterSheetSummary(makeClient(tables).client as never, { guildId: GUILD, activeTierIds: [TIER], activeTeamId: TEAM_A })
+    expect(result.flatMap(item => item.players.map(p => p.character_id))).not.toContain(ACTIVE)
   })
 
   it('S8: the player character-id set equals the approved listers minus findInvalidCharacterIds on the same fixture', async () => {

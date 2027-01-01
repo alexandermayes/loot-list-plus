@@ -126,7 +126,7 @@ function unusableReason(item: PackageItem, className: WowClassName): string | nu
   if (classes && !classes.includes(className)) return `Classes: ${classes.join(', ')}`
   const typeInfo = packageTypeInfo(item)
   if (typeInfo?.armor_type && !canWearArmorType(className, typeInfo.armor_type)) return `${typeInfo.armor_type} armor`
-  if (typeInfo?.weapon_type && !canUseWeaponType(className, typeInfo.weapon_type)) return typeInfo.weapon_type
+  if (typeInfo?.weapon_type && !canUseWeaponType(className, typeInfo.weapon_type, 'The Burning Crusade')) return typeInfo.weapon_type
   const relicClass = RELIC_CLASS[item.subclass]
   if (relicClass && relicClass !== className) return `${item.subclass} relic`
   return null

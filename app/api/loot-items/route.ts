@@ -236,7 +236,8 @@ export async function PATCH(request: NextRequest) {
       .select()
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error updating the item for PATCH /api/loot-items:', error)
+      return NextResponse.json({ error: "Couldn't save changes. Try again." }, { status: 500 })
     }
 
     logAudit({

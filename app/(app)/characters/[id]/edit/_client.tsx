@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { CharacterFormSkeleton } from '@/components/ui/skeletons'
+import { EditCharacterPageSkeleton } from '@/components/ui/skeletons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { BattlenetCharacterPickerModal } from '@/app/components/BattlenetCharacterPickerModal'
@@ -181,14 +181,13 @@ export default function EditCharacterPage() {
         headers: {
           'Content-Type': 'application/json'
         },
+        // Only what this page edits. Realm, level and region come from
+        // Battle.net, and gear sync needs the realm.
         body: JSON.stringify({
           name: name.trim(),
-          realm: null,
           class_id: classId,
           spec_id: specId || null,
-          level: null,
-          is_main: isMain,
-          region: 'us'
+          is_main: isMain
         })
       })
 
@@ -329,12 +328,17 @@ export default function EditCharacterPage() {
     ? characterGuildMemberships.find(m => m.guild_id === removeGuildId)
     : null
 
+  // Saving an edit used to erase the realm, and gear sync needs one.
+  const needsRelink = !!character?.battle_net_id && !character.realm
+
   const existingBattleNetIds = userCharacters
+    // A character being relinked must be able to pick itself again.
+    .filter((c) => !(needsRelink && c.id === characterId))
     .map((c: { battle_net_id?: number | null }) => c.battle_net_id)
     .filter((id): id is number => id != null)
 
   if (loading) {
-    return <CharacterFormSkeleton />
+    return <EditCharacterPageSkeleton />
   }
 
   if (!character) {
@@ -370,7 +374,7 @@ export default function EditCharacterPage() {
             <span className="text-14">Back to characters</span>
           </Button>
 
-          <Heading level={1}>Edit character</Heading>
+          <Heading level={1} emblem="anvil">Edit character</Heading>
           <p className="text-muted-foreground mt-1 text-base">
             Update character details and settings
           </p>
@@ -445,7 +449,6 @@ export default function EditCharacterPage() {
                 <Label size="lg">Character type</Label>
                 <SegmentedControl
                   size="sm"
-                  variant="primary"
                   options={[
                     { value: 'main', label: 'Main' },
                     { value: 'alt', label: 'Alt' },
@@ -532,7 +535,6 @@ export default function EditCharacterPage() {
               size="lg"
               disabled={!hasChanges}
               loading={saving}
-              loadingText="Saving..."
             >
               Save changes
             </Button>
@@ -549,7 +551,7 @@ export default function EditCharacterPage() {
         </form>
 
         {/* Gear Sync / Link Section */}
-        {character.battle_net_id ? (
+        {character.battle_net_id && !needsRelink ? (
           <Card className="p-6 mb-6">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -562,7 +564,7 @@ export default function EditCharacterPage() {
                 variant="outline"
                 onClick={handleSyncGear}
                 loading={syncingGear}
-                loadingText="Syncing..."
+                loadingText="Syncing gear…"
               >
                 <HugeiconsIcon icon={Download04Icon} size={16} />
                 Sync gear
@@ -577,9 +579,11 @@ export default function EditCharacterPage() {
                   <Image src="/icons/battlenet.svg" alt="Battle.net" width={20} height={20} className="w-5 h-5" style={{ filter: 'brightness(0) saturate(100%) invert(30%) sepia(93%) saturate(1352%) hue-rotate(196deg) brightness(97%) contrast(101%)' }} />
                 </div>
                 <div>
-                  <Heading level={5}>Link to Battle.net</Heading>
+                  <Heading level={5}>{needsRelink ? 'Relink to Battle.net' : 'Link to Battle.net'}</Heading>
                   <p className="text-13 text-muted-foreground mt-1">
-                    Connect this character to your Battle.net account to enable gear sync
+                    {needsRelink
+                      ? 'This character has no realm saved. Relink it to sync gear.'
+                      : 'Connect this character to your Battle.net account to enable gear sync'}
                   </p>
                 </div>
               </div>
@@ -589,7 +593,7 @@ export default function EditCharacterPage() {
                 className="shrink-0"
               >
                 <HugeiconsIcon icon={Link01Icon} size={16} />
-                Link character
+                {needsRelink ? 'Relink character' : 'Link character'}
               </Button>
             </div>
           </Card>
@@ -621,7 +625,7 @@ export default function EditCharacterPage() {
                   value={deleteConfirmName}
                   onChange={(e) => setDeleteConfirmName(e.target.value)}
                   placeholder="Type character name to confirm"
-                  className="border-destructive/50 focus:border-destructive"
+                  className="border-destructive/50 focus-visible:border-destructive"
                   autoFocus
                 />
               </div>
@@ -631,7 +635,6 @@ export default function EditCharacterPage() {
                   onClick={handleDelete}
                   disabled={deleteConfirmName.toLowerCase() !== character?.name.toLowerCase()}
                   loading={deleting}
-                  loadingText="Deleting..."
                 >
                   <HugeiconsIcon icon={Delete01Icon} size={16} />
                   Delete forever
@@ -656,6 +659,7 @@ export default function EditCharacterPage() {
         mode="link"
         linkCharacterId={character.id}
         linkCharacterName={character.name}
+        linkGameVersion={character.game_version}
         onLinkComplete={() => {
           refreshCharacters()
           router.refresh()
@@ -691,7 +695,6 @@ export default function EditCharacterPage() {
               if (removeGuildId) handleRemoveFromGuild(removeGuildId)
             }}
             loading={removingGuildId !== null}
-            loadingText="Removing..."
           >
             <HugeiconsIcon icon={Logout01Icon} size={16} />
             Remove from guild

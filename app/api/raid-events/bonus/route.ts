@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
 
     if (insertError || !created) {
       console.error('Failed to create bonus raid event:', insertError)
-      return NextResponse.json({ error: insertError?.message || 'Insert failed' }, { status: 500 })
+      return NextResponse.json({ error: "Couldn't add bonus raid day. Try again." }, { status: 500 })
     }
 
     logAudit({

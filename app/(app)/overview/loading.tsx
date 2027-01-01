@@ -1,5 +1,6 @@
 import { DashboardContentSkeleton } from '@/components/ui/skeletons'
 
-export default function OverviewLoading() {
+// The dashboard: greeting, team and phase pills, insights and loot cards.
+export default function Loading() {
   return <DashboardContentSkeleton />
 }

@@ -54,7 +54,8 @@ export async function PUT(request: NextRequest) {
     .eq('guild_id', guild_id)
 
   if (updateError) {
-    return NextResponse.json({ error: updateError.message }, { status: 500 })
+    console.error('[ROLE RENAME] Failed to update the role:', updateError)
+    return NextResponse.json({ error: "Couldn't save role. Try again." }, { status: 500 })
   }
 
   // Propagate the rename to the memberships that hold the stored name

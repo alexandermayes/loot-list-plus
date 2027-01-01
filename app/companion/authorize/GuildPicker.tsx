@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { PaintedArt } from '@/components/ui/painted-art'
 import { Heading, Text } from '@/components/ui/typography'
 import { SYNC_TOKEN_DEFAULT_DAYS } from '@/lib/addon/sync-tokens'
 
@@ -46,7 +47,12 @@ function BodyContent({ state }: { state: GuildPickerState }) {
   }
 
   if (state.kind === 'no_guilds') {
-    return <Text color="muted">{COMPANION_AUTHORIZE_COPY.noGuildsBody}</Text>
+    return (
+      <>
+        <PaintedArt name="signpost" priority sizes="320px" className="mx-auto mb-4 h-48 w-auto max-w-full" />
+        <Text color="muted">{COMPANION_AUTHORIZE_COPY.noGuildsBody}</Text>
+      </>
+    )
   }
 
   return (

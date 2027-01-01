@@ -41,6 +41,15 @@ export interface ScoringConfig {
   single_raider_modifiers: Record<string, RaiderBonusEntry[]>
   minimum_raid_days_enabled: boolean
   minimum_raid_days: number
+  /** Raids in a reset week that make it a full week of credit. Null or absent means every raid counts. */
+  weekly_attendance_minimum?: number | null
+  /**
+   * Score each raider once, on the raids of every team they are on
+   * (computeCombinedAttendance). Off or absent: each team on its own, and their
+   * best team where there is room for one number. computeAttendance does not
+   * read it: whoever scores a raider on teams picks the function.
+   */
+  combined_team_attendance?: boolean
   late_early_penalty_enabled: boolean
   late_early_penalty_value: number
   // Trial system
@@ -199,8 +208,20 @@ export interface AttendanceInput {
   fillInEvents?: RaidEvent[]
   /** Attendance records for fill-in events. Only needs raid_event_id + attended. */
   fillInRecords?: { raid_event_id: string; attended: boolean }[]
-  /** Max attendance credits per week (typically raids_per_week). Enables per-week capping. */
+  /**
+   * Max attendance credits per week: a team's raid days. Omit when scoring the
+   * whole guild. The guild's own weekly minimum comes from `config`.
+   */
   weeklyAttendanceCap?: number
+  /**
+   * How many days a week the raider's team raids, or the busiest team for a
+   * raider on no team. Pass it whatever the page shows, and leave it out only in
+   * a guild with no teams. With points per raid, a week that reaches the guild's
+   * weekly minimum pays for at most this many raids, so every page pays
+   * the same. Unlike weeklyAttendanceCap, it never leaves out a raid the raider
+   * made, and it does nothing when the minimum is blank.
+   */
+  teamRaidDays?: number
   /**
    * Day of week (0=Sun..6=Sat) that anchors the WoW reset week. Default 2 (Tue, NA).
    * The current reset week is treated as in-progress and excluded from scoring;
@@ -214,9 +235,16 @@ export interface AttendanceInput {
    *  - `string`: raider is on this team. Events on other teams are excluded;
    *    same-date team + null-team events are deduped, preferring the event
    *    that holds the raider's record (tiebreak: team > null).
-   *  - `null`: raider has no team membership. Only null-team events count.
+   *  - `null`: raider has no team membership. One raid per night counts,
+   *    whichever team ran it, preferring the one they are marked on.
    */
   raiderTeamId?: string | null
+  /**
+   * Raids held on nights the raider's team has since moved away from
+   * (findOldNightRaids, only those someone is marked on). They count although
+   * they are off the team's raid days now.
+   */
+  oldNightRaidIds?: ReadonlySet<string>
 }
 
 /** Result from computeAttendance() */
@@ -227,6 +255,10 @@ export interface AttendanceResult {
   isEligible: boolean  // false when minimum_gate and raids < minimum_raid_days
   /** Which raids make up raidsInWindow, so a page can show them. Never an input to the score. */
   countedEventIds?: string[]
+  /** Raids with another team that count toward raidsAttended. */
+  fillInEventIds?: string[]
+  /** Which of countedEventIds they missed, and made up for with one of those raids. */
+  coveredEventIds?: string[]
 }
 
 // ─── Score Engine Types ─────────────────────────────────────

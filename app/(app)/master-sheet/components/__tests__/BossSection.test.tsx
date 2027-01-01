@@ -54,7 +54,7 @@ function ranking(overrides: Partial<PlayerRanking> = {}): PlayerRanking {
 
 const ENTRY = { amount: 2, label: 'Full enchants', expires_at: '2026-10-12' }
 
-function hoverThrall(characterKey: string) {
+function hoverThrall(characterKey: string, asOfDate = '2026-10-10') {
   const { container } = render(
     <BossSection
       boss="Ragnaros"
@@ -66,6 +66,7 @@ function hoverThrall(characterKey: string) {
         single_raider_overall_bonus: true,
         single_raider_modifiers: { [characterKey]: [ENTRY] },
       }}
+      asOfDate={asOfDate}
     />,
   )
   // The mobile card list also renders the name, so look inside the desktop table.
@@ -75,9 +76,10 @@ function hoverThrall(characterKey: string) {
 
 describe('BossSection score hover raider bonus reasons (GH #357)', () => {
   beforeEach(() => {
-    // Only Date is faked so Testing Library timers stay real.
+    // Only Date is faked so Testing Library timers stay real. This clock is
+    // past the bonus on purpose: the score's own date decides, not the browser's.
     vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(2026, 9, 10, 12))
+    vi.setSystemTime(new Date(2026, 9, 13, 3))
   })
 
   afterEach(() => {
@@ -239,5 +241,24 @@ describe('BossSection score popover standing and interest (D-21)', () => {
     hoverRanking({ ...SPLIT_ENTRY(), is_trial: true, is_eligible: false })
     expect(await screen.findByText('Trial member')).toBeInTheDocument()
     expect(screen.getByText('Ineligible (min raids not met)')).toBeInTheDocument()
+  })
+})
+
+describe('BossSection phone card with no raiders left to show', () => {
+  afterEach(cleanup)
+
+  it.each([
+    [1, 'Everyone who ranked this item has already received it'],
+    [0, 'No one has ranked this item'],
+  ])('with %s received entries says "%s"', (receivedCount, text) => {
+    render(
+      <BossSection
+        boss="Ragnaros"
+        items={[{ item: ITEM, rankings: [], receivedCount }]}
+        isCollapsed={false}
+        onToggleCollapse={() => {}}
+      />,
+    )
+    expect(screen.getByText(text)).toBeInTheDocument()
   })
 })

@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/loading-spinner'
 import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
@@ -30,7 +31,7 @@ interface RaiderBonusCharacter {
 interface RaiderBonusesCardProps {
   characters: RaiderBonusCharacter[]
   raiderMods: RaiderBonusMap
-  /** Local YYYY-MM-DD. */
+  /** The guild's date (YYYY-MM-DD). */
   today: string
   weekResetDay: number | null
   saving: boolean
@@ -130,7 +131,12 @@ export function RaiderBonusesCard({
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          {saving && <span className="text-12 text-muted-foreground">Saving...</span>}
+          {saving && (
+            <span className="flex items-center gap-1.5 text-12 text-muted-foreground">
+              <Spinner size="xs" />
+              Saving…
+            </span>
+          )}
           <Button variant="outline" size="sm" onClick={onAddForMany}>
             Add for many raiders
           </Button>

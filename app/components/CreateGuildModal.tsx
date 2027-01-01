@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect, useId } from 'react'
+import { useState, useEffect, useId, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { User } from '@supabase/supabase-js'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Tick01Icon, ArrowRight01Icon, ArrowDown01Icon, ArrowUp01Icon, Link01Icon, File01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
-import { Spinner, LoadingSpinner } from '@/components/ui/loading-spinner'
+import { Spinner } from '@/components/ui/loading-spinner'
+import { Skeleton, SkeletonText, LoadingRegion } from '@/components/ui/skeleton'
 import Image from 'next/image'
 import RealmSelector from '@/app/components/RealmSelector'
 import { LootStylePicker } from '@/app/components/LootStylePicker'
@@ -20,23 +21,26 @@ import {
   ModalFooter,
 } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
+import { DialogEmblem } from '@/components/ui/dialog-emblem'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { Card } from '@/components/ui/card'
-import { getExpansionDisplayName } from '@/utils/expansionVisuals'
+import { getExpansionDisplayName, getExpansionVisuals } from '@/utils/expansionVisuals'
+import { Scene } from '@/app/components/Scene'
 import { GAME_VERSION_LABELS, resolveSignupExpansion, DEFAULT_SIGNUP_GAME } from '@/domain/expansion/game'
 import type { GameVersion } from '@/domain/expansion/game'
 import { LOOT_STYLE_PRESETS, isLootStyleId, type LootStyleId } from '@/domain/guild/loot-style-presets'
-
-interface DiscordGuild {
-  id: string
-  name: string
-  icon: string | null
-  owner: boolean
-  permissions: string
-}
+import { createGuildModalPath } from '@/lib/guild-modal-url'
+import {
+  DISCORD_BOT_INVITE_URL,
+  DISCORD_EXPIRED_CODE,
+  forgetDiscordServers,
+  loadDiscordServers as fetchDiscordServers,
+  type DiscordServer,
+} from '@/lib/discord-server-list'
+import { browserTimeZone } from '@/utils/time-zone'
 
 interface CreateGuildModalProps {
   isOpen: boolean
@@ -65,9 +69,9 @@ const EXPANSIONS = [
 
 // The two game version tiles shown first at signup (D-04). WoW Forever is
 // listed first and is the signup default (D-07).
-const GAME_VERSION_TILES: Array<{ id: GameVersion; name: string; image: string }> = [
-  { id: 'forever', name: GAME_VERSION_LABELS.forever, image: '/images/expansions/ForeverLogo.webp' },
-  { id: 'classic', name: GAME_VERSION_LABELS.classic, image: '/images/expansions/WoWlogo.webp' },
+const GAME_VERSION_TILES: Array<{ id: GameVersion; name: string; image: string; scene: string }> = [
+  { id: 'forever', name: GAME_VERSION_LABELS.forever, image: '/images/expansions/ForeverLogo.webp', scene: getExpansionVisuals('Forever').sceneUrl! },
+  { id: 'classic', name: GAME_VERSION_LABELS.classic, image: '/images/expansions/WoWlogo.webp', scene: getExpansionVisuals('Classic').sceneUrl! },
 ]
 
 export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServerId, suggestedName, initialGame = DEFAULT_SIGNUP_GAME }: CreateGuildModalProps) {
@@ -86,7 +90,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
   const [discordVerified, setDiscordVerified] = useState(false)
 
   // Discord state
-  const [discordGuilds, setDiscordGuilds] = useState<DiscordGuild[]>([])
+  const [discordGuilds, setDiscordGuilds] = useState<DiscordServer[]>([])
   const [selectedDiscordServer, setSelectedDiscordServer] = useState('')
   const [showManualEntry, setShowManualEntry] = useState(false)
   const [manualServerId, setManualServerId] = useState('')
@@ -116,6 +120,14 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
   const [nameError, setNameError] = useState('')
   const [error, setError] = useState('')
   const [discordError, setDiscordError] = useState('')
+  const [discordExpired, setDiscordExpired] = useState(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+
+  // The last step is taller than the dialog and its error comes last, so without
+  // this a refused Create guild looks like nothing happened.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [error])
 
   // Load user and Discord servers on open
   useEffect(() => {
@@ -126,6 +138,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
       setCurrentStep('discord')
       setError('')
       setDiscordError('')
+      setDiscordExpired(false)
       setDiscordGuilds([])
       setSelectedDiscordServer('')
       setShowManualEntry(false)
@@ -193,48 +206,26 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
 
   const loadDiscordServers = async (userId: string) => {
     setDiscordError('')
-    try {
-      const cacheKey = `discord_servers_${userId}`
-      const cached = localStorage.getItem(cacheKey)
-      let cachedData: DiscordGuild[] | null = null
-
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached)
-          cachedData = parsed.data
-          const cacheTimestamp = parsed.timestamp
-          const fifteenMinutes = 15 * 60 * 1000
-
-          if (cachedData && cachedData.length > 0 && Date.now() - cacheTimestamp < fifteenMinutes) {
-            setDiscordGuilds(cachedData)
-            return
-          }
-        } catch (err) {
-          localStorage.removeItem(cacheKey)
-        }
-      }
-
-      const response = await fetch('/api/discord-servers')
-      const data = await response.json()
-
-      if (response.ok) {
-        const guilds = data.guilds || []
-        setDiscordGuilds(guilds)
-        localStorage.setItem(cacheKey, JSON.stringify({
-          data: guilds,
-          timestamp: Date.now()
-        }))
-      } else if (response.status === 429 && cachedData) {
-        setDiscordGuilds(cachedData)
-      } else {
-        // Clear cache on error
-        localStorage.removeItem(cacheKey)
-        setDiscordError(data.error || 'Couldn\'t load Discord servers. Check your connection and try again.')
-      }
-    } catch (err) {
-      console.error('Error fetching Discord servers:', err)
-      setDiscordError('Couldn\'t connect to Discord. Check your connection and try again.')
+    setDiscordExpired(false)
+    const result = await fetchDiscordServers(userId)
+    if (result.ok) {
+      setDiscordGuilds(result.servers)
+    } else {
+      setDiscordExpired(result.expired)
+      setDiscordError(result.error)
     }
+  }
+
+  // Signing in with Discord again is the only way to get a new Discord token.
+  // The link brings the user back to this dialog on the same game version.
+  const reconnectDiscord = async () => {
+    await supabase.auth.signInWithOAuth({
+      provider: 'discord',
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(createGuildModalPath(game))}`,
+        scopes: 'identify guilds',
+      },
+    })
   }
 
   // Check bot installation
@@ -329,6 +320,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
 
   const handleSubmit = async () => {
     setError('')
+    setDiscordExpired(false)
 
     if (!guildName.trim()) {
       setError('Guild name is required')
@@ -381,6 +373,8 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
           discord_server_id: discordServerId,
           expansion,
           game,
+          // The guild's weeks change at midnight here until an officer picks another zone.
+          timezone: browserTimeZone(),
           // Sent with the create call, not as a settings PUT afterwards: a PUT
           // here would mark the loot settings milestone before the officer
           // has opened them (research F4).
@@ -391,6 +385,10 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
       const data = await response.json()
 
       if (!response.ok) {
+        if (data.code === DISCORD_EXPIRED_CODE) {
+          setDiscordExpired(true)
+          if (user) forgetDiscordServers(user.id)
+        }
         setError(data.error || 'Couldn\'t create guild. Try again.')
         setCreating(false)
         return
@@ -429,11 +427,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
       {/* Header */}
       <ModalHeader onClose={onClose} className="pb-4">
         <div className="flex items-center gap-3">
-          <img
-            src="https://wow.zamimg.com/images/wow/icons/large/inv_scroll_15.jpg"
-            alt="Guild Charter"
-            className="w-10 h-10 rounded-lg border-2 border-border/50 shadow-md"
-          />
+          <DialogEmblem name="tabard" />
           <div>
             <ModalTitle>Create a guild</ModalTitle>
             <ModalDescription>Link your Discord server to get started</ModalDescription>
@@ -450,7 +444,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
               const canAccess = step === 'discord' || (step === 'details' && canProceedFromDiscord()) || (step === 'settings' && canProceedFromDiscord() && canProceedFromDetails())
 
               return (
-                <div key={step} className={`flex items-center ${idx < 2 ? 'flex-1' : ''}`}>
+                <div key={step} className={`flex items-center ${idx < 2 ? 'flex-auto' : ''}`}>
                   {/* Step Pill */}
                   <Button
                     variant="ghost"
@@ -461,9 +455,9 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                       else if (step === 'settings' && canProceedFromDiscord() && canProceedFromDetails()) setCurrentStep('settings')
                     }}
                     disabled={!canAccess}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-full text-12 font-medium transition-colors shrink-0 ${
+                    className={`flex items-center gap-2 px-3 py-2 rounded-full text-12 font-medium transition-colors shrink-0 sm:px-4 ${
                       isCompleted
-                        ? 'bg-accent text-foreground'
+                        ? 'bg-muted text-foreground hover:bg-border'
                         : isCurrent
                           ? 'bg-primary text-primary-foreground'
                           : canAccess
@@ -472,7 +466,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                     }`}
                   >
                     {isCompleted ? (
-                      <HugeiconsIcon icon={Tick01Icon} size={16} />
+                      <HugeiconsIcon icon={Tick01Icon} size={16} className="text-accent" />
                     ) : step === 'discord' ? (
                       <HugeiconsIcon icon={Link01Icon} size={16} />
                     ) : step === 'details' ? (
@@ -480,12 +474,15 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                     ) : (
                       <HugeiconsIcon icon={Settings01Icon} size={16} />
                     )}
-                    {step === 'discord' ? 'Connect Discord' : step === 'details' ? 'Add guild details' : 'Finalize settings'}
+                    {/* A phone has room for one label; the others stay named for screen readers. */}
+                    <span className={isCurrent ? undefined : 'sr-only sm:not-sr-only'}>
+                      {step === 'discord' ? 'Connect Discord' : step === 'details' ? 'Add guild details' : 'Finalize settings'}
+                    </span>
                   </Button>
 
                   {/* Connecting Line */}
                   {idx < 2 && (
-                    <div className={`flex-1 h-0.5 mx-2 transition-colors ${
+                    <div className={`flex-1 h-0.5 mx-1.5 transition-colors sm:mx-2 ${
                       stepIndex < currentIndex ? 'bg-accent' : 'bg-border-strong'
                     }`} />
                   )}
@@ -498,14 +495,28 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
         {/* Content */}
         <ModalBody className="flex-1 flex flex-col min-h-0">
           {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <LoadingSpinner size="sm" />
-            </div>
+            // Most people land on the server picker, so hold its label and a
+            // row of server cards (same padding, icon and two lines).
+            <LoadingRegion label="Loading your Discord servers">
+              <Label className="mb-3 block">Select your Discord server</Label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pr-2">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Card
+                    key={i}
+                    className="flex flex-col items-center gap-2 p-3 border-border-strong bg-background-elevated"
+                  >
+                    <Skeleton className="w-12 h-12 rounded-full" />
+                    <div className="w-full min-w-0">
+                      <SkeletonText className="font-medium text-12" lineClassName="mx-auto w-3/4" />
+                      <SkeletonText className="text-11" lineClassName="mx-auto w-10" />
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </LoadingRegion>
           ) : !discordVerified ? (
             <div className="text-center py-8">
-              <div className="w-16 h-16 bg-warning/20 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-3xl">⚠️</span>
-              </div>
+              <DialogEmblem name="padlock" className="mx-auto mb-4 size-24 sm:size-24" />
               <h4 className="text-18 font-bold text-foreground mb-2">Discord verification required</h4>
               <p className="text-muted-foreground text-14 mb-4">
                 You need to verify your Discord account before creating a guild.
@@ -523,20 +534,20 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
             <div className="flex flex-col flex-1 min-h-0">
               {/* Step 1: Discord Server */}
               {currentStep === 'discord' && (
-                <div className="relative flex flex-col flex-1 min-h-0 -mt-6 -mx-6">
+                <div className="relative flex flex-col flex-1 min-h-0 -mt-4 -mx-4 sm:-mt-6 sm:-mx-6">
                   {/* Scrollable Server Selection */}
-                  <div className={`flex-1 overflow-y-auto min-h-0 px-6 pt-6 ${getActiveServerId() ? (botInstalled ? 'pb-24' : 'pb-36') : 'pb-6'}`}>
-                    <Label className="mb-3">Select your Discord server</Label>
+                  <div className={`flex-1 overflow-y-auto min-h-0 px-4 pt-4 sm:px-6 sm:pt-6 ${getActiveServerId() ? (botInstalled ? 'pb-24' : 'pb-36') : 'pb-6'}`}>
+                    <Label className="mb-3 block">Select your Discord server</Label>
 
                     {discordError ? (
-                      <div className="p-4 bg-warning/10 border border-warning/50 rounded-xl">
-                        <p className="text-warning text-13 mb-2">{discordError}</p>
-                        {discordError.includes('log out') && (
-                          <p className="text-warning dark:text-warning/70 text-12">
-                            Your Discord session may have expired. Try logging out and back in, or use the manual entry below.
-                          </p>
+                      <Alert variant="destructive" className="flex flex-col gap-4">
+                        <AlertDescription>{discordError}</AlertDescription>
+                        {discordExpired ? (
+                          <Button onClick={reconnectDiscord}>Reconnect Discord</Button>
+                        ) : (
+                          <Button variant="outline" onClick={loadUserData}>Try again</Button>
                         )}
-                      </div>
+                      </Alert>
                     ) : discordGuilds.length > 0 ? (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pr-2">
                         {discordGuilds.map((guild) => (
@@ -648,7 +659,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
 
                   {/* Bot Status - Floating toast at bottom */}
                   {getActiveServerId() && (
-                    <div className="absolute bottom-0 left-0 right-0 pointer-events-none px-6 pt-0">
+                    <div className="absolute bottom-0 left-0 right-0 pointer-events-none px-4 pt-0 sm:px-6">
                       <div className="bg-gradient-to-t from-background-subtle via-background-subtle/95 to-transparent pt-8">
                         <div className={`pointer-events-auto p-4 rounded-xl border backdrop-blur-sm ${
                           checkingBot ? 'border-border-strong bg-background-elevated/90' :
@@ -656,9 +667,9 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                           'border-accent/50 bg-background-elevated/90'
                         }`}>
                           {checkingBot ? (
-                            <div className="flex items-center gap-3">
+                            <div role="status" className="flex items-center gap-3">
                               <Spinner size="lg" className="text-muted-foreground" />
-                              <p className="text-13 text-muted-foreground">Checking bot installation...</p>
+                              <p className="text-13 text-muted-foreground">Checking bot installation…</p>
                             </div>
                           ) : botInstalled ? (
                             <div className="flex items-center gap-3">
@@ -684,7 +695,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                               <div className="flex gap-2">
                                 <Button
                                   variant="outline"
-                                  onClick={() => window.open('https://discord.com/oauth2/authorize?client_id=1458757176171560980', '_blank')}
+                                  onClick={() => window.open(DISCORD_BOT_INVITE_URL, '_blank')}
                                   className="flex-1 bg-discord hover:bg-discord/80 text-discord-foreground"
                                 >
                                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
@@ -739,7 +750,7 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                   {/* Game version */}
                   <div>
                     <Label className="mb-2">Game version</Label>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    <div className="grid grid-cols-2 gap-3">
                       {GAME_VERSION_TILES.map((tile) => (
                         <div key={tile.id} className="relative group">
                           <Button
@@ -748,12 +759,13 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                             aria-pressed={game === tile.id}
                             className="flex flex-col items-center gap-1 w-full h-auto p-0 !ring-0 !outline-none"
                           >
-                            <div className={`relative aspect-square w-full rounded-lg overflow-hidden border-2 transition-colors ${
+                            <div className={`relative aspect-video w-full rounded-lg overflow-hidden border-2 transition-colors ${
                               game === tile.id
                                 ? 'border-accent ring-2 ring-accent/30'
                                 : 'border-border-strong hover:border-foreground-muted'
                             }`}>
-                              <img src={tile.image} alt={tile.name} className="w-full h-full object-contain p-2" />
+                              <Scene src={tile.scene} sizes="(min-width: 640px) 280px, 50vw" className="object-right" />
+                              <img src={tile.image} alt={tile.name} className="relative w-full h-full object-contain p-3 sm:p-4" />
                             </div>
                             <span className={`text-11 font-medium text-center leading-tight transition-colors ${
                               game === tile.id ? 'text-accent' : 'text-muted-foreground'
@@ -786,7 +798,8 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                                     ? 'border-accent ring-2 ring-accent/30'
                                     : 'border-border-strong hover:border-foreground-muted'
                               }`}>
-                                <img src={exp.image} alt={exp.name} className="w-full h-full object-contain p-2" />
+                                <Scene src={getExpansionVisuals(exp.id).sceneUrl!} sizes="(min-width: 640px) 112px, 33vw" className="object-[78%_50%]" />
+                                <img src={exp.image} alt={exp.name} className="relative w-full h-full object-contain p-1.5" />
                               </div>
                               <span className={`text-11 font-medium text-center leading-tight transition-colors ${
                                 !exp.available
@@ -965,8 +978,11 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
 
               {/* Error */}
               {error && (
-                <Alert variant="destructive" className="mt-4">
+                <Alert ref={errorRef} variant="destructive" className="mt-4 flex flex-col gap-4">
                   <AlertDescription>{error}</AlertDescription>
+                  {discordExpired && (
+                    <Button onClick={reconnectDiscord}>Reconnect Discord</Button>
+                  )}
                 </Alert>
               )}
             </div>
@@ -992,15 +1008,9 @@ export function CreateGuildModal({ isOpen, onClose, onSuccess, preselectedServer
                 variant="primary"
                 onClick={handleSubmit}
                 disabled={!canSubmit()}
+                loading={creating}
               >
-                {creating ? (
-                  <>
-                    <Spinner />
-                    Creating...
-                  </>
-                ) : (
-                  'Create guild'
-                )}
+                Create guild
               </Button>
             ) : (
               <Button

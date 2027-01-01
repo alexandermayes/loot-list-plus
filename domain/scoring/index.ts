@@ -6,6 +6,9 @@
  * - `computeScore(input)` — single entry point for all loot scoring
  * - `explainScore(result, input?)` — human-readable score breakdown for UI
  * - `computeAttendance(input)` — attendance computation with windowing/dedup
+ * - `computeBestTeamAttendance(input, teams)` — the same for a raider on several teams, on their best one
+ * - `computeCombinedAttendance(input, teams)` — one score from all of a raider's teams, for a guild that counts attendance across teams
+ * - `creditRaids(raids)` — the same weekly rules for the addon routes, which send records and a total
  * - `resolveStatus(record)` — derive attendance status from boolean flags
  * - `withDefaults(config)` / `getDefaultSettings()` — config helpers
  *
@@ -37,7 +40,10 @@
 // ─── Public API ──────────────────────────────────────────────
 export { computeScore, toScoreResult } from './engine'
 export { explainScore } from './explain'
-export { computeAttendance, resolveStatus, getAttendanceWindowEnd, getAttendanceWindowStart, getCurrentResetWeekEnd, getNextResetWeek, resolveOwnedEvents } from './attendance'
+export { computeAttendance, creditRaids, resolveStatus, getAttendanceWindowEnd, getAttendanceWindowStart, getCurrentResetWeekEnd, getNextResetWeek, resolveOwnedEvents, filterByRaidDay, raidsSinceJoining, findFillIns, hasMinimumRaids, guildToday, DEFAULT_GUILD_TIME_ZONE } from './attendance'
+export { computeBestTeamAttendance, pickBestTeam, splitRaidsForTeam } from './best-team'
+export type { RaiderTeamSchedule } from './best-team'
+export { combineRaids, computeCombinedAttendance } from './combined-teams'
 export { resolveAttendanceWindow } from './attendance-window'
 export type { AttendanceWindow } from './attendance-window'
 export { withDefaults, getDefaultSettings } from './defaults'

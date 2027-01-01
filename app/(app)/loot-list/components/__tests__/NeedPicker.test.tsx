@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { NeedPicker } from '@/app/(app)/loot-list/components/NeedPicker'
+import { NEED_PICKER_STATUS_COPY, NeedPicker } from '@/app/(app)/loot-list/components/NeedPicker'
 import { defaultNeedsFor } from '@/domain/loot/need-defaults'
 import { NEED_PICK_RANKS } from '@/domain/loot/need-picks'
 import { findNeedDefinition } from '@/domain/loot/needs'
+import { SUBMISSION_NOTE_NOT_SAVED_CODE, SUBMISSION_NOTE_NOT_SAVED_ERROR } from '@/domain/loot/submission-note'
 
 // The picker reads two contexts. Both are replaced with plain objects so the
 // tests state exactly what the picker is given and what it hands back.
@@ -67,6 +68,9 @@ function setContexts(overrides: Record<string, unknown> = {}) {
     activeGuild: { id: 'guild-1' },
   }
 }
+
+// Unsent picks are kept on the device, so each test starts without any.
+beforeEach(() => window.localStorage.clear())
 
 describe('NeedPicker tracer (D-11, D-27)', () => {
   beforeEach(() => setContexts())
@@ -218,7 +222,7 @@ describe('NeedPicker rows (D-16, D-04)', () => {
   it('shows the default-list helper for a spec with a default and no saved list', () => {
     render(<NeedPicker />)
 
-    expect(screen.getByText('We picked these for Mage Mage. Tap a row to change it.')).toBeInTheDocument()
+    expect(screen.getByText('We picked these for Mage. Tap a row to change it.')).toBeInTheDocument()
   })
 
   it('opens five empty rows with the no-default helper for a spec without a default', () => {
@@ -541,7 +545,13 @@ describe('NeedPicker server budget refusal (D-07, DISC-03)', () => {
 // 04-20 Task 2: status block and the approved read-only state
 // ---------------------------------------------------------------------------
 
-type Submission = { id: string; status: string; review_notes?: string | null; change_rejected_at?: string | null }
+type Submission = {
+  id: string
+  status: string
+  submitted_at?: string | null
+  review_notes?: string | null
+  change_rejected_at?: string | null
+}
 const submissionWith = (status: string, extra: Partial<Submission> = {}): Submission => ({
   id: 'sub-1',
   status,
@@ -552,10 +562,41 @@ const submissionWith = (status: string, extra: Partial<Submission> = {}): Submis
 const statusRegion = () => screen.getAllByRole('status').find((node) => node.hasAttribute('data-need-status'))
 
 describe('NeedPicker status block (D-11, D-27)', () => {
-  it('shows no status block before a first submit', () => {
-    setSaved(MAGE_DEFAULT)
+  beforeEach(() => setContexts())
+
+  it('before a first submit: says the filled rows have not been sent (LL-04)', () => {
     render(<NeedPicker />)
 
+    const region = statusRegion()!
+    expect(within(region).getByText('Draft')).toBeInTheDocument()
+    expect(within(region).getByText('Not sent yet. Tap Looks right to send these to officers.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Looks right' })).toBeInTheDocument()
+  })
+
+  it('a draft that never went out names Save my 5 when that is the button', () => {
+    setSaved(EIGHT_POINTS, { submission: submissionWith('draft') })
+    render(<NeedPicker />)
+
+    expect(within(statusRegion()!).getByText('Not sent yet. Save your 5 to send it to officers.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save my 5' })).toBeInTheDocument()
+  })
+
+  it('a draft of a list officers have seen reads as changed, not as never sent', () => {
+    setSaved(EIGHT_POINTS, { submission: submissionWith('draft', { submitted_at: '2026-12-01T00:00:00Z' }) })
+    render(<NeedPicker />)
+
+    expect(within(statusRegion()!).getByText('You changed your 5. Save to send it to officers.')).toBeInTheDocument()
+  })
+
+  it('five empty rows have nothing to send, so no status block', () => {
+    setContexts()
+    hoisted.guild.current = {
+      ...hoisted.guild.current,
+      activeCharacter: { id: 'char-1', name: 'Testchar', class: { id: 'x', name: 'Nobody', color_hex: '#fff' }, spec: null },
+    }
+    render(<NeedPicker />)
+
+    expect(screen.getByText('Pick the five gear needs you want most.')).toBeInTheDocument()
     expect(statusRegion()).toBeUndefined()
   })
 
@@ -928,3 +969,98 @@ describe('NeedPicker load error (UI-SPEC E1 error)', () => {
   })
 })
 
+
+describe('NeedPicker first send', () => {
+  const sendDefault = async () => {
+    const user = userEvent.setup()
+    render(<NeedPicker />)
+    await user.click(screen.getByRole('button', { name: 'Looks right' }))
+    return user
+  }
+
+  it('marks the first list a raider sends, then hands the keyboard back to the status line', async () => {
+    setContexts()
+    const user = await sendDefault()
+    expect(await screen.findByRole('dialog', { name: 'Your five are sent' })).toHaveTextContent('An officer reviews it next.')
+    await user.click(screen.getByRole('button', { name: 'Got it' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByText('Saved. Officers will review your 5.')).toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toHaveTextContent('Saved. Officers will review your 5.')
+  })
+
+  it('keeps a later send to the status line', async () => {
+    setContexts({ submission: { id: 's1', status: 'draft', submitted_at: '2026-12-01T00:00:00Z' } })
+    await sendDefault()
+    expect(await screen.findByText('Saved. Officers will review your 5.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('never says the list is in when the save failed', async () => {
+    setContexts({ saveSubmission: vi.fn().mockResolvedValue({ ok: false, message: 'offline' }) })
+    await sendDefault()
+    expect(await screen.findByText("Couldn't save your 5. Try again.")).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('NeedPicker note for officers', () => {
+  const noteField = () => screen.getByRole('textbox', { name: 'Note for officers (optional)' })
+  const sent = (status: string) => ({ submission: { id: 'sub-1', status, submitted_at: '2026-12-01T00:00:00Z', review_notes: null } })
+
+  it('goes out with the save, then clears', async () => {
+    setContexts()
+    const user = userEvent.setup()
+    render(<NeedPicker />)
+    expect(screen.getByText('Only officers see it, when they review your list.')).toBeInTheDocument()
+    await user.type(noteField(), 'Trinket first')
+    await user.click(screen.getByRole('button', { name: 'Looks right' }))
+    expect(saveMock().mock.calls[0][1].note).toBe('Trinket first')
+    await waitFor(() => expect(noteField()).toHaveValue(''))
+  })
+
+  it('stays, and goes out again, when the save fails', async () => {
+    setContexts({ saveSubmission: vi.fn().mockResolvedValue({ ok: false, message: 'offline' }) })
+    const user = userEvent.setup()
+    render(<NeedPicker />)
+    await user.type(noteField(), 'Trinket first')
+    await user.click(screen.getByRole('button', { name: 'Looks right' }))
+    await user.click(await screen.findByRole('button', { name: NEED_PICKER_STATUS_COPY.retrySave }))
+    expect(saveMock().mock.calls.map(([, options]) => options.note)).toEqual(['Trinket first', 'Trinket first'])
+    expect(noteField()).toHaveValue('Trinket first')
+  })
+
+  it('says when only the note failed, and the retry sends the list without a cleared note', async () => {
+    setContexts({
+      saveSubmission: vi.fn()
+        .mockResolvedValueOnce({ ok: false, message: 'note', code: SUBMISSION_NOTE_NOT_SAVED_CODE })
+        .mockResolvedValue({ ok: true }),
+    })
+    const user = userEvent.setup()
+    render(<NeedPicker />)
+    await user.type(noteField(), 'Trinket first')
+    await user.click(screen.getByRole('button', { name: 'Looks right' }))
+    expect(await screen.findByText(SUBMISSION_NOTE_NOT_SAVED_ERROR)).toBeInTheDocument()
+    expect(screen.queryByText(NEED_PICKER_STATUS_COPY.saveError)).not.toBeInTheDocument()
+    await user.clear(noteField())
+    await user.click(screen.getByRole('button', { name: NEED_PICKER_STATUS_COPY.retrySave }))
+    expect(saveMock().mock.calls.map(([, options]) => options.note)).toEqual(['Trinket first', ''])
+    await waitFor(() => expect(screen.queryByText(SUBMISSION_NOTE_NOT_SAVED_ERROR)).not.toBeInTheDocument())
+  })
+
+  it('asks what changed on a list officers already had', () => {
+    setContexts(sent('rejected'))
+    render(<NeedPicker />)
+    expect(screen.getByText(/^Say what changed and why\./)).toBeInTheDocument()
+  })
+
+  it('is not there while an approved list is read only', () => {
+    setContexts({
+      ...sent('approved'),
+      rankings: Object.fromEntries(MAGE_DEFAULT.flatMap((key, i) => TIERS.map((tier) => [`${50 - i}-${SLOTS[tier]}`, `row:${tier}:${key}`]))),
+    })
+    render(<NeedPicker />)
+    expect(screen.getByRole('button', { name: NEED_PICKER_STATUS_COPY.change })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+})

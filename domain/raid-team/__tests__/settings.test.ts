@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { resolveRollingWeeks, resolveRaidDays, resolveRaidDaySettings, validateRollingWeeksOverride, MAX_ROLLING_WEEKS_OVERRIDE } from '../settings'
+import { countBusiestTeamRaidDays, resolveRollingWeeks, resolveRaidDays, resolveRaidDaySettings, validateRollingWeeksOverride, MAX_ROLLING_WEEKS_OVERRIDE } from '../settings'
 import type { RaidDaysOverride } from '../types'
 
 // ─── validateRollingWeeksOverride ──────────────────────────
@@ -131,6 +131,21 @@ describe('resolveRaidDays', () => {
       fifth_raid_day: null,
     }
     expect(resolveRaidDays(emptyGuild, null)).toEqual([])
+  })
+})
+
+// ─── countBusiestTeamRaidDays ──────────────────────────────
+
+describe('countBusiestTeamRaidDays', () => {
+  const days = (raid_days_per_week: number) => ({ raid_days_override: { raid_days_per_week, third_raid_day: 0 } })
+
+  it.each([
+    ["the team with the most raid days of its own", [days(1), days(3), days(2)], 3],
+    ["the guild's two days for a team with none of its own", [days(1), { raid_days_override: null }], 2],
+    ["fewer than the guild's when every team has fewer", [days(1), days(1)], 1],
+    ['no limit in a guild with no teams', [], undefined],
+  ])('is %s', (_name, teams, expected) => {
+    expect(countBusiestTeamRaidDays(guildSettings, teams)).toBe(expected)
   })
 })
 

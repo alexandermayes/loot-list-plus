@@ -11,22 +11,22 @@ const CYCLE_DURATION = 5000
 const leaderFeatures = [
   {
     icon: '/images/landing/icons/check-list.svg',
-    text: 'Create clear, transparent loot priorities',
+    text: 'See the priority order for every item',
     image: '/images/landing/features-leader-1.webp',
   },
   {
     icon: '/images/landing/icons/calendar-03.svg',
-    text: 'Track attendance and reward consistency',
+    text: 'Count attendance toward every Loot Score',
     image: '/images/landing/features-leader-2.webp',
   },
   {
     icon: '/images/landing/icons/body-armor.svg',
-    text: "See every raider's loot needs in one place",
+    text: "See every raider's list on one Master Sheet",
     image: '/images/landing/features-leader-3.webp',
   },
   {
     icon: '/images/landing/icons/clipboard.svg',
-    text: 'Manage loot across every raid and phase',
+    text: 'Look up who won what, and when',
     image: '/images/landing/features-leader-4.webp',
   },
 ]
@@ -39,7 +39,7 @@ const raiderFeatures = [
   },
   {
     icon: '/images/landing/icons/sword-01.svg',
-    text: 'Get rewarded for showing up consistently',
+    text: 'Raise your score by showing up',
     image: '/images/landing/features-raider-2.webp',
   },
   {
@@ -49,7 +49,7 @@ const raiderFeatures = [
   },
   {
     icon: '/images/landing/icons/list-start.svg',
-    text: 'Keep your priorities organized each phase',
+    text: 'Keep a separate list for each phase',
     image: '/images/landing/features-raider-4.webp',
   },
 ]

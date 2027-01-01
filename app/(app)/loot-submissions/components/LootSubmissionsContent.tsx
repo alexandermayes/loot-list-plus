@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
-import { SubmissionsListSkeleton, Skeleton } from '@/components/ui/skeletons'
+import { SubmissionsListSkeleton, LootSubmissionsBodySkeleton, LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeletons'
 import { StatusBadge, type SubmissionStatus } from '@/components/ui/status-badge'
 import { ClassificationBadge } from '@/components/ui/classification-badge'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -19,10 +19,11 @@ import {
   ModalBody,
   ModalFooter,
 } from '@/components/ui/modal'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useConfirm } from '@/components/ui/confirm-modal'
-import { LoadingSpinner } from '@/components/ui/loading-spinner'
+import { Spinner } from '@/components/ui/loading-spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -39,6 +40,8 @@ import { Card } from '@/components/ui/card'
 import { getGuildGame } from '@/domain/expansion/game'
 import { detailRowKey, withoutDetailRow, restoreDetailRow, groupDetailRowsByRank, positionKey } from '@/domain/loot/list-row-updates'
 import { lockedRankTitle, LOCKED_RANK_LABEL, type ListSlotLock } from '@/domain/loot/slot-locks'
+import { pickWonRows, type ListAward } from '@/domain/loot/won-rows'
+import { WonMark } from '@/app/components/WonMark'
 import { diffListItems, type DiffEntry } from '@/domain/loot/list-diff'
 import { bulkDeleteIds, bulkDeleteNotice } from '@/domain/loot/bulk-delete'
 import { createPendingReviewNotification, type ReviewNotificationPayload } from './review-notification'
@@ -55,6 +58,10 @@ const OTHER_ROW_LABEL = 'Other row'
 const REVIEW_COPY = {
   listsError: "Couldn't load Loot Lists. Check your connection and try again.",
   detailsError: "Couldn't load this list, so it can't be reviewed yet. Check your connection and try again.",
+  noteBadge: 'Has a note',
+  noteBadgeError: "Notes didn't load",
+  noteFrom: (name: string) => `Note from ${name}`,
+  noteError: "Couldn't load notes from raiders, so this list may have one you can't see. Check your connection and try again.",
   noMatchTitle: 'No lists match',
   noMatchDescription: 'Lists are hidden by the status, phase, team or search you picked.',
   clearFilters: 'Show all lists',
@@ -96,6 +103,8 @@ interface Submission {
   }
   /** Null when the count could not be read. */
   item_count: number | null
+  /** The raider's note to officers: null when they sent none, undefined when notes could not be read. */
+  raider_note: string | null | undefined
 }
 
 interface SnapshotItem {
@@ -177,8 +186,19 @@ async function fetchItemCounts(ids: string[]): Promise<Record<string, number> | 
   }
 }
 
-async function toSubmissions(rows: RawSubmission[], groups: PhaseGroup[]): Promise<Submission[]> {
-  const counts = await fetchItemCounts(rows.map(row => row.id))
+/** Raiders' notes by list id, or one list's. Only this route can read them; null when the read failed. */
+async function fetchRaiderNotes(guildId: string, submissionId?: string): Promise<Record<string, string> | null> {
+  const params = new URLSearchParams({ guild_id: guildId, ...(submissionId ? { submission_id: submissionId } : {}) })
+  try {
+    const res = await fetch(`/api/loot-submissions/notes?${params}`)
+    return res.ok ? ((await res.json()).notes ?? {}) : null
+  } catch {
+    return null
+  }
+}
+
+async function toSubmissions(rows: RawSubmission[], groups: PhaseGroup[], guildId: string): Promise<Submission[]> {
+  const [counts, notes] = await Promise.all([fetchItemCounts(rows.map(row => row.id)), fetchRaiderNotes(guildId)])
   return rows.map((sub) => {
     const character = Array.isArray(sub.character) ? sub.character[0] : sub.character
     const charClass = Array.isArray(character?.class) ? character.class[0] : character?.class
@@ -201,9 +221,64 @@ async function toSubmissions(rows: RawSubmission[], groups: PhaseGroup[]): Promi
         },
       },
       item_count: counts ? counts[sub.id] || 0 : null,
+      raider_note: notes ? notes[sub.id] ?? null : undefined,
       user: { id: '', user_metadata: {} },
     }
   })
+}
+
+/**
+ * The review modal's ranked rows before they arrive: the rank and two item
+ * columns from sm up, the rank cards on a phone. Same paddings as the real
+ * rows, so the list does not jump when it fills in.
+ */
+function ReviewDetailsSkeleton({ rows = 8 }: { rows?: number }) {
+  return (
+    <LoadingRegion label="Loading this loot list">
+      <div className="hidden sm:block">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-background-subtle border-b border-border">
+              <th className="px-3 py-2 text-left text-xs w-12"><SkeletonText className="w-8" /></th>
+              <th className="px-3 py-2 text-left text-xs"><SkeletonText className="w-14" /></th>
+              <th className="px-3 py-2 text-left text-xs"><SkeletonText className="w-14" /></th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: rows }).map((_, i) => (
+              <tr key={i} className="border-b border-border">
+                <td className="px-3 py-2 text-sm"><SkeletonText className="w-5" /></td>
+                {[0, 1].map((col) => (
+                  <td key={col} className="px-3 py-2">
+                    <div className="flex h-[19.5px] items-center gap-1">
+                      <Skeleton className="h-[18px] w-[18px] shrink-0 rounded-sm" />
+                      <Skeleton className={`h-3 ${col === 0 ? 'w-40' : 'w-32'}`} />
+                    </div>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="sm:hidden space-y-2 p-2">
+        {Array.from({ length: Math.min(rows, 4) }).map((_, i) => (
+          <Card key={i} className="overflow-hidden">
+            <div className="px-3 py-2 flex items-center gap-2">
+              <Skeleton className="w-8 h-6 rounded" />
+              <SkeletonText className="text-13 w-16" />
+            </div>
+            {[0, 1].map((slot) => (
+              <div key={slot} className="px-3 py-2 border-t border-border/50">
+                <SkeletonText className="text-11 w-12 mb-1" />
+                <SkeletonText className="text-sm w-44" />
+              </div>
+            ))}
+          </Card>
+        ))}
+      </div>
+    </LoadingRegion>
+  )
 }
 
 export default function LootSubmissionsContent({ serverHeading }: LootSubmissionsContentProps = {}) {
@@ -213,6 +288,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   const [initialLoading, setInitialLoading] = useState(true)
   const [contentLoading, setContentLoading] = useState(false)
   const [reviewing, setReviewing] = useState<string | null>(null)
+  // Which decision the running review is, so only Approve or only Reject turns.
+  const [reviewingStatus, setReviewingStatus] = useState<'approved' | 'rejected' | null>(null)
   const [reviewNotes, setReviewNotes] = useState('')
   const [undoAction, setUndoAction] = useState<{ submissionId: string; characterName: string; newStatus: string } | null>(null)
   const [undoTimer, setUndoTimer] = useState<ReturnType<typeof setTimeout> | null>(null)
@@ -226,8 +303,13 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   const [submissionDetails, setSubmissionDetails] = useState<SubmissionDetailItem[]>([])
   // Award slot locks of the viewed list, keyed "{rank}-{slot}"
   const [submissionLocks, setSubmissionLocks] = useState<Record<string, ListSlotLock>>({})
+  // This guild's awards to the viewed raider, to mark the rows they already won
+  const [submissionAwards, setSubmissionAwards] = useState<ListAward[]>([])
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [detailsFailed, setDetailsFailed] = useState(false)
+  // Read again with the open list's items, so the two always belong together.
+  // Null when there is none, undefined when it could not be read.
+  const [openNote, setOpenNote] = useState<string | null | undefined>(null)
   const [listsFailed, setListsFailed] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [initialAttempt, setInitialAttempt] = useState(0)
@@ -239,6 +321,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   const [submissionDiff, setSubmissionDiff] = useState<DiffEntry[]>([])
   const [loadingDiff, setLoadingDiff] = useState(false)
   const [removingItemId, setRemovingItemId] = useState<string | null>(null)
+  const [restoringItemId, setRestoringItemId] = useState<string | null>(null)
   const [revertingChanges, setRevertingChanges] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -383,7 +466,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             // now that we have phase groups available for tier labels.
             setListsFailed(Boolean(submissionsError))
             if (!submissionsError && submissionsData) {
-              setSubmissions(await toSubmissions(submissionsData as RawSubmission[], groups))
+              setSubmissions(await toSubmissions(submissionsData as RawSubmission[], groups, activeGuild.id))
             }
             setContentLoading(false)
             initialLoadRef.current = true
@@ -438,7 +521,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     const { data: submissionsData, error } = await query
 
     if (error) console.error('Error loading submissions:', error)
-    const loaded = error ? null : await toSubmissions((submissionsData ?? []) as RawSubmission[], resolvedGroupsRef.current)
+    const loaded = error ? null : await toSubmissions((submissionsData ?? []) as RawSubmission[], resolvedGroupsRef.current, guildId)
     if (request !== listRequestRef.current) return
 
     // A failed read keeps the lists already on screen out of view: they may be
@@ -497,6 +580,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       return
     }
     setReviewing(submissionId)
+    setReviewingStatus(status)
 
     try {
       const response = await fetch('/api/loot-submissions/review', {
@@ -681,12 +765,22 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
     setDetailsFailed(false)
     setSubmissionDetails([]) // Clear previous data immediately
     setSubmissionLocks({})
+    setSubmissionAwards([])
     setSubmissionDiff([])
+    setOpenNote(null)
     setLoadingDetails(true)
     setLoadingDiff(true)
 
+    const viewedCharacterId = submissions.find(s => s.id === submissionId)?.character_id
+
     // Fetch current items and latest snapshot in parallel
-    const [{ data: itemsData, error: itemsError }, { data: snapshotData, error: snapshotError }, { data: locksData, error: locksError }] = await Promise.all([
+    const [
+      { data: itemsData, error: itemsError },
+      { data: snapshotData, error: snapshotError },
+      { data: locksData, error: locksError },
+      { data: awardsData, error: awardsError },
+      notes,
+    ] = await Promise.all([
       supabase
         .from('loot_submission_items')
         .select(`
@@ -710,7 +804,17 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
         .from('loot_list_slot_locks')
         .select('rank, slot, loot_item_id, locked_at')
         .eq('submission_id', submissionId)
-        .is('released_at', null)
+        .is('released_at', null),
+      // Members of the guild may read its loot history. Same match as the
+      // Master Sheet: this guild's awards to this raider, by item identity.
+      guildId && viewedCharacterId
+        ? supabase
+            .from('loot_history')
+            .select('awarded_date, loot_item:loot_items(id, wowhead_id, kind)')
+            .eq('guild_id', guildId)
+            .eq('character_id', viewedCharacterId)
+        : { data: null, error: null },
+      guildId ? fetchRaiderNotes(guildId, submissionId) : null,
     ])
 
     // Only update state if this is still the current request (prevents race conditions)
@@ -724,6 +828,12 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
         }
         setSubmissionLocks(byKey)
       }
+      if (awardsError) {
+        console.error('Error fetching awards for the review page')
+      } else if (awardsData) {
+        setSubmissionAwards((awardsData as unknown as Array<{ awarded_date: string; loot_item: ListAward['item'] }>)
+          .map(award => ({ item: award.loot_item, awardedDate: award.awarded_date })))
+      }
       if (itemsData) {
         setSubmissionDetails(itemsData as SubmissionDetailItem[])
 
@@ -733,12 +843,25 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           setSubmissionDiff(diff)
         }
       }
+      const note = notes ? notes[submissionId] ?? null : undefined
+      setOpenNote(note)
+      // The card follows, since a list can also be approved from there.
+      if (note !== undefined) {
+        setSubmissions(lists => lists.map(list => (list.id === submissionId ? { ...list, raider_note: note } : list)))
+      }
       // Without the items, or the approved copy to compare them with, an
       // officer would be judging a list they cannot see.
       setDetailsFailed(Boolean(itemsError || snapshotError))
       setLoadingDetails(false)
       setLoadingDiff(false)
     }
+  }
+
+  /** Reads the whole list again: a newer note must not end up beside older items. */
+  const retryNotes = (submissionId: string) => {
+    void viewSubmissionDetails(submissionId)
+    // The cards say their notes are missing too.
+    if (submissions.some(list => list.raider_note === undefined)) retryLists()
   }
 
   const handleDeleteSubmissions = async () => {
@@ -855,6 +978,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
   ) => {
     if (!guildId) return
 
+    setRestoringItemId(detailRowKey(lootItemId, position.rank, position.slot))
     try {
       const response = await fetch('/api/loot-submissions/remove-item', {
         method: 'POST',
@@ -880,6 +1004,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       setSubmissionDetails(prev => restoreDetailRow(prev, { lootItemId, ...position }))
     } catch {
       showNotification('error', 'Couldn\'t restore item. Check your connection.')
+    } finally {
+      setRestoringItemId(null)
     }
   }
 
@@ -938,7 +1064,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       <div className="p-4 sm:p-6 lg:p-8 pb-1.5 flex items-start justify-between gap-4">
         {serverHeading ?? (
           <div>
-            <Heading level={1}>Loot Submissions</Heading>
+            <Heading level={1} emblem="sealed-scrolls">Loot Submissions</Heading>
             <p className="text-muted-foreground mt-1 text-base">Review and manage character loot submissions</p>
           </div>
         )}
@@ -955,12 +1081,12 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       {/* Phase Selector - Sticky. Reserve consistent height to prevent CLS. */}
       {initialLoading ? (
         <div className="sticky top-14 sm:top-0 z-20 px-4 sm:px-6 lg:px-8 py-1.5 bg-background min-h-[46px]">
-          {/* Inline skeleton matching size="sm" phase buttons (h-8) used on this page */}
-          <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
-            <Skeleton className="h-8 w-[88px] rounded-[40px] flex-shrink-0" />
-            <Skeleton className="h-8 w-20 rounded-[40px] flex-shrink-0" />
-            <Skeleton className="h-8 w-20 rounded-[40px] flex-shrink-0" />
-            <Skeleton className="h-8 w-20 rounded-[40px] flex-shrink-0" />
+          {/* Same bones as LootSubmissionsPhaseBarSkeleton: size="sm" phase buttons are h-9 */}
+          <div className="flex items-center gap-2 overflow-hidden pb-1">
+            <Skeleton className="h-9 w-[100px] shrink-0 rounded-pill-sm" />
+            <Skeleton className="h-9 w-20 shrink-0 rounded-pill-sm" />
+            <Skeleton className="h-9 w-20 shrink-0 rounded-pill-sm" />
+            <Skeleton className="h-9 w-20 shrink-0 rounded-pill-sm" />
           </div>
         </div>
       ) : phases.length > 0 && (
@@ -969,7 +1095,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             <div className="flex gap-2 flex-shrink-0">
               {/* All Phases Button */}
               <Button
-                variant={activePhase === 'all' ? 'accent-subtle' : 'outline'}
+                variant={activePhase === 'all' ? 'selected' : 'outline'}
+                aria-pressed={activePhase === 'all'}
                 size="sm"
                 onClick={() => setActivePhase('all')}
                 className="rounded-[40px] whitespace-nowrap"
@@ -985,7 +1112,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                 return (
                   <Button
                     key={phase.phase}
-                    variant={activePhase !== 'all' && activePhase?.phase === phase.phase ? 'accent-subtle' : 'outline'}
+                    variant={activePhase !== 'all' && activePhase?.phase === phase.phase ? 'selected' : 'outline'}
+                    aria-pressed={activePhase !== 'all' && activePhase?.phase === phase.phase}
                     size="sm"
                     onClick={() => setActivePhase(phase)}
                     className="rounded-[40px] whitespace-nowrap"
@@ -1015,25 +1143,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
       {/* Main Content */}
       <div className="px-4 sm:px-6 lg:px-8 pt-1.5 pb-6 space-y-6">
       {initialLoading ? (
-        <div className="space-y-4">
-          {/* Filter bar skeleton - matches real filter layout */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex flex-col gap-3 w-full sm:w-auto">
-              <div className="flex gap-2">
-                <Skeleton className="h-8 w-[42px] rounded-[40px]" />
-                <Skeleton className="h-8 w-[68px] rounded-[40px]" />
-                <Skeleton className="h-8 w-[80px] rounded-[40px]" />
-                <Skeleton className="h-8 w-[72px] rounded-[40px]" />
-              </div>
-              <Skeleton className="h-8 w-full sm:w-52 rounded-[40px]" />
-            </div>
-            <div className="flex gap-2 flex-shrink-0">
-              <Skeleton className="h-8 w-[108px] rounded-[40px]" />
-              <Skeleton className="h-8 w-[82px] rounded-[40px]" />
-            </div>
-          </div>
-          <SubmissionsListSkeleton count={5} />
-        </div>
+        <LootSubmissionsBodySkeleton label="Loading submissions" count={5} />
       ) : (
         <>
       {/* Submissions */}
@@ -1045,7 +1155,8 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               {(['all', 'pending', 'approved', 'rejected'] as const).map((status) => (
                 <Button
                   key={status}
-                  variant={filter === status ? 'accent-subtle' : 'outline'}
+                  variant={filter === status ? 'selected' : 'outline'}
+                  aria-pressed={filter === status}
                   size="sm"
                   onClick={() => setFilter(status)}
                   className="rounded-[40px] whitespace-nowrap flex-shrink-0"
@@ -1106,7 +1217,9 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
             {listsFailed || teamFailed ? (
               <ErrorState message={REVIEW_COPY.listsError} onRetry={retryLists} variant="card" />
             ) : contentLoading || teamPending ? (
-              <SubmissionsListSkeleton count={4} />
+              <LoadingRegion label="Loading submissions">
+                <SubmissionsListSkeleton count={4} />
+              </LoadingRegion>
             ) : filteredSubmissions.length === 0 && (submissions.length > 0 || activePhase !== 'all') ? (
               <EmptyState
                 icon={ScrollIcon}
@@ -1125,7 +1238,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               />
             ) : filteredSubmissions.length === 0 ? (
               <EmptyState
-                icon={ScrollIcon}
+                art="asleep"
                 title="No submissions yet"
                 description="Loot Lists will show up here once your raiders submit them."
                 variant="card"
@@ -1156,8 +1269,14 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                         Resubmitted {submission.resubmission_count}x
                       </span>
                     )}
+                    {/* A list can be approved from its card, so the card says when a note is waiting or unread. */}
+                    {submission.status === 'pending' && submission.raider_note !== null && (
+                      <Badge variant="outline">
+                        {submission.raider_note === undefined ? REVIEW_COPY.noteBadgeError : REVIEW_COPY.noteBadge}
+                      </Badge>
+                    )}
                     <span className="text-muted-foreground text-13">
-                      {submission.item_count !== null && `${submission.item_count} items • `}Submitted {submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' }) : 'N/A'}
+                      {submission.item_count !== null && `${submission.item_count} ${submission.item_count === 1 ? 'item' : 'items'} • `}Submitted {submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' }) : 'N/A'}
                     </span>
                   </div>
                   <div className="flex gap-2 flex-shrink-0 flex-wrap sm:flex-nowrap">
@@ -1253,10 +1372,20 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           return lock && lock.loot_item_id === item.loot_item?.id ? lock : undefined
         }
 
+        const wonRows = pickWonRows(
+          submissionDetails
+            .filter(item => !item.removed_at)
+            .map(item => ({ rank: Number(item.rank), slot: Number(item.slot), item: item.loot_item })),
+          submissionAwards,
+        )
+        const wonDateOf = (item: SubmissionDetailItem) =>
+          item.removed_at ? undefined : wonRows[positionKey(Number(item.rank), Number(item.slot))]
+
         const renderItemCell = (item: SubmissionDetailItem | undefined) => {
           if (!item) return <span className="text-muted-foreground text-sm">-</span>
           const isRemoved = !!item.removed_at
           const lock = lockFor(item)
+          const wonDate = wonDateOf(item)
           return (
             <div className={`flex items-center gap-2 group ${isRemoved ? 'opacity-50' : ''}`}>
               <ItemLink
@@ -1267,6 +1396,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               {item.loot_item?.classification && (
                 <ClassificationBadge classification={item.loot_item.classification as 'Reserved' | 'Limited' | 'Unlimited'} />
               )}
+              {wonDate && <WonMark awardedDate={wonDate} />}
               {lock && (
                 <span
                   role="img"
@@ -1283,10 +1413,15 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                     e.stopPropagation()
                     handleRestoreItem(viewingSubmission!, item.loot_item.id, item.loot_item.name, { rank: item.rank, slot: item.slot })
                   }}
-                  className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0 hover:bg-accent/20 hover:text-accent transition-colors"
+                  disabled={restoringItemId === detailRowKey(item.loot_item.id, item.rank, item.slot)}
+                  aria-busy={restoringItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) || undefined}
+                  className="relative text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0 hover:bg-foreground/10 hover:text-foreground transition-colors"
                   title="Restore item"
                 >
-                  Undo
+                  <span className={restoringItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) ? 'opacity-0' : undefined}>Undo</span>
+                  {restoringItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) && (
+                    <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center"><Spinner size="xs" /></span>
+                  )}
                 </button>
               )}
               {canRemove && !isRemoved && item.loot_item?.id && (
@@ -1296,11 +1431,12 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                     handleRemoveItem(viewingSubmission!, item.loot_item.id, item.loot_item.name, { rank: item.rank, slot: item.slot }, !!lock)
                   }}
                   disabled={removingItemId === detailRowKey(item.loot_item.id, item.rank, item.slot)}
-                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ml-auto p-1 text-muted-foreground hover:text-destructive transition-opacity shrink-0"
+                  aria-busy={removingItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) || undefined}
+                  className="opacity-0 aria-busy:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ml-auto p-1 text-muted-foreground hover:text-destructive transition-opacity shrink-0"
                   title="Remove from list"
                   aria-label={`Remove ${item.loot_item.name} from list`}
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                  {removingItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) ? <Spinner size="sm" /> : <HugeiconsIcon icon={Cancel01Icon} size={14} />}
                 </button>
               )}
             </div>
@@ -1338,6 +1474,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           if (!item) return null
           const isRemoved = !!item.removed_at
           const lock = lockFor(item)
+          const wonDate = wonDateOf(item)
           return (
             <div className="px-3 py-2 border-t border-border/50">
               <p className="text-11 text-muted-foreground font-medium mb-1">{slotLabel}</p>
@@ -1350,6 +1487,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                 {item.loot_item?.classification && (
                   <ClassificationBadge classification={item.loot_item.classification as 'Reserved' | 'Limited' | 'Unlimited'} />
                 )}
+                {wonDate && <WonMark awardedDate={wonDate} />}
                 {lock && (
                   <span
                     role="img"
@@ -1366,10 +1504,15 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                       e.stopPropagation()
                       handleRestoreItem(viewingSubmission!, item.loot_item.id, item.loot_item.name, { rank: item.rank, slot: item.slot })
                     }}
-                    className="text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0 hover:bg-accent/20 hover:text-accent transition-colors"
+                    disabled={restoringItemId === detailRowKey(item.loot_item.id, item.rank, item.slot)}
+                    aria-busy={restoringItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) || undefined}
+                    className="relative text-11 font-medium px-1.5 py-0.5 rounded bg-success/20 text-success flex-shrink-0 hover:bg-foreground/10 hover:text-foreground transition-colors"
                     title="Restore item"
                   >
-                    Undo
+                    <span className={restoringItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) ? 'opacity-0' : undefined}>Undo</span>
+                    {restoringItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) && (
+                      <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center"><Spinner size="xs" /></span>
+                    )}
                   </button>
                 )}
                 {canRemove && !isRemoved && item.loot_item?.id && (
@@ -1379,10 +1522,11 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                       handleRemoveItem(viewingSubmission!, item.loot_item.id, item.loot_item.name, { rank: item.rank, slot: item.slot }, !!lock)
                     }}
                     disabled={removingItemId === detailRowKey(item.loot_item.id, item.rank, item.slot)}
+                    aria-busy={removingItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) || undefined}
                     className="ml-auto p-1 text-muted-foreground hover:text-destructive shrink-0"
                     title="Remove from list"
                   >
-                    <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                    {removingItemId === detailRowKey(item.loot_item.id, item.rank, item.slot) ? <Spinner size="sm" /> : <HugeiconsIcon icon={Cancel01Icon} size={14} />}
                   </button>
                 )}
               </div>
@@ -1422,9 +1566,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
         const bodyContent = (
           <>
             {loadingDetails ? (
-              <div className="flex items-center justify-center py-12">
-                <LoadingSpinner size="sm" />
-              </div>
+              <ReviewDetailsSkeleton />
             ) : detailsFailed ? (
               <ErrorState message={REVIEW_COPY.detailsError} onRetry={() => viewSubmissionDetails(viewingSubmission!)} size="compact" />
             ) : submissionDetails.length === 0 ? (
@@ -1508,6 +1650,19 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           </>
         )
 
+        const raiderNote = !viewedSubmission || loadingDetails ? null : openNote === undefined ? (
+          <div className="border-b border-border">
+            <ErrorState message={REVIEW_COPY.noteError} onRetry={() => retryNotes(viewedSubmission.id)} size="compact" />
+          </div>
+        ) : openNote ? (
+          <section aria-labelledby="raider-note-heading" className="border-b border-border px-4 py-3">
+            <h3 id="raider-note-heading" className="text-13 font-semibold text-foreground mb-1">
+              {REVIEW_COPY.noteFrom(viewedSubmission.member.character_name)}
+            </h3>
+            <p className="whitespace-pre-wrap break-words text-13 text-foreground">{openNote}</p>
+          </section>
+        ) : null
+
         const diffContent = (() => {
           if (!viewedSubmission || viewedSubmission.resubmission_count === 0) return null
           return (
@@ -1516,9 +1671,11 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                 Changes from previous submission
               </h4>
               {loadingDiff ? (
-                <div className="flex items-center justify-center py-4">
-                  <LoadingSpinner size="sm" />
-                </div>
+                <LoadingRegion label="Loading changes" className="space-y-1">
+                  {['w-56', 'w-48', 'w-52'].map((width) => (
+                    <SkeletonText key={width} className={`text-13 ${width}`} />
+                  ))}
+                </LoadingRegion>
               ) : submissionDiff.length === 0 ? (
                 <p className="text-13 text-muted-foreground">No changes detected</p>
               ) : (
@@ -1587,7 +1744,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                   ? handleRevertChanges(viewingSubmission!)
                   : handleReview(viewingSubmission!, 'rejected')}
                 disabled={reviewBusy || !reviewNotes.trim()}
-                loading={revertingChanges}
+                loading={revertingChanges || (reviewing === viewingSubmission && reviewingStatus === 'rejected')}
                 title={!reviewNotes.trim() ? 'Add a reason before rejecting' : undefined}
               >
                 {viewedSubmission?.resubmission_count > 0 ? 'Reject changes' : 'Reject'}
@@ -1596,7 +1753,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
                 variant="success"
                 onClick={() => handleReview(viewingSubmission!, 'approved')}
                 disabled={reviewBusy}
-                loading={reviewing === viewingSubmission}
+                loading={reviewing === viewingSubmission && reviewingStatus === 'approved'}
               >
                 {viewedSubmission?.resubmission_count > 0 ? 'Approve changes' : 'Approve'}
               </Button>
@@ -1610,6 +1767,7 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
               {headerContent}
             </ModalHeader>
             <ModalBody className="p-0">
+              {raiderNote}
               {bodyContent}
               {diffContent}
             </ModalBody>
@@ -1694,9 +1852,13 @@ export default function LootSubmissionsContent({ serverHeading }: LootSubmission
           <button
             onClick={handleUndoReview}
             disabled={undoing}
-            className="text-13 font-medium text-accent hover:text-accent/80 transition-colors disabled:opacity-50 disabled:pointer-events-none"
+            aria-busy={undoing || undefined}
+            className="relative text-13 font-medium text-accent hover:text-accent/80 transition-colors disabled:opacity-50 aria-busy:disabled:opacity-100 disabled:pointer-events-none"
           >
-            Undo
+            <span className={undoing ? 'opacity-0' : undefined}>Undo</span>
+            {undoing && (
+              <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center"><Spinner size="sm" /></span>
+            )}
           </button>
           <button
             onClick={() => {

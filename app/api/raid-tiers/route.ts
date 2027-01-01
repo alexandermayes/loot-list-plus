@@ -250,10 +250,11 @@ export async function PATCH(request: NextRequest) {
         .eq('list_mode', 'known')
         .select()
       if (switchError) {
-        return NextResponse.json({ error: switchError.message }, { status: 500 })
+        console.error('Error switching raid tier to Discovery for PATCH /api/raid-tiers:', switchError)
+        return NextResponse.json({ error: "Couldn't change the list mode. Try again." }, { status: 500 })
       }
       if (!switched || switched.length === 0) {
-        return NextResponse.json({ error: 'Raid tier changed, please try again' }, { status: 409 })
+        return NextResponse.json({ error: 'Raid tier changed. Try again.' }, { status: 409 })
       }
       updatedTier = switched[0]
 
@@ -301,7 +302,8 @@ export async function PATCH(request: NextRequest) {
         .select()
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        console.error('Error updating raid tier for PATCH /api/raid-tiers:', error)
+        return NextResponse.json({ error: "Couldn't update raid. Try again." }, { status: 500 })
       }
       updatedTier = data?.[0]
     }
@@ -340,7 +342,7 @@ async function switchToItems<T extends { id: string }>(
 
   const switching = tiersSwitchingToItems(expansionTiers ?? [], phaseGroups, tier.id)
   if (switching.length === 0) {
-    return NextResponse.json({ error: 'Raid tier changed, please try again' }, { status: 409 })
+    return NextResponse.json({ error: 'Raid tier changed. Try again.' }, { status: 409 })
   }
 
   const { data, error } = await serviceSupabase.rpc('switch_raid_tiers_to_items', {
@@ -360,7 +362,7 @@ async function switchToItems<T extends { id: string }>(
     }
     // P0002: a tier was deleted. 40P01 and 55P03: a raider was saving a list.
     if (error.code === 'P0002' || error.code === '40P01' || error.code === '55P03') {
-      return NextResponse.json({ error: 'Raid tier changed, please try again' }, { status: 409 })
+      return NextResponse.json({ error: 'Raid tier changed. Try again.' }, { status: 409 })
     }
     console.error('Error switching raid tiers to items for PATCH /api/raid-tiers:', error)
     return NextResponse.json({ error: 'Failed to switch this raid to ranked items' }, { status: 500 })

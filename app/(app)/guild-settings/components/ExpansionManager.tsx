@@ -16,6 +16,9 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { getExpansionVisuals, getExpansionDisplayName } from '@/utils/expansionVisuals'
 import { getGuildGame, getExpansionGame } from '@/domain/expansion/game'
 import { Card } from '@/components/ui/card'
+import { LoadingRegion, Skeleton, SkeletonText } from '@/components/ui/skeleton'
+import { parseDay } from '@/utils/date'
+import { browserTimeZone } from '@/utils/time-zone'
 
 interface GuildExpansion {
   expansion_id: string
@@ -55,14 +58,6 @@ const COMMON_TIMEZONES = [
   { value: 'UTC', label: 'UTC' },
 ]
 
-const getBrowserTimezone = (): string => {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone
-  } catch {
-    return 'America/New_York'
-  }
-}
-
 const getDayName = (dayIndex: number | null): string => {
   if (dayIndex === null || dayIndex < 0 || dayIndex > 6) return ''
   return DAY_NAMES[dayIndex]
@@ -96,6 +91,8 @@ export default function ExpansionManager() {
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
   const [updating, setUpdating] = useState<string | null>(null)
+  // Which of the card's two actions is running, so only that button spins.
+  const [updatingAction, setUpdatingAction] = useState<'current' | 'schedule' | null>(null)
   const [raidStartDates, setRaidStartDates] = useState<Record<string, string>>({})
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({})
   const [raidSchedules, setRaidSchedules] = useState<Record<string, RaidScheduleState>>({})
@@ -147,7 +144,7 @@ export default function ExpansionManager() {
             raidDays
           }
           // Initialize timezone
-          tzs[exp.expansion_id] = exp.timezone || getBrowserTimezone()
+          tzs[exp.expansion_id] = exp.timezone || browserTimeZone() || 'America/New_York'
         })
         setRaidStartDates(dates)
         setOriginalRaidStartDates(JSON.parse(JSON.stringify(dates)))
@@ -214,7 +211,8 @@ export default function ExpansionManager() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           expansionName,
-          setAsCurrent: guildExpansions.length === 0 // Set as current if it's the first expansion
+          setAsCurrent: guildExpansions.length === 0, // Set as current if it's the first expansion
+          timezone: browserTimeZone()
         })
       })
 
@@ -240,6 +238,7 @@ export default function ExpansionManager() {
     if (!activeGuild) return
 
     setUpdating(expansionId)
+    setUpdatingAction('current')
 
     try {
       const response = await fetch(`/api/guilds/${activeGuild.id}/expansions/${expansionId}`, {
@@ -265,6 +264,7 @@ export default function ExpansionManager() {
       showNotification('error', message)
     } finally {
       setUpdating(null)
+      setUpdatingAction(null)
     }
   }
 
@@ -275,6 +275,7 @@ export default function ExpansionManager() {
     if (!schedule) return
 
     setUpdating(expansionId)
+    setUpdatingAction('schedule')
 
     try {
       const response = await fetch(`/api/guilds/${activeGuild.id}/expansions/${expansionId}`, {
@@ -321,6 +322,7 @@ export default function ExpansionManager() {
       showNotification('error', message)
     } finally {
       setUpdating(null)
+      setUpdatingAction(null)
     }
   }
 
@@ -427,11 +429,7 @@ export default function ExpansionManager() {
     : guildExpansions
 
   if (loading) {
-    return (
-      <div className="p-8 flex items-center justify-center">
-        <p className="text-muted-foreground">{isForeverGuild ? 'Loading...' : 'Loading expansions...'}</p>
-      </div>
-    )
+    return <ExpansionCardsSkeleton isForeverGuild={isForeverGuild} />
   }
 
   return (
@@ -507,6 +505,7 @@ export default function ExpansionManager() {
                       {!exp.is_current && !isForeverGuild && (
                         <Button
                           onClick={() => handleSetCurrent(exp.expansion_id)}
+                          loading={updating === exp.expansion_id && updatingAction === 'current'}
                           disabled={updating === exp.expansion_id}
                           variant="primary"
                           size="sm"
@@ -516,7 +515,7 @@ export default function ExpansionManager() {
                             borderColor: visuals.accentColor
                           }}
                         >
-                          {updating === exp.expansion_id ? 'Setting...' : 'Set as Current'}
+                          Set as Current
                         </Button>
                       )}
                     </div>
@@ -539,7 +538,7 @@ export default function ExpansionManager() {
                             onClick={() => toggleExpanded(exp.expansion_id)}
                             className="w-full text-left p-4 rounded-xl transition-colors hover:bg-white/5 h-auto"
                           >
-                            <div className="flex items-center justify-between">
+                            <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2">
                               <div className="flex items-center gap-2">
                                 <HugeiconsIcon
                                   icon={Settings01Icon}
@@ -588,7 +587,7 @@ export default function ExpansionManager() {
                                 className="text-11 mt-1"
                                 style={{ color: `${visuals.textColor}60` }}
                               >
-                                Started {new Date(exp.raid_start_date).toLocaleDateString()}
+                                Started {parseDay(exp.raid_start_date).toLocaleDateString()}
                               </p>
                             )}
                           </Button>
@@ -693,7 +692,7 @@ export default function ExpansionManager() {
                                   disabled={updating === exp.expansion_id || !hasAnyChanges(exp.expansion_id)}
                                   variant="primary"
                                   size="sm"
-                                  loading={updating === exp.expansion_id}
+                                  loading={updating === exp.expansion_id && updatingAction === 'schedule'}
                                 >
                                   Save
                                 </Button>
@@ -898,5 +897,42 @@ export default function ExpansionManager() {
         </Card>
       )}
     </div>
+  )
+}
+
+/**
+ * The expansion cards while they load: same heading, grid, card padding and
+ * the two inner panels (raid schedule, raid tiers), so nothing moves when the
+ * real cards arrive. A Forever guild has one card; a Classic guild usually two.
+ */
+function ExpansionCardsSkeleton({ isForeverGuild }: { isForeverGuild: boolean }) {
+  return (
+    <LoadingRegion label={isForeverGuild ? 'Loading game version' : 'Loading expansions'} className="space-y-6">
+      <div>
+        <h3 className="text-16 font-semibold text-foreground mb-4">
+          {isForeverGuild ? 'Game version' : 'Your Expansions'}
+        </h3>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {Array.from({ length: isForeverGuild ? 1 : 2 }).map((_, i) => (
+            <div key={i} className="rounded-xl border border-border p-5">
+              <div className="flex items-start gap-4 mb-4">
+                <Skeleton className="w-12 h-12 rounded-lg flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <SkeletonText className="text-lg mb-1 w-40" />
+                  <SkeletonText className="text-sm w-28" />
+                </div>
+              </div>
+              <div className="mt-4 rounded-xl border border-border p-4">
+                <SkeletonText className="text-sm w-32" />
+              </div>
+              <div className="mt-4 rounded-xl border border-border p-4">
+                <SkeletonText className="text-sm w-24 mb-2" />
+                <SkeletonText className="text-11 w-48" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </LoadingRegion>
   )
 }

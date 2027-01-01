@@ -24,6 +24,8 @@ describe('toItemRow', () => {
     [{ name: 'Codex: Prayer of Fortitude II', classes: ['Priest'] }, { slot: 'Book', classes: ['Priest'] }],
     [{ name: 'Tome of Frost Ward V', classes: ['Mage'] }, { slot: 'Book' }],
     [{ name: 'Onyxia Hide Backpack' }, { slot: 'Bag' }],
+    [{ name: 'Gray Druid Moose Mount' }, { slot: 'Mount' }],
+    [{ name: 'Mossmane Groverunner' }, { slot: 'Mount' }],
     [{ name: 'Head of Onyxia' }, { slot: 'Quest' }],
   ] as const)('%o', (overrides, expected) => {
     expect(row(overrides as unknown as Partial<RaidLootItem>)).toMatchObject(expected)
@@ -39,6 +41,14 @@ describe('the committed drops', () => {
     expect(rows.filter(r => armorSlots.includes(r.slot) && r.armorType === null).map(r => r.name)).toEqual([])
     expect(rows.filter(r => weaponSlots.includes(r.slot) && r.weaponType === null).map(r => r.name)).toEqual([])
     expect(rows.filter(r => r.slot === 'Relic').map(r => r.name)).toEqual([])
+  })
+
+  it('holds every recipe as a recipe, not as the gear it makes', () => {
+    const recipes = rows.filter(r => /^(?:Plans|Pattern|Schematic|Formula|Recipe): /.test(r.name))
+    expect(recipes.length).toBeGreaterThanOrEqual(8)
+    for (const recipe of recipes) {
+      expect(recipe, recipe.name).toMatchObject({ slot: 'Recipe', armorType: null, weaponType: null, classes: [] })
+    }
   })
 
   it('names only real classes, and the token rule matches the tooltips', () => {

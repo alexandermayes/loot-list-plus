@@ -19,6 +19,7 @@ import {
 } from '../raid-loot-tracker'
 
 const BD = 'Barrow Deeps'
+const HS = 'Hyjal Summit'
 const current = (): DropsFile => ({
   raids: { [BD]: { chillhowl: [1] }, "Onyxia's Lair": { onyxia: [2] } },
   unplaced: { [BD]: [9] },
@@ -45,6 +46,9 @@ describe('resolveBossKey', () => {
     ['Hyjal Summit', 'Anara Chillwind', 'priestess-of-the-eclipse'],
     ['Hyjal Summit', 'Bandalar', 'bandalar-summit-guardian'],
     ['Hyjal Summit', 'Trash', 'trash'],
+    // Every recipe the feed files this way drops off trash, by Wowhead's drop lists.
+    ['Hyjal Summit', 'Recipes', 'trash'],
+    [BD, 'Recipes', 'trash'],
     ['Hyjal Summit', 'Darlissa', null],
     ['Hyjal Summit', 'Somebody New', null],
     ['Molten Core', 'Lucifron', null],
@@ -107,6 +111,50 @@ describe('trackDrops', () => {
 
     const fromWowhead = trackDrops(current(), [], details({ id: 9, droppedBy: 'Darlissa' }))
     expect(fromWowhead.drops.raids[BD]['torment-of-the-sayaad']).toEqual([9])
+  })
+
+  it('puts a recipe on the trash of each raid the feed lists it in, and stores its details once', () => {
+    const recipe = { id: 279318, name: 'Pattern: Fel Cape', itemLevel: 1, slot: null, type: null }
+    const feed = [
+      drop(279318, 'Recipes', { name: recipe.name }),
+      drop(279318, 'Recipes', { name: recipe.name, raid: HS }),
+    ]
+    const result = trackDrops(current(), feed, details({ id: 1 }, { id: 2 }, recipe))
+    expect(result.drops.raids[BD]).toEqual({ chillhowl: [1], trash: [279318] })
+    expect(result.drops.raids[HS]).toEqual({ trash: [279318] })
+    expect(result.added).toEqual([
+      { id: 279318, name: 'Pattern: Fel Cape', raid: BD, boss: 'Trash' },
+      { id: 279318, name: 'Pattern: Fel Cape', raid: HS, boss: 'Trash' },
+    ])
+    expect(result.notes).toEqual([])
+    expect(itemsForFile(result.drops.raids, details({ id: 1 }, { id: 2 }, recipe))).toEqual([
+      expect.objectContaining({ id: 1 }),
+      expect.objectContaining({ id: 2 }),
+      { id: 279318, name: 'Pattern: Fel Cape', itemLevel: 1, slot: null, type: null, classes: [] },
+    ])
+  })
+
+  it("adds another raid's trash drop to this raid's trash, and never moves a boss drop", () => {
+    const before: DropsFile = { raids: { [BD]: { chillhowl: [1], trash: [3, 4] } }, unplaced: {} }
+    const result = trackDrops(
+      before,
+      [drop(3, 'Recipes'), drop(3, 'Recipes', { raid: HS }), drop(1, 'Trash', { raid: HS }), drop(4, 'Bandalar', { raid: HS })],
+      details({ id: 1 }, { id: 3 }, { id: 4 })
+    )
+    expect(result.drops.raids).toEqual({ [BD]: { chillhowl: [1], trash: [3, 4] }, [HS]: { trash: [3] } })
+    expect(result.added).toEqual([{ id: 3, name: 'Item 3', raid: HS, boss: 'Trash' }])
+    expect(result.notes).toEqual([
+      `Item 1 (1): we list Chillhowl in ${BD}, the feed says Trash in ${HS}`,
+      `Item 4 (4): we list Trash in ${BD}, the feed says Bandalar, Summit Guardian in ${HS}`,
+    ])
+  })
+
+  it('keeps, without a note, a recipe added by hand to a raid the feed does not list it in', () => {
+    const before: DropsFile = { raids: { [BD]: { trash: [3, 5] }, [HS]: { trash: [3, 5] } }, unplaced: {} }
+    const result = trackDrops(before, [drop(3, 'Recipes'), drop(5, 'Recipes', { raid: HS })], details({ id: 3 }, { id: 5 }))
+    expect(result.drops).toEqual(before)
+    expect(result.added).toEqual([])
+    expect(result.notes).toEqual([])
   })
 
   it("skips the other faction's copy of a quest head", () => {

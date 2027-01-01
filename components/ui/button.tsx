@@ -9,7 +9,8 @@ import { Spinner } from "@/components/ui/loading-spinner"
  * Button Component - LootList+ Design System
  *
  * Variants:
- * - primary: Main CTA - dark in light mode, white in dark mode
+ * - primary: The main button, and the default. White in dark mode, dark in light mode
+ * - selected: A filter, tab or day that is switched on. Pair it with outline or ghost for off
  * - primary-outline: Bordered primary for secondary emphasis
  * - outline: Elevated surface with border (general-purpose secondary button)
  * - destructive: Red for dangerous/delete actions (solid background)
@@ -20,8 +21,9 @@ import { Spinner } from "@/components/ui/loading-spinner"
  * - success-ghost: Green text only for tertiary confirm actions
  * - ghost: No background, subtle hover state
  * - link: Text-only with underline on hover
- * - accent: Orange accent button for special actions (solid)
- * - accent-subtle: Orange accent with subtle background (for selected/active states)
+ *
+ * There is no orange button, on purpose: orange is for small marks and words.
+ * __tests__/no-orange-buttons.test.ts holds that line.
  *
  * Sizes:
  * - sm: Small (36px height, 40px radius)
@@ -30,13 +32,13 @@ import { Spinner } from "@/components/ui/loading-spinner"
  * - icon: Square icon button (40px)
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-fast active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none aria-busy:disabled:opacity-100 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         // Primary: Main CTA button - inverts between light/dark mode
         primary:
-          "bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground",
+          "bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:shadow-md disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none aria-busy:disabled:bg-primary aria-busy:disabled:text-primary-foreground aria-busy:disabled:shadow-sm",
 
         // Primary Outline: Bordered primary for secondary emphasis
         "primary-outline":
@@ -76,19 +78,15 @@ const buttonVariants = cva(
 
         // Link: Text only with underline
         link:
-          "text-accent underline-offset-4 hover:underline p-0 h-auto disabled:opacity-50",
+          "text-accent underline-offset-4 hover:underline p-0 h-auto active:scale-100 disabled:opacity-50",
 
-        // Accent: Orange accent button (solid)
-        accent:
-          "bg-accent text-accent-foreground hover:bg-accent/90 disabled:opacity-50",
-
-        // Accent Subtle: Orange accent with subtle background (for selected states)
-        "accent-subtle":
-          "bg-accent/20 text-accent border border-accent/20 hover:bg-accent/30 disabled:opacity-50",
+        // Selected: a filter, tab or day that is on. The outline clears 3:1 in both themes
+        selected:
+          "bg-foreground/10 dark:bg-foreground/20 text-foreground border border-foreground/50 hover:bg-foreground/15 dark:hover:bg-foreground/25 disabled:opacity-50",
 
         // Default (legacy support - maps to primary)
         default:
-          "bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground",
+          "bg-primary text-primary-foreground font-semibold shadow-sm hover:bg-primary/90 hover:shadow-md disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none aria-busy:disabled:bg-primary aria-busy:disabled:text-primary-foreground aria-busy:disabled:shadow-sm",
       },
       size: {
         // Small: Compact buttons, nav items
@@ -115,31 +113,50 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean
-  /** Shows a spinner and disables the button */
+  /**
+   * The action is running. The button disables itself, keeps its colour and
+   * its width, and swaps its label for a spinner; screen readers still hear
+   * the label, with the button marked busy.
+   */
   loading?: boolean
-  /** Text to show while loading (replaces children) */
+  /**
+   * Words to show beside the spinner while loading, for a wait long enough
+   * to name ("Importing 40 raids…"). Without it the spinner takes the
+   * label's place and the button does not change size.
+   */
   loadingText?: string
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, loading = false, loadingText, children, disabled, ...props }, ref) => {
     const Comp = asChild ? Slot : "button"
-
-    // Determine spinner size based on button size
-    const spinnerSize = size === 'sm' ? 'sm' : size === 'lg' ? 'lg' : 'default'
+    // Slot needs its one child untouched, so a link styled as a button only
+    // takes the busy state, not the spinner.
+    const showSpinner = loading && !asChild
 
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={cn(showSpinner && "relative", buttonVariants({ variant, size, className }))}
         ref={ref}
         disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        data-loading={loading ? "" : undefined}
         {...props}
       >
-        {loading ? (
-          <>
-            <Spinner size={spinnerSize} className="shrink-0" />
-            {loadingText || children}
-          </>
+        {showSpinner ? (
+          loadingText ? (
+            <>
+              <Spinner className="animate-fade-in" />
+              {loadingText}
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-[inherit] opacity-0">{children}</span>
+              <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
+                <Spinner className="animate-fade-in" />
+              </span>
+            </>
+          )
         ) : (
           children
         )}

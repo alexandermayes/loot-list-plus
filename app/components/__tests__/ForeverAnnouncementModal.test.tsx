@@ -29,7 +29,7 @@ const APPROVED = {
   paragraph1:
     'You can now set up a LootList+ guild for World of Warcraft: Forever. Pick WoW Forever when you create a guild, then choose your region and ruleset instead of a realm.',
   paragraph2:
-    "Barrow Deeps, Hyjal Summit and Onyxia's Lair are ready to use. Once your guild is set up, raiders can pick the five gear needs they want most.",
+    "Barrow Deeps, Hyjal Summit and Onyxia's Lair are ready to use. Once your guild is set up, raiders can rank the drops they want most.",
   cta: 'Create a Forever guild',
   dismiss: 'Not now',
 }

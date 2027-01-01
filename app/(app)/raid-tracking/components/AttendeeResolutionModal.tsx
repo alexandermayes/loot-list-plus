@@ -51,7 +51,7 @@ export function AttendeeResolutionModal({
 }: AttendeeResolutionModalProps) {
   return (
     <Modal open={!!target} onClose={onCancel} size="default" zIndex={60}>
-      <ModalHeader onClose={onCancel}>
+      <ModalHeader emblem="masked-hood" onClose={onCancel}>
         <ModalTitle>Unmatched attendee</ModalTitle>
         {target && (
           <ModalDescription>

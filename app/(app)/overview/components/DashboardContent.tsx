@@ -12,10 +12,16 @@ import { NoRaidsEmptyState } from '@/app/components/NoRaidsEmptyState'
 import { getGuildGame, hidesRaidDependentCards, type RaidTierStatus } from '@/domain/expansion/game'
 
 // Lazy load modals to reduce initial bundle size
+// No server render: the dialog only ever opens in the browser, and the early-load
+// hint Next.js writes for it names a file the build never creates (a 404 per visit).
 const CreateCharacterModal = dynamic(() => import('@/app/components/CreateCharacterModal').then(mod => ({ default: mod.CreateCharacterModal })), {
-  loading: () => null
+  loading: () => null,
+  ssr: false,
 })
 const OnboardingModal = dynamic(() => import('@/app/components/OnboardingModal'), {
+  loading: () => null
+})
+const AwardMoment = dynamic(() => import('./AwardMoment'), {
   loading: () => null
 })
 const GuardianConversionModal = dynamic(() => import('@/app/components/GuardianConversionModal'), {
@@ -24,12 +30,12 @@ const GuardianConversionModal = dynamic(() => import('@/app/components/GuardianC
 const GuardianConversionBanner = dynamic(() => import('@/app/components/GuardianConversionBanner'), {
   loading: () => null
 })
-import { parseDate, parseDay, toDateString } from '@/utils/date'
+import { formatMoment, parseDate, parseDay, toDateString } from '@/utils/date'
 import { usePendingSubmissionCount } from '@/app/hooks/usePendingSubmissionCount'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { DashboardDataSkeleton } from '@/components/ui/skeletons'
-import { ScrollIcon, StarIcon } from '@hugeicons/core-free-icons'
+import { onboardingListMode } from '@/lib/onboarding'
+import { DashboardDataSkeleton, SkeletonText } from '@/components/ui/skeletons'
 import { StatusBadge, type SubmissionStatus } from '@/components/ui/status-badge'
 import { getRaidIcon } from '@/utils/raidIcons'
 import { Heading } from '@/components/ui/typography'
@@ -38,7 +44,8 @@ import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useResubmitCount } from '@/app/hooks/useResubmitCount'
 import ItemLink from '@/app/components/ItemLink'
-import { computeScore, computeAttendance, getRoleModifierWithLabel, calculateBadLuckBonus, resolveAttendanceWindow, type ItemPriority, type AttendanceResult, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
+import { combineRaids, computeScore, computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, guildToday, filterByRaidDay, resolveOwnedEvents, getRoleModifierWithLabel, calculateBadLuckBonus, resolveAttendanceWindow, splitRaidsForTeam, type ItemPriority, type AttendanceResult, type RaiderTeamSchedule, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
+import type { RaidEvent } from '@/domain/types'
 import { calculateDonationsBatch } from '@/lib/donations/batch'
 import { getSpecRoles, getRoleDisplayName, type Role } from '@/domain/loot/spec-role-mapping'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
@@ -47,15 +54,20 @@ import { trackClientEvent, usePagePerf } from '@/utils/analytics/client'
 import { SetupGuide } from './SetupGuide'
 import { SetYourFiveCard, discoveryListStatus, shouldShowSetYourFiveCard } from './SetYourFiveCard'
 import { buildOverviewScoreExplanation, topPickRank } from './overview-score'
+import { fetchListRankings } from './list-rankings'
+import { pickLowCompetitionItems } from './low-competition'
+import { countWonListItems } from './won-count'
 import { ScoreSplit } from '@/app/components/ScoreSplit'
 import { hasFeature } from '@/domain/guild/feature-flags'
-import type { RaidTeam } from '@/domain/raid-team/types'
+import type { RaidTeam, TeamSchedule } from '@/domain/raid-team/types'
 import type { Tables } from '@/lib/database.types'
-import { resolveRaidDays } from '@/domain/raid-team/settings'
-import { paginatedSelect } from '@/utils/supabase/paginate'
-import { findInvalidCharacterIds } from '@/lib/loot/guild-award-refs'
-import { isActiveCompetitor, buildItemCompetition } from '@/domain/loot/item-competition'
+import { countBusiestTeamRaidDays, resolveRaidDays, resolveTeamSchedule } from '@/domain/raid-team/settings'
+import { findOldNightRaids } from '@/domain/raid-team/old-nights'
+import { readMarkedRaidIds, readTeamSchedules } from '@/lib/attendance/marked-raids'
+import { paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
+import { buildItemCompetition } from '@/domain/loot/item-competition'
 import { itemIdentityKey, wowheadIdForDisplay } from '@/domain/loot/item-identity'
+import { heldPhases, resolveRankingsHold } from '@/domain/loot/rankings-hold'
 import { bestScoringRow, buildTierContext, toNeedLines } from '@/lib/loot/need-lines'
 import { classTextColor } from '@/lib/class-text-color'
 import { getRaidState, RAID_STATES, type RaidState } from '@/app/(app)/attendance/components/your-raids'
@@ -365,21 +377,21 @@ interface ReceivedItem {
   raid_tier_name: string
 }
 
+const NO_AWARDS: ReceivedItem[] = []
+
+type CharacterTeam = Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'sort_order' | 'raid_days_override' | 'rolling_weeks_override' | 'schedule_history'>
+// One constant, so a raider on no team does not load the page again on every render.
+const NO_TEAMS: CharacterTeam[] = []
+
 interface DashboardContentProps {
   // Server-rendered heading passed in from page.tsx. Used as the LCP-friendly
   // initial heading until GuildContext loads and the dynamic contextual
   // greeting kicks in. Both SSR and first client render produce the same
   // markup (this prop), so no hydration mismatch.
   serverHeading?: React.ReactNode
-  // Server-computed attendance summary for the hero card. When present, the
-  // SSR HTML contains the percentage + raid counts immediately so LCP fires
-  // with TTFB instead of waiting for client hydration + 3 queries +
-  // computeAttendance. Client overrides with the full tier/missed-raids
-  // version once loadDashboardData completes.
-  initialAttendance?: { percentage: number; attended: number; total: number } | null
 }
 
-export default function DashboardContent({ serverHeading, initialAttendance }: DashboardContentProps = {}) {
+export default function DashboardContent({ serverHeading }: DashboardContentProps = {}) {
   const { activeGuild, activeMember, activeCharacter, userGuilds, loading: guildLoading, isOfficer, hasPermission, currentExpansion, characterMemberships, user, refreshCharacters } = useGuildContext()
   const { showNotification } = useNotification()
   const [raidTiers, setRaidTiers] = useState<RaidTier[]>([])
@@ -397,6 +409,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
   const [listsFailed, setListsFailed] = useState(false)
   const { count: pendingReviewCount } = usePendingSubmissionCount(activeGuild?.id ?? null, hasPermission('manage_submissions'))
   const [lootPriority, setLootPriority] = useState<LootPriorityItem[]>([])
+  // Set when the raider has a list, but its phase hides rankings until the
+  // deadline (GH #626). opensAt is null when no deadline is set.
+  const [rankingsHeld, setRankingsHeld] = useState<{ opensAt: string | null } | null>(null)
   const [receivedItems, setReceivedItems] = useState<ReceivedItem[]>([])
   const [actionsNeeded, setActionsNeeded] = useState<LootSubmission[]>([])
   const [dismissedActions, setDismissedActions] = useState<Set<string>>(new Set())
@@ -433,7 +448,11 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
     total: number
     tierInfo?: { current: string; nextTier: string; raidsNeeded: number; nextBonus: number }
     missedRaids?: { date: string; status: string }[]
-  } | null>(initialAttendance ?? null)
+    /** The team these numbers are from, for a raider on several. */
+    bestTeam?: string
+    /** Set when these numbers are from the raids of several teams together. */
+    acrossTeams?: boolean
+  } | null>(null)
 
   const [trialData, setTrialData] = useState<{
     isTrial: boolean
@@ -465,8 +484,16 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
   }>>([])
 
   // Team membership for the active character (Pro guilds only)
-  const [characterTeams, setCharacterTeams] = useState<Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override'>[]>([])
+  const [teamsRead, setTeamsRead] = useState<{ key: string; teams: CharacterTeam[]; failed: boolean } | null>(null)
   const [teamCharacterIds, setTeamCharacterIds] = useState<Set<string> | null>(null)
+  const teamsKey = activeCharacter?.id && activeGuild?.id && hasFeature(activeGuild, 'raid_teams')
+    ? `${activeGuild.id}:${activeCharacter.id}`
+    : null
+  const currentTeams = teamsRead?.key === teamsKey ? teamsRead : null
+  // False until this character's teams are read. Nothing is scored before that:
+  // it would count as a raider on no team, with the wrong raids.
+  const teamsReady = teamsKey === null || currentTeams !== null
+  const characterTeams = currentTeams?.teams ?? NO_TEAMS
 
   const supabase = createClient()
   const router = useRouter()
@@ -480,27 +507,22 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
 
   // Fetch teams for the active character
   useEffect(() => {
-    if (!activeCharacter?.id || !activeGuild?.id || !hasFeature(activeGuild, 'raid_teams')) {
-      setCharacterTeams([])
-      setTeamCharacterIds(null)
-      return
-    }
+    if (!activeCharacter?.id || !activeGuild?.id || teamsKey === null) return
     let cancelled = false
     supabase
       .from('raid_team_members')
-      .select('raid_team_id, raid_teams (id, name, color_hex, raid_days_override, rolling_weeks_override)')
+      .select('raid_team_id, raid_teams (id, name, color_hex, sort_order, raid_days_override, rolling_weeks_override, schedule_history)')
       .eq('character_id', activeCharacter.id)
       .eq('guild_id', activeGuild.id)
-      .then(({ data }: { data: Array<{ raid_teams: unknown }> | null }) => {
-        if (!cancelled && data) {
-          const teams = data
-            .map(m => m.raid_teams)
-            .filter(Boolean) as Pick<RaidTeam, 'id' | 'name' | 'color_hex' | 'raid_days_override' | 'rolling_weeks_override'>[]
-          setCharacterTeams(teams)
-        }
+      .then(({ data, error }: { data: Array<{ raid_teams: unknown }> | null; error: { message: string } | null }) => {
+        if (cancelled) return
+        if (error) console.error("Error loading the raider's teams:", error)
+        const teams = ((data ?? []).map(m => m.raid_teams).filter(Boolean) as CharacterTeam[])
+          .sort((a, b) => a.sort_order - b.sort_order)
+        setTeamsRead({ key: teamsKey, teams, failed: !data })
       })
     return () => { cancelled = true }
-  }, [activeCharacter?.id, activeGuild?.id, activeGuild?.subscription_tier, supabase])
+  }, [activeCharacter?.id, activeGuild?.id, teamsKey, supabase])
 
   // Fetch character IDs of all members on the active character's raid teams
   useEffect(() => {
@@ -676,6 +698,9 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         return
       }
 
+      // This runs again once the teams are read.
+      if (!teamsReady) return
+
       // Check if guild has active expansion set
       if (!activeGuild.active_expansion_id) {
         setRaidTiers([])
@@ -763,7 +788,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
     }
 
     loadData().catch(console.error)
-  }, [user, guildLoading, activeGuild, activeCharacter, currentExpansion, characterTeams])
+  }, [user, guildLoading, activeGuild, activeCharacter, currentExpansion, teamsReady, characterTeams])
 
   // Function to load all dashboard data for current character
   const loadDashboardData = async (userId: string, guildId: string, currentExpansionTiers: RaidTier[], expansionId: string): Promise<{ submissions: Array<{ phase: number | null; status: string }> | null; error: boolean } | undefined> => {
@@ -865,6 +890,14 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
     }
   }
 
+  // A character without a list to show must not keep the last character's cards.
+  const clearListCards = () => {
+    setRankingsHeld(null)
+    setLootPriority([])
+    setLootEfficiency(null)
+    setLowCompetitionItems([])
+  }
+
   // Function to load loot priority items
   const loadLootPriority = async (characterIds: string[]) => {
     try {
@@ -878,6 +911,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       let roleBonus = 0
       let specRole: string | null = null
       let missedRaids: { date: string; status: string }[] = []
+      let bestTeam: string | undefined
+      let acrossTeams = false
       let trialPenaltyValue = 0
       // The widget's inputs, kept so the split can be scored once the raider's
       // number 1 pick is known further down (D-21, UI-11).
@@ -950,11 +985,14 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       const maxRollingWeeks = 52
       const eagerPeriodStart = new Date()
       eagerPeriodStart.setDate(eagerPeriodStart.getDate() - (maxRollingWeeks * 7))
-      const todayStr = toDateString(new Date())
+      // This browser's date bounds the read. The scored window ends at least a
+      // day before the guild's date, which is at most a day ahead of it.
+      const readUpTo = toDateString(new Date())
 
       // Fetch team events + unassigned events for denominator.
       // Fill-in credit is handled separately via all guild events.
-      const activeTeam = characterTeams.length > 0 ? characterTeams[0] : null
+      // A raider on several teams needs every team's: they have their best team's score.
+      const activeTeam = characterTeams.length === 1 ? characterTeams[0] : null
       const raidEventsPromise = activeTeam
         ? supabase
             .from('raid_events')
@@ -962,7 +1000,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             .eq('guild_id', activeGuild.id)
             .eq('is_skipped', false)
             .gte('raid_date', toDateString(eagerPeriodStart))
-            .lte('raid_date', todayStr)
+            .lte('raid_date', readUpTo)
             .or(`raid_team_id.eq.${activeTeam.id},raid_team_id.is.null`)
         : supabase
             .from('raid_events')
@@ -970,15 +1008,43 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             .eq('guild_id', activeGuild.id)
             .eq('is_skipped', false)
             .gte('raid_date', toDateString(eagerPeriodStart))
-            .lte('raid_date', todayStr)
+            .lte('raid_date', readUpTo)
 
-      // Await all independent fetches in parallel (5 queries instead of 3 + 1 sequential)
-      const [settingsResult, membershipResult, expansionDataResult, raidEventsResult] = await Promise.all([
+      // A guild that leaves Premium keeps its raiders' teams. Overview shows no
+      // team then, but Loot Rankings and Attendance still score by it.
+      const keptTeamsPromise = characterId && !hasFeature(activeGuild, 'raid_teams')
+        ? supabase
+            .from('raid_team_members')
+            .select('raid_team_id')
+            .eq('character_id', characterId)
+            .eq('guild_id', activeGuild.id)
+        : Promise.resolve({ data: [], error: null })
+
+      // Every team's raid days, for a raider on no team or on a kept one.
+      const guildTeamsPromise = activeTeam
+        ? Promise.resolve({ data: [], error: null })
+        : supabase.from('raid_teams').select('id, raid_days_override, schedule_history').eq('guild_id', activeGuild.id).order('sort_order', { ascending: true })
+
+      // Await all independent fetches in parallel instead of one after another
+      const [settingsResult, membershipResult, expansionDataResult, raidEventsResult, keptTeamsResult, guildTeamsResult] = await Promise.all([
         guildSettingsPromise,
         membershipPromise,
         expansionDataPromise,
-        raidEventsPromise
+        raidEventsPromise,
+        keptTeamsPromise,
+        guildTeamsPromise
       ])
+      if (keptTeamsResult.error) console.error('Error loading the raid teams:', keptTeamsResult.error)
+      if (guildTeamsResult.error) console.error("Error loading the guild's raid teams:", guildTeamsResult.error)
+      const keptTeamIds: string[] = (keptTeamsResult.data ?? []).map((m: { raid_team_id: string }) => m.raid_team_id)
+      const guildTeams: TeamSchedule[] = guildTeamsResult.data ?? []
+      const severalTeams: (TeamSchedule & Partial<CharacterTeam>)[] = characterTeams.length > 1 ? characterTeams
+        : keptTeamIds.length > 1 ? guildTeams.filter(team => keptTeamIds.includes(team.id))
+        : []
+      const raiderTeamId = activeTeam?.id ?? (severalTeams.length > 0 ? null : keptTeamIds[0] ?? null)
+      const raiderTeam = activeTeam ?? guildTeams.find(team => team.id === raiderTeamId)
+      // The guild's date, as the bot and the addon read it, not this browser's.
+      const todayStr = guildToday((expansionDataResult.data as { timezone?: string | null } | null)?.timezone)
 
       // Try to get guild settings and attendance (may not be set up yet)
       try {
@@ -997,7 +1063,6 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           }
 
           // Get expansion's raid day configuration
-          let raidDays: number[] = []
           const expansionData = expansionDataResult.data
           type RaidDaySource = {
             raid_days_per_week?: number | null
@@ -1008,40 +1073,61 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             fifth_raid_day?: number | null
             timezone?: string | null
           }
-          const raidDaySource = (expansionData || guildSettings) as RaidDaySource | null
-          if (raidDaySource) {
-            const baseSettings = {
-              raid_days_per_week: raidDaySource.raid_days_per_week || 2,
-              first_raid_day: raidDaySource.first_raid_day ?? null,
-              second_raid_day: raidDaySource.second_raid_day ?? null,
-              third_raid_day: raidDaySource.third_raid_day ?? null,
-              fourth_raid_day: raidDaySource.fourth_raid_day ?? null,
-              fifth_raid_day: raidDaySource.fifth_raid_day ?? null,
-            }
-            // Apply team raid day overrides if character is on a team
-            raidDays = activeTeam?.raid_days_override
-              ? resolveRaidDays(baseSettings, activeTeam.raid_days_override)
-              : resolveRaidDays(baseSettings, null)
-            if (expansionData) {
-              savedTimezone = (expansionData as RaidDaySource).timezone || 'UTC'
-            }
+          const raidDaySource = (expansionData || guildSettings) as RaidDaySource
+          const baseSettings = {
+            raid_days_per_week: raidDaySource.raid_days_per_week || 2,
+            first_raid_day: raidDaySource.first_raid_day ?? null,
+            second_raid_day: raidDaySource.second_raid_day ?? null,
+            third_raid_day: raidDaySource.third_raid_day ?? null,
+            fourth_raid_day: raidDaySource.fourth_raid_day ?? null,
+            fifth_raid_day: raidDaySource.fifth_raid_day ?? null,
           }
-          savedRaidDays = raidDays
+          // Apply team raid day overrides if character is on a team
+          let raidDays = resolveRaidDays(baseSettings, raiderTeam?.raid_days_override)
+          const busiestTeamRaidDays = countBusiestTeamRaidDays(baseSettings, guildTeams)
+          if (expansionData) {
+            savedTimezone = (expansionData as RaidDaySource).timezone || 'UTC'
+          }
+          // Every night they could raid, whichever of their teams runs it.
+          savedRaidDays = severalTeams.length > 0
+            ? [...new Set(severalTeams.flatMap(team => resolveRaidDays(baseSettings, team.raid_days_override)))]
+            : raidDays
+
+          // Counted across teams, all of theirs go into one score over the guild's weeks.
+          const combined = guildSettings.combined_team_attendance === true
+          const combinedTeams = !combined ? []
+            : severalTeams.length > 0 ? severalTeams
+            : raiderTeam ? [raiderTeam] : []
 
           // Apply the team rolling weeks override to BOTH the event window and
           // the engine config. Resolving them separately let the engine window
           // wider than what we kept here, silently scoring a truncated event
           // set (and reading "0 of 0 raids" outright at an override of 0).
-          const { rollingWeeks, fetchStart: actualPeriodStartStr } = resolveAttendanceWindow({
+          const windowFor = (team: Partial<CharacterTeam> | null | undefined) => resolveAttendanceWindow({
             guildRollingWeeks: guildSettings.rolling_attendance_weeks,
-            teamRollingWeeksOverride: activeTeam?.rolling_weeks_override,
+            teamRollingWeeksOverride: combined ? null : team?.rolling_weeks_override,
             asOfDate: todayStr,
             weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day,
           })
+          const { rollingWeeks } = windowFor(activeTeam)
+          // The longest window of the raider's teams, when they are on several.
+          const actualPeriodStartStr = (severalTeams.length > 0 ? severalTeams : [activeTeam])
+            .map(team => windowFor(team).fetchStart)
+            .sort()[0]
 
-          const raidEventsData = (raidEventsResult.data || []).filter(
+          let raidEventsData: RaidEvent[] = (raidEventsResult.data || []).filter(
             (e: { raid_date: string }) => e.raid_date >= actualPeriodStartStr
           )
+
+          // Raids the team held before it changed its nights. They still count.
+          let oldNightRaidIds: ReadonlySet<string> | undefined = raiderTeam
+            ? await readMarkedRaidIds(supabase, findOldNightRaids(raidEventsData, {
+                id: raiderTeam.id, raidDays, history: raiderTeam.schedule_history,
+              })).catch(error => {
+                console.error("Error loading raids on the team's old nights:", error)
+                return undefined
+              })
+            : undefined
 
           // Fetch ALL character attendance records (guild-wide, not just team
           // events) so we can detect fill-in attendance on other teams'.
@@ -1063,13 +1149,12 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           const teamRecords = charRecords.filter((r: AttRecord) => teamEventIds.has(r.raid_event_id))
 
           // Fill-in: records on events NOT in team events (other teams' events)
-          let fillInEvents: { id: string; raid_date: string }[] = []
+          let fillInEvents: { id: string; raid_date: string; raid_team_id: string | null }[] = []
           let fillInRecords: { raid_event_id: string; attended: boolean }[] = []
           const raidDaysPerWeek = raidDays.length || raidDaySource?.raid_days_per_week || 2
-          const weeklyMin = (guildSettings as { weekly_attendance_minimum?: number | null }).weekly_attendance_minimum
-          const weeklyCap = activeTeam
-            ? Math.min(weeklyMin ?? raidDaysPerWeek, raidDaysPerWeek)
-            : undefined
+          // A team's week never counts more raids than its raid days. The guild's
+          // weekly minimum is applied by the engine, with or without a team.
+          const weeklyCap = activeTeam ? raidDaysPerWeek : undefined
 
           if (activeTeam) {
             const fillInRecordCandidates = charRecords.filter((r: AttRecord) => !teamEventIds.has(r.raid_event_id) && r.attended)
@@ -1078,7 +1163,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
               const fillInEventIds = fillInRecordCandidates.map(r => r.raid_event_id)
               const { data: fillInEventData } = await supabase
                 .from('raid_events')
-                .select('id, raid_date')
+                .select('id, raid_date, raid_team_id')
                 .in('id', fillInEventIds)
                 .eq('is_skipped', false)
               fillInEvents = fillInEventData || []
@@ -1089,55 +1174,77 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           // Compute attendance via engine (handles windowing, dedup, new member mode, fill-in credit)
           const newMemberMode = (guildSettings.new_member_mode || 'raw') as 'raw' | 'fair' | 'minimum_gate'
           const raidStartDate = (expansionData as { raid_start_date?: string | null } | null)?.raid_start_date || undefined
-          const attendanceResult = computeAttendance({
+          const attendanceInput = {
             records: teamRecords,
-            raidEvents: raidEventsData || [],
+            raidEvents: raidEventsData,
             config: { ...guildSettings, rolling_attendance_weeks: rollingWeeks },
-            raidDays,
             memberJoinedAt: membership?.joined_at ? toDateString(new Date(membership.joined_at)) : undefined,
             newMemberMode,
             asOfDate: todayStr,
             raidStartDate,
-            fillInEvents: fillInEvents.length > 0 ? fillInEvents : undefined,
-            fillInRecords: fillInRecords.length > 0 ? fillInRecords : undefined,
-            weeklyAttendanceCap: weeklyCap,
             weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
-            raiderTeamId: activeTeam?.id ?? null,
-          })
+          }
+          const schedulesOf = (teams: readonly TeamSchedule[], raids: RaidEvent[]) =>
+            readTeamSchedules(supabase, baseSettings, teams, raids).catch((error): RaiderTeamSchedule[] => {
+              console.error("Error loading raids on the teams' old nights:", error)
+              return teams.map(team => resolveTeamSchedule(baseSettings, team))
+            })
+          let attendanceResult: AttendanceResult
+          let scoredTeamId = raiderTeamId
+          /** The raids of all their teams, when those count together. */
+          let owedAcrossTeams: RaidEvent[] | undefined
+          if (combinedTeams.length > 0) {
+            const raids = [...raidEventsData, ...fillInEvents.filter(event => event.raid_date >= actualPeriodStartStr)]
+            const schedules = await schedulesOf(combinedTeams, raids)
+            attendanceResult = computeCombinedAttendance({ ...attendanceInput, raidEvents: raids, records: charRecords }, schedules)
+            owedAcrossTeams = combineRaids(raids, charRecords, schedules).owed
+            acrossTeams = combinedTeams.length > 1
+          } else if (severalTeams.length > 0) {
+            const schedules = (await schedulesOf(severalTeams, raidEventsData))
+              .map((schedule, i) => ({ ...schedule, rollingWeeks: windowFor(severalTeams[i]).rollingWeeks }))
+            const best = computeBestTeamAttendance(attendanceInput, schedules)
+            attendanceResult = best
+            // The missed raids below are the ones that team's score counts.
+            const scored = severalTeams.find(team => team.id === best.teamId)
+            const schedule = schedules.find(({ id }) => id === best.teamId)
+            scoredTeamId = best.teamId
+            bestTeam = scored?.name
+            raidDays = schedule?.raidDays ?? []
+            oldNightRaidIds = schedule?.oldNightRaidIds
+            raidEventsData = splitRaidsForTeam(raidEventsData, best.teamId).own
+              .filter(event => event.raid_date >= windowFor(scored).fetchStart)
+          } else {
+            attendanceResult = computeAttendance({
+              ...attendanceInput,
+              raidDays,
+              fillInEvents: fillInEvents.length > 0 ? fillInEvents : undefined,
+              fillInRecords: fillInRecords.length > 0 ? fillInRecords : undefined,
+              weeklyAttendanceCap: weeklyCap,
+              raiderTeamId,
+              teamRaidDays: raiderTeamId ? raidDaysPerWeek : busiestTeamRaidDays,
+              oldNightRaidIds,
+            })
+          }
 
           attendanceScore = attendanceResult.score
           attendedRaidCount = attendanceResult.raidsAttended
           totalRaidCount = attendanceResult.raidsInWindow
 
           // Build missed raids list — only events that count toward this character's attendance
-          // Skip on the initial pass when teams haven't loaded yet (prevents flash)
-          const teamsResolved = !hasFeature(activeGuild, 'raid_teams') || characterTeams.length > 0
-          if (totalRaidCount > 0 && teamsResolved) {
+          // Skip when the raider's teams could not be read
+          if (totalRaidCount > 0 && !currentTeams?.failed) {
             const recordByEvent = new Map<string, AttRecord>()
             for (const r of teamRecords) recordByEvent.set(r.raid_event_id, r)
 
-            // Start with events relevant to this character's team (or all guild events if no team)
-            let relevantEvents = (raidEventsData as { id: string; raid_date: string }[])
-              .filter(e => !activeTeam || teamEventIds.has(e.id))
-            if (raidDays.length > 0) {
-              relevantEvents = relevantEvents.filter(e => {
-                const [y, m, d] = e.raid_date.split('-').map(Number)
-                return raidDays.includes(new Date(y, m - 1, d).getDay())
-              })
-            }
-            // Deduplicate by date — prefer events with attendance records
-            const byDate = new Map<string, { id: string; raid_date: string }>()
-            for (const e of relevantEvents) {
-              const existing = byDate.get(e.raid_date)
-              if (!existing) {
-                byDate.set(e.raid_date, e)
-              } else if (recordByEvent.has(e.id) && !recordByEvent.has(existing.id)) {
-                byDate.set(e.raid_date, e)
-              }
-            }
+            // The same raids the score picks from: the right raid days, one per night.
+            const owedRaids = owedAcrossTeams ?? resolveOwnedEvents(
+              filterByRaidDay(raidEventsData, raidDays, teamRecords, scoredTeamId, oldNightRaidIds), teamRecords, scoredTeamId)
+            const covered = new Set(attendanceResult.coveredEventIds)
 
-            missedRaids = Array.from(byDate.values())
+            missedRaids = owedRaids
               .filter(e => {
+                // A raid with another team made up for it.
+                if (covered.has(e.id)) return false
                 const rec = recordByEvent.get(e.id)
                 if (!rec) return true
                 if (rec.no_call_no_show) return true
@@ -1246,6 +1353,8 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         total: totalRaidCount,
         tierInfo,
         missedRaids: missedRaids.length > 0 ? missedRaids : undefined,
+        bestTeam,
+        acrossTeams,
       })
 
       // Trial progress
@@ -1280,7 +1389,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       const { data: submissionItems } = await submissionItemsPromise
 
       if (!submissionItems || submissionItems.length === 0) {
-        setLootPriority([])
+        clearListCards()
         return
       }
 
@@ -1295,12 +1404,14 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         .in('id', itemIds)
 
       if (!items) {
-        setLootPriority([])
+        clearListCards()
         return
       }
 
-      // Filter items to tiers that are visible OR whose phase deadline has passed
+      // Filter items to tiers that are visible OR whose phase deadline has passed,
+      // leaving out phases that hide their rankings until the deadline (GH #626)
       let filteredItems = items
+      let heldRankings: { opensAt: string | null } | null = null
       // The tiers and names a Discovery list is shown against (D-28). Filled
       // from the tier read below, from the tiers the raider's need rows sit in.
       let needTierContext = buildTierContext([])
@@ -1316,7 +1427,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           expansionId
             ? supabase
                 .from('expansions')
-                .select('phase_deadlines')
+                .select('phase_deadlines, phase_groups, deadline_hidden_phases')
                 .eq('id', expansionId)
                 .single()
             : Promise.resolve({ data: null })
@@ -1340,9 +1451,22 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
           }
 
           const now = new Date().toISOString()
+          const holdConfig = {
+            hiddenPhases: phaseDeadlinesResult.data?.deadline_hidden_phases,
+            phaseDeadlines,
+            phaseGroups: phaseDeadlinesResult.data?.phase_groups as number[][] | null | undefined,
+          }
+          const held = heldPhases(holdConfig)
+          // Only a raid with Ranks on opens at the deadline, so only that one is promised.
+          const heldTier = tierDetails.find((t: { phase: number | null; master_sheet_visible: boolean | null }) =>
+            t.master_sheet_visible && t.phase != null && held.has(t.phase))
+          if (heldTier) {
+            heldRankings = { opensAt: resolveRankingsHold(heldTier.phase, holdConfig)?.deadline ?? null }
+          }
           const accessibleTierIds = new Set(
             tierDetails
               .filter((t: { id: string; phase: number | null; master_sheet_visible: boolean | null }) => {
+                if (t.phase != null && held.has(t.phase)) return false
                 // Tier is accessible if rankings are visible
                 if (t.master_sheet_visible) return true
                 // Or if the tier's phase deadline has passed
@@ -1359,23 +1483,27 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       }
 
       if (filteredItems.length === 0) {
-        setLootPriority([])
+        clearListCards()
+        setRankingsHeld(heldRankings)
         return
       }
+      setRankingsHeld(null)
 
       // Use filtered item IDs for downstream queries
-      const filteredItemIds = [...new Set(filteredItems.map((i: { id: string }) => i.id))]
+      const filteredItemIds = [...new Set<string>(filteredItems.map((i: { id: string }) => i.id))]
 
       // Fetch BLP data, competition data, and loot efficiency in parallel
       const blpData: Record<string, number> = {}
-      const competitionMap: Record<string, { totalWanting: number; userRank: number }> = {}
-      let totalReceivedCount = 0
+      // Stays false when the awards could not be read, so the page never says "Won 0" for that.
+      let awardsRead = false
       // D-19: identity keys, so a need is skipped only when that exact need was
       // awarded; items keep the wowhead_id key (every award of that wowhead is skipped).
       const receivedIdentityKeys = new Set<string>()
       const prioritiesMap: Record<string, ItemPriority> = {}
 
-      await Promise.all([
+      const [rankings] = await Promise.all([
+        // Everyone's rank for the same items: how many others want each, and who ties.
+        fetchListRankings(activeGuild.id, filteredItemIds),
         // Priorities: fetch officer-set item priorities for score calculation
         (async () => {
           try {
@@ -1412,94 +1540,24 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
             }
           }
         })(),
-        // Competition: count others wanting the same items.
-        // Paginated — for an active guild ~40 raiders × ~50 items per submission,
-        // the cross-product can easily exceed the 1000-row PostgREST cap and the
-        // "X others want this" count silently undercounts popular items.
+        // Track which items were received (matched by wowhead_id so cross-tier
+        // awards on the same physical item are detected).
+        // Paginated: a 3+ year veteran can easily cross 1000 awards, and a
+        // truncated set would leave items they already received showing as
+        // still-available priorities.
         (async () => {
           try {
-            type CompetitionRow = {
-              loot_item_id: string
-              rank: number
-              submission:
-                | { character_id: string; guild_id: string; status: string }
-                | { character_id: string; guild_id: string; status: string }[]
-                | null
-            }
-            const allSubmissionsForItems = await paginatedSelect<CompetitionRow>(
-              (start, end) =>
-                supabase
-                  .from('loot_submission_items')
-                  .select(`
-                    loot_item_id,
-                    rank,
-                    submission:loot_submissions!inner (
-                      character_id,
-                      guild_id,
-                      status
-                    )
-                  `)
-                  .in('loot_item_id', filteredItemIds)
-                  .eq('submission.guild_id', activeGuild.id)
-                  .eq('submission.status', 'approved')
-                  .is('removed_at', null)
-                  .order('id', { ascending: true })
-                  .range(start, end)
-            )
-
-            if (allSubmissionsForItems.length > 0) {
-              // Flatten to the shared entry shape and leave out raiders who no
-              // longer have an active membership in this guild (GH #326),
-              // using the same check the award routes use. The viewer's own
-              // entries always count (buildItemCompetition).
-              const entries = allSubmissionsForItems
-                .map(sub => {
-                  const submission = Array.isArray(sub.submission) ? sub.submission[0] : sub.submission
-                  if (!submission) return null
-                  return { loot_item_id: sub.loot_item_id, character_id: submission.character_id, rank: sub.rank }
-                })
-                .filter((e): e is { loot_item_id: string; character_id: string; rank: number } => e !== null)
-
-              const otherCharacterIds = [
-                ...new Set(entries.map(e => e.character_id).filter(id => id && id !== characterId)),
-              ]
-              const departedCompetitorIds = otherCharacterIds.length > 0
-                ? await findInvalidCharacterIds(supabase, activeGuild.id, otherCharacterIds)
-                : []
-
-              Object.assign(competitionMap, buildItemCompetition(entries, characterId, departedCompetitorIds))
-            }
-          } catch {
-            // Competition data not critical
-          }
-        })(),
-        // Loot efficiency: count total received items + track which items were
-        // received (matched by wowhead_id so cross-tier awards on the same
-        // physical item are detected).
-        // The count query stays separate (head: true, count: exact) because it
-        // isn't capped at 1000. The data read is paginated — a 3+ year veteran
-        // can easily cross 1000 awards, and a truncated set would leave items
-        // they already received showing as still-available priorities.
-        (async () => {
-          try {
-            const [countResult, allAwards] = await Promise.all([
+            type AwardRow = { loot_item: { id: string; wowhead_id: number | null; kind: string | null } | null }
+            const allAwards = await selectAllPagesOrThrow<AwardRow>('loot awards', (start, end) =>
               supabase
                 .from('loot_history')
-                .select('id', { count: 'exact', head: true })
+                .select('loot_item:loot_items(id, wowhead_id, kind)')
                 .eq('character_id', characterId)
-                .eq('guild_id', activeGuild.id),
-              paginatedSelect<{ loot_item: { id: string; wowhead_id: number | null; kind: string | null } | null }>(
-                (start, end) =>
-                  supabase
-                    .from('loot_history')
-                    .select('loot_item:loot_items(id, wowhead_id, kind)')
-                    .eq('character_id', characterId)
-                    .eq('guild_id', activeGuild.id)
-                    .order('id', { ascending: true })
-                    .range(start, end)
-              ),
-            ])
-            totalReceivedCount = countResult.count || 0
+                .eq('guild_id', activeGuild.id)
+                .order('id', { ascending: true })
+                .range(start, end)
+            )
+            awardsRead = true
             for (const h of allAwards) {
               const identityKey = itemIdentityKey(h.loot_item)
               if (identityKey != null) {
@@ -1529,118 +1587,6 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         }
       }
 
-      // Collect all item/rank pairs we need to check for ties (BATCHED - avoids N+1)
-      type LootItemData = { id: string; name: string; wowhead_id: number | null; kind?: string | null; need_key?: string | null; boss_name: string; classification: string | null; raid_tier_id: string }
-      const itemRankPairs = filteredItems
-        .map((item: LootItemData) => {
-          const rank = bestRankByItemId.get(item.id)
-          return rank !== undefined ? { itemId: item.id, rank } : null
-        })
-        .filter((pair: { itemId: string; rank: number } | null): pair is { itemId: string; rank: number } => pair !== null)
-
-      // Characters left out of the tied-raider list, from a membership check
-      // run right after the batched read below (GH #326). Empty until that
-      // check finds anyone to look up, or if the check finds nobody inactive.
-      let departedTieIds: ReadonlySet<string> = new Set()
-
-      // Batch fetch all same-rank submissions for all items in ONE query
-      // Note: Supabase returns joined relations as arrays
-      let allSameRankSubmissions: Array<{
-        loot_item_id: string
-        rank: number
-        submission: {
-          id: string
-          character_id: string
-          guild_id: string
-          status: string
-          character: {
-            id: string
-            name: string
-            class: { color_hex: string } | null
-          } | {
-            id: string
-            name: string
-            class: { color_hex: string } | null
-          }[] | null
-        } | {
-          id: string
-          character_id: string
-          guild_id: string
-          status: string
-          character: {
-            id: string
-            name: string
-            class: { color_hex: string } | null
-          } | {
-            id: string
-            name: string
-            class: { color_hex: string } | null
-          }[] | null
-        }[] | null
-      }> = []
-
-      if (itemRankPairs.length > 0) {
-        // Build OR conditions for each item/rank pair
-        const orConditions = itemRankPairs
-          .map((pair: { itemId: string; rank: number }) => `and(loot_item_id.eq.${pair.itemId},rank.eq.${pair.rank})`)
-          .join(',')
-
-        const { data: batchedSubmissions } = await supabase
-          .from('loot_submission_items')
-          .select(`
-            loot_item_id,
-            rank,
-            submission:loot_submissions!inner (
-              id,
-              character_id,
-              guild_id,
-              status,
-              character:characters (
-                id,
-                name,
-                class:wow_classes (
-                  color_hex
-                )
-              )
-            )
-          `)
-          .or(orConditions)
-          .eq('submission.guild_id', activeGuild.id)
-          .eq('submission.status', 'approved')
-          .is('removed_at', null)
-
-        allSameRankSubmissions = (batchedSubmissions || []) as typeof allSameRankSubmissions
-
-        // Leave out tied raiders without an active membership in this guild
-        // (GH #326). A failed lookup empties the tie rows for this load
-        // rather than showing an unfiltered list; it never reaches the
-        // outer catch or shows a toast.
-        const tieCharacterIds = new Set<string>()
-        for (const sub of allSameRankSubmissions) {
-          const submission = Array.isArray(sub.submission) ? sub.submission[0] : sub.submission
-          const subCharacterId = submission?.character_id
-          if (subCharacterId && subCharacterId !== characterId) tieCharacterIds.add(subCharacterId)
-        }
-        if (tieCharacterIds.size > 0) {
-          try {
-            departedTieIds = new Set(
-              await findInvalidCharacterIds(supabase, activeGuild.id, [...tieCharacterIds]),
-            )
-          } catch (err) {
-            console.error('Dashboard ties: membership check failed:', err)
-            allSameRankSubmissions = []
-          }
-        }
-      }
-
-      // Group submissions by item_id for quick lookup
-      const submissionsByItem = new Map<string, typeof allSameRankSubmissions>()
-      for (const sub of allSameRankSubmissions) {
-        const existing = submissionsByItem.get(sub.loot_item_id) || []
-        existing.push(sub)
-        submissionsByItem.set(sub.loot_item_id, existing)
-      }
-
       for (const item of filteredItems) {
         // Skip items already received (matched by wowhead_id for cross-tier awards);
         // a need is skipped only when that need was awarded (D-19)
@@ -1652,31 +1598,11 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         const charRank = bestRankByItemId.get(item.id)
 
         if (charRank !== undefined) {
-          // Get same-rank submissions from our batched results
-          const sameRankSubmissions = submissionsByItem.get(item.id) || []
-
-          // Filter out current character and build tied characters list.
-          // Team filtering is applied at render time so it responds to
-          // teamCharacterIds loading without re-running this query.
-          const tiedCharacters: TiedCharacter[] = sameRankSubmissions
-            .filter(sub => {
-              const submission = Array.isArray(sub.submission) ? sub.submission[0] : sub.submission
-              if (submission?.character_id === characterId) return false
-              return isActiveCompetitor(submission?.character_id, departedTieIds, characterId)
-            })
-            .map(sub => {
-              const submission = Array.isArray(sub.submission) ? sub.submission[0] : sub.submission
-              const char = Array.isArray(submission?.character)
-                ? submission.character[0]
-                : submission?.character
-              const classInfo = Array.isArray(char?.class) ? char.class[0] : char?.class
-
-              return {
-                character_id: submission?.character_id || '',
-                name: char?.name || 'Unknown',
-                class_color: classInfo?.color_hex || '#ffffff'
-              }
-            })
+          // The others at the raider's own rank. Team filtering is applied at
+          // render time so it responds to teamCharacterIds loading without
+          // reading the rankings again.
+          const tiedCharacters: TiedCharacter[] = rankings.filter(other =>
+            other.loot_item_id === item.id && other.rank === charRank && other.character_id !== characterId)
 
           // Calculate loot score for this item (now includes priority bonus — was hardcoded 0 before)
           const specName = activeCharacter?.spec?.name || null
@@ -1762,6 +1688,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       })
 
       // Competition data
+      const competitionMap = buildItemCompetition(rankings, characterId)
       setCompetitionData(competitionMap)
 
       // Quick Win 1: Attendance trend sparkline (weekly breakdown)
@@ -1786,7 +1713,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       }
 
       // Quick Win 2: Loot efficiency
-      setLootEfficiency({ received: totalReceivedCount, total: filteredItemIds.length })
+      setLootEfficiency(awardsRead ? countWonListItems(filteredItems, receivedIdentityKeys) : null)
 
       // Quick Win 3: Per-item BLP data for highlights
       if (savedGuildSettings?.blp_enabled && Object.keys(blpData).length > 0) {
@@ -1803,25 +1730,11 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       }
 
       // Quick Win 4: Low-competition items (not in top 5, 0-1 competitors)
-      const topItemIds = new Set(topPriority.map(p => p.item_id))
-      const lowComp: Array<{ item_id: string; item_name: string; wowhead_id: number | null; boss_name: string; competitors: number }> = []
-      for (const item of filteredItems) {
-        if (topItemIds.has(item.id)) continue
-        if (item.is_loot_council) continue // LC items aren't competing
-        const comp = competitionMap[item.id]
-        const competitors = comp?.totalWanting ?? 0
-        if (competitors <= 1) {
-          lowComp.push({
-            item_id: item.id,
-            item_name: item.name,
-            wowhead_id: item.wowhead_id,
-            boss_name: item.boss_name,
-            competitors
-          })
-        }
-      }
-      lowComp.sort((a, b) => a.competitors - b.competitors || a.item_name.localeCompare(b.item_name))
-      setLowCompetitionItems(lowComp.slice(0, 3))
+      setLowCompetitionItems(pickLowCompetitionItems(filteredItems, {
+        shownItemIds: new Set(topPriority.map(p => p.item_id)),
+        receivedIdentityKeys,
+        competition: competitionMap,
+      }))
 
     } catch (error) {
       console.error('Error loading loot priority:', error)
@@ -1965,21 +1878,21 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         {!heroReady || !greeting || !greetingName ? (
           // Server-rendered fallback if provided (LCP target), otherwise the
           // generic placeholder. Same markup on SSR + first client render.
-          serverHeading ?? <Heading level={1}>Welcome back!</Heading>
+          serverHeading ?? <Heading level={1} emblem="campfire-pot">Welcome back!</Heading>
         ) : (
-          <Heading level={1}>
+          <Heading level={1} emblem="campfire-pot">
             {greeting[0]}<span style={{ color: classTextColor(activeCharacter?.class?.color_hex) }}>{greetingName}</span>{greeting[1]}
           </Heading>
         )}
-        <p className="text-muted-foreground mt-1 text-base">
-          {!heroReady || (activeCharacter && insightsLoading)
-            ? 'Loading your dashboard...'
-            : activeCharacter
-              ? contextualSubtitle
-              : activeGuild
-                ? `Welcome back to ${activeGuild.name}`
-                : 'Loading your dashboard...'}
-        </p>
+        {/* The subtitle depends on the dashboard data: one line of bone, the
+            same as DashboardContentSkeleton's, until it's known */}
+        {!heroReady || (activeCharacter && insightsLoading) || (!activeCharacter && !activeGuild) ? (
+          <SkeletonText className="mt-1 w-[42%] max-w-md text-base" />
+        ) : (
+          <p className="text-muted-foreground mt-1 text-base">
+            {activeCharacter ? contextualSubtitle : `Welcome back to ${activeGuild?.name}`}
+          </p>
+        )}
         {(characterTeams.length > 0 || (activeCharacter && raidTiers.length > 0)) && (
           <div className="flex items-center gap-2 flex-wrap mt-4">
             {characterTeams.map(team => (
@@ -2031,22 +1944,23 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                       <button
                         key={phase}
                         onClick={() => router.push(`/loot-list?phase=${phase}`)}
-                        className="inline-flex items-center gap-2 h-7 pl-1.5 pr-3 rounded-full border border-border bg-background-elevated hover:border-accent/40 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-2 min-h-7 max-w-full py-0.5 pl-1.5 pr-3 rounded-2xl text-left border border-border bg-background-elevated hover:border-accent/40 transition-colors cursor-pointer"
                       >
-                        <span className="px-1.5 py-0.5 rounded bg-accent/20 text-accent text-11 font-bold">P{phase}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-accent/20 text-accent text-11 font-bold shrink-0">P{phase}</span>
                         {iconTier && (
                           <img
                             src={getRaidIcon(iconTier.name, getGuildGame(activeGuild))}
                             alt=""
-                            className="w-4 h-4 rounded border border-border/50"
+                            className="w-4 h-4 rounded border border-border/50 shrink-0"
                           />
                         )}
-                        <span className="text-xs text-foreground">{tierNames}</span>
+                        {/* A phase can hold several raids, so the names wrap inside the pill on a phone. */}
+                        <span className="min-w-0 text-xs text-foreground">{tierNames}</span>
                         {/* After a failed read the status is unknown, not "Not started". */}
                         {!listsFailed && (
                           <>
                             <span className="text-xs text-muted-foreground/60" aria-hidden="true">·</span>
-                            <span className={`text-xs ${statusTextColor(status)}`}>{statusLabel(status)}</span>
+                            <span className={`text-xs shrink-0 ${statusTextColor(status)}`}>{statusLabel(status)}</span>
                           </>
                         )}
                       </button>
@@ -2098,17 +2012,19 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
       {/* Setup guide for new guild admins */}
       {heroReady && hasPermission('manage_settings') && activeGuild && (
         <SetupGuide
+          // A fresh guide per guild, so it never offers the last guild's invite link.
+          key={activeGuild.id}
           guildId={activeGuild.id}
           guildName={activeGuild.name}
           guildIconUrl={activeGuild.icon_url}
           hasExpansion={!!activeGuild.active_expansion_id}
           raidTierStatus={raidTierStatus}
-          raidTierNames={raidTiers.map(t => t.name)}
         />
       )}
 
-      {/* Guild context loading is handled by the page-level loading.tsx skeleton */}
-      {guildLoading ? null : (
+      {/* While the guild loads, the body of DashboardContentSkeleton (this
+          route's loading.tsx), so the hand-over doesn't swap shapes */}
+      {guildLoading ? <DashboardDataSkeleton label="Loading your dashboard" /> : (
         <>
           {/* Error Message (e.g., no expansion set) */}
           {error && (
@@ -2161,7 +2077,7 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
 
           {/* Insights: load progressively (don't block stats above) */}
           {insightsLoading ? (
-            activeCharacter && !dataLoading && !hideRaidCards ? <DashboardDataSkeleton /> : null
+            activeCharacter && !dataLoading && !hideRaidCards ? <DashboardDataSkeleton label="Loading your dashboard" /> : null
           ) : (
           <>
 
@@ -2232,6 +2148,12 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                     <span className="text-28 font-bold text-foreground leading-none">{attendanceData.percentage}%</span>
                     <span className="text-13 text-foreground-secondary">{attendanceData.attended} of {attendanceData.total} raids</span>
                   </div>
+                  {attendanceData.bestTeam && (
+                    <p className="text-11 text-muted-foreground break-words">With {attendanceData.bestTeam}, your best team</p>
+                  )}
+                  {attendanceData.acrossTeams && (
+                    <p className="text-11 text-muted-foreground">Across all your teams</p>
+                  )}
                   {/* Progress bar */}
                   <div className="w-full h-2 bg-muted rounded-full mt-3 overflow-hidden">
                     <div
@@ -2371,9 +2293,18 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                   <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 sm:mt-1">Your highest priority items</p>
                 </div>
               </div>
-              {lootPriority.length === 0 ? (
+              {rankingsHeld ? (
                 <EmptyState
-                  icon={ScrollIcon}
+                  art="crayons"
+                  title="Rankings are hidden until the deadline"
+                  description={rankingsHeld.opensAt
+                    ? `Your list is approved. See where you rank after ${formatMoment(rankingsHeld.opensAt)}.`
+                    : "Your list is approved. Your officers haven't set a deadline yet."}
+                  size="compact"
+                />
+              ) : lootPriority.length === 0 ? (
+                <EmptyState
+                  art="crayons"
                   title="No priority items yet"
                   description={`Submit your Loot List and get it approved to see where you rank.${lootListDeadline ? ` Deadline: ${new Date(lootListDeadline).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}.` : ''}`}
                   size="compact"
@@ -2475,14 +2406,14 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
                   <h2 className="text-20 sm:text-24 font-bold text-foreground">Recently received</h2>
                   <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 sm:mt-1">
                     {lootEfficiency && lootEfficiency.total > 0
-                      ? `Won ${lootEfficiency.received} of ${lootEfficiency.total} items`
+                      ? `Won ${lootEfficiency.received} of ${lootEfficiency.total} ${lootEfficiency.total === 1 ? 'item' : 'items'}`
                       : 'Your recent loot awards'}
                   </p>
                 </div>
               </div>
               {receivedItems.length === 0 ? (
                 <EmptyState
-                  icon={StarIcon}
+                  art="bags"
                   title="Nothing in your bags yet"
                   description="Awarded items show up here after raid night"
                   size="compact"
@@ -2602,8 +2533,12 @@ export default function DashboardContent({ serverHeading, initialAttendance }: D
         open={showOnboarding}
         onClose={handleCloseOnboarding}
         isOfficer={hasPermission('manage_loot')}
+        canInvite={hasPermission('manage_settings')}
         guildName={activeGuild?.name}
+        listMode={onboardingListMode(raidTiers)}
       />
+
+      <AwardMoment awards={insightsLoading ? NO_AWARDS : receivedItems} characterName={activeCharacter?.name} />
 
       {/* Guardian Druid conversion prompt for Feral Druid players */}
       {showGuardianConversion && guardianSpecId && activeCharacter && (

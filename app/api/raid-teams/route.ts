@@ -57,7 +57,8 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: true })
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error loading teams for GET /api/raid-teams:', error)
+      return NextResponse.json({ error: "Couldn't load raid teams. Try again." }, { status: 500 })
     }
 
     return NextResponse.json({ teams: teams || [] })
@@ -155,7 +156,8 @@ export async function POST(request: NextRequest) {
       if (error.code === '23505') {
         return NextResponse.json({ error: 'A team with that name already exists' }, { status: 409 })
       }
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      console.error('Error creating the team for POST /api/raid-teams:', error)
+      return NextResponse.json({ error: "Couldn't create the team. Try again." }, { status: 500 })
     }
 
     await logAudit({

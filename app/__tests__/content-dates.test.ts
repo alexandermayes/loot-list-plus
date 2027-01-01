@@ -121,20 +121,21 @@ describe('lib/content-dates.ts', () => {
   })
 
   describe('data/content-dates.json shape', () => {
-    it('has exactly two top-level keys: routes and blogPosts', () => {
-      expect(Object.keys(datesJson).sort()).toEqual(['blogPosts', 'routes'])
+    it('has exactly three top-level keys: routes, blogPosts and docs', () => {
+      expect(Object.keys(datesJson).sort()).toEqual(['blogPosts', 'docs', 'routes'])
     })
 
     it('has exactly 9 entries under blogPosts', () => {
       expect(Object.keys(datesJson.blogPosts)).toHaveLength(9)
     })
 
-    it('has no /blog or /changelog key under routes', () => {
+    it('has no /blog, /docs or /changelog key under routes', () => {
       expect(datesJson.routes).not.toHaveProperty('/blog')
+      expect(datesJson.routes).not.toHaveProperty('/docs')
       expect(datesJson.routes).not.toHaveProperty('/changelog')
     })
 
-    it('matches YYYY-MM-DD for every date string in both maps, and every value parses to a valid date', () => {
+    it('matches YYYY-MM-DD for every date string in every map, and every value parses to a valid date', () => {
       for (const [section, map] of Object.entries(datesJson) as [string, Record<string, string>][]) {
         for (const [key, value] of Object.entries(map)) {
           expect(ISO_DATE.test(value), `${section}.${key} = "${value}" is not YYYY-MM-DD`).toBe(true)
@@ -154,7 +155,8 @@ describe('lib/content-dates.ts', () => {
 
     it('plus the derived and blog-post routes, covers every URL in sitemap()', () => {
       const datedRoutes = new Set(listDatedRoutes())
-      const derivedRoutes = new Set(['/blog', '/changelog'])
+      const derivedRoutes = new Set(['/blog', '/docs', '/changelog'])
+      const docSlugs = new Set(Object.keys(datesJson.docs))
       const blogSlugs = new Set(Object.keys(datesJson.blogPosts))
       const origin = 'https://www.getlootlist.com'
 
@@ -163,8 +165,12 @@ describe('lib/content-dates.ts', () => {
         const route = entry.url.slice(origin.length) || '/'
         const isBlogPost = route.startsWith('/blog/')
         const slug = isBlogPost ? route.slice('/blog/'.length) : null
+        const docSlug = route.startsWith('/docs/') ? route.slice('/docs/'.length) : null
         const covered =
-          datedRoutes.has(route) || derivedRoutes.has(route) || (slug !== null && blogSlugs.has(slug))
+          datedRoutes.has(route) ||
+          derivedRoutes.has(route) ||
+          (slug !== null && blogSlugs.has(slug)) ||
+          (docSlug !== null && docSlugs.has(docSlug))
         expect(covered, `sitemap URL "${entry.url}" does not resolve through the dates module`).toBe(
           true
         )

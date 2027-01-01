@@ -1,9 +1,6 @@
-import { SubmissionsListSkeleton } from '@/components/ui/skeletons'
+import { LootSubmissionsPageSkeleton } from '@/components/ui/skeletons'
 
-export default function LootSubmissionsLoading() {
-  return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
-      <SubmissionsListSkeleton />
-    </div>
-  )
+// The Loot Submissions header, phase bar, filters and list.
+export default function Loading() {
+  return <LootSubmissionsPageSkeleton />
 }

@@ -10,6 +10,7 @@ import RoleManager from './RoleManager'
 import ExpansionManager from './ExpansionManager'
 import { BillingSection } from './BillingSection'
 import { SetYourFiveSendRow } from './SetYourFiveSendRow'
+import { DiscordServerField, type DiscordFieldError } from './DiscordServerField'
 import RealmSelector from '@/app/components/RealmSelector'
 import ForeverRulesetSelector from '@/app/components/ForeverRulesetSelector'
 import { getRegionForRealm } from '@/data/wow-realms'
@@ -33,11 +34,14 @@ import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { SecurityLockIcon, RotateClockwiseIcon } from '@hugeicons/core-free-icons'
+import { RotateClockwiseIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { trackClientEvent } from '@/utils/analytics/client'
 import { parseWclGuildUrl } from '@/lib/warcraftlogs'
+import { discordGuildIconUrl } from '@/lib/discord-icon-url'
+import { DISCORD_EXPIRED_CODE, forgetDiscordServers, type DiscordServer } from '@/lib/discord-server-list'
 import { Card } from '@/components/ui/card'
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton'
 
 export default function GuildSettingsContent() {
   const [loading, setLoading] = useState(true)
@@ -50,7 +54,9 @@ export default function GuildSettingsContent() {
   const [realmRegion, setRealmRegion] = useState('All')
   const [realm, setRealm] = useState('')
   const [faction, setFaction] = useState<'Alliance' | 'Horde'>('Alliance')
-  const [discordServerId, setDiscordServerId] = useState('')
+  // Picked in the Discord server field and not saved yet
+  const [pickedServer, setPickedServer] = useState<DiscordServer | null>(null)
+  const [discordLinkError, setDiscordLinkError] = useState<DiscordFieldError | null>(null)
   const [guildIconUrl, setGuildIconUrl] = useState<string | null>(null)
 
   // Discord integration state
@@ -70,8 +76,7 @@ export default function GuildSettingsContent() {
   const [initialValues, setInitialValues] = useState({
     guildName: '',
     realm: '',
-    faction: 'Alliance' as 'Alliance' | 'Horde',
-    discordServerId: ''
+    faction: 'Alliance' as 'Alliance' | 'Horde'
   })
 
   // Check if form has unsaved changes
@@ -79,7 +84,7 @@ export default function GuildSettingsContent() {
     guildName !== initialValues.guildName ||
     realm !== initialValues.realm ||
     faction !== initialValues.faction ||
-    discordServerId !== initialValues.discordServerId
+    pickedServer !== null
   const [deleting, setDeleting] = useState(false)
   const [isGuildCreator, setIsGuildCreator] = useState(false)
   const [showRolesModal, setShowRolesModal] = useState(false)
@@ -168,15 +173,13 @@ export default function GuildSettingsContent() {
         const derivedRegion = activeGuild.realm ? getRegionForRealm(activeGuild.realm) : null
         setRealmRegion(derivedRegion || 'All')
         setFaction(activeGuild.faction as 'Alliance' | 'Horde')
-        setDiscordServerId(activeGuild.discord_server_id || '')
         setGuildIconUrl(activeGuild.icon_url || null)
 
         // Store initial values for change detection
         setInitialValues({
           guildName: activeGuild.name,
           realm: activeGuild.realm || '',
-          faction: activeGuild.faction as 'Alliance' | 'Horde',
-          discordServerId: activeGuild.discord_server_id || ''
+          faction: activeGuild.faction as 'Alliance' | 'Horde'
         })
 
         // Check if user is the guild creator
@@ -194,6 +197,12 @@ export default function GuildSettingsContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guildLoading, activeGuild])
 
+  // A server picked for one guild is not a pick for the next one.
+  useEffect(() => {
+    setPickedServer(null)
+    setDiscordLinkError(null)
+  }, [activeGuild?.id])
+
   const handleSaveBasicInfo = async () => {
     if (!activeGuild) return
 
@@ -205,23 +214,27 @@ export default function GuildSettingsContent() {
 
     // Validate required fields
     if (!realm.trim()) {
-      showNotification('error', isForeverGuild ? 'Please select a ruleset' : 'Please select a realm')
+      showNotification('error', isForeverGuild ? 'Pick a ruleset' : 'Pick a realm')
       return
     }
 
     setSaving(true)
+    setDiscordLinkError(null)
 
     try {
-      const serverId = discordServerId.trim()
-      const serverIdChanged = serverId !== '' && serverId !== activeGuild.discord_server_id
+      const serverId = activeGuild.discord_server_id?.trim()
       // Undefined until Discord answers, and then left out of the save, so a
       // failed read never writes back a URL that may already be dead.
       let freshIconUrl: string | null | undefined
 
-      // Read on every save: a server that changes its icon kills the saved URL.
-      if (serverId) {
-        if (!guildIconUrl || serverIdChanged) {
-          showNotification('info', 'Saving and fetching Discord icon...')
+      if (pickedServer) {
+        // The picker already knows the new server's icon, also when the bot is
+        // not in that server yet.
+        freshIconUrl = discordGuildIconUrl(pickedServer.id, pickedServer.icon)
+      } else if (serverId) {
+        // Read on every save: a server that changes its icon kills the saved URL.
+        if (!guildIconUrl) {
+          showNotification('info', 'Saving and fetching Discord icon…')
         }
 
         try {
@@ -246,19 +259,35 @@ export default function GuildSettingsContent() {
           name: guildName.trim(),
           realm: realm.trim(),
           faction,
-          discord_server_id: serverId || null,
+          // Left out unless it changes, so a save never touches the link by accident.
+          discord_server_id: pickedServer?.id,
           icon_url: freshIconUrl
         })
       })
 
       if (!response.ok) {
         const data = await response.json()
-        throw new Error(data.error || 'Couldn\'t update guild information. Try again.')
+        const message = data.error || 'Couldn\'t update guild information. Try again.'
+        // The server or Discord refused the link. The reason stays beside the
+        // picker, where the owner can act on it, instead of in a passing message.
+        if (pickedServer && [403, 429, 502].includes(response.status)) {
+          // The kept server list is out of date, unless Discord was only busy.
+          if (user && response.status !== 429) forgetDiscordServers(user.id)
+          setDiscordLinkError({
+            message: `${message} Nothing was saved.`,
+            expired: data.code === DISCORD_EXPIRED_CODE,
+          })
+          setSaving(false)
+          return
+        }
+        throw new Error(message)
       }
 
       const iconUpdated = Boolean(freshIconUrl) && freshIconUrl !== guildIconUrl
       if (freshIconUrl !== undefined) setGuildIconUrl(freshIconUrl)
-      showNotification('success', 'Guild settings saved.' + (iconUpdated ? ' Discord icon updated.' : ''))
+      showNotification('success', 'Guild settings saved.' + (
+        pickedServer ? ' Discord server linked.' : iconUpdated ? ' Discord icon updated.' : ''
+      ))
 
       // Reload page to show updated guild info in sidebar
       setTimeout(() => {
@@ -516,7 +545,7 @@ export default function GuildSettingsContent() {
     return (
       <div className="p-4 sm:p-6 lg:p-8 flex items-center justify-center min-h-[60vh]">
         <EmptyState
-          icon={SecurityLockIcon}
+          art="guard"
           title="Officers only"
           description="Guild settings are only accessible to officers and the guild owner."
           action={{
@@ -533,13 +562,15 @@ export default function GuildSettingsContent() {
       <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
         {/* Header - Always visible */}
         <div>
-          <Heading level={1}>Guild settings</Heading>
-          <p className="text-muted-foreground mt-1 text-base">Manage your guild configuration, members and settings</p>
+          <Heading level={1} emblem="guild-crest">Guild settings</Heading>
+          <p className="text-muted-foreground mt-1 text-base">Guild details, members, roles and Discord</p>
         </div>
 
         {/* Show skeleton while loading */}
         {(loading || guildLoading) ? (
-          <GuildSettingsContentSkeleton />
+          <LoadingRegion label="Loading guild settings">
+            <GuildSettingsContentSkeleton />
+          </LoadingRegion>
         ) : (
           <>
         {/* Guild Information and Members - Side by Side */}
@@ -657,6 +688,22 @@ export default function GuildSettingsContent() {
                 )}
               </div>
 
+              {activeGuild && user && (
+                <DiscordServerField
+                  key={activeGuild.id}
+                  linkedServerId={activeGuild.discord_server_id?.trim() || null}
+                  picked={pickedServer}
+                  onPick={(server) => {
+                    setPickedServer(server)
+                    setDiscordLinkError(null)
+                  }}
+                  canEdit={isGuildCreator}
+                  saving={saving}
+                  userId={user.id}
+                  saveError={discordLinkError}
+                />
+              )}
+
               {isGuildCreator && (
                 <Button
                   onClick={handleSaveBasicInfo}
@@ -676,7 +723,7 @@ export default function GuildSettingsContent() {
               <div className="flex items-start justify-between">
                 <div>
                   <Heading level={2}>Current members</Heading>
-                  <p className="text-muted-foreground text-13 mt-1">Manage guild members and roles</p>
+                  <p className="text-muted-foreground text-13 mt-1">See who&apos;s in the guild and change their roles</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setShowRolesModal(true)}>
                   Manage roles
@@ -712,7 +759,9 @@ export default function GuildSettingsContent() {
             <div className="p-6 space-y-4">
               {!activeGuild?.discord_server_id ? (
                 <p className="text-muted-foreground text-13">
-                  Link a Discord server in guild information above to enable Discord features.
+                  {isGuildCreator
+                    ? 'Link a Discord server in guild information above to enable Discord features.'
+                    : 'No Discord server is linked. Ask the guild owner to link one in guild information above.'}
                 </p>
               ) : discordChannelsError && discordChannels.length === 0 ? (
                 <div className="space-y-3">
@@ -726,29 +775,39 @@ export default function GuildSettingsContent() {
                   <div className="space-y-2">
                     <Label htmlFor="raidSummaryChannel">Raid summary channel</Label>
                     <div className="flex items-center gap-2">
-                      <Select
-                        id="raidSummaryChannel"
-                        value={raidSummaryChannelId || ''}
-                        onChange={(e) => handleSaveRaidSummaryChannel(e.target.value || null)}
-                        disabled={discordChannelsLoading || savingChannel}
-                        className="flex-1"
-                      >
-                        <option value="">None (disabled)</option>
-                        {discordChannels.map(ch => (
-                          <option key={ch.id} value={ch.id}>
-                            #{ch.name}
-                          </option>
-                        ))}
-                      </Select>
+                      {discordChannelsLoading && discordChannels.length === 0 ? (
+                        // First read of the channel list: a field-sized bone,
+                        // so the saved channel is never shown as "None".
+                        <LoadingRegion label="Loading Discord channels" className="flex-1">
+                          <Skeleton className="h-11 w-full rounded-pill" />
+                        </LoadingRegion>
+                      ) : (
+                        <Select
+                          id="raidSummaryChannel"
+                          value={raidSummaryChannelId || ''}
+                          onChange={(e) => handleSaveRaidSummaryChannel(e.target.value || null)}
+                          disabled={discordChannelsLoading || savingChannel}
+                          aria-busy={savingChannel || undefined}
+                          className="flex-1"
+                        >
+                          <option value="">None (disabled)</option>
+                          {discordChannels.map(ch => (
+                            <option key={ch.id} value={ch.id}>
+                              #{ch.name}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={loadDiscordChannels}
-                        disabled={discordChannelsLoading}
+                        loading={discordChannelsLoading}
                         className="shrink-0 px-2"
                         title="Refresh channels"
+                        aria-label="Refresh channels"
                       >
-                        <HugeiconsIcon icon={RotateClockwiseIcon} size={16} className={discordChannelsLoading ? 'animate-spin' : ''} />
+                        <HugeiconsIcon icon={RotateClockwiseIcon} size={16} />
                       </Button>
                     </div>
                     <p className="text-muted-foreground text-11">
@@ -824,7 +883,7 @@ export default function GuildSettingsContent() {
             <div className="p-6 border-b border-destructive/30">
               <Heading level={2} className="text-destructive">Danger Zone</Heading>
               <p className="text-muted-foreground text-13 mt-1">
-                Irreversible and destructive actions
+                None of these can be undone
               </p>
             </div>
             <div className="p-6 space-y-4">
@@ -872,7 +931,7 @@ export default function GuildSettingsContent() {
                   <div className="flex-1">
                     <h3 className="text-16 font-semibold text-destructive mb-1">Delete this guild</h3>
                     <p className="text-13 text-muted-foreground">
-                      Once you delete a guild, there is no going back. This will permanently delete all guild data including members, loot lists, attendance records and settings.
+                      Permanently deletes the guild and all of its data, including members, loot lists, attendance records and settings.
                     </p>
                   </div>
                   <Button
@@ -890,9 +949,9 @@ export default function GuildSettingsContent() {
 
             {/* Roles Management Modal */}
             <Modal open={showRolesModal} onClose={() => setShowRolesModal(false)} size="lg">
-              <ModalHeader onClose={() => setShowRolesModal(false)}>
+              <ModalHeader emblem="game-pieces" onClose={() => setShowRolesModal(false)}>
                 <ModalTitle>Guild roles</ModalTitle>
-                <ModalDescription>Create and manage custom roles for your guild members</ModalDescription>
+                <ModalDescription>Create roles and choose what each one can do</ModalDescription>
               </ModalHeader>
               <ModalBody className="p-0">
                 <RoleManager onRolesChanged={() => setRoleRefreshKey(k => k + 1)} />
@@ -1020,7 +1079,7 @@ export default function GuildSettingsContent() {
 
             {/* Transfer Ownership Modal */}
             <Modal open={showTransferModal} onClose={() => { setShowTransferModal(false); setSelectedNewOwner(''); }} size="default">
-              <ModalHeader onClose={() => { setShowTransferModal(false); setSelectedNewOwner(''); }}>
+              <ModalHeader emblem="crown" onClose={() => { setShowTransferModal(false); setSelectedNewOwner(''); }}>
                 <ModalTitle>Transfer guild ownership</ModalTitle>
                 <ModalDescription>
                   Select the member who will become the new guild owner. This action cannot be undone.

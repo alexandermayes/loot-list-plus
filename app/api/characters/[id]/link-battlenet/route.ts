@@ -2,14 +2,16 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import {
+  BATTLENET_SESSION_EXPIRED,
   getBattlenetAccount,
   battlenetFetch,
+  needsBattlenetReauth,
   getWowProfileNamespaces,
-  SLOT_MAPPING,
-  readEquippedItemLevel,
   type GameVersion,
 } from '@/lib/battlenet'
 import { resolveBaseItemLevels } from '@/lib/battlenet-item-levels'
+import { trackApiError } from '@/utils/analytics/server'
+import { toEquippedItemRows, type BattlenetEquipmentResponse } from '@/lib/battlenet-equipment'
 import { invalidateCache, cacheKeys } from '@/utils/cache'
 import { revalidateUserBundle } from '@/lib/cache/user-bundle'
 
@@ -56,35 +58,12 @@ interface CharacterProfileResponse {
   }
 }
 
-interface EquipmentResponse {
-  equipped_items?: Array<{
-    slot: {
-      type: string
-      name: LocalizedString
-    }
-    item: {
-      id: number
-      name: LocalizedString
-    }
-    enchantments?: Array<{
-      enchantment_id: number
-    }>
-    sockets?: Array<{
-      item?: {
-        id: number
-      }
-    }>
-    level?: {
-      value: number
-      display_string?: LocalizedString
-    }
-  }>
-}
-
 /**
  * POST /api/characters/[id]/link-battlenet
  *
  * Links an existing character to a Battle.net profile, enabling gear sync.
+ * Also relinks a linked character that has no realm: saving an edit used to
+ * erase it, and gear sync cannot run without one.
  *
  * Body:
  * - realmSlug: Realm slug (e.g., 'faerlina')
@@ -135,10 +114,10 @@ export async function POST(
 
     const supabase = createServiceRoleClient()
 
-    // Verify character ownership and that it's not already linked
+    // Verify character ownership and that it's not already linked with a realm
     const { data: character } = await supabase
       .from('characters')
-      .select('id, name, battle_net_id, user_id, class_id')
+      .select('id, name, realm, battle_net_id, user_id, class_id')
       .eq('id', characterId)
       .eq('user_id', user.id)
       .single()
@@ -150,7 +129,7 @@ export async function POST(
       )
     }
 
-    if (character.battle_net_id) {
+    if (character.battle_net_id && character.realm) {
       return NextResponse.json(
         { error: 'This character is already linked to Battle.net' },
         { status: 409 }
@@ -195,6 +174,7 @@ export async function POST(
       .select('id')
       .eq('user_id', user.id)
       .eq('battle_net_id', profile.id)
+      .neq('id', characterId)
       .maybeSingle()
 
     if (existingByBnetId) {
@@ -211,7 +191,10 @@ export async function POST(
     let classId = character.class_id
     let specId: string | null = null
 
-    if (localClassName) {
+    // Relinking the same character keeps the class and spec the player saved.
+    const isSameCharacter = character.battle_net_id === profile.id
+
+    if (localClassName && !isSameCharacter) {
       const { data: wowClass } = await supabase
         .from('wow_classes')
         .select('id')
@@ -291,13 +274,13 @@ export async function POST(
         )
 
         if (equipResponse.ok) {
-          const equipment: EquipmentResponse = await equipResponse.json()
+          const equipment: BattlenetEquipmentResponse = await equipResponse.json()
 
           if (equipment.equipped_items && equipment.equipped_items.length > 0) {
             // Classic profile equipment carries no level (261026-wpw), so the
             // Game Data base level fills it, and the profile level wins if
-            // Blizzard adds one. Resolved before the delete so the window
-            // with no gear rows stays as short as before.
+            // Blizzard adds one. Rows are ready before the delete, so an
+            // unexpected response can't cost the character its saved gear.
             const baseLevels = await resolveBaseItemLevels(
               supabase,
               account.region,
@@ -305,29 +288,13 @@ export async function POST(
               equipment.equipped_items.map((item) => item.item.id)
             )
 
+            const itemsToInsert = toEquippedItemRows(characterId, equipment.equipped_items, baseLevels)
+
             // Delete existing gear first
             await supabase
               .from('character_equipped_items')
               .delete()
               .eq('character_id', characterId)
-
-            const itemsToInsert = equipment.equipped_items
-              .filter((item) => {
-                const mappedSlot = SLOT_MAPPING[item.slot.type]
-                return !!mappedSlot
-              })
-              .map((item) => ({
-                character_id: characterId,
-                slot: SLOT_MAPPING[item.slot.type],
-                wowhead_id: item.item.id,
-                item_name: resolveLocalized(item.item.name),
-                enchant_id: item.enchantments?.[0]?.enchantment_id || null,
-                gem_ids:
-                  item.sockets
-                    ?.map((s) => s.item?.id)
-                    .filter((id): id is number => !!id) || null,
-                item_level: readEquippedItemLevel(item) ?? baseLevels.get(item.item.id) ?? null,
-              }))
 
             if (itemsToInsert.length > 0) {
               const { error: gearError } = await supabase
@@ -344,6 +311,7 @@ export async function POST(
         }
       } catch (gearErr) {
         console.error('Error fetching gear during link:', gearErr)
+        trackApiError(user.id, 'POST /api/characters/[id]/link-battlenet (gear)', gearErr instanceof Error ? gearErr : new Error(String(gearErr)))
       }
     }
 
@@ -356,6 +324,9 @@ export async function POST(
     })
   } catch (error) {
     console.error('Error in POST /api/characters/[id]/link-battlenet:', error)
+    if (needsBattlenetReauth(error)) {
+      return NextResponse.json({ error: BATTLENET_SESSION_EXPIRED }, { status: 401 })
+    }
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

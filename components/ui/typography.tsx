@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
+import { PageEmblem, type PageEmblemName } from './page-emblem'
 
 /**
  * Typography Components - LootList+ Design System
@@ -45,10 +46,12 @@ export interface HeadingProps
   level?: 1 | 2 | 3 | 4 | 5 | 6
   /** Override the rendered element (useful for SEO when visual style differs from semantic level) */
   as?: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'p' | 'span'
+  /** Painted object in front of a page title. One per page, see page-emblem.tsx. */
+  emblem?: PageEmblemName
 }
 
 const Heading = React.forwardRef<HTMLHeadingElement, HeadingProps>(
-  ({ className, level = 1, as, children, ...props }, ref) => {
+  ({ className, level = 1, as, emblem, children, ...props }, ref) => {
     const Tag = as || (`h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6')
 
     return (
@@ -57,6 +60,7 @@ const Heading = React.forwardRef<HTMLHeadingElement, HeadingProps>(
         className={cn(headingVariants({ level }), className)}
         {...props}
       >
+        {emblem && <PageEmblem name={emblem} className={level === 1 ? undefined : 'size-8 mr-2'} />}
         {children}
       </Tag>
     )
@@ -128,4 +132,17 @@ function Text({
 }
 Text.displayName = 'Text'
 
-export { Heading, headingVariants, Text, textVariants }
+// =============================================================================
+// HEADLINE WORD
+// =============================================================================
+
+/**
+ * The one orange word or guild name in a headline, in the game font. It takes the
+ * headline's weight, and runs a tenth larger because Friz Quadrata has shorter
+ * capitals than Poppins. Both match the website.
+ */
+const HeadlineWord = ({ children }: { children: React.ReactNode }) => (
+  <span className="font-wow text-[1.1em] leading-none text-accent">{children}</span>
+)
+
+export { Heading, headingVariants, HeadlineWord, Text, textVariants }

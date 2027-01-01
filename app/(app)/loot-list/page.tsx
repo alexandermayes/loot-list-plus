@@ -41,7 +41,7 @@ export default async function LootList() {
   const activeCharacter = await resolveActiveCharacter()
 
   const serverHeading = (
-    <Heading level={1}>
+    <Heading level={1} emblem="quill">
       Loot Lists{activeCharacter && (
         <> for <span style={{ color: classTextColor(activeCharacter.colorHex) }}>{activeCharacter.name}</span></>
       )}

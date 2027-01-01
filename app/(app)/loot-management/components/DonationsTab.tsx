@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { useConfirm } from '@/components/ui/confirm-modal'
-import { Skeleton } from '@/components/ui/skeletons'
+import { DonationsTabSkeleton, DonationsTableSkeleton, StatValueSkeleton } from './LootTabSkeletons'
 import { Text } from '@/components/ui/typography'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -19,6 +19,7 @@ import { GiftIcon, Edit01Icon, Delete01Icon } from '@hugeicons/core-free-icons'
 import LogDonationModal, { type DonationRecord, type DonationKind } from './LogDonationModal'
 import { Card } from '@/components/ui/card'
 import { classTextColor } from '@/lib/class-text-color'
+import { parseDay, toDateString } from '@/utils/date'
 
 interface Member {
   character_id: string
@@ -38,9 +39,8 @@ const KIND_LABELS: Record<DonationKind, string> = {
   other: 'Other',
 }
 
-function formatDate(iso: string): string {
-  const d = new Date(iso)
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+function formatDate(day: string): string {
+  return parseDay(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 function formatPoints(p: number): string {
@@ -72,6 +72,8 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   const [loadFailed, setLoadFailed] = useState(false)
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+
+  const donationsFiltered = Boolean(characterFilter || kindFilter !== 'all' || fromDate || toDate)
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false)
@@ -192,7 +194,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
     if (!activeGuild) return
     confirm({
       title: 'Revoke this donation?',
-      description: `This logs an offsetting ${formatPoints(-row.points)} entry, preserving the original in the audit trail.`,
+      description: `This adds a ${formatPoints(-row.points)} entry that cancels it out. The original stays in the audit log.`,
       confirmLabel: 'Revoke donation',
       variant: 'danger',
       onConfirm: async () => {
@@ -206,7 +208,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
             kind: row.kind,
             amount_text: row.amount_text,
             note: `Revoked donation from ${row.awarded_at}`,
-            awarded_at: new Date().toISOString().slice(0, 10),
+            awarded_at: toDateString(new Date()),
           }),
         })
         const result = await res.json().catch(() => ({}))
@@ -250,7 +252,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   const totalPoints = useMemo(() => donations.reduce((sum, d) => sum + d.points, 0), [donations])
   const thisWeekCount = useMemo(() => {
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000
-    return donations.filter(d => new Date(d.awarded_at).getTime() >= weekAgo).length
+    return donations.filter(d => parseDay(d.awarded_at).getTime() >= weekAgo).length
   }, [donations])
 
   // ─── Render ────────────────────────────────────────────────
@@ -258,9 +260,9 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   if (!canManage) {
     return (
       <EmptyState
-        icon={GiftIcon}
+        art="vault"
         title="Officers only"
-        description="Donations are logged by officers. Ask an officer if you contributed something to the bank."
+        description="Officers log donations. If you gave something to the bank, tell an officer."
         size="default"
         variant="card"
       />
@@ -268,26 +270,17 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
   }
 
   if (loading && donations.length === 0 && donationsEnabled === null) {
-    return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className="p-4">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-7 w-12 mt-1" />
-            </Card>
-          ))}
-        </div>
-        <Skeleton className="h-9 w-full rounded-xl" />
-        <Skeleton className="h-64 w-full rounded-xl" />
-      </div>
-    )
+    return <DonationsTabSkeleton />
   }
+
+  // A first page still on its way: the list and its counts are not known yet,
+  // so they are bones, never "No donations logged yet".
+  const awaitingRows = loading && donations.length === 0
 
   if (donationsEnabled === false) {
     return (
       <EmptyState
-        icon={GiftIcon}
+        art="donationbox"
         title="Donation bonuses are off"
         description="Turn them on in loot settings to start crediting raiders for bank donations."
         size="default"
@@ -307,15 +300,15 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
         <Card className="p-4">
           <Text size="sm" color="muted">Total donations</Text>
-          <p className="text-2xl font-bold text-foreground tabular-nums">{total}</p>
+          {awaitingRows ? <StatValueSkeleton /> : <p className="text-2xl font-bold text-foreground tabular-nums">{total}</p>}
         </Card>
         <Card className="p-4">
           <Text size="sm" color="muted">Points in view</Text>
-          <p className="text-2xl font-bold text-accent tabular-nums">{formatPoints(totalPoints)}</p>
+          {awaitingRows ? <StatValueSkeleton /> : <p className="text-2xl font-bold text-accent tabular-nums">{formatPoints(totalPoints)}</p>}
         </Card>
         <Card className="p-4 col-span-2 sm:col-span-1">
           <Text size="sm" color="muted">This week</Text>
-          <p className="text-2xl font-bold text-foreground tabular-nums">{thisWeekCount}</p>
+          {awaitingRows ? <StatValueSkeleton /> : <p className="text-2xl font-bold text-foreground tabular-nums">{thisWeekCount}</p>}
         </Card>
       </div>
 
@@ -368,7 +361,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
           </div>
         </div>
 
-        {(characterFilter || kindFilter !== 'all' || fromDate || toDate) && (
+        {donationsFiltered && (
           <div className="mt-3 pt-3 border-t border-border">
             <Button variant="ghost" size="sm" onClick={handleClearFilters}>
               Clear filters
@@ -378,15 +371,18 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
       </Card>
 
       {/* Table */}
-      {loadFailed ? (
+      {awaitingRows ? (
+        <DonationsTableSkeleton />
+      ) : loadFailed ? (
         <ErrorState message="Couldn’t load donations. Check your connection and try again." onRetry={() => { fetchSettings(); fetchDonations(0, false) }} variant="card" />
       ) : donations.length === 0 ? (
         <EmptyState
           icon={GiftIcon}
-          title="No donations logged yet"
+          art={donationsFiltered ? undefined : 'bank'}
+          title={donationsFiltered ? 'No donations match' : 'No donations logged yet'}
           description={
-            characterFilter || kindFilter !== 'all' || fromDate || toDate
-              ? 'Try adjusting your filters.'
+            donationsFiltered
+              ? 'Donations are hidden by the character, kind or dates you picked.'
               : 'Log your first bank donation to credit a raider.'
           }
           size="default"
@@ -477,7 +473,7 @@ export default function DonationsTab({ onOpenSettings }: DonationsTabProps = {})
                             variant="ghost"
                             size="sm"
                             onClick={() => handleRevoke(row)}
-                            title="Revoke (log offsetting entry)"
+                            title="Revoke (adds an entry that cancels it out)"
                           >
                             Revoke
                           </Button>

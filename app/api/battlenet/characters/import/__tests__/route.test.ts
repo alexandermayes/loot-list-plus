@@ -27,6 +27,8 @@ vi.mock('@/lib/battlenet', async (importOriginal) => {
     // Real slot map and item level reader, so the gear case proves what the
     // route stores rather than a stub of the reader.
     SLOT_MAPPING: actual.SLOT_MAPPING,
+    BATTLENET_SESSION_EXPIRED: actual.BATTLENET_SESSION_EXPIRED,
+    needsBattlenetReauth: actual.needsBattlenetReauth,
     readEquippedItemLevel: actual.readEquippedItemLevel,
   }
 })
@@ -183,6 +185,18 @@ describe('POST /api/battlenet/characters/import applies the guild rule before cr
     expect(service.writes()).toEqual([])
   })
 
+  it("asks the player to reconnect when their Battle.net sign-in has expired, and writes nothing", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(battlenetFetch).mockRejectedValue(new Error('No refresh token available. User needs to re-authenticate.'))
+    const { service } = setup()
+
+    const res = await POST(request({}))
+
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: 'Battle.net session expired. Reconnect your account in profile settings.' })
+    expect(service.writes()).toEqual([])
+  })
+
   it('creates the character, upserts the membership with the default role and then consumes the join record', async () => {
     const { service } = setup()
 
@@ -299,8 +313,8 @@ describe('POST /api/battlenet/characters/import applies the guild rule before cr
   it('stores the Game Data base level for items the profile gives no level, and null when neither resolves', async () => {
     const equipment = {
       equipped_items: [
-        { slot: { type: 'HEAD', name: 'Head' }, item: { id: 101, name: 'Helm' } },
-        { slot: { type: 'CHEST', name: 'Chest' }, item: { id: 102, name: 'Chestpiece' } },
+        { slot: { type: 'HEAD', name: 'Head' }, item: { id: 101 }, name: 'Helm' },
+        { slot: { type: 'CHEST', name: 'Chest' }, item: { id: 102 }, name: 'Chestpiece' },
       ],
     }
     vi.mocked(battlenetFetch).mockImplementation(async (_account, path) =>
@@ -314,8 +328,8 @@ describe('POST /api/battlenet/characters/import applies the guild rule before cr
     const insert = service.writes().find(c => c.table === 'character_equipped_items')
     expect(insert?.op).toBe('insert')
     expect(insert?.payload).toEqual([
-      expect.objectContaining({ character_id: CHARACTER, slot: 'Head', wowhead_id: 101, item_level: 489 }),
-      expect.objectContaining({ character_id: CHARACTER, slot: 'Chest', wowhead_id: 102, item_level: null }),
+      expect.objectContaining({ character_id: CHARACTER, slot: 'Head', wowhead_id: 101, item_name: 'Helm', item_level: 489 }),
+      expect.objectContaining({ character_id: CHARACTER, slot: 'Chest', wowhead_id: 102, item_name: 'Chestpiece', item_level: null }),
     ])
     expect(resolveBaseItemLevels).toHaveBeenCalledTimes(1)
     expect(resolveBaseItemLevels).toHaveBeenCalledWith(service.client, 'us', 'test-token', [101, 102])
@@ -324,7 +338,7 @@ describe('POST /api/battlenet/characters/import applies the guild rule before cr
   it('stores the profile level over the base level when the response carries one', async () => {
     const equipment = {
       equipped_items: [
-        { slot: { type: 'HEAD', name: 'Head' }, item: { id: 101, name: 'Helm' }, level: { value: 496, display_string: 'Item Level 496' } },
+        { slot: { type: 'HEAD', name: 'Head' }, item: { id: 101 }, name: 'Helm', level: { value: 496, display_string: 'Item Level 496' } },
       ],
     }
     vi.mocked(battlenetFetch).mockImplementation(async (_account, path) =>

@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { useGuildContext, type GuildMember } from '@/app/contexts/GuildContext'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { ExpansionGuard } from '@/app/components/ExpansionGuard'
-import { LootSettingsPageSkeleton } from '@/components/ui/skeletons'
+import { LootSettingsPageSkeleton, LootManagementPageSkeleton } from '@/components/ui/skeletons'
 import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/typography'
 import { Select } from '@/components/ui/select'
@@ -19,12 +19,13 @@ import { Label } from '@/components/ui/label'
 import StyledSelect from '@/app/components/StyledSelect'
 import { specMapping, allRoles, getSpecsForRole } from '@/domain/loot/spec-role-mapping'
 import { isClassAvailableForExpansion } from '@/domain/expansion/classes'
+import { hasFeature } from '@/domain/guild/feature-flags'
 import { Search01Icon } from '@hugeicons/core-free-icons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { refreshWowheadTooltips } from '@/lib/wowhead'
 import { ItemRow } from './ItemRow'
-import { Skeleton } from '@/components/ui/skeletons'
+import { DonationsTabSkeleton, PriorityListTabSkeleton } from './LootTabSkeletons'
 import { Card } from '@/components/ui/card'
 
 // Modals are lazy-loaded so their JS doesn't ship in the initial bundle.
@@ -44,20 +45,14 @@ import { InfoTooltip } from '@/components/ui/info-tooltip'
 
 // Lazy-load the two off-default tabs so the Items tab (default) doesn't pay
 // for their JS on first paint. PriorityListTab (~933 lines) and DonationsTab
-// (~521 lines) only load when the user clicks their tab.
-function TabLoadingSkeleton() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-64 w-full rounded-xl" />
-    </div>
-  )
-}
+// (~521 lines) only load when the user clicks their tab. While the code loads
+// they show the same skeleton the tab shows while its data loads, so the
+// placeholder never swaps for another one.
 const PriorityListTab = nextDynamic(() => import('./PriorityListTab'), {
-  loading: () => <TabLoadingSkeleton />,
+  loading: () => <PriorityListTabSkeleton />,
 })
 const DonationsTab = nextDynamic(() => import('./DonationsTab'), {
-  loading: () => <TabLoadingSkeleton />,
+  loading: () => <DonationsTabSkeleton />,
 })
 
 interface LootItem {
@@ -232,6 +227,10 @@ export default function LootSettingsContent({
     // Raid Reset Week
     week_reset_day: 2, // Tuesday (NA WoW reset)
 
+    // Raid teams. Unset until the row is read, so a save never sends a column
+    // the database does not have yet.
+    combined_team_attendance: undefined as boolean | undefined,
+
     // New Member Policy
     new_member_mode: 'raw' as 'raw' | 'fair' | 'minimum_gate',
 
@@ -350,6 +349,7 @@ export default function LootSettingsContent({
           minimum_raid_days: settings.minimum_raid_days,
           weekly_attendance_minimum: settings.weekly_attendance_minimum,
           week_reset_day: settings.week_reset_day,
+          combined_team_attendance: settings.combined_team_attendance,
           new_member_mode: settings.new_member_mode || 'raw',
           late_early_penalty_enabled: settings.late_early_penalty_enabled,
           late_early_penalty_value: settings.late_early_penalty_value,
@@ -1384,10 +1384,10 @@ export default function LootSettingsContent({
   // so hydration matches.
   const dynamicHeadingBlock = (
     <div>
-      <Heading level={1}>Loot Management</Heading>
+      <Heading level={1} emblem="loot-chest">Loot Management</Heading>
       <p className="text-muted-foreground mt-1 text-base">
         {viewMode === 'items'
-          ? 'Manage loot items and configure classifications'
+          ? 'Loot items and how each one is classified'
           : viewMode === 'donations'
             ? 'Log bank donations and credit raiders'
             : 'Set role, class and individual raider priorities'}
@@ -1420,7 +1420,7 @@ export default function LootSettingsContent({
   }
 
   return (
-    <ExpansionGuard>
+    <ExpansionGuard fallback={<LootManagementPageSkeleton />}>
       <div className="p-4 sm:p-6 lg:p-8 space-y-6 font-poppins">
         {/* Header with Tabs and Settings Button */}
         <div className="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4">
@@ -1698,7 +1698,8 @@ export default function LootSettingsContent({
                       pageNumbers.push(
                         <Button
                           key={1}
-                          variant={currentPage === 1 ? 'accent-subtle' : 'outline'}
+                          variant={currentPage === 1 ? 'selected' : 'outline'}
+                          aria-current={currentPage === 1 ? 'page' : undefined}
                           size="sm"
                           onClick={() => goToPage(1)}
                           className="min-w-[36px]"
@@ -1722,7 +1723,8 @@ export default function LootSettingsContent({
                         pageNumbers.push(
                           <Button
                             key={i}
-                            variant={currentPage === i ? 'accent-subtle' : 'outline'}
+                            variant={currentPage === i ? 'selected' : 'outline'}
+                            aria-current={currentPage === i ? 'page' : undefined}
                             size="sm"
                             onClick={() => goToPage(i)}
                             className="min-w-[36px]"
@@ -1744,7 +1746,8 @@ export default function LootSettingsContent({
                         pageNumbers.push(
                           <Button
                             key={totalPages}
-                            variant={currentPage === totalPages ? 'accent-subtle' : 'outline'}
+                            variant={currentPage === totalPages ? 'selected' : 'outline'}
+                            aria-current={currentPage === totalPages ? 'page' : undefined}
                             size="sm"
                             onClick={() => goToPage(totalPages)}
                             className="min-w-[36px]"
@@ -1798,7 +1801,7 @@ export default function LootSettingsContent({
           <EmptyState
             icon={Search01Icon}
             title="No items found"
-            description="No items match your filters. Try broadening your search."
+            description="No items match your filters. Try a wider search."
             size="default"
           />
         )}
@@ -1823,6 +1826,7 @@ export default function LootSettingsContent({
           advancedExpanded={advancedExpanded}
           setAdvancedExpanded={setAdvancedExpanded}
           guildRoles={guildRoles}
+          hasRaidTeams={hasFeature(activeGuild, 'raid_teams')}
           lootStyleLoad={lootStyleLoad}
           onRetryLootStyleLoad={() => {
             if (activeGuild) void loadSettings(activeGuild.id)

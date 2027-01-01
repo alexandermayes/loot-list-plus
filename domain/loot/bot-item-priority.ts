@@ -16,6 +16,7 @@ import { pickReceivedEntries } from '@/domain/loot/apply-receive-skip'
 
 export interface BotTier {
   id: string
+  phase: number | null
   is_guild_active: boolean | null
   master_sheet_visible: boolean | null
 }
@@ -23,9 +24,9 @@ export interface BotTier {
 export interface SplitBotTiersResult {
   /** Tiers with Loot on: the item catalog the bot may search at all. */
   lootTierIds: string[]
-  /** The subset of lootTierIds with Ranks on: tiers the bot may show rankings for. */
+  /** The subset of lootTierIds with Ranks on and not held back: tiers the bot may show rankings for. */
   rankedTierIds: string[]
-  /** lootTierIds minus rankedTierIds: Loot on, Ranks off (or NULL) tiers. */
+  /** lootTierIds minus rankedTierIds: Loot on, but Ranks off (or NULL) or held until the deadline. */
   hiddenTierIds: string[]
 }
 
@@ -34,9 +35,11 @@ export interface SplitBotTiersResult {
  * (raid_tiers.is_guild_active and .master_sheet_visible). Loot off means the item
  * is not on this guild's lists at all, so those tiers are left out of every list.
  * Ranks off, including NULL, means hidden, matching the falsy check in
- * domain/loot/master-sheet-gate.ts. All three lists keep the input order.
+ * domain/loot/master-sheet-gate.ts. A tier whose phase is in `held` (rankings hidden
+ * until the deadline, domain/loot/rankings-hold.ts) is hidden too. All three lists
+ * keep the input order.
  */
-export function splitBotTiers(tiers: BotTier[]): SplitBotTiersResult {
+export function splitBotTiers(tiers: BotTier[], held: ReadonlySet<number>): SplitBotTiersResult {
   const lootTierIds: string[] = []
   const rankedTierIds: string[] = []
   const hiddenTierIds: string[] = []
@@ -44,7 +47,8 @@ export function splitBotTiers(tiers: BotTier[]): SplitBotTiersResult {
   for (const tier of tiers) {
     if (tier.is_guild_active !== true) continue
     lootTierIds.push(tier.id)
-    if (tier.master_sheet_visible === true) {
+    const isHeld = tier.phase !== null && held.has(tier.phase)
+    if (tier.master_sheet_visible === true && !isHeld) {
       rankedTierIds.push(tier.id)
     } else {
       hiddenTierIds.push(tier.id)

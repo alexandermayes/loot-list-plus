@@ -16,7 +16,7 @@ export default function NotFound() {
                 alt="LootList+"
                 width={100}
                 height={16}
-                className="h-4 w-auto"
+                className="logo-adaptive h-4 w-auto"
                 priority
               />
             </Link>
@@ -29,12 +29,15 @@ export default function NotFound() {
         <div className="max-w-2xl w-full text-center">
           {/* Gnome Image */}
           <div className="mb-8">
-            <img
+            <Image
               src="/images/404-gnome.webp"
               alt="Gnome engineer scratching his head at a broken monitor"
-              className="w-full max-w-md mx-auto"
+              width={2864}
+              height={1964}
+              sizes="448px"
+              className="w-full max-w-md h-auto mx-auto"
               draggable={false}
-              loading="lazy"
+              priority
             />
           </div>
 

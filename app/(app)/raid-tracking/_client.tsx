@@ -13,26 +13,11 @@ import { diffAttendance, diffLoot, lootToText, numberNewAwards, type SavedAttend
 import { sendAttendanceBulk, importSaveFailureMessage, type AttendanceSaveFailure } from './components/attendance-save'
 
 const LootHistoryTab = nextDynamic(() => import('./components/LootHistoryTab'), {
-  loading: () => (
-    <div className="min-h-[400px] space-y-4 p-4">
-      <div className="flex gap-3">
-        <div className="h-9 w-48 bg-muted rounded-[52px] animate-pulse" />
-        <div className="h-9 w-32 bg-muted rounded-[52px] animate-pulse" />
-      </div>
-      <div className="rounded-xl border border-border overflow-hidden">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-4 px-4 py-3 border-b border-border last:border-b-0">
-            <div className="w-8 h-8 bg-muted rounded animate-pulse shrink-0" />
-            <div className="h-4 w-40 bg-muted rounded animate-pulse flex-1" />
-            <div className="h-4 w-24 bg-muted rounded animate-pulse" />
-            <div className="h-4 w-16 bg-muted rounded animate-pulse" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+  // The same placeholder the tab shows for its first read, so nothing swaps.
+  loading: () => <LootHistorySkeleton />,
 })
 import { RaidTrackingPageSkeleton } from '@/components/ui/skeletons'
+import { LootHistorySkeleton } from './components/LootHistorySkeleton'
 import { Heading, Text } from '@/components/ui/typography'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useGuildContext } from '@/app/contexts/GuildContext'
@@ -47,9 +32,10 @@ import { trackClientEvent } from '@/utils/analytics/client'
 import { parseDate, toDateString } from '@/utils/date'
 import { useRaidTeam } from '@/app/hooks/useRaidTeam'
 import { isDateScheduled } from '@/domain/raid-team/schedule-history'
+import { teamIdsByCharacter } from '@/domain/raid-team/membership'
 import { resolveRaidDays } from '@/domain/raid-team/settings'
 import { TeamSelector } from '@/app/components/TeamSelector'
-import { paginatedSelect } from '@/utils/supabase/paginate'
+import { paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { findByWowheadId, wowheadIdCandidates } from '@/domain/loot/faction-item-aliases'
 import { wowheadIdForDisplay } from '@/domain/loot/item-identity'
 import { findGuildLootItemsByWowheadIds } from '@/lib/loot/guild-scoped-lookup'
@@ -62,7 +48,9 @@ import type {
   UnlinkedAttendee,
 } from './components/types'
 import { getCellState, type CellState } from './components/cell-state'
+import { buildRaidRosters, compareRaidTeams, pickRaidsToShow, raidDayKey } from './components/raid-nights'
 import { readAwardResult } from '@/domain/loot/award-copies'
+import { countOf } from '@/lib/count-of'
 import type { RecordLootInput, RecordLootOutcome } from './components/record-loot'
 // Modals are lazy-loaded so their JS doesn't ship in the initial bundle.
 // Combined with conditional render below, each chunk fetches on first open.
@@ -180,6 +168,11 @@ export default function RaidTrackingPage() {
   const [importing, setImporting] = useState(false)
   const [postingDiscord, setPostingDiscord] = useState<string | null>(null)
   const [linkingWcl, setLinkingWcl] = useState<string | null>(null)
+  // The raid day whose unskip is saving, the skip being saved, and the award
+  // being moved, so the control that started each one shows it is working.
+  const [unskippingRaid, setUnskippingRaid] = useState<string | null>(null)
+  const [skippingDay, setSkippingDay] = useState(false)
+  const [reassigningLootId, setReassigningLootId] = useState<string | null>(null)
   // raidId currently being prepared for import (loadLootItems + optional loadRaidAttendance)
   const [openingImport, setOpeningImport] = useState<string | null>(null)
   // Record loot modal: the raid day a drop is being recorded for, and the
@@ -225,6 +218,7 @@ export default function RaidTrackingPage() {
     postingDiscord,
     linkingWcl,
     teams,
+    activeTeamId,
   })
   useEffect(() => {
     latestRef.current = {
@@ -239,6 +233,7 @@ export default function RaidTrackingPage() {
       postingDiscord,
       linkingWcl,
       teams,
+      activeTeamId,
     }
   })
 
@@ -341,14 +336,19 @@ export default function RaidTrackingPage() {
         }).catch(() => null)
 
         // All four cold-load reads are independent — run in parallel.
-        const teamMembersQuery = activeTeamId
-          ? supabase
-              .from('raid_team_members')
-              .select('character_id')
-              .eq('raid_team_id', activeTeamId)
-          : Promise.resolve({ data: null as { character_id: string }[] | null, error: null })
+        // One team's raiders, or in the All teams view who is on which team.
+        type TeamMemberRow = { character_id: string; raid_team_id: string }
+        const teamMembersQuery = hasTeams
+          ? selectAllPagesOrThrow<TeamMemberRow>('raid team members', (start, end) =>
+              supabase
+                .from('raid_team_members')
+                .select('character_id, raid_team_id')
+                .eq(activeTeamId ? 'raid_team_id' : 'guild_id', activeTeamId ?? activeGuild.id)
+                .order('id', { ascending: true })
+                .range(start, end))
+          : Promise.resolve([] as TeamMemberRow[])
 
-        const [settingsResponse, membersResponse, aliasResult, teamMembersResult] =
+        const [settingsResponse, membersResponse, aliasResult, teamMembers] =
           await Promise.all([
             fetch(`/api/guild-settings?guild_id=${activeGuild.id}&t=${Date.now()}`, {
               cache: 'no-store',
@@ -362,8 +362,9 @@ export default function RaidTrackingPage() {
           ])
 
         if (isStale()) return
-        // Missing settings, members or team would show the wrong days or raiders.
-        if (!settingsResponse.ok || !membersResponse.ok || teamMembersResult.error) {
+        // Missing settings or members would show the wrong days or raiders.
+        // A failed team read has thrown already.
+        if (!settingsResponse.ok || !membersResponse.ok) {
           throw new Error('raid tracking read failed')
         }
 
@@ -378,6 +379,7 @@ export default function RaidTrackingPage() {
         // Members (build raider list from guild memberships — all active members).
         const membersResult = membersResponse.ok ? await membersResponse.json() : null
         if (membersResult?.members && membersResult.members.length > 0) {
+          const teamsByCharacter = teamIdsByCharacter(teamMembers)
           const formattedMembers: Member[] = []
           for (const member of membersResult.members) {
             for (const char of member.characters || []) {
@@ -388,16 +390,14 @@ export default function RaidTrackingPage() {
                 class_name: char.class?.name || 'Unknown',
                 class_color: char.class?.color_hex || '#888888',
                 role: member.role || 'Member',
+                team_ids: teamsByCharacter.get(char.id) ?? [],
               })
             }
           }
 
           let filteredMembers = formattedMembers
-          if (activeTeamId && teamMembersResult.data) {
-            const teamCharIds = new Set(
-              teamMembersResult.data.map((m: { character_id: string }) => m.character_id)
-            )
-            filteredMembers = formattedMembers.filter((m) => teamCharIds.has(m.character_id))
+          if (activeTeamId) {
+            filteredMembers = formattedMembers.filter((m) => m.team_ids?.includes(activeTeamId))
           }
 
           filteredMembers.sort((a: Member, b: Member) => a.character_name.localeCompare(b.character_name))
@@ -436,8 +436,8 @@ export default function RaidTrackingPage() {
     const baseRaidDays = [first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day]
       .filter(day => day !== null && day !== undefined)
       .slice(0, raid_days_per_week as number)
-    // Apply team raid day overrides if a team is selected
-    const raidDays = activeTeam?.raid_days_override
+    // A team's own raid days, when it overrides the guild's
+    const raidDaysFor = (team: typeof activeTeam) => team?.raid_days_override
       ? resolveRaidDays({
           raid_days_per_week: raid_days_per_week || 2,
           first_raid_day: first_raid_day ?? null,
@@ -445,8 +445,9 @@ export default function RaidTrackingPage() {
           third_raid_day: third_raid_day ?? null,
           fourth_raid_day: fourth_raid_day ?? null,
           fifth_raid_day: fifth_raid_day ?? null,
-        }, activeTeam.raid_days_override)
+        }, team.raid_days_override)
       : baseRaidDays
+    const raidDays = raidDaysFor(activeTeam)
 
     // Generate dates: from expansion raid_start_date to today only
     const dates: string[] = []
@@ -516,36 +517,22 @@ export default function RaidTrackingPage() {
 
     // Filter events: show scheduled raid days only.
     // When a team is selected: strictly filter to team's raid days.
-    // When "All teams": also include off-schedule events that have attendance data.
+    // When "All teams": also include off-schedule events that have attendance data,
+    // and hold each team's event to that team's own raid days, not the guild's.
     // Bonus events (officer-created off-schedule raids) are always kept.
     const filteredEvents = (allEvents || []).filter((event: RaidEvent) => {
       if (event.is_bonus) return true
-      const eventDate = parseDate(event.raid_date)
-      if (activeTeamId) {
-        return isDateScheduled(event.raid_date, eventDate.getDay(), raidDays, activeTeam?.schedule_history ?? null)
-      }
-      if (eventsWithAttendance.has(event.id)) return true
-      return isDateScheduled(event.raid_date, eventDate.getDay(), raidDays, activeTeam?.schedule_history ?? null)
+      if (!activeTeamId && eventsWithAttendance.has(event.id)) return true
+      const team = activeTeam ?? teams.find(t => t.id === event.raid_team_id) ?? null
+      const dayOfWeek = parseDate(event.raid_date).getDay()
+      return isDateScheduled(event.raid_date, dayOfWeek, raidDaysFor(team), team?.schedule_history ?? null)
     })
 
-    // Deduplicate by date - prefer events that already have attendance records
-    let deduplicatedEvents = filteredEvents
-    if (filteredEvents.length > 0) {
-      const dateMap = new Map<string, typeof filteredEvents[0]>()
-      filteredEvents.forEach((event: RaidEvent) => {
-        const existing = dateMap.get(event.raid_date)
-        if (!existing) {
-          dateMap.set(event.raid_date, event)
-        } else if (eventsWithAttendance.has(event.id) && !eventsWithAttendance.has(existing.id)) {
-          // Prefer the event that has attendance records
-          dateMap.set(event.raid_date, event)
-        }
-      })
-
-      deduplicatedEvents = Array.from(dateMap.values())
-        .sort((a, b) => b.raid_date.localeCompare(a.raid_date)) // Maintain DESC order
-
-    }
+    // One card per raid day: per date, or per date and team in a guild with
+    // teams, since two teams can raid on the same night.
+    const teamIds = teams.map(t => t.id)
+    const deduplicatedEvents = pickRaidsToShow(filteredEvents, eventsWithAttendance, teamIds)
+      .sort((a, b) => b.raid_date.localeCompare(a.raid_date) || compareRaidTeams(a, b, teamIds))
 
     if (isStale()) return
     // Also when there are none: the previous team's raids must not stay on screen.
@@ -787,6 +774,43 @@ export default function RaidTrackingPage() {
     }
   }, [supabase, showNotification])
 
+  /**
+   * Reads the other teams' raids on one date again. In the All teams view the
+   * server files each raider under their own team, so one import or drop can
+   * fill, or create, another team's raid that night.
+   */
+  const refreshOtherTeams = useCallback(async (raidId: string, date: string) => {
+    const { activeGuild: guild, activeTeamId: teamId, teams: guildTeams } = latestRef.current
+    if (!guild || teamId || guildTeams.length === 0) return
+
+    const { data, error } = await supabase
+      .from('raid_events')
+      .select('*')
+      .eq('guild_id', guild.id)
+      .eq('raid_date', date)
+      .not('raid_team_id', 'is', null)
+      .neq('id', raidId)
+    if (error) {
+      // The save itself worked; the other raids are right on the next load.
+      console.error('Error refreshing other teams\' raids:', error)
+      return
+    }
+    // Switched to one team, or to another guild, while this was loading.
+    if (latestRef.current.activeTeamId || latestRef.current.activeGuild?.id !== guild.id) return
+
+    const others = (data ?? []) as RaidEvent[]
+    const teamIds = guildTeams.map(t => t.id)
+    setRaidDates(prev => {
+      const days = new Set(prev.map(r => raidDayKey(r, true)))
+      const added = others.filter(r => !days.has(raidDayKey(r, true)))
+      if (added.length === 0) return prev
+      return [...prev, ...added].sort((a, b) =>
+        b.raid_date.localeCompare(a.raid_date) || compareRaidTeams(a, b, teamIds)
+      )
+    })
+    await Promise.all(others.map(r => loadRaidAttendance(r.id)))
+  }, [supabase, loadRaidAttendance])
+
   const toggleRaidExpanded = useCallback(async (raidId: string) => {
     setExpandedRaids(prev => {
       const next = new Set(prev)
@@ -968,30 +992,35 @@ export default function RaidTrackingPage() {
     const { reassignModal: target, activeGuild: latestGuild } = latestRef.current
     if (!target) return
 
-    const res = await fetch('/api/loot-history/bulk', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        guild_id: latestGuild?.id,
-        id: lootId,
-        updates: {
-          character_id: newCharacterId,
-          character_name: newCharacterName,
-          notes: `Reassigned from ${target.currentMember.character_name}`
-        }
+    setReassigningLootId(lootId)
+    try {
+      const res = await fetch('/api/loot-history/bulk', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guild_id: latestGuild?.id,
+          id: lootId,
+          updates: {
+            character_id: newCharacterId,
+            character_name: newCharacterName,
+            notes: `Reassigned from ${target.currentMember.character_name}`
+          }
+        })
       })
-    })
 
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}))
-      console.error('Failed to reassign loot:', errBody)
-      showNotification('error', errBody.error || 'Couldn\'t reassign loot. Try again.')
-      return
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        console.error('Failed to reassign loot:', errBody)
+        showNotification('error', errBody.error || 'Couldn\'t reassign loot. Try again.')
+        return
+      }
+
+      await loadRaidAttendance(target.raidId)
+      setReassignModal(null)
+      showNotification('success', `Loot reassigned to ${newCharacterName}`)
+    } finally {
+      setReassigningLootId(null)
     }
-
-    await loadRaidAttendance(target.raidId)
-    setReassignModal(null)
-    showNotification('success', `Loot reassigned to ${newCharacterName}`)
   }, [showNotification, loadRaidAttendance])
 
   const toggleSkipDay = useCallback(async (raidId: string, currentSkipped: boolean) => {
@@ -1001,47 +1030,57 @@ export default function RaidTrackingPage() {
         setShowSkipModal({ raidId, date: raid.raid_date })
       }
     } else {
-      const { data: updated, error } = await supabase
-        .from('raid_events')
-        .update({ is_skipped: false, skip_reason: null })
-        .eq('id', raidId)
-        .select('id')
+      setUnskippingRaid(raidId)
+      try {
+        const { data: updated, error } = await supabase
+          .from('raid_events')
+          .update({ is_skipped: false, skip_reason: null })
+          .eq('id', raidId)
+          .select('id')
 
-      // RLS-blocked updates return no error but zero rows — treat both as failure.
-      if (error || !updated?.length) {
-        console.error('Failed to unskip raid:', error)
-        showNotification('error', 'Couldn\'t restore the raid day. Try again.')
-        return
+        // RLS-blocked updates return no error but zero rows — treat both as failure.
+        if (error || !updated?.length) {
+          console.error('Failed to unskip raid:', error)
+          showNotification('error', 'Couldn\'t restore the raid day. Try again.')
+          return
+        }
+
+        setRaidDates(prev => prev.map(r =>
+          r.id === raidId ? { ...r, is_skipped: false, skip_reason: null } : r
+        ))
+      } finally {
+        setUnskippingRaid(null)
       }
-
-      setRaidDates(prev => prev.map(r =>
-        r.id === raidId ? { ...r, is_skipped: false, skip_reason: null } : r
-      ))
     }
   }, [supabase, showNotification])
 
   const confirmSkipDay = async () => {
     if (!showSkipModal) return
 
-    const { data: updated, error } = await supabase
-      .from('raid_events')
-      .update({ is_skipped: true, skip_reason: skipReason || 'Holiday/Cancelled' })
-      .eq('id', showSkipModal.raidId)
-      .select('id')
+    setSkippingDay(true)
+    try {
+      const { data: updated, error } = await supabase
+        .from('raid_events')
+        .update({ is_skipped: true, skip_reason: skipReason || 'Holiday/Cancelled' })
+        .eq('id', showSkipModal.raidId)
+        .select('id')
 
-    // RLS-blocked updates return no error but zero rows — treat both as failure.
-    if (error || !updated?.length) {
-      console.error('Failed to skip raid:', error)
-      showNotification('error', 'Couldn\'t skip the raid day. Try again.')
-      return
+      // RLS-blocked updates return no error but zero rows — treat both as failure.
+      if (error || !updated?.length) {
+        console.error('Failed to skip raid:', error)
+        showNotification('error', 'Couldn\'t skip the raid day. Try again.')
+        return
+      }
+
+      setRaidDates(prev => prev.map(r =>
+        r.id === showSkipModal.raidId ? { ...r, is_skipped: true, skip_reason: skipReason || 'Holiday/Cancelled' } : r
+      ))
+
+      setShowSkipModal(null)
+      setSkipReason('')
+    } finally {
+      setSkippingDay(false)
     }
-
-    setRaidDates(prev => prev.map(r =>
-      r.id === showSkipModal.raidId ? { ...r, is_skipped: true, skip_reason: skipReason || 'Holiday/Cancelled' } : r
-    ))
-
-    setShowSkipModal(null)
-    setSkipReason('')
   }
 
   const openBonusModal = () => {
@@ -1073,7 +1112,10 @@ export default function RaidTrackingPage() {
       const newEvent = body.event as RaidEvent
       setRaidDates(prev => {
         if (prev.some(r => r.id === newEvent.id)) return prev
-        return [newEvent, ...prev].sort((a, b) => b.raid_date.localeCompare(a.raid_date))
+        const teamIds = teams.map(t => t.id)
+        return [newEvent, ...prev].sort((a, b) =>
+          b.raid_date.localeCompare(a.raid_date) || compareRaidTeams(a, b, teamIds)
+        )
       })
       // Auto-expand the week containing the new event so officers can see it
       const firstRaidDayForExpand = currentExpansion?.first_raid_day ?? guildSettings?.first_raid_day ?? 0
@@ -1242,6 +1284,7 @@ export default function RaidTrackingPage() {
           .select('raid_team_id')
           .eq('id', savedId)
           .maybeSingle()
+        await refreshOtherTeams(raidId, date)
         const team = latestRef.current.teams.find(t => t.id === savedEvent?.raid_team_id)
         return { kind: 'recorded', savedTo: team?.name ?? 'another team' }
       }
@@ -1249,7 +1292,7 @@ export default function RaidTrackingPage() {
     } catch {
       return { kind: 'failed', message: 'Couldn\'t record loot. Check your connection and try again.' }
     }
-  }, [loadRaidAttendance, supabase])
+  }, [loadRaidAttendance, refreshOtherTeams, supabase])
 
   const deleteLootEntry = useCallback((lootId: string, raidId: string) => {
     confirm({
@@ -1553,7 +1596,7 @@ export default function RaidTrackingPage() {
         // come from these maps, and the open editor refills from them.
         await loadRaidAttendance(raidId)
         if (!attendanceFailure && lootCleared) {
-          showNotification('success', 'Raid data cleared successfully')
+          showNotification('success', 'Raid data cleared.')
         }
         setImporting(false)
       }
@@ -2042,6 +2085,7 @@ export default function RaidTrackingPage() {
     // Reload attendance data and update summary counts for this raid
     const importedRaidId = showImportModal.raidId
     await loadRaidAttendance(importedRaidId)
+    await refreshOtherTeams(importedRaidId, showImportModal.date)
 
     // Refresh summary count for this raid so collapsed headers show correct numbers
     try {
@@ -2285,7 +2329,7 @@ export default function RaidTrackingPage() {
     // Show results
     showNotification(
       errorCount > 0 ? 'warning' : 'success',
-      `Loot import complete. ${successCount} items recorded${errorCount > 0 ? `, ${errorCount} errors` : ''}`
+      `Loot import complete. ${countOf(successCount, 'item')} recorded${errorCount > 0 ? `, ${countOf(errorCount, 'error')}` : ''}`
     )
   }
 
@@ -2469,27 +2513,44 @@ export default function RaidTrackingPage() {
 
   // Memoize expensive raid grouping computation
   const { raidsByWeek, weekKeys } = useMemo(() => {
+    const seenDays = new Set<string>()
     const grouped = raidDates.reduce((acc, raid) => {
       const weekStart = getWeekStart(raid.raid_date, firstRaidDay)
       if (!acc[weekStart]) {
         acc[weekStart] = []
       }
-      // Deduplicate: only add if this raid_date doesn't already exist in this week
-      const alreadyExists = acc[weekStart].some(r => r.raid_date === raid.raid_date)
-      if (!alreadyExists) {
+      // One card per raid day. Two teams on the same date are two raid days.
+      const day = raidDayKey(raid, hasTeams)
+      if (!seenDays.has(day)) {
+        seenDays.add(day)
         acc[weekStart].push(raid)
       }
       return acc
     }, {} as Record<string, RaidEvent[]>)
 
-    // Sort raids within each week by date ascending (earliest first)
+    // Sort raids within each week by date ascending (earliest first). The sort
+    // is stable, so raids on one date keep their team order.
     Object.keys(grouped).forEach(weekStart => {
       grouped[weekStart].sort((a, b) => a.raid_date.localeCompare(b.raid_date))
     })
 
     const keys = Object.keys(grouped).sort((a, b) => b.localeCompare(a)) // Most recent first
     return { raidsByWeek: grouped, weekKeys: keys }
-  }, [raidDates, firstRaidDay])
+  }, [raidDates, firstRaidDay, hasTeams])
+
+  // The All teams view can show two raids on one date, so each card says whose
+  // it is and lists that team. Kept free of attendance, so marking one raider
+  // does not hand every card a new roster.
+  const showsAllTeams = hasTeams && !activeTeamId
+  const raidRosters = useMemo(
+    () => (showsAllTeams ? buildRaidRosters(raidDates, members) : null),
+    [showsAllTeams, raidDates, members]
+  )
+  const raidTeamLabel = (raidId: string | undefined): string | undefined => {
+    if (!showsAllTeams || !raidId) return undefined
+    const teamId = raidDates.find(r => r.id === raidId)?.raid_team_id
+    return teams.find(t => t.id === teamId)?.name ?? 'All teams'
+  }
 
   // Compute upcoming raid dates (next week only) for the preview section
   const upcomingRaidDates = useMemo(() => {
@@ -2582,7 +2643,7 @@ export default function RaidTrackingPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
-          <Heading level={1}>Raid Tracking</Heading>
+          <Heading level={1} emblem="dragon-trophy">Raid Tracking</Heading>
           <p className="text-muted-foreground mt-1 text-base">
             {activeTab === 'tracking' ? 'Track attendance and record loot for each raid day' : 'View loot distribution history'}
             {currentExpansion && (
@@ -2709,7 +2770,7 @@ export default function RaidTrackingPage() {
               </span>
             </p>
             <p className="text-foreground-muted text-13">
-              Once raids begin, you&apos;ll be able to track attendance, signups, and manage raid days here.
+              Once raids begin, you&apos;ll track attendance, signups and raid days here.
             </p>
           </div>
         </Card>
@@ -2799,6 +2860,8 @@ export default function RaidTrackingPage() {
                     signupCount={signupCount}
                     lootCount={lootCount}
                     members={members}
+                    roster={raidRosters?.[raid.id]}
+                    teamLabel={raidTeamLabel(raid.id)}
                     attendanceMap={attendance[raid.id]}
                     attendanceFailed={failedRaids.has(raid.id)}
                     onRetryAttendance={loadRaidAttendance}
@@ -2812,6 +2875,7 @@ export default function RaidTrackingPage() {
                     isLinkingWcl={linkingWcl === raid.id}
                     isOpeningImport={openingImport === raid.id}
                     isOpeningRecordLoot={openingRecordLoot === raid.id}
+                    isUnskipping={unskippingRaid === raid.id}
                     onToggleExpanded={toggleRaidExpanded}
                     onImport={handleImportClick}
                     onRecordLoot={handleRecordLootClick}
@@ -2861,8 +2925,10 @@ export default function RaidTrackingPage() {
         <SkipDayModal
           open={!!showSkipModal}
           date={showSkipModal.date}
+          teamLabel={raidTeamLabel(showSkipModal.raidId)}
           reason={skipReason}
           onReasonChange={setSkipReason}
+          skipping={skippingDay}
           onCancel={() => setShowSkipModal(null)}
           onConfirm={confirmSkipDay}
         />
@@ -2871,6 +2937,7 @@ export default function RaidTrackingPage() {
       {showImportModal && (
         <ImportModal
           target={showImportModal}
+          teamLabel={raidTeamLabel(showImportModal.raidId)}
           attendanceData={attendanceData}
           lootData={lootData}
           signupsData={signupsData}
@@ -2899,6 +2966,7 @@ export default function RaidTrackingPage() {
       {recordLootTarget && (
         <RecordLootModal
           target={recordLootTarget}
+          teamLabel={raidTeamLabel(recordLootTarget.raidId)}
           lootItems={lootItems}
           members={members}
           attendanceMap={attendance[recordLootTarget.raidId]}
@@ -2940,6 +3008,7 @@ export default function RaidTrackingPage() {
           members={members}
           onClose={() => setReassignModal(null)}
           onReassign={reassignLoot}
+          reassigningLootId={reassigningLootId}
         />
       )}
 

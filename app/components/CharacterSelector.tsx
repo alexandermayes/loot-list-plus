@@ -6,7 +6,8 @@ import { useGuildContext, Character } from '@/app/contexts/GuildContext'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import dynamic from 'next/dynamic'
-import { Spinner } from '@/components/ui/loading-spinner'
+import { LoadingRegion } from '@/components/ui/skeleton'
+import { SidebarCardSkeleton } from './SidebarSkeleton'
 import { Button } from '@/components/ui/button'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { createClient } from '@/utils/supabase/client'
@@ -182,13 +183,9 @@ export function CharacterSelector() {
   // Show loading skeleton while context is loading to prevent flicker
   if (loading) {
     return (
-      <Card className="w-full px-[14px] py-2 flex items-center gap-3 animate-pulse">
-        <div className="w-5 h-5 rounded-full bg-border-strong flex-shrink-0 border border-border" />
-        <div className="flex-1 min-w-0 space-y-1.5">
-          <div className="h-3 bg-border-strong rounded w-24" />
-          <div className="h-2 bg-border-strong rounded w-16" />
-        </div>
-      </Card>
+      <LoadingRegion label="Loading your character">
+        <SidebarCardSkeleton />
+      </LoadingRegion>
     )
   }
 
@@ -430,20 +427,16 @@ export function CharacterSelector() {
                           variant="ghost"
                           size="icon"
                           onClick={(e) => handleAddToGuild(char.id, e)}
-                          disabled={isAdding}
+                          loading={isAdding}
                           className="shrink-0 h-8 w-8"
                         >
-                          {isAdding ? (
-                            <Spinner size="lg" className="text-muted-foreground" />
-                          ) : (
-                            <Image
-                              src="/icons/add-circle.svg"
-                              alt="Add to guild"
-                              width={20}
-                              height={20}
-                              className="icon-adaptive w-5 h-5"
-                            />
-                          )}
+                          <Image
+                            src="/icons/add-circle.svg"
+                            alt="Add to guild"
+                            width={20}
+                            height={20}
+                            className="icon-adaptive w-5 h-5"
+                          />
                         </Button>
                       </div>
                     )

@@ -65,7 +65,7 @@ export async function GET() {
 
     if (!providerToken) {
       return NextResponse.json(
-        { error: 'Discord connection expired. Please log in again to reconnect.', code: 'discord_token_expired' },
+        { error: 'Discord connection expired. Log in again to reconnect.', code: 'discord_token_expired' },
         { status: 403 }
       )
     }
@@ -81,7 +81,7 @@ export async function GET() {
 
       if (discordResponse.status === 429) {
         return NextResponse.json(
-          { error: 'Discord rate limit reached. Please wait a moment and try again.' },
+          { error: 'Discord rate limit reached. Wait a moment and try again.' },
           { status: 429 }
         )
       }
@@ -93,7 +93,7 @@ export async function GET() {
         // If it's a 401/403, token is truly expired even after refresh
         if (discordResponse.status === 401 || discordResponse.status === 403) {
           return NextResponse.json(
-            { error: 'Discord connection expired. Please log in again to reconnect.', code: 'discord_token_expired' },
+            { error: 'Discord connection expired. Log in again to reconnect.', code: 'discord_token_expired' },
             { status: 403 }
           )
         }

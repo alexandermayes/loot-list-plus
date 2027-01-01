@@ -21,7 +21,7 @@ const hoisted = vi.hoisted(() => {
     from: (table: string) => {
       if (table === 'character_guild_memberships') return chain({ data: { id: 'm-1', is_active: true }, error: null })
       if (table === 'loot_submissions') {
-        return chain({ data: { id: 'sub-1', status: 'draft', submitted_at: null }, error: null })
+        return chain({ data: { id: 'sub-1', status: 'draft', submitted_at: null, review_notes: hoisted.note.current }, error: null })
       }
       return chain({ data: null, error: null })
     },
@@ -36,6 +36,8 @@ const hoisted = vi.hoisted(() => {
     items: { current: [] as unknown[] },
     bootstrapBody: { current: {} as Record<string, unknown> },
     submissionFailed: { current: false },
+    awards: { current: [] as unknown[] },
+    note: { current: null as string | null },
   }
 })
 
@@ -78,7 +80,7 @@ vi.mock('@/app/hooks/use-api', () => {
   // A read that failed before any list came back (04-20 loadFailed).
   const failedSubmission = { data: undefined, error: new Error('boom'), isLoading: false, mutate: vi.fn() }
   const statuses = { data: { phaseStatuses: {} } }
-  const gear = { data: { items: [], awarded_items: [] }, isLoading: false, mutate: vi.fn() }
+  const gear = { data: { items: [], get awarded_items() { return hoisted.awards.current } }, isLoading: false, mutate: vi.fn() }
   return {
     useRaidTiers: () => tiers,
     usePhaseSubmission: () => (hoisted.submissionFailed.current ? failedSubmission : submission),
@@ -120,6 +122,8 @@ beforeEach(() => {
   hoisted.needTierSlots.current = null
   hoisted.items.current = []
   hoisted.submissionFailed.current = false
+  hoisted.awards.current = []
+  hoisted.note.current = null
   hoisted.bootstrapBody.current = {
     tiers: [],
     current_phase: 1,
@@ -187,6 +191,21 @@ describe('LootListContext need picker support (D-12, D-27)', () => {
     expect(hoisted.showNotification).toHaveBeenCalledWith('success', 'Loot List submitted. Officers will review it.')
   })
 
+  it('sends the trimmed note with a submit, and none when it is blank or left out', async () => {
+    const getApi = await mountProvider()
+    for (const options of [{ note: '  New staff first.  ' }, { note: '   ' }, undefined]) {
+      await act(async () => { await getApi().saveSubmission(true, options) })
+    }
+    const bodies = fetchMock.mock.calls
+      .filter(([url]) => url === '/api/loot-submissions/submit')
+      .map(([, init]) => JSON.parse(init.body))
+    expect(bodies).toEqual([
+      { submission_id: 'sub-1', submission_note: 'New staff first.' },
+      { submission_id: 'sub-1' },
+      { submission_id: 'sub-1' },
+    ])
+  })
+
   it('uses a custom success message when one is given', async () => {
     const getApi = await mountProvider()
     const options: SaveSubmissionOptions = { rankings: { '50-1': 'need-a' }, successMessage: 'Saved. Officers will review your 5.' }
@@ -251,6 +270,20 @@ describe('LootListContext save result (D-27, D-07, D-10)', () => {
     expect(result).toEqual({ ok: true })
   })
 
+  it('quietSuccess keeps the failure message', async () => {
+    const getApi = await mountProvider()
+    await act(async () => {
+      await getApi().saveSubmission(true, { rankings: { '50-1': 'need-a' }, quietSuccess: true })
+    })
+    expect(hoisted.showNotification).not.toHaveBeenCalled()
+
+    refuseSubmit(422, { error: 'Bracket full' })
+    await act(async () => {
+      await getApi().saveSubmission(true, { rankings: { '50-1': 'need-a' }, quietSuccess: true })
+    })
+    expect(hoisted.showNotification).toHaveBeenCalledWith('error', 'Bracket full')
+  })
+
   it('quiet shows no notification on success', async () => {
     const getApi = await mountProvider()
     await act(async () => {
@@ -293,6 +326,18 @@ describe('LootListContext save result (D-27, D-07, D-10)', () => {
       expect.objectContaining({ submission: expect.objectContaining({ status: 'draft' }), rankings: { '50-1': 'need-a' } }),
     ])
     expect(getApi().rankings).toEqual({ '50-1': 'need-a' })
+  })
+
+  it('drops the officer note once the list is submitted, and keeps it when the submit is refused', async () => {
+    hoisted.note.current = 'Add the items you want and submit it again.'
+    const savedNote = () => hoisted.swrMutate.mock.calls.map(([, saved]) => saved?.submission).filter(Boolean).at(-1)
+    const getApi = await mountProvider()
+    await act(async () => { await getApi().saveSubmission(true, { quiet: true }) })
+    expect(savedNote()).toEqual(expect.objectContaining({ status: 'pending', review_notes: null }))
+
+    refuseSubmit(422, { error: 'Nope', code: 'NEED_BUDGET_EXCEEDED' })
+    await act(async () => { await getApi().saveSubmission(true, { quiet: true }) })
+    expect(savedNote()).toEqual(expect.objectContaining({ status: 'draft', review_notes: hoisted.note.current }))
   })
 
   it('gives no code and the fallback message when the refusal body is not JSON', async () => {
@@ -477,5 +522,24 @@ describe('LootListContext pasted BiS list', () => {
       result = await getApi().saveSubmission(true, { rankings: { '50-1': 'need-a' }, quiet: true })
     })
     expect(result).toMatchObject({ ok: false, message: sentence })
+  })
+})
+
+describe('LootListContext won rows', () => {
+  const ring = { id: 'item-from-state', name: 'Test Ring', wowhead_id: 100, kind: 'item', boss_name: 'Onyxia', item_slot: 'Finger' }
+  const award = (guild_id: string) => ({ wowhead_id: 100, item_name: 'Test Ring', slot: 'Finger', awarded_date: '2026-12-18', guild_id, source: 'loot_history' })
+
+  it('names the row this guild already awarded', async () => {
+    hoisted.items.current = [ring]
+    hoisted.awards.current = [award('guild-1')]
+    const getApi = await mountProvider()
+    expect(getApi().wonPositions).toEqual({ '50-1': '2026-12-18' })
+  })
+
+  it('ignores the same item won in another guild', async () => {
+    hoisted.items.current = [ring]
+    hoisted.awards.current = [award('guild-2')]
+    const getApi = await mountProvider()
+    expect(getApi().wonPositions).toEqual({})
   })
 })

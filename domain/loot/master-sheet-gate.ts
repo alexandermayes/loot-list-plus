@@ -3,11 +3,13 @@
  *
  * Decides which raid tiers a raider may see rankings for.
  *
- * Two conditions must both hold (GH #202):
- *   1. the tier is `master_sheet_visible`, and
- *   2. the raider already has an approved submission for that tier's phase.
+ * Three conditions must all hold (GH #202, GH #626):
+ *   1. the tier is `master_sheet_visible`,
+ *   2. the phase is not being hidden until its submission deadline
+ *      (domain/loot/rankings-hold.ts), and
+ *   3. the raider already has an approved submission for that tier's phase.
  *
- * (2) is what stops a raider scouting everyone else's picks before committing
+ * (3) is what stops a raider scouting everyone else's picks before committing
  * their own list. It is scoped to the *phase*, not the expansion: an approved
  * Phase 1 list must not unlock the Phase 3 rankings.
  *
@@ -21,6 +23,7 @@
  */
 
 import { resolvePhaseGroups } from '@/domain/expansion/phase-groups'
+import { heldPhases } from '@/domain/loot/rankings-hold'
 
 export interface GateTier {
   id: string
@@ -42,6 +45,10 @@ export interface GateExpansion {
   availablePhases: number[]
   /** Phases this raider has an approved submission for, in this expansion */
   approvedPhases: number[]
+  /** expansions.deadline_hidden_phases: phases hidden until their deadline */
+  deadlineHiddenPhases: number[] | null
+  /** expansions.phase_deadlines */
+  phaseDeadlines: unknown
 }
 
 /**
@@ -49,14 +56,25 @@ export interface GateExpansion {
  *
  * @param tiers - Candidate tiers (typically the tiers of the requested items)
  * @param expansions - Phase-group context, keyed by expansion, for those tiers
+ * @param now - The moment to judge deadlines against
  * @returns The ids of tiers the raider may see, as a Set
  */
 export function allowedMasterSheetTierIds(
   tiers: GateTier[],
   expansions: GateExpansion[],
+  now: Date = new Date(),
 ): Set<string> {
   const allowed = new Set<string>()
   const byId = new Map(expansions.map(e => [e.id, e]))
+  const heldByExpansion = new Map(
+    expansions.map(e => [
+      e.id,
+      heldPhases(
+        { hiddenPhases: e.deadlineHiddenPhases, phaseDeadlines: e.phaseDeadlines, phaseGroups: e.phaseGroups },
+        now,
+      ),
+    ]),
+  )
 
   for (const tier of tiers) {
     if (!tier.master_sheet_visible) continue
@@ -64,6 +82,7 @@ export function allowedMasterSheetTierIds(
 
     const expansion = byId.get(tier.expansion_id)
     if (!expansion) continue
+    if (heldByExpansion.get(expansion.id)?.has(tier.phase)) continue
 
     const groups = resolvePhaseGroups(expansion.phaseGroups, expansion.availablePhases)
     const group = groups.find(g => g.phases.includes(tier.phase!))

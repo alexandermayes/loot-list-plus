@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateAddonRequest, authorizeAddonGuild } from '@/lib/addon/sync-tokens'
 import { createTypedServiceRoleClient } from '@/utils/supabase/typed-service-role'
-import { selectAllPagesOrThrow } from '@/utils/supabase/paginate'
+import { chunkIds, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { trackApiError } from '@/utils/analytics/server'
-import { getAttendanceWindowEnd, resolveOwnedEvents, resolveActiveRaiderModifiers } from '@/domain/scoring'
-import { toDateString } from '@/utils/date'
+import { getAttendanceWindowEnd, guildToday, resolveActiveRaiderModifiers } from '@/domain/scoring'
 import { withFactionVariants } from '@/domain/loot/faction-item-aliases'
 import { buildMemberRankedItems, fetchReceivedCounts, inExportExpansion } from '@/lib/addon/member-ranked-items'
 import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
+import { ADDON_ATTENDANCE_COLUMNS, addonAttendanceStart, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
+import { buildAddonReserveRuns } from '@/lib/addon/reserve-runs-export'
+import { buildAddonHistory } from '@/lib/addon/loot-history-export'
 
 /**
  * GET /api/addon/guild-data
@@ -36,6 +39,10 @@ import { withoutLootStyle } from '@/lib/addon/without-loot-style'
  * decision 7). A missing guild_settings row, an absent BLP or priority row, or
  * a guild with no active expansion is not an error: those answer 200 with
  * empty values.
+ *
+ * Addon 2.1 adds reserveRuns (only with reserve access) and history, built
+ * by the same helpers as GET /api/addon/export-string, so the companion and
+ * the paste string carry the same values.
  */
 
 /** Unwraps a PostgREST result, throwing into the route's catch (500 plus trackApiError) on error. */
@@ -72,7 +79,7 @@ export async function GET(request: NextRequest) {
     // Fetch guild info. maybeSingle: a missing guild is a 404, a failed read a 500.
     const guild = readOrThrow(
       'guilds',
-      await supabase.from('guilds').select('id, name, active_expansion_id').eq('id', guildId).maybeSingle(),
+      await supabase.from('guilds').select('id, name, active_expansion_id, subscription_tier').eq('id', guildId).maybeSingle(),
     )
 
     if (!guild) {
@@ -89,26 +96,33 @@ export async function GET(request: NextRequest) {
       raidTiersResult,
       membershipsResult,
       receivedCounts,
+      guildTeamsResult,
     ] = await Promise.all([
       supabase.from('guild_settings').select('*').eq('guild_id', guildId).maybeSingle(),
       activeExpansionId
-        ? supabase.from('expansions').select('id, name, current_phase').eq('id', activeExpansionId).maybeSingle()
+        ? supabase.from('expansions').select('id, name, current_phase, raid_days_per_week, first_raid_day, second_raid_day, third_raid_day, fourth_raid_day, fifth_raid_day, raid_start_date, timezone').eq('id', activeExpansionId).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       activeExpansionId
         ? supabase.from('raid_tiers').select('id, name, phase').eq('expansion_id', activeExpansionId).order('phase')
         : Promise.resolve({ data: [], error: null }),
       supabase.from('character_guild_memberships').select(`
-        character_id, role, membership_status,
+        character_id, role, membership_status, joined_at,
         characters (id, name, wow_classes (name, color_hex), spec:class_specs (id, name))
       `).eq('guild_id', guildId).eq('is_active', true),
       fetchReceivedCounts(supabase, guildId),
+      supabase.from('raid_teams').select('id, raid_days_override, rolling_weeks_override').eq('guild_id', guildId),
     ])
 
     const settingsRow = readOrThrow('guild_settings', settingsResult)
     const settings = settingsRow ? withoutLootStyle(settingsRow) : null
     const expansion = readOrThrow('expansions', expansionResult)
+    // The guild's date, as the website reads it: the active expansion's time
+    // zone, not this server's UTC clock, where a US Monday evening is already
+    // the Tuesday reset. It dates both the attendance window and the bonuses.
+    const today = guildToday(expansion?.timezone)
     const raidTiers = readRowsOrThrow('raid_tiers', raidTiersResult)
     const memberships = readRowsOrThrow('character_guild_memberships', membershipsResult)
+    const guildTeams = readRowsOrThrow('raid_teams', guildTeamsResult)
     // Owner decision 7: a failed received-count read is a 500 like every other
     // read, so members[].items never go out without the receive skip.
     if (receivedCounts === null) {
@@ -116,6 +130,8 @@ export async function GET(request: NextRequest) {
     }
 
     const raidTierIds = raidTiers.map(rt => rt.id)
+    const attendanceStart = addonAttendanceStart({ guild, settings, guildTeams, today, raidStartDate: expansion?.raid_start_date })
+    const attendanceEnd = getAttendanceWindowEnd(today, settings?.week_reset_day)
 
     // Fetch items, submissions, BLP, priorities and events in parallel.
     // Priorities are filtered by guild and raid tier, never by the full item
@@ -125,10 +141,10 @@ export async function GET(request: NextRequest) {
     // response at max_rows = 1000, so a single read would cut a large guild's
     // list with a 200). Each page orders by a unique column, or a column list
     // ending in one, so no row is skipped or repeated between pages.
-    // raid_tiers, raid_events (limit below), character_guild_memberships and
-    // raid_team_members stay single reads: they are bounded by query shape or
-    // by one guild's registered characters.
-    const [lootItems, submissions, blpRows, priorityRows, raidEventsResult] = await Promise.all([
+    // raid_tiers, character_guild_memberships and raid_team_members stay single
+    // reads: they are bounded by query shape or by one guild's registered
+    // characters.
+    const [lootItems, submissions, blpRows, priorityRows, raidEvents] = await Promise.all([
       // OD-01 (GH #290): loot_items has no `slot` column (it's `item_slot`,
       // matching export-string's route). Selecting `slot` made PostgREST
       // reject this whole query, so `items` was always []. The output key
@@ -169,40 +185,42 @@ export async function GET(request: NextRequest) {
               .eq('guild_id', guildId).in('raid_tier_id', raidTierIds)
               .order('id', { ascending: true })
               .range(start, end)),
-      // Drop events from the in-progress reset week so the addon's score
-      // preview matches the web. `computeAttendance` already enforces this
-      // on the web side; the addon consumes a pre-summarized payload, so the
-      // filter has to happen here before we count and emit records.
-      supabase.from('raid_events').select('id, raid_date, raid_team_id, is_bonus').eq('guild_id', guildId)
-        .lte('raid_date', getAttendanceWindowEnd(toDateString(new Date()), settings?.week_reset_day))
-        .order('raid_date', { ascending: false }).limit(settings?.rolling_attendance_weeks ? settings.rolling_attendance_weeks * 7 : 28),
+      // Only the raids in the attendance window, without the in-progress reset
+      // week, so the addon's score preview matches the web. `computeAttendance`
+      // already enforces this on the web side; the addon consumes a
+      // pre-summarized payload, so the filter has to happen here before we
+      // count and emit records.
+      selectAllPagesOrThrow('raid_events', (start, end) =>
+        supabase.from('raid_events').select('id, raid_date, raid_team_id, is_bonus')
+          .eq('guild_id', guildId).eq('is_skipped', false)
+          .gte('raid_date', attendanceStart.earliest).lte('raid_date', attendanceEnd)
+          .order('raid_date', { ascending: false }).order('id', { ascending: true })
+          .range(start, end)),
     ])
 
-    const raidEvents = readRowsOrThrow('raid_events', raidEventsResult)
-
     // 28 events by 40 raiders is already 1120 rows, past the server cap, so
-    // this read is paged too. No events in the window means nothing to read.
-    const raidEventIds = raidEvents.map(e => e.id)
-    const attendanceRecords = raidEventIds.length === 0
-      ? []
-      : await selectAllPagesOrThrow('attendance_records', (start, end) =>
-          supabase
-            .from('attendance_records')
-            .select('character_id, raid_event_id, attended, signed_up, status')
-            .in('raid_event_id', raidEventIds)
-            .order('id', { ascending: true })
-            .range(start, end))
+    // this read is paged too, and split so the raid ids fit in the request URL.
+    // No events in the window means nothing to read.
+    const attendanceRecords = (await Promise.all(chunkIds(raidEvents.map(e => e.id)).map(ids =>
+      selectAllPagesOrThrow('attendance_records', (start, end) =>
+        supabase
+          .from('attendance_records')
+          .select(ADDON_ATTENDANCE_COLUMNS)
+          .in('raid_event_id', ids)
+          .order('id', { ascending: true })
+          .range(start, end))))).flat()
 
     // Team membership per character — drives team-aware totalRaids
-    const teamMembers = readRowsOrThrow(
-      'raid_team_members',
-      await supabase
+    const teamMembers = await selectAllPagesOrThrow('raid_team_members', (start, end) =>
+      supabase
         .from('raid_team_members')
-        .select('character_id, raid_team_id')
-        .eq('guild_id', guildId),
-    )
-    const teamIdByCharacterId = new Map<string, string>()
-    for (const m of teamMembers) teamIdByCharacterId.set(m.character_id, m.raid_team_id)
+        .select('character_id, raid_team_id, raid_teams(raid_days_override, schedule_history, sort_order)')
+        .eq('guild_id', guildId)
+        .order('id', { ascending: true })
+        .range(start, end))
+    const guildRaidDays = pickScheduleSource(expansion, settings as RaidScheduleRow | null)
+    const teams = teamsByCharacterId(teamMembers, guildRaidDays)
+    const noTeam = raiderOnNoTeam(guildTeams, guildRaidDays)
 
     // Build raid name lookup
     const raidNameMap: Record<string, string> = {}
@@ -308,27 +326,25 @@ export async function GET(request: NextRequest) {
       arr.push({ ...rec, raid_event_id: rec.raid_event_id })
       recordsByCharacter.set(rec.character_id, arr)
     }
+    const joinedAt = new Map(memberships.map(m => [m.character_id, m.joined_at]))
     const characterIds = new Set<string>([
       ...memberships.map(m => m.character_id),
       ...recordsByCharacter.keys(),
     ])
     const allEvents = raidEvents
-    const attendance: Record<string, { records: Array<{ signed_up: boolean; attended: boolean; no_call_no_show: boolean }>; totalRaids: number }> = {}
+    const attendance: Record<string, AddonAttendance> = {}
+    const markedRaidIds = new Set(attendanceRecords.flatMap(rec => rec.raid_event_id ?? []))
     for (const cid of characterIds) {
-      const charRecords = recordsByCharacter.get(cid) ?? []
-      const recordEventIds = new Set(charRecords.map(r => r.raid_event_id))
-      const owned = resolveOwnedEvents(allEvents, recordEventIds, teamIdByCharacterId.get(cid) ?? null)
-      const ownedIds = new Set(owned.map(e => e.id))
-      attendance[cid] = {
-        totalRaids: owned.length,
-        records: charRecords
-          .filter(r => ownedIds.has(r.raid_event_id))
-          .map(r => ({
-            signed_up: r.signed_up || false,
-            attended: r.attended || false,
-            no_call_no_show: r.status === 'no_show',
-          })),
-      }
+      const joined = joinedAt.get(cid)
+      attendance[cid] = summarizeAddonAttendance({
+        events: allEvents,
+        start: attendanceStart,
+        markedRaidIds,
+        records: recordsByCharacter.get(cid) ?? [],
+        teams: teams.get(cid) ?? [noTeam],
+        memberJoinedAt: joined ? guildToday(expansion?.timezone, new Date(joined)) : undefined,
+        settings,
+      })
     }
 
     // Collapse per-raider modifier entries into a flat active map so the Lua
@@ -339,10 +355,14 @@ export async function GET(request: NextRequest) {
           single_raider_modifiers: resolveActiveRaiderModifiers(
             // Json column: narrowed at the mapping point, value unchanged.
             settings.single_raider_modifiers as Parameters<typeof resolveActiveRaiderModifiers>[0],
-            toDateString(new Date()),
+            today,
           ),
         }
       : {}
+
+    // Addon 2.1: soft reserve runs (reserve access only) and recent awards.
+    const reserveRuns = await buildAddonReserveRuns(supabase, guildId)
+    const history = await buildAddonHistory(supabase, guildId)
 
     return NextResponse.json({
       guildId: guild.id,
@@ -355,6 +375,8 @@ export async function GET(request: NextRequest) {
       priorities,
       blp,
       attendance,
+      ...(reserveRuns ? { reserveRuns } : {}),
+      history,
     })
   } catch (error) {
     console.error('Error in GET /api/addon/guild-data:', error)

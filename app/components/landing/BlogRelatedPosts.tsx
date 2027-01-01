@@ -12,7 +12,7 @@ const ALL_POSTS: RelatedPost[] = [
     slug: 'guild-recruitment-guide-find-raiders-who-stay',
     title: 'Guild Recruitment Guide: How to Find Raiders Who Actually Stay',
     description:
-      'Recruiting raiders is easy. Keeping them past week 4 is the actual problem. Here\'s how to write apps, run trials, and retain who you find.',
+      'Recruiting raiders is easy. Keeping them past week 4 is harder. How to write a post that filters, run a trial, and keep who you find.',
     readTime: '10 min read',
     tag: 'Guide',
   },
@@ -20,7 +20,7 @@ const ALL_POSTS: RelatedPost[] = [
     slug: 'how-to-handle-loot-drama-without-losing-raiders',
     title: 'How to Handle Loot Drama Without Losing Raiders',
     description:
-      'Loot drama kills more guilds than bad mechanics. Here\'s how to prevent it and defuse it when it happens.',
+      'Loot drama kills more guilds than bad mechanics. What causes it, and how to calm it down after it starts.',
     readTime: '9 min read',
     tag: 'Guide',
   },
@@ -28,7 +28,7 @@ const ALL_POSTS: RelatedPost[] = [
     slug: 'how-to-run-loot-without-a-spreadsheet',
     title: 'How to Run Loot in World of Warcraft Without a Spreadsheet',
     description:
-      'Spreadsheets were the default for Classic loot tracking, but they break at scale. Here\'s how to ditch them.',
+      'Spreadsheets were the default for Classic loot tracking, but they break at scale. Why, and how to switch in three weeks.',
     readTime: '8 min read',
     tag: 'Guide',
   },
@@ -36,7 +36,7 @@ const ALL_POSTS: RelatedPost[] = [
     slug: 'loot-priority-lists-vs-loot-council',
     title: 'Loot Priority Lists vs Loot Council: An Honest Comparison',
     description:
-      'Two of the most popular loot systems in WoW, compared honestly. When priority lists win, when council wins, and when you should use both.',
+      'The two most popular loot systems in WoW. What each one does better, how each one fails, and when to use both.',
     readTime: '9 min read',
     tag: 'Guide',
   },
@@ -44,7 +44,7 @@ const ALL_POSTS: RelatedPost[] = [
     slug: 'the-officer-burnout-problem-and-how-to-fix-it',
     title: 'The Officer Burnout Problem (and How to Fix It)',
     description:
-      'Guild officers burn out quietly and take the guild down with them. Here\'s why and how to fix it.',
+      'When a guild officer burns out, the guild often goes with them. Why it happens, and how to split the work.',
     readTime: '8 min read',
     tag: 'Guide',
   },
@@ -52,7 +52,7 @@ const ALL_POSTS: RelatedPost[] = [
     slug: 'how-to-onboard-new-raiders-without-killing-morale',
     title: 'How to Onboard New Raiders Without Killing Morale',
     description:
-      'New raiders quit in the first two weeks more than any other time. Here\'s how to onboard them without overwhelming them.',
+      'New raiders quit in the first two weeks more than any other time. A week-one plan for welcoming and seating them.',
     readTime: '8 min read',
     tag: 'Guide',
   },
@@ -60,7 +60,7 @@ const ALL_POSTS: RelatedPost[] = [
     slug: 'dkp-is-dead-what-classic-guilds-use-in-2026',
     title: 'DKP Is Dead: What Classic Guilds Use in 2026',
     description:
-      'DKP had its time, but Classic guilds in 2026 have moved on. Here\'s what replaced it and why.',
+      'Most Classic guilds have moved off DKP. Where it breaks down, and what they use now.',
     readTime: '8 min read',
     tag: 'Guide',
   },
@@ -68,7 +68,7 @@ const ALL_POSTS: RelatedPost[] = [
     slug: 'why-attendance-tracking-matters-more-than-loot-rules',
     title: 'Why Attendance Tracking Matters More Than Loot Rules',
     description:
-      'Your loot system is only as good as your attendance data. Fix attendance first, the rest gets easier.',
+      'Your loot system is only as good as your attendance data. How to record it every raid and tie it to loot.',
     readTime: '7 min read',
     tag: 'Guide',
   },
@@ -76,7 +76,7 @@ const ALL_POSTS: RelatedPost[] = [
     slug: 'how-to-set-up-a-fair-loot-system-for-your-wow-guild',
     title: 'How to Set Up a Fair Loot System for Your WoW Guild',
     description:
-      'A practical guide to building a loot system your raiders actually trust. Compare DKP, EPGP, Loot Council and more.',
+      'Where DKP, EPGP, Loot Council and Suicide Kings break down, and how to build a system your raiders trust.',
     readTime: '8 min read',
     tag: 'Guide',
   },

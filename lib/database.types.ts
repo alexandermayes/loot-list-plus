@@ -721,6 +721,7 @@ export type Database = {
         Row: {
           created_at: string | null
           current_phase: number | null
+          deadline_hidden_phases: number[]
           fifth_raid_day: number | null
           first_raid_day: number | null
           fourth_raid_day: number | null
@@ -739,6 +740,7 @@ export type Database = {
         Insert: {
           created_at?: string | null
           current_phase?: number | null
+          deadline_hidden_phases?: number[]
           fifth_raid_day?: number | null
           first_raid_day?: number | null
           fourth_raid_day?: number | null
@@ -757,6 +759,7 @@ export type Database = {
         Update: {
           created_at?: string | null
           current_phase?: number | null
+          deadline_hidden_phases?: number[]
           fifth_raid_day?: number | null
           first_raid_day?: number | null
           fourth_raid_day?: number | null
@@ -943,6 +946,7 @@ export type Database = {
           bottom_attendance_bonus: number
           bottom_attendance_threshold: number
           class_bonus_priority_single_item: boolean | null
+          combined_team_attendance: boolean
           created_at: string | null
           decimal_places: number | null
           donation_bonus_type: string | null
@@ -1015,6 +1019,7 @@ export type Database = {
           bottom_attendance_bonus?: number
           bottom_attendance_threshold?: number
           class_bonus_priority_single_item?: boolean | null
+          combined_team_attendance?: boolean
           created_at?: string | null
           decimal_places?: number | null
           donation_bonus_type?: string | null
@@ -1087,6 +1092,7 @@ export type Database = {
           bottom_attendance_bonus?: number
           bottom_attendance_threshold?: number
           class_bonus_priority_single_item?: boolean | null
+          combined_team_attendance?: boolean
           created_at?: string | null
           decimal_places?: number | null
           donation_bonus_type?: string | null
@@ -1665,6 +1671,32 @@ export type Database = {
             foreignKeyName: "loot_submission_items_submission_id_fkey"
             columns: ["submission_id"]
             isOneToOne: false
+            referencedRelation: "loot_submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      loot_submission_notes: {
+        Row: {
+          note: string
+          submission_id: string
+          submitted_at: string
+        }
+        Insert: {
+          note: string
+          submission_id: string
+          submitted_at: string
+        }
+        Update: {
+          note?: string
+          submission_id?: string
+          submitted_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loot_submission_notes_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: true
             referencedRelation: "loot_submissions"
             referencedColumns: ["id"]
           },
@@ -2496,6 +2528,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_loot_list_reader_guild_ids: { Args: never; Returns: string[] }
       get_user_characters_in_guild: {
         Args: { p_guild_id: string; p_user_id: string }
         Returns: {
@@ -2537,6 +2570,15 @@ export type Database = {
           p_guild_id: string
           p_merged_groups: Json
           p_phase_groups: Json
+        }
+        Returns: Json
+      }
+      move_raids_to_team: {
+        Args: {
+          p_days?: number[]
+          p_event_ids?: string[]
+          p_from_team_id?: string
+          p_team_id: string
         }
         Returns: Json
       }

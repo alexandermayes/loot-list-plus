@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
 import { findManifestRaid, foreverRaidsForTierNames } from '../forever/lookup'
 import { FOREVER_MANIFEST } from '../forever/manifest'
 import type { ManifestRaid } from '@/domain/expansion/manifest-schema'
@@ -72,5 +74,50 @@ describe('foreverRaidsForTierNames', () => {
   it('returns an empty list for no names or no matches', () => {
     expect(foreverRaidsForTierNames([])).toEqual([])
     expect(foreverRaidsForTierNames(['Custom Raid', null, 7])).toEqual([])
+  })
+})
+
+// D-02: bosses are shown in one place only, the raid loot view (the setup guide
+// dropped its list, owner decision 2026-12-19), so the lookup module's
+// production importers are listed here.
+describe('forever/lookup importers (D-02)', () => {
+  const REPO_ROOT = path.resolve(__dirname, '../../..')
+  const SCAN_ROOTS = ['app', 'lib', 'utils', 'domain', 'components', 'data']
+  const SKIP_DIRS = new Set(['node_modules', '.next', '__tests__'])
+  const ALLOWED = [
+    'app/(app)/loot-list/components/RaidLootView.tsx',
+      'app/services/expansionCatalogSync.ts',
+  ]
+  const ALIAS_IMPORT = /(?:from|import\(|require\()\s*['"][^'"]*forever\/lookup['"]/
+  // data/expansions/forever files may reach it relatively.
+  const SIBLING_IMPORT = /(?:from|import\(|require\()\s*['"]\.\/lookup['"]/
+
+  function collect(dir: string, out: string[]): void {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) collect(full, out)
+      } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name)) {
+        out.push(full)
+      }
+    }
+  }
+
+  it('only the listed files import data/expansions/forever/lookup', () => {
+    const files: string[] = []
+    for (const root of SCAN_ROOTS) collect(path.join(REPO_ROOT, root), files)
+    // Guards against a wrong REPO_ROOT making the scan pass on nothing.
+    expect(files.length).toBeGreaterThan(100)
+
+    const importers = files
+      .filter(file => {
+        const source = fs.readFileSync(file, 'utf8')
+        const inForeverDir = path.dirname(file) === path.join(REPO_ROOT, 'data/expansions/forever')
+        return ALIAS_IMPORT.test(source) || (inForeverDir && SIBLING_IMPORT.test(source))
+      })
+      .map(file => path.relative(REPO_ROOT, file).split(path.sep).join('/'))
+      .sort()
+
+    expect(importers).toEqual([...ALLOWED].sort())
   })
 })

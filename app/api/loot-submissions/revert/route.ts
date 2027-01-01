@@ -194,6 +194,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to update submission status' }, { status: 500 })
     }
 
+    // The raider's note explained the change that was just undone, so it does not
+    // belong on the restored list. The revert stands either way.
+    const { error: noteError } = await serviceSupabase
+      .from('loot_submission_notes')
+      .delete()
+      .eq('submission_id', submission_id)
+    if (noteError) console.error('Error removing the raider note after a revert:', noteError)
+
     // Audit log (fire and forget)
     logStatusChange({
       supabase: serviceSupabase,

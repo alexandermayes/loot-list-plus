@@ -84,6 +84,7 @@ describe('ITEM_CLASS_RESTRICTIONS (#276)', () => {
     expect(classicLocked).toHaveLength(174)
     expect(tbcLocked).toHaveLength(13)
     expect(wrathLocked).toHaveLength(20)
-    expect(Object.keys(ITEM_CLASS_RESTRICTIONS)).toHaveLength(207 + foreverLocked.length)
+    // A Forever trash drop can be listed in two raids, so count its id once.
+    expect(Object.keys(ITEM_CLASS_RESTRICTIONS)).toHaveLength(207 + new Set(foreverLocked.map((row) => row.wowheadId)).size)
   })
 })

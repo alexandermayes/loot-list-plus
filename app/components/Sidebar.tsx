@@ -7,6 +7,8 @@ import { GuildIcon } from '@/app/components/GuildIcon'
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import dynamic from 'next/dynamic'
 import { CharacterSelector } from './CharacterSelector'
+import { SidebarCardSkeleton } from './SidebarSkeleton'
+import { LoadingRegion } from '@/components/ui/skeleton'
 import UpgradeModal from './UpgradeModal'
 import { useSidebar } from '../contexts/SidebarContext'
 import { Button } from '@/components/ui/button'
@@ -308,7 +310,7 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               ) : (
                 <button
                   onClick={() => setShowUpgradeModal(true)}
-                  className="text-11 font-semibold text-[#ff8000] border border-[#ff8000]/40 px-1.5 py-0.5 rounded-md uppercase tracking-wide cursor-pointer hover:bg-[#ff8000]/15 transition-colors"
+                  className="text-11 font-semibold text-[#ff8000] border border-[#ff8000]/40 px-1.5 py-0.5 rounded-md uppercase tracking-wide cursor-pointer hover:bg-foreground/10 transition-colors"
                 >
                   Upgrade
                 </button>
@@ -332,14 +334,9 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
 
           <div className="relative" ref={dropdownRef}>
           {loading ? (
-            /* Loading skeleton for guild selector */
-            <Card className="w-full px-[14px] py-2 flex items-center gap-3 animate-pulse">
-              <div className="w-5 h-5 rounded-[4px] bg-border-strong shrink-0 border border-border" />
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <div className="h-3 bg-border-strong rounded w-24" />
-                <div className="h-2 bg-border-strong rounded w-16" />
-              </div>
-            </Card>
+            <LoadingRegion label="Loading your guild">
+              <SidebarCardSkeleton mark="square" />
+            </LoadingRegion>
           ) : !activeGuild && loadFailed ? (
             // Unknown, not "no guild": the page itself explains and offers a retry.
             <Card className="w-full px-[14px] py-2 text-13 text-muted-foreground">Couldn&apos;t load guild</Card>
@@ -556,14 +553,9 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               </Text>
             </div>
             {loading ? (
-              /* Loading skeleton for character selector */
-              <Card className="w-full px-[14px] py-2 flex items-center gap-3 animate-pulse">
-                <div className="w-5 h-5 rounded-full bg-border-strong flex-shrink-0 border border-border" />
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  <div className="h-3 bg-border-strong rounded w-24" />
-                  <div className="h-2 bg-border-strong rounded w-16" />
-                </div>
-              </Card>
+              <LoadingRegion label="Loading your character">
+                <SidebarCardSkeleton />
+              </LoadingRegion>
             ) : (
               <CharacterSelector />
             )}
@@ -578,11 +570,12 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               variant="ghost"
               onClick={() => handleNavClick(item.view)}
               disabled={!activeGuild}
+              aria-current={activeGuild && isActive(item.view) ? 'page' : undefined}
               className={`w-full px-3.5 py-2.5 h-auto flex items-center gap-3 rounded-[40px] transition-colors font-poppins font-medium text-13 border-[0.5px] justify-start ${
                 !activeGuild
                   ? 'opacity-20 cursor-not-allowed text-foreground border-transparent'
                   : isActive(item.view)
-                  ? 'bg-accent/20 border-accent/20 text-accent hover:bg-accent/30'
+                  ? 'bg-foreground/10 border-transparent text-foreground hover:bg-foreground/15'
                   : 'text-foreground hover:bg-muted border-transparent'
               }`}
             >
@@ -624,9 +617,10 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
                 key={item.view}
                 variant="ghost"
                 onClick={() => handleNavClick(item.view)}
+                aria-current={isActive(item.view) ? 'page' : undefined}
                 className={`w-full px-3.5 py-[10px] h-auto flex items-center gap-3 rounded-[40px] transition-colors font-poppins font-medium text-13 text-left border-[0.5px] justify-start ${
                   isActive(item.view)
-                    ? 'bg-accent/20 border-accent/20 text-accent hover:bg-accent/30'
+                    ? 'bg-foreground/10 border-transparent text-foreground hover:bg-foreground/15'
                     : 'text-foreground hover:bg-muted border-transparent'
                 }`}
               >
@@ -679,9 +673,10 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               router.push('/help')
               onNavigate?.()
             }}
+            aria-current={pathname?.startsWith('/help') ? 'page' : undefined}
             className={`w-full px-3.5 py-2 h-auto flex items-center gap-3 rounded-[40px] transition-colors font-poppins font-medium text-13 border-[0.5px] justify-start ${
               pathname?.startsWith('/help')
-                ? 'bg-accent/20 border-accent/20 text-accent hover:bg-accent/30'
+                ? 'bg-foreground/10 border-transparent text-foreground hover:bg-foreground/15'
                 : 'text-foreground hover:bg-muted border-transparent'
             }`}
           >
@@ -709,9 +704,10 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               router.push('/updates')
               onNavigate?.()
             }}
+            aria-current={pathname?.startsWith('/updates') ? 'page' : undefined}
             className={`w-full px-3.5 py-2 h-auto flex items-center gap-3 rounded-[40px] transition-colors font-poppins font-medium text-13 border-[0.5px] justify-start ${
               pathname?.startsWith('/updates')
-                ? 'bg-accent/20 border-accent/20 text-accent hover:bg-accent/30'
+                ? 'bg-foreground/10 border-transparent text-foreground hover:bg-foreground/15'
                 : 'text-foreground hover:bg-muted border-transparent'
             }`}
           >
@@ -750,14 +746,9 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
 
           {/* User Profile Card */}
           {loading ? (
-            /* Loading skeleton for user profile */
-            <div className="w-full bg-background-elevated border border-muted rounded-xl px-3.5 py-2 flex items-center gap-3 mt-2 animate-pulse">
-              <div className="w-5 h-5 rounded-full bg-border-strong shrink-0 border border-border" />
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <div className="h-3 bg-border-strong rounded w-20" />
-                <div className="h-2 bg-border-strong rounded w-12" />
-              </div>
-            </div>
+            <LoadingRegion label="Loading your profile">
+              <SidebarCardSkeleton className="mt-2" />
+            </LoadingRegion>
           ) : (
             <Button
               variant="ghost"

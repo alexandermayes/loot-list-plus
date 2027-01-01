@@ -8,14 +8,14 @@ import { Modal, ModalHeader, ModalTitle, ModalDescription, ModalBody, ModalFoote
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
-import { Skeleton } from '@/components/ui/skeleton'
+import { Skeleton, SkeletonText, LoadingRegion } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { UserMultiple02Icon, Download04Icon, Link01Icon } from '@hugeicons/core-free-icons'
 import type { GameVersion } from '@/lib/battlenet'
 import { getGuildGame } from '@/domain/expansion/game'
-import { Card } from '@/components/ui/card'
 import { classTextColor } from '@/lib/class-text-color'
+import { Card } from '@/components/ui/card'
 
 interface BattlenetCharacter {
   name: string
@@ -42,6 +42,8 @@ const CLASS_COLORS: Record<string, string> = {
   Druid: '#FF7C0A',
 }
 
+const GAME_VERSIONS: readonly GameVersion[] = ['cata-classic', 'tbc-anniversary', 'classic-era']
+
 interface BattlenetCharacterPickerModalProps {
   open: boolean
   onClose: () => void
@@ -50,6 +52,8 @@ interface BattlenetCharacterPickerModalProps {
   mode?: 'import' | 'link'
   linkCharacterId?: string
   linkCharacterName?: string
+  /** The character's saved game version, so link mode opens on the right list. */
+  linkGameVersion?: string | null
   onLinkComplete?: () => void
   /** Whether imported characters should be created as main (default: true) */
   isMain?: boolean
@@ -63,6 +67,7 @@ export function BattlenetCharacterPickerModal({
   mode = 'import',
   linkCharacterId,
   linkCharacterName,
+  linkGameVersion,
   onLinkComplete,
   isMain = true,
 }: BattlenetCharacterPickerModalProps) {
@@ -70,7 +75,8 @@ export function BattlenetCharacterPickerModal({
   const { activeGuild, refreshCharacters } = useGuildContext()
   const { showNotification } = useNotification()
 
-  const [version, setVersion] = useState<GameVersion>('cata-classic')
+  const savedVersion = GAME_VERSIONS.find((known) => known === linkGameVersion)
+  const [version, setVersion] = useState<GameVersion>(savedVersion ?? 'cata-classic')
   const [characters, setCharacters] = useState<BattlenetCharacter[]>([])
   const [loading, setLoading] = useState(false)
   const [importing, setImporting] = useState<number | null>(null)
@@ -89,7 +95,9 @@ export function BattlenetCharacterPickerModal({
   // and could import one. Community probing (Blizzard API forum, Nov 2026)
   // found profile-forever lists account characters but per-character lookups
   // 404, so import and gear sync cannot work yet. Skip the fetch entirely.
-  const isForeverGuild = getGuildGame(activeGuild) === 'forever'
+  // A saved game version means the character already came from Classic, so it
+  // can be relinked whichever guild is open.
+  const isForeverGuild = getGuildGame(activeGuild) === 'forever' && !(mode === 'link' && savedVersion)
 
   useEffect(() => {
     if (open && !isForeverGuild) {
@@ -218,7 +226,7 @@ export function BattlenetCharacterPickerModal({
 
   return (
     <Modal open={open} onClose={onClose} size="lg">
-      <ModalHeader onClose={onClose}>
+      <ModalHeader emblem="soul-crystal" onClose={onClose}>
         <ModalTitle>{isLinkMode ? 'Link to Battle.net' : 'Import from Battle.net'}</ModalTitle>
         <ModalDescription>
           {isLinkMode
@@ -269,6 +277,7 @@ export function BattlenetCharacterPickerModal({
                     setSpecPicker(null)
                     setSelectedSpecId('')
                   }}
+                  disabled={importing !== null}
                 >
                   Back
                 </Button>
@@ -304,20 +313,26 @@ export function BattlenetCharacterPickerModal({
 
           {/* Character list */}
           {loading ? (
-            <div className="space-y-1">
+            <LoadingRegion label="Loading your Battle.net characters" className="space-y-1">
               {Array.from({ length: 5 }).map((_, i) => (
-                <Card key={i} className="flex items-center justify-between px-4 py-3">
-                  <div className="space-y-2">
+                <Card
+                  key={i}
+                  className="flex items-center justify-between px-4 py-3 rounded-lg bg-background-elevated"
+                >
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <Skeleton className="h-4 rounded-md" style={{ width: `${80 + (i % 3) * 24}px` }} />
-                      <Skeleton className="h-3 w-6 rounded-md" />
+                      <SkeletonText
+                        className="font-semibold text-14 w-auto"
+                        lineClassName={['w-20', 'w-[104px]', 'w-32'][i % 3]}
+                      />
+                      <SkeletonText className="text-12 w-auto" lineClassName="w-5" />
                     </div>
-                    <Skeleton className="h-3 w-40 rounded-md" />
+                    <SkeletonText className="text-12" lineClassName="w-40" />
                   </div>
-                  <Skeleton className="h-8 w-[86px] rounded-full" />
+                  <Skeleton className="h-9 w-[86px] rounded-pill-sm shrink-0" />
                 </Card>
               ))}
-            </div>
+            </LoadingRegion>
           ) : error ? (
             <div className="py-8 text-center">
               <p className="text-sm text-destructive">{error}</p>

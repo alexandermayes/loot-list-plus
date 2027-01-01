@@ -146,8 +146,9 @@ const ORIGINAL_DATE: Record<string, string> = {
   'the-officer-burnout-problem-and-how-to-fix-it': '2026-04-19',
 }
 
-// All six linked guides, now fully bumped to the module's deploy-two date
-// (task 1 bumped the first three, task 2 bumps the remaining three below).
+// The posts whose module date has moved past ORIGINAL_DATE because a reader
+// can see a change. The first six moved when they gained a link to the
+// research report. All nine moved on 2026-12-20, when every post was reworded.
 // Following the LINKED_GUIDES/UNLINKED_GUIDES split precedent in
 // guide-report-links.test.tsx, so the same invariant (every array below
 // always names all nine posts combined) held true at every point across
@@ -159,22 +160,21 @@ const BUMPED_SLUGS = [
   'how-to-run-loot-without-a-spreadsheet',
   'why-attendance-tracking-matters-more-than-loot-rules',
   'how-to-set-up-a-fair-loot-system-for-your-wow-guild',
+  'guild-recruitment-guide-find-raiders-who-stay',
+  'how-to-onboard-new-raiders-without-killing-morale',
+  'the-officer-burnout-problem-and-how-to-fix-it',
 ]
 
-// Empty after task 2: every linked guide is now in BUMPED_SLUGS. Kept as a
+// Empty: every post is now in BUMPED_SLUGS. Kept as a
 // named (empty) array, rather than deleted, so ALL_SLUGS's construction and
 // the "names exactly nine slugs" assertion below stay unchanged in shape
 // across both tasks.
 const NOT_YET_BUMPED_SLUGS: string[] = []
 
-// The three guides this milestone's link sweep never touched. Their module
-// date should equal ORIGINAL_DATE for the same slug, proving no false
-// freshness bump landed on an untouched page.
-const EXCLUDED_SLUGS = [
-  'guild-recruitment-guide-find-raiders-who-stay',
-  'how-to-onboard-new-raiders-without-killing-morale',
-  'the-officer-burnout-problem-and-how-to-fix-it',
-]
+// Posts with no visible change since publication. Their module date must equal
+// ORIGINAL_DATE, so no false freshness bump lands on an untouched page. Empty
+// since the 2026-12-20 rewording covered all nine.
+const EXCLUDED_SLUGS: string[] = []
 
 const ALL_SLUGS = [...BUMPED_SLUGS, ...NOT_YET_BUMPED_SLUGS, ...EXCLUDED_SLUGS]
 
@@ -241,21 +241,20 @@ describe('blog post date parity', () => {
     })
   })
 
-  // LINKED_GUIDE_COUNT is the number of guides 05-05-SUMMARY.md recorded as
-  // linked to the research report: 6. Task 1's and this describe.each loop
-  // above already prove each named post individually agrees with the
-  // module; this case proves the module itself did not quietly redate a
+  // REDATED_COUNT is the number of posts with a visible change since they were
+  // published. The describe.each loop above already proves each named post
+  // individually agrees with the module; this case proves the module itself did not quietly redate a
   // post that gained nothing. A post presented to crawlers as freshly
   // modified when nothing a reader can see about it changed is a false
   // freshness signal, which is precisely the thing this dates module
   // exists to stop.
-  const LINKED_GUIDE_COUNT = 6
+  const REDATED_COUNT = 9
 
-  it('the number of posts whose module date differs from their carried-forward value equals the number of linked guides', () => {
+  it('the number of posts whose module date differs from their carried-forward value equals the number of changed posts', () => {
     const redated = ALL_SLUGS.filter(
       (slug) => isoDatePart(blogPostDate(slug).toISOString()) !== ORIGINAL_DATE[slug]
     )
-    expect(redated).toHaveLength(LINKED_GUIDE_COUNT)
+    expect(redated).toHaveLength(REDATED_COUNT)
     expect([...redated].sort()).toEqual([...BUMPED_SLUGS].sort())
   })
 })

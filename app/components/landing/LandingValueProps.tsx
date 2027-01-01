@@ -161,8 +161,7 @@ export default function LandingValueProps() {
             variants={fadeInUp}
             className="font-poppins font-bold text-28 md:text-40 leading-[1.1] text-white"
           >
-            Built for guilds who take<br />
-            <span className="font-wow text-shimmer-purple text-32 md:text-44">loot seriously</span>.
+            What officers and raiders<br /> <span className="font-wow text-shimmer-purple text-32 md:text-44">say about it</span>.
           </motion.h2>
         </motion.div>
 

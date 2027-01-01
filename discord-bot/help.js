@@ -158,6 +158,7 @@ Rules:
 - COVERAGE "novel": you can answer confidently from the context, but no single article above already covers it. Fill in ANSWER *and* the ARTICLE_* sections.
 - COVERAGE "none": the context does not let you answer confidently. Set ANSWER to exactly ${NO_ANSWER} and leave ARTICLE_* empty. When in doubt, choose this — deferring to a human is better than guessing.
 - In ANSWER: be concise and direct. If a related issue is clearly relevant, mention it by number (e.g. "this is tracked in #123").
+- In ANSWER and ARTICLE_*: write like an officer explaining it to a guildie. Short, plain sentences, "you" for the reader. No em dashes, no sales language, no opening filler, no closing summary.
 
 === HELP ARTICLES ===
 ${buildArticleContext(articles)}
@@ -345,7 +346,7 @@ function answerEmbed(text) {
     color: EMBED_COLOR_ORANGE,
     title: '💬 Help',
     description: text,
-    footer: { text: '🤖 Auto-answer — an officer will confirm if this isn\'t quite right.' },
+    footer: { text: '🤖 Answered automatically. An officer will correct it if something is off.' },
   };
 }
 
@@ -353,7 +354,7 @@ function fallbackEmbed() {
   return {
     color: EMBED_COLOR_GREY,
     description:
-      "I couldn't find a confident answer in the help articles or known issues, so I'll leave this one for a human. An officer will help you out — hang tight! 🙏",
+      "I couldn't find an answer in the help articles or known issues, so I'll leave this one for an officer.",
   };
 }
 
