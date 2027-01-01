@@ -13,6 +13,129 @@ export interface UpdateEntry {
 }
 
 export const updates: UpdateEntry[] = [
+  // The newest entry goes to Discord within the hour of a deploy, once per date,
+  // so leave a published date alone. Discord refuses a post over 25 items or
+  // 6,000 characters in all.
+  {
+    date: 'January 1, 2027',
+    items: [
+      {
+        category: 'feature',
+        title: 'Ranked items for WoW Forever',
+        description: 'Raiders can now rank the real drops from Barrow Deeps, Hyjal Summit and Onyxia\'s Lair, including recipes. New guilds start this way. If yours still uses gear needs, officers can set List mode to Ranked items under Raid Tiers in Guild Settings. Switching clears the needs raiders already picked for those raids, so tell them first.',
+      },
+      {
+        category: 'feature',
+        title: 'Paste your BiS list',
+        description: 'On a WoW Forever ranked list, Paste BiS list reads Wowhead links, item names or a WowSims export and ranks the items for you. You see every rank, and anything left off and why, before your list changes.',
+      },
+      {
+        category: 'feature',
+        title: 'Raid loot on Loot Lists',
+        description: 'WoW Forever guilds that use gear needs get a Raid loot view next to Your 5. It shows what each boss drops, based on what players have reported so far, with item levels, Wowhead links and a slot filter.',
+      },
+      {
+        category: 'feature',
+        title: 'Record loot on a raid day',
+        description: 'Officers who manage loot can click Record loot on any raid day in Raid Tracking, then pick the boss, the item and who got it. The window stays open for the next drop, and today\'s raid opens by itself.',
+      },
+      {
+        category: 'feature',
+        title: 'Raiders on several raid teams',
+        description: 'A character can now be on more than one raid team. Each team\'s Master Sheet counts that team\'s raids, and a raid with another of their teams can cover one they missed. To score all their teams together, change Raiders on several raid teams in Loot settings.',
+      },
+      {
+        category: 'feature',
+        title: 'Hide rankings until the deadline',
+        description: 'Officers can hide a phase\'s rankings from raiders until its submission deadline. When it passes, every raid with Ranks on opens by itself.',
+      },
+      {
+        category: 'feature',
+        title: 'Notes to officers on loot lists',
+        description: 'Raiders can add a note when they submit a loot list, to say what they changed and why. Only officers see it, when they review the list.',
+      },
+      {
+        category: 'improvement',
+        title: 'Easier to invite your raiders',
+        description: 'The setup guide on Overview now gives officers an invite link to copy. Guild owners can also link a Discord server in Guild Settings, so its members can join without a code.',
+      },
+      {
+        category: 'improvement',
+        title: 'Painted art across the app',
+        description: 'Pages and dialogs now have the painted art from our website, and the main buttons are no longer orange.',
+      },
+      {
+        category: 'improvement',
+        title: 'Clearer ties on the Master Sheet',
+        description: 'Raiders with the same Loot Score now share a place, and eligible raiders tied for the lead are marked as tied. Ties still go to a roll. When you ask Why?, the score ahead of yours now says Leading instead of Winner.',
+      },
+      {
+        category: 'improvement',
+        title: 'See what saved and what counted',
+        description: 'Ranked loot lists now say whether your changes are saved, with Try again if a save fails. On Attendance, open Which raids counted? to see each of your raids and whether it counts.',
+      },
+      {
+        category: 'improvement',
+        title: 'More gear needs for hybrid specs',
+        description: 'Enhancement Shamans, Retribution and Protection Paladins, Warriors and Guardian Druids can now pick WoW Forever gear needs from more than one role, such as spell damage for Enhancement.',
+      },
+      {
+        category: 'improvement',
+        title: 'Easier to read on phones and in light theme',
+        description: 'Raid mode on the Master Sheet now fits a phone screen and follows kill order. Status text and badges are darker in light theme, so they are easier to read. The small info icons that explain scores and attendance now open on tap, too.',
+      },
+      {
+        category: 'improvement',
+        title: 'See what you already won',
+        description: 'Items a raider has received now show Won and the date on their ranked loot list. Officers see the same mark when they review it.',
+      },
+      {
+        category: 'improvement',
+        title: 'Fuller answers from /help in Discord',
+        description: '/help now reads whole help articles instead of only the start of each one, so it can give you every step. Help also has a new guide, Using Gargul with LootList+.',
+      },
+      {
+        category: 'improvement',
+        title: 'Suicide Kings on the Compare page',
+        description: 'The loot system comparison now covers Suicide Kings, next to That\'s My BiS, DKP, EPGP and loot council.',
+      },
+      {
+        category: 'fix',
+        title: 'Marks missing from bonus raid days',
+        description: 'In guilds with raid teams, attendance and loot marked on a bonus raid day could disappear from Raid Tracking and stop counting. New marks now stay on a raid day you can see.',
+      },
+      {
+        category: 'fix',
+        title: 'Loading problems no longer look like missing data',
+        description: 'When the Master Sheet couldn\'t load, it could look like nobody had ranked anything, or show scores with bonuses missing. It now shows an error with Try again. Attendance, Raid Tracking and Loot Submissions do the same when your raid teams can\'t load, instead of mixing every team together. The Loot history tab also shows an error instead of looking empty.',
+      },
+      {
+        category: 'fix',
+        title: 'Attendance scores that didn\'t match',
+        description: 'The same raider could have a different attendance score on Overview, Attendance, the Master Sheet, Discord and in the addon. They now count the same raids, on the right raid days for each team. Raiders on no team also get credit for team raids they attend. Some scores went up or down because of this.',
+      },
+      {
+        category: 'fix',
+        title: 'First and last names in WoW Forever',
+        description: 'LootList+ refused WoW Forever characters with a first and last name. You can now add them, with up to 12 letters in each name.',
+      },
+      {
+        category: 'fix',
+        title: 'Gear sync from Battle.net',
+        description: 'Syncing a character\'s gear from Battle.net failed with an error. It now works for linked characters. If a character still won\'t sync, link it again.',
+      },
+      {
+        category: 'fix',
+        title: 'Raid teams that raid on the same night',
+        description: 'Deleting a raid team, or moving raids to one, could fail when two raids fell on the same night. Deleting now merges those raids and keeps their attendance and loot. Moving tells you which dates stayed behind.',
+      },
+      {
+        category: 'fix',
+        title: 'Gear needs picks you hadn\'t sent',
+        description: 'Leaving the page before sending your five gear needs lost your picks. They now stay on your device until you send them.',
+      },
+    ],
+  },
   // Copy signed off 2026-11-11 (04-19). The entry shipped on 2026-11-11, one day
   // after the date below. The date stays: the Discord updates cron keys its
   // once-only post on it (updates:posted:<date-slug>), so changing it after the
