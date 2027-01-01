@@ -6,6 +6,7 @@ import { POST } from '../route'
 import { getAuthenticatedUser } from '@/utils/supabase/server'
 import { createServiceRoleClient } from '@/utils/supabase/service-role'
 import { battlenetFetch, getBattlenetAccount } from '@/lib/battlenet'
+import { resolveBaseItemLevels } from '@/lib/battlenet-item-levels'
 
 vi.mock('@/utils/supabase/server', () => ({ createClient: vi.fn(), getAuthenticatedUser: vi.fn() }))
 vi.mock('@/utils/supabase/service-role', () => ({ createServiceRoleClient: vi.fn() }))
@@ -107,9 +108,10 @@ describe('POST /api/characters/[id]/link-battlenet', () => {
     vi.mocked(battlenetFetch).mockImplementation(async (_account, path) =>
       new Response(JSON.stringify(path.endsWith('/equipment') ? equipment : PROFILE), { status: 200 }))
 
-    const response = await link({ importGear: true })
+    const response = await link({ importGear: true, version: 'tbc-anniversary' })
 
     expect(await response.json()).toMatchObject({ gear_imported: 1 })
+    expect(vi.mocked(resolveBaseItemLevels).mock.calls[0].slice(1)).toEqual(['us', 'test-token', [101], 'profile-classicann-us'])
     expect(gear).toEqual([expect.objectContaining({ slot: 'Head', wowhead_id: 101, item_name: 'Test Helm' })])
   })
 

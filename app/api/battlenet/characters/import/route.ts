@@ -381,7 +381,8 @@ export async function POST(request: NextRequest) {
               supabase,
               account.region,
               account.access_token,
-              equipment.equipped_items.map((item) => item.item.id)
+              equipment.equipped_items.map((item) => item.item.id),
+              workingNamespace
             )
 
             const itemsToInsert = toEquippedItemRows(character.id, equipment.equipped_items, baseLevels)
