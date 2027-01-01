@@ -1,7 +1,9 @@
 /**
  * Keeps the Forever drop list current. Compares That's My BIS's published
  * Forever table (a public CSV export) and Wowhead's item tooltips with the
- * committed list, and works out what to add.
+ * committed list, and works out what to add. The feed lags, so it also asks
+ * Wowhead about the unlisted ids around the raid drops: Wowhead has no page for
+ * an item until somebody has seen it drop.
  *
  * It only ever adds. A drop the feed does not have stays, because the feed is
  * filled in by players and lags. A drop the sources put on a different boss
@@ -32,6 +34,32 @@ const FEED_COLUMNS = ['instance_name', 'source_name', 'item_name', 'item_id'] as
 const ATTEMPTS = 3
 const BATCH = 10
 
+/**
+ * The id ranges the raid drops sit in, first and last included. 385 of the 423
+ * drops listed on 2026-12-31 are in them; the rest are reused Classic items and
+ * one-offs, which only the feed can find.
+ */
+export const SWEEP_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [278200, 278700],
+  [278900, 279060],
+  [279290, 279330],
+  [279480, 279530],
+  [280200, 280220],
+  [280570, 280610],
+]
+
+/** Epics in those ranges that come from somewhere else. */
+const NOT_RAID_DROPS: ReadonlySet<number> = new Set([
+  278468, // Premier Grand Marshal's Barricade, a PvP reward
+  278469, // Premier High Warlord's Barricade, a PvP reward
+  280579, // Shadowsong Prowler, The Watchers' mount
+])
+
+const EPIC = 4
+
+/** The unplaced list's key for an item no source ties to a raid. */
+export const UNKNOWN_RAID = 'Unknown raid'
+
 /** Raid name, then boss key (or trash), then item ids. */
 export type Drops = Record<string, Record<string, number[]>>
 
@@ -52,6 +80,8 @@ export type ItemDetails = RaidLootItem & { droppedBy: string | null }
 export interface TrackResult {
   drops: DropsFile
   added: Array<{ id: number; name: string; raid: string; boss: string }>
+  /** New epics no source ties to a raid boss, put on the unplaced list. */
+  unknown: Array<{ id: number; name: string; droppedBy: string | null }>
   /** Things a person has to look at; none of them changed the list. */
   notes: string[]
 }
@@ -65,6 +95,12 @@ const SOURCE_NAMES: Readonly<Record<string, string>> = {
   'Sylvestris Dusksong': 'sylvestris-and-stormwraith',
   Ravus: 'torment-of-the-sayaad',
   Darlissa: 'torment-of-the-sayaad',
+  // The characters Wowhead's "Dropped by" line names for these encounters.
+  Kathris: 'kathris-the-haunted',
+  Vaelorian: 'time-lost-battalion',
+  'Lady Starsong': 'council-of-thorns',
+  'Mave Whisperwind': 'council-of-thorns',
+  'Valdrus Blackthorne': 'the-wild-king',
   Trash: TRASH_KEY,
   'Trash Mobs': TRASH_KEY,
   'Raid Trash': TRASH_KEY,
@@ -85,6 +121,15 @@ export function resolveBossKey(raidName: string, source: string): string | null 
     raid.bosses.find(boss => same(boss.name) || same(BOSS_ALSO_KNOWN_AS[boss.key] ?? ''))?.key ??
     Object.entries(SOURCE_NAMES).find(([name]) => same(name))?.[1]
   return named !== undefined && keys.has(named) ? named : null
+}
+
+/** The raid and boss a "Dropped by" name stands for, or null when it is no raid boss of ours. */
+function findBoss(droppedBy: string): { raid: string; key: string } | null {
+  for (const { name: raid } of FOREVER_MANIFEST.raids) {
+    const key = resolveBossKey(raid, droppedBy)
+    if (key !== null) return { raid, key }
+  }
+  return null
 }
 
 export function bossLabel(raidName: string, key: string): string {
@@ -115,13 +160,24 @@ export function idsToRead(current: DropsFile, feed: readonly FeedDrop[]): number
   ].sort((a, b) => a - b)
 }
 
+/** Ids to look for on Wowhead: the sweep ranges, less everything idsToRead covers. */
+export function idsToSweep(current: DropsFile, feed: readonly FeedDrop[]): number[] {
+  const known = new Set(idsToRead(current, feed))
+  return SWEEP_RANGES.flatMap(([first, last]) =>
+    Array.from({ length: last - first + 1 }, (_, i) => first + i).filter(id => !known.has(id) && !NOT_RAID_DROPS.has(id))
+  )
+}
+
+/** `swept` holds the ids fetchSweep found; their details are in `details` like any other. */
 export function trackDrops(
   current: DropsFile,
   feed: readonly FeedDrop[],
-  details: ReadonlyMap<number, ItemDetails>
+  details: ReadonlyMap<number, ItemDetails>,
+  swept: readonly number[] = []
 ): TrackResult {
   const drops: DropsFile = structuredClone(current)
   const added: TrackResult['added'] = []
+  const unknown: TrackResult['unknown'] = []
   const notes: string[] = []
   // Every raid an id is listed in, with its boss key there.
   const placed = new Map<number, Array<{ raid: string; key: string }>>()
@@ -154,7 +210,10 @@ export function trackDrops(
     }
     const ours = listed.find(where => where.raid === raidName)
     if (ours) {
-      if (ours.key !== key) {
+      // Settled when Wowhead has it where we do: that is two against the feed.
+      const droppedBy = details.get(drop.id)?.droppedBy
+      const backed = droppedBy != null && resolveBossKey(raidName, droppedBy) === ours.key
+      if (ours.key !== key && !backed) {
         notes.push(`${what}: we list ${bossLabel(ours.raid, ours.key)}, the feed says ${bossLabel(raidName, key)}`)
       }
       continue
@@ -191,12 +250,29 @@ export function trackDrops(
     for (const id of ids) {
       const item = details.get(id)
       if (placed.has(id) || !item?.droppedBy) continue
-      const key = resolveBossKey(raid, item.droppedBy)
-      if (key !== null) place(id, item.name, raid, key)
-      else notes.push(`${item.name} (${id}): Wowhead says "${item.droppedBy}" in ${raid}, which we do not know`)
+      const found = findBoss(item.droppedBy)
+      if (found && (raid === UNKNOWN_RAID || found.raid === raid)) place(id, item.name, found.raid, found.key)
+      else {
+        const where = raid === UNKNOWN_RAID ? '' : ` in ${raid}`
+        notes.push(`${item.name} (${id}): Wowhead says "${item.droppedBy}"${where}, which we do not know`)
+      }
     }
   }
-  return { drops, added, notes }
+
+  // Wowhead naming one of our bosses is enough for a new id too. Without that the
+  // item is set aside, which also gets it into a pull request for a person to see.
+  for (const id of swept) {
+    const item = details.get(id)
+    if (!item || placed.has(id)) continue
+    const found = item.droppedBy === null ? null : findBoss(item.droppedBy)
+    if (found) {
+      place(id, item.name, found.raid, found.key)
+      continue
+    }
+    ;(drops.unplaced[UNKNOWN_RAID] ??= []).push(id)
+    unknown.push({ id, name: item.name, droppedBy: item.droppedBy })
+  }
+  return { drops, added, unknown, notes }
 }
 
 /** The details of every placed drop, as the items file holds them: once each, though it drops in two raids. */
@@ -234,6 +310,20 @@ export function formatSummary(result: TrackResult, before: readonly RaidLootItem
     lines.length > 0 ? [`### ${title} (${lines.length})`, '', ...lines, ''] : []
   return [
     ...section('New drops', result.added.map(({ name, id, raid, boss }) => `- ${name} (${id}): ${boss}, ${raid}`)),
+    ...section(
+      'Seen on Wowhead, boss unknown',
+      result.unknown.map(
+        ({ name, id, droppedBy }) => `- ${name} (${id}): ${droppedBy ? `Wowhead says "${droppedBy}"` : 'no source names a boss'}`
+      )
+    ),
+    ...(result.unknown.length > 0
+      ? [
+          'These stay off every page and out of every guild until a source names the boss. To add one now, move its id ' +
+            'from "unplaced" to its boss in raid-loot-drops.json. If it is not a raid drop, take it off "unplaced" and ' +
+            'add it to NOT_RAID_DROPS in scripts/lib/raid-loot-tracker.ts.',
+          '',
+        ]
+      : []),
     ...section('Updated items', changed),
     ...section('Needs a look, not changed', result.notes.map(note => `- ${note}`)),
   ].join('\n')
@@ -272,20 +362,46 @@ export async function fetchFeed(fetchImpl: typeof fetch, waitMs = 500): Promise<
 }
 
 /** Ten at a time with a pause between, so one daily run stays light on Wowhead. */
+async function eachTooltip(
+  fetchImpl: typeof fetch,
+  ids: readonly number[],
+  waitMs: number,
+  read: (id: number, tooltip: WowheadTooltip) => void
+): Promise<void> {
+  for (let start = 0; start < ids.length; start += BATCH) {
+    if (start > 0) await pause(waitMs)
+    await Promise.all(
+      ids.slice(start, start + BATCH).map(async id => {
+        const response = await fetchOk(fetchImpl, TOOLTIP_URL.replace('{id}', String(id)), waitMs)
+        if (response) read(id, (await response.json()) as WowheadTooltip)
+      })
+    )
+  }
+}
+
 export async function fetchDetails(
   fetchImpl: typeof fetch,
   ids: readonly number[],
   waitMs = 500
 ): Promise<Map<number, ItemDetails>> {
   const details = new Map<number, ItemDetails>()
-  for (let start = 0; start < ids.length; start += BATCH) {
-    if (start > 0) await pause(waitMs)
-    await Promise.all(
-      ids.slice(start, start + BATCH).map(async id => {
-        const response = await fetchOk(fetchImpl, TOOLTIP_URL.replace('{id}', String(id)), waitMs)
-        if (response) details.set(id, parseWowheadItem(id, (await response.json()) as WowheadTooltip))
-      })
-    )
-  }
+  await eachTooltip(fetchImpl, ids, waitMs, (id, tooltip) => details.set(id, parseWowheadItem(id, tooltip)))
   return details
+}
+
+/**
+ * Of the swept ids, the ones worth a look: every epic, and anything a raid boss
+ * of ours drops. The rest is open-world gear and quest items.
+ */
+export async function fetchSweep(
+  fetchImpl: typeof fetch,
+  ids: readonly number[],
+  waitMs = 500
+): Promise<Map<number, ItemDetails>> {
+  const found = new Map<number, ItemDetails>()
+  await eachTooltip(fetchImpl, ids, waitMs, (id, tooltip) => {
+    const item = parseWowheadItem(id, tooltip)
+    if (tooltip.quality >= EPIC || (item.droppedBy !== null && findBoss(item.droppedBy))) found.set(id, item)
+  })
+  return found
 }

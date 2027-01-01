@@ -712,6 +712,12 @@ export const NEED_READERS: readonly NeedReader[] = [
     note: SCRIPT_NOTES.catalog,
   },
   {
+    file: 'scripts/fix-forever-legplates-boss.ts',
+    dispositions: ['script'],
+    plan: '-',
+    note: 'one-time boss fix; item rows only, by Wowhead id',
+  },
+  {
     file: 'scripts/fix-forever-recipe-slots.ts',
     dispositions: ['script'],
     plan: '-',

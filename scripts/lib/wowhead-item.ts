@@ -6,6 +6,8 @@ import type { RaidLootItem } from '@/data/expansions/forever/raid-loot'
 
 export interface WowheadTooltip {
   name: string
+  /** 0 grey to 5 legendary. */
+  quality: number
   icon: string
   tooltip: string
 }
