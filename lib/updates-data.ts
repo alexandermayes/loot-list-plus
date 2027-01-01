@@ -16,14 +16,14 @@ export const updates: UpdateEntry[] = [
   // The owner signed off every line here (2026-12-18 and 2026-12-30). Merges are
   // covered up to PR #650, except gear sync (#650), left out until it is seen
   // working on the live site. "Attendance scores that didn't match" is only fully
-  // true once the join date and per-raid fading fixes are merged: check first.
+  // true once PR #654 (team attendance weeks) is merged: check first.
   // Discord refuses a post over 6,000 characters in all, so keep the entry under
   // that. DO NOT MERGE before launch day: the owner chose launch day as the date,
-  // and the date below is a placeholder until that day is set. Merging publishes
+  // January 1, 2027. If launch moves, change it before merging. Merging publishes
   // it: the Discord updates cron posts the newest entry within the hour, once per
   // date, so leave the date alone afterwards.
   {
-    date: 'December 18, 2026',
+    date: 'January 1, 2027',
     items: [
       {
         category: 'feature',
