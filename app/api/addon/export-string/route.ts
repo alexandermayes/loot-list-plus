@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
     // Fetch guild info. maybeSingle: a missing guild is a 404, a failed read a 500.
     const guild = readOrThrow(
       'guilds',
-      await supabase.from('guilds').select('id, name, active_expansion_id').eq('id', guildId).maybeSingle(),
+      await supabase.from('guilds').select('id, name, active_expansion_id, subscription_tier').eq('id', guildId).maybeSingle(),
     )
 
     if (!guild) {
@@ -275,7 +275,11 @@ export async function GET(request: NextRequest) {
     // Fetch attendance records, only for the raids in the attendance window and
     // without the in-progress reset week, so the addon's score preview matches
     // the web (see computeAttendance).
-    const attendanceStart = addonAttendanceStart(settings, today, expansion?.raid_start_date)
+    const guildTeams = readRowsOrThrow(
+      'raid_teams',
+      await supabase.from('raid_teams').select('id, raid_days_override, rolling_weeks_override').eq('guild_id', guildId),
+    )
+    const attendanceStart = addonAttendanceStart({ guild, settings, guildTeams, today, raidStartDate: expansion?.raid_start_date })
     const attendanceEnd = getAttendanceWindowEnd(today, (settings as { week_reset_day?: number | null } | null)?.week_reset_day)
     const raidEvents = await selectAllPagesOrThrow('raid_events', (start, end) =>
       supabase
@@ -283,7 +287,7 @@ export async function GET(request: NextRequest) {
         .select('id, raid_date, raid_team_id, is_bonus')
         .eq('guild_id', guildId)
         .eq('is_skipped', false)
-        .gte('raid_date', attendanceStart)
+        .gte('raid_date', attendanceStart.earliest)
         .lte('raid_date', attendanceEnd)
         .order('raid_date', { ascending: false })
         .order('id', { ascending: true })
@@ -309,10 +313,6 @@ export async function GET(request: NextRequest) {
         .eq('guild_id', guildId)
         .order('id', { ascending: true })
         .range(start, end))
-    const guildTeams = readRowsOrThrow(
-      'raid_teams',
-      await supabase.from('raid_teams').select('raid_days_override').eq('guild_id', guildId),
-    )
     const guildRaidDays = pickScheduleSource(expansion, settings as RaidScheduleRow | null)
     const teams = teamsByCharacterId(teamMembers, guildRaidDays)
     const noTeam = raiderOnNoTeam(guildTeams, guildRaidDays)
@@ -343,6 +343,7 @@ export async function GET(request: NextRequest) {
       const joined = joinedAt.get(cid)
       attendanceByCharacter[cid] = summarizeAddonAttendance({
         events: allEvents,
+        start: attendanceStart,
         markedRaidIds,
         records: recordsByCharacter.get(cid) ?? [],
         teams: teams.get(cid) ?? [noTeam],

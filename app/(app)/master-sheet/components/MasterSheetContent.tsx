@@ -395,9 +395,10 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
   }
 
   // Bulk-fetches the raids and records for one team, or for the whole guild when
-  // `team` is null, then uses computeAttendance() per character. In All teams a
-  // raider on several teams has their best team's score. A guild that counts
-  // attendance across teams is always scored as a whole.
+  // `team` is null, then uses computeAttendance() per character. In All teams each
+  // raider is scored over their own team's weeks, and a raider on several teams has
+  // their best team's score. A guild that counts attendance across teams is always
+  // scored as a whole, over the guild's weeks.
   const scoreAttendance = async (
     characters: Array<{ id: string; user_id: string }>,
     team: typeof activeTeam,
@@ -468,17 +469,22 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     const todayStr = guildToday(timeZone)
     const awardNight = awardRaidNight(timeZone)
     const resetDay = (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? null
+    const combined = guildSettings.combined_team_attendance === true
     // One resolution for both the query bound and the engine config — see
     // resolveAttendanceWindow. Passing the guild's rolling_attendance_weeks to
     // the engine while bounding the query by a team override made the engine
     // score a wider window than we fetched (and read 0 of 0 at an override
-    // of 0).
-    const { rollingWeeks: weeks, fetchStart: periodStartStr } = resolveAttendanceWindow({
+    // of 0). `teams` is empty in a guild that left Premium, which goes by the
+    // guild's weeks.
+    const windowFor = (teamId: string | null) => resolveAttendanceWindow({
       guildRollingWeeks: guildSettings.rolling_attendance_weeks,
-      teamRollingWeeksOverride: team?.rolling_weeks_override,
+      teamRollingWeeksOverride: combined ? null : teams.find(t => t.id === teamId)?.rolling_weeks_override,
       asOfDate: todayStr,
       weekResetDay: resetDay,
     })
+    // In All teams, the longest window of anyone on the sheet.
+    const scoredTeamIds = team ? [team.id] : [null, ...new Set(characters.flatMap(c => teamIdsByCharacterId.get(c.id) ?? []))]
+    const periodStartStr = scoredTeamIds.map(id => windowFor(id).fetchStart).sort()[0]
 
     let raidEventsQuery = supabase
       .from('raid_events')
@@ -498,7 +504,6 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
     // The raid an award is saved to: the newest up to tonight. With a team selected, that is the team's
     // raid, never the guild-wide pass for raiders on no team. A team with no
     // raids has none, and must not keep the one from the sheet shown before.
-    const combined = guildSettings.combined_team_attendance === true
     if ((team === activeTeam || combined) && !isStale()) {
       // Counted across teams, the read holds other teams' raids too.
       const sheetRaids = activeTeam ? splitRaidsForTeam(recentRaids ?? [], activeTeam.id).own : recentRaids ?? []
@@ -530,15 +535,17 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       is_excused: boolean
       points_override: number | null
     }
-    const allAttendanceRecords = await selectAllPagesOrThrow<RawAttendanceRecord>('attendance records', (start, end) =>
-      supabase
-        .from('attendance_records')
-        .select('character_id, user_id, raid_event_id, signed_up, attended, no_call_no_show, was_late, was_benched, is_excused, points_override')
-        .in('character_id', characterIds)
-        .in('raid_event_id', raidIds)
-        .order('id', { ascending: true })
-        .range(start, end)
-    )
+    // Split so the raid ids fit in the request URL.
+    const allAttendanceRecords = (await Promise.all(chunkIds(raidIds).map(ids =>
+      selectAllPagesOrThrow<RawAttendanceRecord>('attendance records', (start, end) =>
+        supabase
+          .from('attendance_records')
+          .select('character_id, user_id, raid_event_id, signed_up, attended, no_call_no_show, was_late, was_benched, is_excused, points_override')
+          .in('character_id', characterIds)
+          .in('raid_event_id', ids)
+          .order('id', { ascending: true })
+          .range(start, end)
+      )))).flat()
 
     // Build lookup: character_id -> attendance records
     const attendanceByCharacter = new Map<string, Array<{
@@ -622,27 +629,27 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         .map(r => fillInEventMap.get(r.raid_event_id))
         .filter(Boolean) as { id: string; raid_date: string }[]
 
+      const raiderTeamIds = teamIdsByCharacterId.get(character.id) ?? []
+      const raiderTeamId = team && raiderTeamIds.includes(team.id) ? team.id : raiderTeamIds[0] ?? null
       const input = {
         records: characterRecords,
         raidEvents: recentRaids,
-        config: { ...guildSettings, rolling_attendance_weeks: weeks },
+        config: { ...guildSettings, rolling_attendance_weeks: windowFor(team?.id ?? raiderTeamId).rollingWeeks },
         memberJoinedAt: membership?.joined_at ? toDateString(new Date(membership.joined_at)) : undefined,
         newMemberMode,
         asOfDate: todayStr,
         raidStartDate: raidStartDate || undefined,
         weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
       }
-      const raiderTeamIds = teamIdsByCharacterId.get(character.id) ?? []
       const raiderTeams = guildTeams.filter(t => raiderTeamIds.includes(t.id))
       if (combined ? raiderTeams.length > 0 : !team && raiderTeams.length > 1) {
         const score = combined ? computeCombinedAttendance : computeBestTeamAttendance
         results[character.id] = score(input, raiderTeams.map(t => ({
-          ...resolveTeamSchedule(baseSettings, t), oldNightRaidIds: oldNightRaidIds.get(t.id),
+          ...resolveTeamSchedule(baseSettings, t), oldNightRaidIds: oldNightRaidIds.get(t.id), rollingWeeks: windowFor(t.id).rollingWeeks,
         })))
         continue
       }
 
-      const raiderTeamId = team && raiderTeamIds.includes(team.id) ? team.id : raiderTeamIds[0] ?? null
       const raiderTeamDays = guildTeams.find(t => t.id === raiderTeamId)?.raid_days_override
 
       results[character.id] = computeAttendance({

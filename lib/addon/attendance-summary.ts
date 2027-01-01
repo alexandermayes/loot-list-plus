@@ -1,7 +1,8 @@
+import { hasFeature } from '@/domain/guild/feature-flags'
 import { countBusiestTeamRaidDays, countTeamRaidDays, resolveRaidDays, type RaidDaySettings } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import type { RaidDaysOverride, ScheduleHistoryEntry } from '@/domain/raid-team/types'
-import { combineRaids, creditRaids, filterByRaidDay, findFillIns, getAttendanceWindowStart, hasMinimumRaids, pickBestTeam, raidsSinceJoining, resolveOwnedEvents, splitRaidsForTeam, type AttendanceRecord, type RaidEvent, type ScoringConfig } from '@/domain/scoring'
+import { combineRaids, creditRaids, filterByRaidDay, findFillIns, hasMinimumRaids, pickBestTeam, raidsSinceJoining, resolveAttendanceWindow, resolveOwnedEvents, splitRaidsForTeam, type AttendanceRecord, type RaidEvent, type ScoringConfig } from '@/domain/scoring'
 
 /** One raider's attendance as the addon reads it. Its Lua engine turns this into a score. */
 export interface AddonAttendance {
@@ -89,32 +90,61 @@ export function raiderOnNoTeam(
 const countsAcrossTeams = (settings: object | null) =>
   (settings as { combined_team_attendance?: boolean | null } | null)?.combined_team_attendance === true
 
+/** The first raid day that counts (YYYY-MM-DD). */
+export interface AddonAttendanceStart {
+  /** For a raider on no team. */
+  guild: string
+  /** By team id, from each team's own number of weeks. */
+  teams: ReadonlyMap<string, string>
+  /** The earliest of them all, which is where the addon routes read from. */
+  earliest: string
+}
+
 /**
- * The first raid day the addon routes read: the start of the guild's attendance
- * weeks, or of the expansion when that is later, as computeAttendance has it. The
- * addon scores every raid it is sent, so the read is what sets the window. It goes
- * by date, because a number of raids is more weeks in one guild than in another.
+ * Where the attendance weeks start, or the expansion when that is later, as
+ * computeAttendance has it. The addon scores every raid it is sent, so the raids
+ * sent are what sets the window. It goes by date, because a number of raids is
+ * more weeks in one guild than in another.
+ *
+ * A guild that leaves Premium keeps its teams, but not their own number of weeks.
+ * One that counts attendance across teams has one score, so one number of weeks.
  */
-export function addonAttendanceStart(
-  settings: { rolling_attendance_weeks?: number | null; week_reset_day?: number | null } | null,
-  today: string,
-  raidStartDate: string | null | undefined,
-): string {
-  const start = getAttendanceWindowStart(today, settings?.rolling_attendance_weeks || 4, settings?.week_reset_day)
-  return raidStartDate && raidStartDate > start ? raidStartDate : start
+export function addonAttendanceStart({ guild, settings, guildTeams, today, raidStartDate }: {
+  guild: { subscription_tier: string | null }
+  settings: { rolling_attendance_weeks?: number | null; week_reset_day?: number | null } | null
+  guildTeams: ReadonlyArray<{ id: string; rolling_weeks_override: number | null }>
+  today: string
+  raidStartDate: string | null | undefined
+}): AddonAttendanceStart {
+  const startOf = (teamWeeks: number | null) => {
+    const { fetchStart } = resolveAttendanceWindow({
+      guildRollingWeeks: settings?.rolling_attendance_weeks,
+      teamRollingWeeksOverride: teamWeeks,
+      asOfDate: today,
+      weekResetDay: settings?.week_reset_day,
+    })
+    return raidStartDate && raidStartDate > fetchStart ? raidStartDate : fetchStart
+  }
+  const ownWeeks = hasFeature(guild, 'raid_teams') && !countsAcrossTeams(settings)
+  const teams = new Map(guildTeams.map(team => [team.id, startOf(ownWeeks ? team.rolling_weeks_override : null)]))
+  const guildStart = startOf(null)
+  return { guild: guildStart, teams, earliest: [guildStart, ...teams.values()].sort()[0] }
 }
 
 /**
  * Summarize one raider's attendance for the addon: the raids they owe, on their
  * raid days and one a night as on the web, with the guild's weekly minimum
- * applied. A guild can score new members only on the raids since they joined.
- * The addon does not know the minimum, so a week that reaches it goes out as a
- * full one. The addon has one number for each raider, so a raider on several
- * teams goes out as they are scored on their best one, or on all of them
- * together in a guild that counts attendance across teams.
+ * applied. Each team counts its own number of weeks, and a guild can score new
+ * members only on the raids since they joined. The addon does not know the
+ * minimum, so a week that reaches it goes out as a full one. The addon has one
+ * number for each raider, so a raider on several teams goes out as they are
+ * scored on their best one, or on all of them together in a guild that counts
+ * attendance across teams.
  */
-export function summarizeAddonAttendance({ events, markedRaidIds, records, teams, memberJoinedAt, settings }: {
+export function summarizeAddonAttendance({ events, start, markedRaidIds, records, teams, memberJoinedAt, settings }: {
+  /** The guild's raids from `start.earliest` on. */
   events: RaidEvent[]
+  start: AddonAttendanceStart
   /** The raids anyone in the guild is marked on. */
   markedRaidIds: ReadonlySet<string>
   records: Array<{
@@ -146,12 +176,13 @@ export function summarizeAddonAttendance({ events, markedRaidIds, records, teams
   const { week_reset_day: weekResetDay, new_member_mode: newMemberMode } =
     (settings ?? {}) as { week_reset_day?: number | null; new_member_mode?: string | null }
   const sinceJoining = (raids: RaidEvent[]) => raidsSinceJoining(raids, marks, newMemberMode, memberJoinedAt)
+  const raidsFrom = (firstDay: string) => events.filter(event => event.raid_date >= firstDay)
   // Raids the team held before it changed its nights. They still count.
   const oldNightsOf = (id: string, { raidDays, history }: RaiderTeam) =>
     new Set(findOldNightRaids(events, { id, raidDays, history }).filter(raidId => markedRaidIds.has(raidId)))
 
   if (countsAcrossTeams(settings) && teams.some(team => team.id)) {
-    const { owed: theirs, others, raidsPerWeek, oldNightRaidIds } = combineRaids(events, marks, teams.flatMap(team => team.id ? {
+    const { owed: theirs, others, raidsPerWeek, oldNightRaidIds } = combineRaids(raidsFrom(start.guild), marks, teams.flatMap(team => team.id ? {
       id: team.id,
       raidDays: team.raidDays,
       // With no schedule to go by there is no limit, and a week has seven nights.
@@ -175,10 +206,11 @@ export function summarizeAddonAttendance({ events, markedRaidIds, records, teams
   const credited = pickBestTeam(teams.map(team => {
     const { id, raidDays, raidsPerWeek } = team
     const oldNightRaidIds = id ? oldNightsOf(id, team) : undefined
+    const raids = raidsFrom((id && start.teams.get(id)) || start.guild)
     // As computeBestTeamAttendance: a raid with one team can make up for one missed with another.
-    const several = id && teams.length > 1 ? splitRaidsForTeam(events, id) : null
+    const several = id && teams.length > 1 ? splitRaidsForTeam(raids, id) : null
     const owed = resolveOwnedEvents(
-      sinceJoining(filterByRaidDay(several?.own ?? events, raidDays, marks, id, oldNightRaidIds)), marks, id)
+      sinceJoining(filterByRaidDay(several?.own ?? raids, raidDays, marks, id, oldNightRaidIds)), marks, id)
     const credited = creditRaids({
       events: owed,
       records: marks,
