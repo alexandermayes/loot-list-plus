@@ -147,6 +147,7 @@ export async function POST(request: NextRequest) {
       account.region,
       appToken,
       equippedItems.map((item) => item.item.id),
+      gameVersion,
       workingNamespace
     )
     const itemsToInsert = toEquippedItemRows(characterId, equippedItems, baseLevels)

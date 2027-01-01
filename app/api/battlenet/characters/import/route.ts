@@ -382,6 +382,7 @@ export async function POST(request: NextRequest) {
               account.region,
               account.access_token,
               equipment.equipped_items.map((item) => item.item.id),
+              gameVersion,
               workingNamespace
             )
 

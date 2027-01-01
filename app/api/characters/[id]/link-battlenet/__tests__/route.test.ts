@@ -111,7 +111,7 @@ describe('POST /api/characters/[id]/link-battlenet', () => {
     const response = await link({ importGear: true, version: 'tbc-anniversary' })
 
     expect(await response.json()).toMatchObject({ gear_imported: 1 })
-    expect(vi.mocked(resolveBaseItemLevels).mock.calls[0].slice(1)).toEqual(['us', 'test-token', [101], 'profile-classicann-us'])
+    expect(vi.mocked(resolveBaseItemLevels).mock.calls[0].slice(1)).toEqual(['us', 'test-token', [101], 'tbc-anniversary', 'profile-classicann-us'])
     expect(gear).toEqual([expect.objectContaining({ slot: 'Head', wowhead_id: 101, item_name: 'Test Helm' })])
   })
 

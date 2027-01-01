@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { REGION_API_HOSTS } from '@/lib/battlenet'
+import { REGION_API_HOSTS, type GameVersion } from '@/lib/battlenet'
 
 // Quick task 261027-lzm. The Classic profile equipment response carries no
 // per-item level (261026-wpw spike), so the gear writers fill
@@ -30,10 +30,18 @@ const MAX_ITEM_ID = 2147483647
 const ITEM_DATABASES = ['classic', 'classic1x', 'classicann'] as const
 type ItemDatabase = (typeof ITEM_DATABASES)[number]
 
-/** profile-classic1x-us -> classic1x. Anything else reads the classic item data. */
-function itemDatabaseOf(profileNamespace: string): ItemDatabase {
+/**
+ * The item data to ask, in order, for gear read from profileNamespace
+ * (profile-classic1x-us -> classic1x; anything unknown reads classic).
+ *
+ * The classic profiles also answer for some Era characters, such as those on
+ * Nightslayer since it became a TBC realm. Their items are still Era items, so
+ * the Era data goes first and the classic data only fills what it lacks.
+ */
+function itemDatabasesFor(version: GameVersion, profileNamespace: string): ItemDatabase[] {
   const name = profileNamespace.split('-')[1]
-  return ITEM_DATABASES.find(database => database === name) ?? 'classic'
+  const answered = ITEM_DATABASES.find(database => database === name) ?? 'classic'
+  return version === 'classic-era' && answered === 'classic' ? ['classic1x', 'classic'] : [answered]
 }
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
@@ -83,8 +91,8 @@ function errorCode(error: unknown): string {
  * misses fetched from the Game Data item endpoint and upserted. Only ids with
  * a level from 1 to 1999 are in the returned Map.
  *
- * profileNamespace is the one that answered with the character's gear, so the
- * levels come from the item data of the game the character is really in.
+ * version is the character's game and profileNamespace the one that answered
+ * with its gear. Together they pick the item data the levels come from.
  *
  * The promise never rejects. A missing base level must never fail a gear
  * sync, it only leaves that slot's item_level null. The token is the linked
@@ -95,7 +103,25 @@ export async function resolveBaseItemLevels(
   region: string,
   token: string,
   wowheadIds: readonly number[],
+  version: GameVersion,
   profileNamespace: string,
+): Promise<Map<number, number>> {
+  const levels = new Map<number, number>()
+  for (const database of itemDatabasesFor(version, profileNamespace)) {
+    const missing = wowheadIds.filter(id => !levels.has(id))
+    for (const [id, level] of await resolveFromDatabase(serviceClient, region, token, missing, database)) {
+      levels.set(id, level)
+    }
+  }
+  return levels
+}
+
+async function resolveFromDatabase(
+  serviceClient: SupabaseClient,
+  region: string,
+  token: string,
+  wowheadIds: readonly number[],
+  database: ItemDatabase,
 ): Promise<Map<number, number>> {
   const levels = new Map<number, number>()
   try {
@@ -105,7 +131,6 @@ export async function resolveBaseItemLevels(
     // One allowlisted value feeds both the host and the namespace, so no
     // stored string reaches a URL or header unchecked.
     const apiRegion = Object.prototype.hasOwnProperty.call(REGION_API_HOSTS, region) ? region : 'us'
-    const database = itemDatabaseOf(profileNamespace)
 
     try {
       const { data, error } = await serviceClient.from('item_base_levels').select('wowhead_id, item_level').eq('item_database', database).in('wowhead_id', ids)
