@@ -31,13 +31,14 @@ const PREMIUM_FEATURES = [
   'Officer activity feed for loot awards, roster changes, and settings',
   'Reserve runs for pugs and one-off raids',
   'Discord bot lookups with /score and /priority',
+  'An API for your loot history, for your own website or spreadsheet',
   'One subscription for the entire guild',
 ]
 
 const FAQ = [
   {
     q: 'Is LootList+ actually free?',
-    a: 'Yes. The core system for loot lists, attendance, priority scores, and raid distribution is available without a subscription. Premium adds multi-team support, the officer activity feed, reserve runs, and Discord bot lookups.',
+    a: 'Yes. The core system for loot lists, attendance, priority scores, and raid distribution is available without a subscription. Premium adds multi-team support, the officer activity feed, reserve runs, Discord bot lookups, and the loot history API.',
   },
   {
     q: 'Does every officer or raider pay?',

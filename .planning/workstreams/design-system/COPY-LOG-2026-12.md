@@ -2074,3 +2074,31 @@ New and off by default, so nothing shows until an officer turns it on. The setti
 - `app/(app)/attendance/components/AttendanceContent.tsx` (Attendance, All teams, under "Guild attendance", in a guild with a team that counts its own number of weeks)
   - Before: Last 4 reset weeks
   - After: Last 4 reset weeks (Red: 8, Blue: 2). Only teams whose number isn't the guild's are listed.
+
+## Follow-up: the loot history API (GH 271)
+
+- `app/(app)/guild-settings/components/ApiKeyManager.tsx` (new card in Guild settings, above Premium)
+  - After, heading: API keys
+  - After, under it: Show your loot history on your own website, spreadsheet or bot. / link: How to use the API
+  - After, button: Create key
+  - After, no keys yet: No API keys / Create one for each website, spreadsheet or bot that reads your loot history.
+  - After, a key: {name} / Ends in {last 4 characters} / Created {date}. Last used {date}. or Not used yet.
+  - After, guild without Premium: The API is part of LootList+ Premium. / button: See what's in Premium
+  - After, guild whose Premium ended: The API needs LootList+ Premium, so these keys are off. They work again when your guild has Premium.
+  - After, can't load: Couldn't load your API keys. Check your connection and try again.
+  - After, create dialog: Create API key / It can read your guild's loot history and can't change anything. / field: Name, example Guild website / buttons: Cancel, Create key
+  - After, new key dialog: Copy your key / This is the only time you'll see it. If you lose it, delete it and create another. / Anyone with this key can read your guild's loot history. Keep it out of public code and pages. / button: Done
+  - After, copy: Key copied, or Your browser blocked the copy. The key is selected, so you can copy it yourself.
+  - After, delete dialog: Delete API key / Delete {name}? Anything that uses this key stops getting your loot history right away. You can't undo this. / button: Delete key
+  - After, notifications: {name} deleted / Couldn't delete {name}. Check your connection and try again. / Couldn't create the key. Try again.
+- `app/api/guild-api-keys/route.ts` (errors under the name field)
+  - After: Name the key, in 60 characters or fewer. / A guild can have 5 keys. Delete one you no longer use first. / The API is a LootList+ Premium feature.
+- `app/(app)/audit-log/_client.tsx` (Activity)
+  - After: created an API key / deleted an API key, with the key's name under it
+- `app/components/UpgradeModal.tsx` and `app/pricing/page.tsx` (what Premium includes)
+  - After, new line: An API for your loot history, for your own website or spreadsheet
+- `app/pricing/page.tsx` (Is LootList+ actually free?)
+  - Before: Premium adds multi-team support, the officer activity feed, reserve runs, and Discord bot lookups.
+  - After: Premium adds multi-team support, the officer activity feed, reserve runs, Discord bot lookups, and the loot history API.
+- `lib/help-content.ts`
+  - After, new article: The loot history API

@@ -8,6 +8,7 @@ import InviteCodeManager from './InviteCodeManager'
 import MemberManager from './MemberManager'
 import RoleManager from './RoleManager'
 import ExpansionManager from './ExpansionManager'
+import ApiKeyManager from './ApiKeyManager'
 import { BillingSection } from './BillingSection'
 import { SetYourFiveSendRow } from './SetYourFiveSendRow'
 import { DiscordServerField, type DiscordFieldError } from './DiscordServerField'
@@ -873,6 +874,8 @@ export default function GuildSettingsContent() {
             </div>
           </Card>
         </div>
+
+        <ApiKeyManager />
 
         {/* LootList+ Premium - Officers with manage_settings */}
         <BillingSection />
