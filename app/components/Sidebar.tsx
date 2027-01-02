@@ -12,6 +12,7 @@ import { LoadingRegion } from '@/components/ui/skeleton'
 import UpgradeModal from './UpgradeModal'
 import { useSidebar } from '../contexts/SidebarContext'
 import { Button } from '@/components/ui/button'
+import { CountBadge } from '@/components/ui/count-badge'
 import { Text } from '@/components/ui/typography'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, Settings01Icon, Notification03Icon, BubbleChatEditIcon } from '@hugeicons/core-free-icons'
@@ -596,9 +597,7 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
               )}
               <span className="whitespace-nowrap">{item.name}</span>
               {item.view === 'loot-list' && resubmitCount > 0 && (
-                <span className="ml-auto bg-warning text-warning-foreground text-11 font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                  {resubmitCount > 99 ? '99+' : resubmitCount}
-                </span>
+                <CountBadge count={resubmitCount} className="ml-auto bg-warning text-warning-foreground" />
               )}
             </Button>
           ))}
@@ -641,9 +640,7 @@ export default function Sidebar({ currentView = 'overview', onViewChange, isMobi
                 )}
                 <span className="whitespace-nowrap overflow-hidden text-ellipsis">{item.name}</span>
                 {item.view === 'loot-submissions' && pendingSubmissionCount > 0 && (
-                  <span className="ml-auto bg-accent text-accent-foreground text-11 font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                    {pendingSubmissionCount > 99 ? '99+' : pendingSubmissionCount}
-                  </span>
+                  <CountBadge count={pendingSubmissionCount} className="ml-auto" />
                 )}
               </Button>
             ))}
