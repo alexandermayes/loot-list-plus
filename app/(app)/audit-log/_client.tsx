@@ -431,6 +431,12 @@ export function describeActivity(log: AuditLog): { summary: string; detail?: str
     return { summary: 'sent Set your 5 to the guild' }
   }
 
+  // Keys for the guild's loot history API. Only the name is shown, never any of the key.
+  if (table_name === 'guild_api_keys') {
+    const name = (new_data ?? old_data)?.name
+    return { summary: `${action === 'DELETE' ? 'deleted' : 'created'} an API key`, detail: typeof name === 'string' ? name : undefined }
+  }
+
   // Fallback
   const actionLabel = action === 'INSERT' ? 'created' : action === 'DELETE' ? 'deleted' : 'updated'
   return { summary: `${actionLabel} ${table_name.replace(/_/g, ' ')}` }

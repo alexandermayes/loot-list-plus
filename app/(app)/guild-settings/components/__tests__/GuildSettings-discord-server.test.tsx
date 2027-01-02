@@ -36,6 +36,7 @@ vi.mock('../InviteCodeManager', () => ({ default: () => null }))
 vi.mock('../MemberManager', () => ({ default: () => null }))
 vi.mock('../RoleManager', () => ({ default: () => null }))
 vi.mock('../ExpansionManager', () => ({ default: () => null }))
+vi.mock('../ApiKeyManager', () => ({ default: () => null }))
 vi.mock('../BillingSection', () => ({ BillingSection: () => null }))
 vi.mock('../SetYourFiveSendRow', () => ({ SetYourFiveSendRow: () => null }))
 

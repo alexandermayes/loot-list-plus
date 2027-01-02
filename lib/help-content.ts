@@ -798,6 +798,85 @@ Officers can react to any message with 🐛 (bug) or 💡 (feature) to file it t
         `,
       },
       {
+        slug: 'loot-history-api',
+        title: 'The loot history API',
+        description: "Read your guild's loot history from your own website, spreadsheet or bot",
+        content: `
+# The loot history API
+
+The API lets your own website, spreadsheet or bot read your guild's loot history. It only reads: nothing that uses it can change your guild. It needs LootList+ Premium.
+
+## Create a key
+
+1. Open **Guild Settings** and find **API keys**
+2. Click **Create key** and name it after the place that will use it
+3. Copy the key. You only see it once
+
+You need the **Manage settings** permission. A guild can have 5 keys. If one gets out, delete it there and it stops working right away.
+
+## Get your loot history
+
+Send a GET request with the key in the Authorization header:
+
+\`\`\`
+curl "https://www.lootlistplus.com/api/v1/loot-history?limit=50" \\
+  -H "Authorization: Bearer YOUR_KEY"
+\`\`\`
+
+Keep the **www** in the address. Without it you get redirected, and most tools drop the key on the way.
+
+You can add:
+
+- \`from\` and \`to\`: only raid nights between these dates, both included, like \`from=2027-01-01\`
+- \`limit\`: how many awards you get at once, from 1 to 500. You get 100 if you leave it out
+- \`cursor\`: the \`next_cursor\` of the last answer, to get the awards after it
+
+## What you get back
+
+Awards come newest raid night first.
+
+\`\`\`json
+{
+  "guild": { "id": "b1f2...", "name": "Your Guild" },
+  "data": [
+    {
+      "id": "7c9e...",
+      "awarded_on": "2027-01-05",
+      "recorded_at": "2027-01-06T03:12:44+00:00",
+      "character": { "name": "Thrallson", "class": "Shaman" },
+      "item": {
+        "name": "Perdition's Blade",
+        "wowhead_id": 18816,
+        "slot": "Weapon",
+        "boss": "Ragnaros",
+        "raid": "Molten Core"
+      },
+      "raid_team": "Main raid"
+    }
+  ],
+  "next_cursor": null
+}
+\`\`\`
+
+- Keep asking with the new \`next_cursor\` until it is \`null\`. That was the last page
+- \`class\` is \`null\` for someone who isn't in LootList+
+- \`wowhead_id\` and \`boss\` are \`null\` when a Discovery raid award names a kind of gear instead of an item
+- \`raid_team\` is \`null\` when the award isn't linked to a team's raid
+- Officers' notes on awards are never included
+
+## When it doesn't work
+
+- **401**: the key is missing, mistyped or deleted
+- **403**: your guild doesn't have Premium. Your keys work again once it does
+- **400**: something in the address is wrong. The answer says what
+- **429**: too many requests. You can send 60 a minute
+
+## Keep the key private
+
+Anyone with the key can read your guild's loot history. Don't put it in the code of a public web page, where visitors can find it. Have your server read the history and show the result.
+        `,
+      },
+      {
         slug: 'guild-transfer-and-deletion',
         title: 'Transferring or deleting a guild',
         description: 'Hand off ownership or remove a guild entirely',

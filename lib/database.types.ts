@@ -785,6 +785,47 @@ export type Database = {
           },
         ]
       }
+      guild_api_keys: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          guild_id: string
+          id: string
+          key_hash: string
+          key_hint: string
+          last_used_at: string | null
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          guild_id: string
+          id?: string
+          key_hash: string
+          key_hint: string
+          last_used_at?: string | null
+          name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          guild_id?: string
+          id?: string
+          key_hash?: string
+          key_hint?: string
+          last_used_at?: string | null
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "guild_api_keys_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "guilds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       guild_invite_codes: {
         Row: {
           code: string

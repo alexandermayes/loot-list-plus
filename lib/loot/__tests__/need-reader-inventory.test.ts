@@ -492,6 +492,12 @@ export const NEED_READERS: readonly NeedReader[] = [
     test: 'lib/__tests__/discord-loot-announcements.test.ts',
   },
   {
+    file: 'lib/guild-api/loot-history.ts',
+    dispositions: ['branch'],
+    plan: 'GH #271',
+    note: 'the guild API names a need award and answers null for its Wowhead id and boss (isNeedRow)',
+  },
+  {
     file: 'lib/loot-items-query.ts',
     dispositions: ['exclude', 'branch'],
     plan: '04-09',

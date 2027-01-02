@@ -326,6 +326,11 @@ export const BOSS_NAME_READERS: readonly BossNameReader[] = [
     note: 'reserve run items read with kind item only',
   },
   {
+    file: 'lib/guild-api/loot-history.ts',
+    dispositions: ['items-only'],
+    note: 'the guild API answers null for a need award\'s boss with isNeedRow',
+  },
+  {
     file: 'lib/loot-items-query.ts',
     dispositions: ['items-only'],
     note: 'own kind filter (03-07)',

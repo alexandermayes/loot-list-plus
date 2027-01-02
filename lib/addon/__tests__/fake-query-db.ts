@@ -3,7 +3,7 @@
  * (reserve runs and history exports, reserve award import, attendance
  * marks). Not a test file itself.
  *
- * Supports select, eq, in, is, gte, lte, lt, order, limit, range, single,
+ * Supports select, eq, in, is, gte, lte, lt, or, order, limit, range, single,
  * maybeSingle, insert, update, delete and plain await. Embeds are not resolved:
  * fixture rows carry them already, but one the schema does not have throws. Only the tables listed in the fixture
  * may be read; any other table throws, so a misspelled table fails the
@@ -22,6 +22,8 @@ export interface QueryCall {
   kind: 'select' | 'insert' | 'update' | 'delete'
   columns?: string
   filters: Array<{ col: string; op: Op; val: unknown }>
+  /** PostgREST or() strings, each one of eq, lt and and(...) terms. */
+  ors: string[]
   orders: Array<{ col: string; ascending: boolean }>
   limit?: number
   range?: [number, number]
@@ -67,6 +69,20 @@ function matches(row: Row, filters: QueryCall['filters']): boolean {
   })
 }
 
+/** One or() term: col.eq.value, col.lt.value, or and(...) of those. Anything else throws. */
+function matchesTerm(row: Row, term: string): boolean {
+  const all = /^and\((.+)\)$/.exec(term)?.[1]
+  if (all) return all.split(',').every(part => matchesTerm(row, part))
+  const [, col, op, val] = /^(\w+)\.(eq|lt)\.(.+)$/.exec(term) ?? []
+  if (!op) throw new Error(`fake client: unknown or() term ${term}`)
+  return matches(row, [{ col, op: op as Op, val }])
+}
+
+function matchesOr(row: Row, filter: string): boolean {
+  // Commas inside and(...) belong to that term.
+  return filter.split(/,(?![^(]*\))/).some(term => matchesTerm(row, term))
+}
+
 export function makeFakeQueryDb(
   fixture: Record<string, Row[]>,
   options: { failOn?: string[]; insertError?: Record<string, { code?: string; message: string }> } = {},
@@ -79,7 +95,7 @@ export function makeFakeQueryDb(
 
   function from(table: string) {
     if (!(table in tables)) throw new Error(`fake client: unknown table ${table}`)
-    const call: QueryCall = { table, kind: 'select', filters: [], orders: [] }
+    const call: QueryCall = { table, kind: 'select', filters: [], ors: [], orders: [] }
     calls.push(call)
 
     const run = (): { data: Row[] | null; error: { code?: string; message: string } | null } => {
@@ -105,7 +121,7 @@ export function makeFakeQueryDb(
         tables[table] = tables[table].filter(r => !hit.includes(r))
         return { data: hit, error: null }
       }
-      let rows = tables[table].filter(r => matches(r, call.filters))
+      let rows = tables[table].filter(r => matches(r, call.filters) && call.ors.every(or => matchesOr(r, or)))
       for (const { col, ascending } of [...call.orders].reverse()) {
         rows = [...rows].sort((a, b) => (ascending ? 1 : -1) * compare(a[col], b[col]))
       }
@@ -126,6 +142,7 @@ export function makeFakeQueryDb(
       gte: (col: string, val: unknown) => { call.filters.push({ col, op: 'gte', val }); return builder },
       lte: (col: string, val: unknown) => { call.filters.push({ col, op: 'lte', val }); return builder },
       lt: (col: string, val: unknown) => { call.filters.push({ col, op: 'lt', val }); return builder },
+      or: (filter: string) => { call.ors.push(filter); return builder },
       order: (col: string, opts?: { ascending?: boolean }) => {
         call.orders.push({ col, ascending: opts?.ascending ?? true })
         return builder

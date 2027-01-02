@@ -19,6 +19,7 @@ const FEATURES = [
   'Officer activity feed: every change, who made it, and when',
   'Reserve runs for pugs and one-off raids, with shareable join links',
   'Discord bot lookups with /score and /priority',
+  'An API for your loot history, for your own website or spreadsheet',
   'Priority support in the LootList+ Discord',
   'Covers every member of your guild',
 ]
