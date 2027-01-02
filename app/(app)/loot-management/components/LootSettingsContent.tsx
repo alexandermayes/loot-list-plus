@@ -230,6 +230,9 @@ export default function LootSettingsContent({
     // Raid teams. Unset until the row is read, so a save never sends a column
     // the database does not have yet.
     combined_team_attendance: undefined as boolean | undefined,
+    vacation_weeks_enabled: undefined as boolean | undefined,
+    vacation_weeks_required: undefined as number | undefined,
+    vacation_weeks_max_banked: undefined as number | undefined,
 
     // New Member Policy
     new_member_mode: 'raw' as 'raw' | 'fair' | 'minimum_gate',
@@ -350,6 +353,9 @@ export default function LootSettingsContent({
           weekly_attendance_minimum: settings.weekly_attendance_minimum,
           week_reset_day: settings.week_reset_day,
           combined_team_attendance: settings.combined_team_attendance,
+          vacation_weeks_enabled: settings.vacation_weeks_enabled,
+          vacation_weeks_required: settings.vacation_weeks_required,
+          vacation_weeks_max_banked: settings.vacation_weeks_max_banked,
           new_member_mode: settings.new_member_mode || 'raw',
           late_early_penalty_enabled: settings.late_early_penalty_enabled,
           late_early_penalty_value: settings.late_early_penalty_value,

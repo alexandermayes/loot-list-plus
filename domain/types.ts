@@ -50,6 +50,12 @@ export interface ScoringConfig {
    * read it: whoever scores a raider on teams picks the function.
    */
   combined_team_attendance?: boolean
+  /** Raiders can bank a week off (domain/scoring/vacation.ts). Off or absent: the weeks below do nothing. */
+  vacation_weeks_enabled?: boolean
+  /** Weeks a raider has to make in a row to bank one. */
+  vacation_weeks_required?: number
+  /** The most they can have banked. */
+  vacation_weeks_max_banked?: number
   late_early_penalty_enabled: boolean
   late_early_penalty_value: number
   // Trial system
@@ -245,6 +251,12 @@ export interface AttendanceInput {
    * they are off the team's raid days now.
    */
   oldNightRaidIds?: ReadonlySet<string>
+  /**
+   * The weeks this raider takes off, as the first day of each (YYYY-MM-DD). A raid
+   * they miss in one counts as made. Read them with readVacationWeeks, which gives
+   * none in a guild that has vacation weeks off.
+   */
+  vacationWeeks?: readonly string[]
 }
 
 /** Result from computeAttendance() */

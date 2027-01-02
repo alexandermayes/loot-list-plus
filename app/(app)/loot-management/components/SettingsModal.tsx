@@ -33,6 +33,7 @@ import { allRoles, getRoleDisplayName } from '@/domain/loot/spec-role-mapping'
 import { toDateString } from '@/utils/date'
 import { LootStylePicker } from '@/app/components/LootStylePicker'
 import { lootStyleStatus } from '@/domain/guild/loot-style-presets'
+import { VACATION_WEEKS_BANKED_MAX, VACATION_WEEKS_REQUIRED_MAX } from '@/domain/scoring/vacation'
 
 interface GuildRole {
   name: string
@@ -80,6 +81,9 @@ export function SettingsModal({
   // moves it, so a pick never opens or closes the knobs under them.
   const fineTuneId = useId()
   const teamAttendanceId = useId()
+  const vacationId = useId()
+  const vacationWeeksRequired = settings.vacation_weeks_required ?? 8
+  const vacationWeeksMaxBanked = settings.vacation_weeks_max_banked ?? 1
   const [fineTuneStart, setFineTuneStart] = useState<boolean | null>(null)
   const [fineTuneChoice, setFineTuneChoice] = useState<boolean | null>(null)
   if (fineTuneStart === null && lootStyleLoad !== 'loading') {
@@ -296,6 +300,54 @@ export function SettingsModal({
                       </p>
                     </div>
                   )}
+
+                  <div>
+                    <div className="mb-2 inline-flex items-center gap-1"><Label htmlFor={vacationId}>Vacation weeks</Label> <InfoTooltip content="A reward for steady attendance. An officer uses a raider's banked week for them on the Attendance page, and the raids they miss that week count as made." iconSize={12} /></div>
+                    <Select
+                      id={vacationId}
+                      variant="pill"
+                      value={settings.vacation_weeks_enabled ? 'on' : 'off'}
+                      onChange={(e) => setSettings({ ...settings, vacation_weeks_enabled: e.target.value === 'on' })}
+                      className="bg-background-elevated"
+                      aria-describedby={`${vacationId}-hint`}
+                    >
+                      <option value="off">Off</option>
+                      <option value="on">Raiders can bank weeks off</option>
+                    </Select>
+                    <p id={`${vacationId}-hint`} className="text-muted-foreground text-12 mt-1">
+                      {settings.vacation_weeks_enabled
+                        ? `Making every raid for ${vacationWeeksRequired === 1 ? 'a week' : `${vacationWeeksRequired} weeks in a row`} banks a week off. Weeks already raided this expansion count.`
+                        : 'Every missed raid counts, however long a raider has gone without missing one'}
+                    </p>
+                    {settings.vacation_weeks_enabled && (
+                      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <Label htmlFor={`${vacationId}-required`} className="block mb-2">Weeks in a row to bank one</Label>
+                          <Select
+                            id={`${vacationId}-required`}
+                            variant="pill"
+                            value={String(vacationWeeksRequired)}
+                            onChange={(e) => setSettings({ ...settings, vacation_weeks_required: Number(e.target.value) })}
+                            className="bg-background-elevated"
+                          >
+                            {Array.from({ length: VACATION_WEEKS_REQUIRED_MAX }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                          </Select>
+                        </div>
+                        <div>
+                          <Label htmlFor={`${vacationId}-banked`} className="block mb-2">Most weeks banked at once</Label>
+                          <Select
+                            id={`${vacationId}-banked`}
+                            variant="pill"
+                            value={String(vacationWeeksMaxBanked)}
+                            onChange={(e) => setSettings({ ...settings, vacation_weeks_max_banked: Number(e.target.value) })}
+                            className="bg-background-elevated"
+                          >
+                            {Array.from({ length: VACATION_WEEKS_BANKED_MAX }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                          </Select>
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
                   {/* Linear: show max bonus */}
                   {settings.attendance_type === 'linear' && (

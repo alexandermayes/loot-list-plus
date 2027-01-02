@@ -7,6 +7,7 @@ import { trackEvent, trackApiError } from '@/utils/analytics/server'
 import { evaluateGuildFunnel } from '@/utils/analytics/funnel'
 import { toDateString } from '@/utils/date'
 import { validateRaiderModifiers } from '@/domain/scoring/raider-bonus'
+import { VACATION_WEEKS_BANKED_MAX, VACATION_WEEKS_REQUIRED_MAX } from '@/domain/scoring/vacation'
 import { isLootStyleId } from '@/domain/guild/loot-style-presets'
 
 export const dynamic = 'force-dynamic'
@@ -59,6 +60,9 @@ const ALLOWED_SETTINGS_FIELDS = [
   'weekly_attendance_minimum',
   'week_reset_day',
   'combined_team_attendance',
+  'vacation_weeks_enabled',
+  'vacation_weeks_required',
+  'vacation_weeks_max_banked',
 
   // New Member Policy
   'new_member_mode',
@@ -225,6 +229,9 @@ export async function GET(request: Request) {
             weekly_attendance_minimum: null,
             week_reset_day: 2,
             combined_team_attendance: false,
+            vacation_weeks_enabled: false,
+            vacation_weeks_required: 8,
+            vacation_weeks_max_banked: 1,
 
             // Late/Early Penalty
             late_early_penalty_enabled: true,
@@ -350,9 +357,17 @@ export async function PUT(request: Request) {
 
     // A rule that is not a boolean would be stored as a string or number and
     // silently read as on or off, so refuse it before writing.
-    for (const rule of ['award_slot_lock_enabled', 'combined_team_attendance'] as const) {
+    for (const rule of ['award_slot_lock_enabled', 'combined_team_attendance', 'vacation_weeks_enabled'] as const) {
       if (rule in sanitizedSettings && typeof sanitizedSettings[rule] !== 'boolean') {
         return NextResponse.json({ error: `${rule} must be true or false` }, { status: 400 })
+      }
+    }
+
+    // The same limits as the column checks, which would answer with a 500.
+    for (const [rule, max] of [['vacation_weeks_required', VACATION_WEEKS_REQUIRED_MAX], ['vacation_weeks_max_banked', VACATION_WEEKS_BANKED_MAX]] as const) {
+      const value = sanitizedSettings[rule]
+      if (rule in sanitizedSettings && !(Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max)) {
+        return NextResponse.json({ error: `${rule} must be a whole number from 1 to ${max}` }, { status: 400 })
       }
     }
 

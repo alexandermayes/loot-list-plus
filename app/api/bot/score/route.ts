@@ -22,6 +22,7 @@ import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import type { RaidDaysOverride, RaidTeam, TeamSchedule } from '@/domain/raid-team/types'
 import { readMarkedRaidIds, readTeamSchedules } from '@/lib/attendance/marked-raids'
 import { ATTENDANCE_SETTINGS_COLUMNS } from '@/lib/attendance/settings-columns'
+import { readVacationWeeks } from '@/lib/attendance/vacation-weeks'
 import { trackApiError } from '@/utils/analytics/server'
 import { checkBotAuth, resolveGuildFromDiscord, requireBotLookupAccess } from '../_helpers'
 
@@ -188,6 +189,7 @@ export async function GET(request: Request) {
       // can also decide which team is their best.
       memberJoinedAt: joinedAt ? guildToday(expansion?.timezone, new Date(joinedAt)) : undefined,
       newMemberMode: settings.new_member_mode as AttendanceInput['newMemberMode'],
+      vacationWeeks: (await readVacationWeeks(supabase, guild.id, settings, characterId)).get(characterId),
     }
     // One score from all of their teams' raids, over the guild's weeks.
     const combined = settings.combined_team_attendance && teams.length > 0

@@ -112,7 +112,7 @@ describe('PUT /api/guild-settings single_raider_modifiers validation', () => {
   })
 })
 
-describe.each(['award_slot_lock_enabled', 'combined_team_attendance'])('PUT /api/guild-settings %s validation', (rule) => {
+describe.each(['award_slot_lock_enabled', 'combined_team_attendance', 'vacation_weeks_enabled'])('PUT /api/guild-settings %s validation', (rule) => {
   let service: ReturnType<typeof makeServiceClient>
 
   beforeEach(() => {
@@ -148,6 +148,32 @@ describe.each(['award_slot_lock_enabled', 'combined_team_attendance'])('PUT /api
     expect(res.status).toBe(403)
     expect(service.updates).toHaveLength(0)
     expect(service.inserts).toHaveLength(0)
+  })
+})
+
+describe.each([
+  ['vacation_weeks_required', 26],
+  ['vacation_weeks_max_banked', 4],
+])('PUT /api/guild-settings %s validation', (rule, max) => {
+  let service: ReturnType<typeof makeServiceClient>
+
+  beforeEach(() => {
+    service = makeServiceClient()
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: 'user-1' }, error: null } as never)
+    vi.mocked(createClient).mockResolvedValue({} as never)
+    vi.mocked(createServiceRoleClient).mockReturnValue(service.client as never)
+    vi.mocked(verifyPermission).mockResolvedValue({ hasPermission: true } as never)
+  })
+
+  it.each([1, max])('stores %i', async value => {
+    expect((await put({ [rule]: value })).status).toBe(200)
+    expect(service.updates[0][rule]).toBe(value)
+  })
+
+  it.each([0, max + 1, 1.5, '3', null])('returns 400 for %s and writes nothing', async value => {
+    const res = await put({ [rule]: value })
+    expect([res.status, (await res.json()).error]).toEqual([400, `${rule} must be a whole number from 1 to ${max}`])
+    expect(service.updates).toHaveLength(0)
   })
 })
 

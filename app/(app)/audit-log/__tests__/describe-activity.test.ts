@@ -22,6 +22,18 @@ function log(overrides: Partial<AuditLog> = {}): AuditLog {
   }
 }
 
+describe('a vacation week in the audit log', () => {
+  const week = { character_id: 'char-1', week_start: '2027-01-05' }
+  const entry = { table_name: 'vacation_weeks', _character_names: { 'char-1': 'Zevvi' } }
+
+  it('names the raider and the week, given or taken back', () => {
+    expect(describeActivity(log({ ...entry, new_data: week }))).toEqual({ summary: 'used a vacation week for Zevvi', detail: 'Week of Jan 5, 2027' })
+    expect(describeActivity(log({ ...entry, action: 'DELETE', old_data: week, new_data: null })))
+      .toEqual({ summary: 'took back a vacation week from Zevvi', detail: 'Week of Jan 5, 2027' })
+    expect(getCategory('vacation_weeks')).toBe('attendance')
+  })
+})
+
 describe('the Set your 5 send row in the audit log', () => {
   it('reads as a sentence, not as the table name', () => {
     expect(describeActivity(log())).toEqual({ summary: 'sent Set your 5 to the guild' })

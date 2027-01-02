@@ -10,6 +10,7 @@ import { isNeedRow } from '@/domain/loot/item-identity'
 import { createNeedSkipScope, noteNeedSkipped } from '@/lib/loot/need-skip'
 import { withoutLootStyle } from '@/lib/addon/without-loot-style'
 import { ADDON_ATTENDANCE_COLUMNS, addonAttendanceStart, raiderOnNoTeam, summarizeAddonAttendance, teamsByCharacterId, type AddonAttendance } from '@/lib/addon/attendance-summary'
+import { readVacationWeeks } from '@/lib/attendance/vacation-weeks'
 import { pickScheduleSource, type RaidScheduleRow } from '@/domain/raid-team/pick-schedule-source'
 import { buildAddonReserveRuns } from '@/lib/addon/reserve-runs-export'
 import { buildAddonHistory } from '@/lib/addon/loot-history-export'
@@ -333,6 +334,7 @@ export async function GET(request: NextRequest) {
     ])
     const allEvents = raidEvents
     const attendance: Record<string, AddonAttendance> = {}
+    const vacationWeeks = await readVacationWeeks(supabase, guildId, settings)
     const markedRaidIds = new Set(attendanceRecords.flatMap(rec => rec.raid_event_id ?? []))
     for (const cid of characterIds) {
       const joined = joinedAt.get(cid)
@@ -343,6 +345,7 @@ export async function GET(request: NextRequest) {
         records: recordsByCharacter.get(cid) ?? [],
         teams: teams.get(cid) ?? [noTeam],
         memberJoinedAt: joined ? guildToday(expansion?.timezone, new Date(joined)) : undefined,
+        vacationWeeks: vacationWeeks.get(cid),
         settings,
       })
     }

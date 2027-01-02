@@ -220,6 +220,7 @@ const api: Record<string, unknown> = {
   '/api/guild-settings': { settings },
   '/api/guild-members': { members: [member('a', 'Aldra'), member('b', 'Borin')] },
   '/api/raid-events/ensure': { events },
+  '/api/attendance/vacations': { rules: { weeksRequired: 8, maxBanked: 1 }, this_week: today, raiders: [] },
   '/api/loot-history': {
     data: [{ id: 'loot-1', awarded_date: today, item_name: 'Test Blade', character_name: 'Aldra', character_id: 'char-a' }],
     pagination: { total: 1 },
@@ -1311,6 +1312,67 @@ describe('a raider on no team, who backs up both teams', () => {
     })
 
     // Blue raided on the guild's nights for two weeks, then moved to nights of its own.
+    describe('and Aldra was on vacation in the third week', () => {
+      const setAway = (made: number[], over: Row = {}) => {
+        set(made, null, { vacation_weeks_enabled: true, ...over })
+        const week = NIGHTS.map(night => raidId(2, night))
+        tables.attendance_records = (tables.attendance_records as Row[]).filter(row => !week.includes(String(row.raid_event_id)))
+        tables.raid_team_members = [
+          ...(tables.raid_team_members as Row[]),
+          { guild_id: 'guild-1', character_id: 'char-a', raid_team_id: 'red', raid_teams: { id: 'red', name: 'Red', sort_order: 0, raid_days_override: redNights } },
+        ]
+        tables.vacation_weeks = [
+          { id: 'off-1', guild_id: 'guild-1', character_id: 'char-a', week_start: toDateString(dateOf(2, 0)) },
+          // Someone else's week off is no help to Aldra.
+          { id: 'off-2', guild_id: 'guild-1', character_id: 'char-b', week_start: toDateString(dateOf(0, 0)) },
+        ]
+      }
+      afterEach(() => { delete tables.vacation_weeks })
+
+      it.each([
+        ['every other raid', [0, 2], 'points-per-raid', {}, 8],
+        ['every other raid', [0, 2], 'linear', {}, 20],
+        ['every other raid', [0, 2], 'breakpoint', { max_attendance_threshold: 1, max_attendance_bonus: 20 }, 20],
+        ['half of the others', [0], 'linear', {}, 12.5],
+        ['every other raid, in a guild that turned vacation weeks off', [0, 2], 'points-per-raid', { vacation_weeks_enabled: false }, 6],
+        ['every other raid, in a guild that turned vacation weeks off', [0, 2], 'linear', { vacation_weeks_enabled: false }, 15],
+      ])('gives the same points everywhere for %s (%#)', async (_name, made, attendance_type, over, points) => {
+        setAway(made, { attendance_type, ...over })
+        const all = await scores(['red'])
+        expect(Object.keys(all)).toEqual(expect.arrayContaining(['bot', 'addon sync']))
+        expect(all).toEqual(Object.fromEntries(Object.keys(all).map(place => [place, points])))
+        expect(await readPage(AttendanceContent, /AldraMember(\d+\.\d\d)/, 'red')).toBe(points)
+      }, 60_000)
+
+      it('shows the week as vacation, never as raids they missed', async () => {
+        setAway([0, 2], { attendance_type: 'linear' })
+        const overview = render(<DashboardContent />)
+        expect(await screen.findByText('8 of 8 raids', undefined, { timeout: 5000 })).toBeInTheDocument()
+        expect(screen.queryByText('Missed raids')).not.toBeInTheDocument()
+        overview.unmount()
+
+        openOnTeam('red')
+        render(<AttendanceContent />)
+        const toggle = await screen.findByRole('button', { name: 'Which raids counted?' }, { timeout: 5000 })
+        const cells = within(screen.getByRole('rowheader', { name: 'Aldra' }).closest('tr')!).getAllByRole('img').map(cell => cell.getAttribute('aria-label'))
+        expect(cells.filter(label => label === 'Vacation')).toHaveLength(2)
+        expect(cells).not.toContain('No record')
+        fireEvent.click(toggle)
+        const reasons = within(document.getElementById(toggle.getAttribute('aria-controls')!)!).getAllByRole('listitem').map(item => item.textContent)
+        expect(reasons.filter(reason => reason?.endsWith('Vacation · Counts as made'))).toHaveLength(2)
+        expect(reasons.filter(reason => reason?.endsWith('Attended · Counts'))).toHaveLength(6)
+      }, 60_000)
+
+      it('leaves the feature off the page of a guild that does not use it', async () => {
+        setAway([0, 2], { vacation_weeks_enabled: false })
+        openOnTeam('red')
+        render(<AttendanceContent />)
+        await screen.findByRole('button', { name: 'Which raids counted?' }, { timeout: 5000 })
+        expect(screen.queryByText(/vacation/i)).not.toBeInTheDocument()
+        expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/api/attendance/vacations'))).toBe(false)
+      }, 60_000)
+    })
+
     describe('and Blue changed its nights after two weeks', () => {
       const THIRD_NIGHT = 3
       /** `missed` are the raids Aldra, on Blue, did not make. Borin made every raid but the empty ones. */
