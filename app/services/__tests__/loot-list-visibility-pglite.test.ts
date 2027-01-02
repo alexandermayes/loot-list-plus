@@ -53,11 +53,13 @@ async function readableOwners(table: (typeof TABLES)[number]): Promise<string[]>
   return rows.map(row => owner.get(row.id) ?? row.id).sort()
 }
 
+/** The rules of every table there was before the file. A later migration can add a table with rules of its own. */
 const policies = () =>
-  query(db, `SELECT tablename, policyname, cmd, roles::text, qual, with_check FROM pg_policies WHERE schemaname = 'public' ORDER BY 1, 2`)
+  query(db, `SELECT tablename, policyname, cmd, roles::text, qual, with_check FROM pg_policies WHERE schemaname = 'public' AND tablename = ANY($1) ORDER BY 1, 2`, [tablesBefore])
 const lockComment = async () => (await query(db, `SELECT obj_description('public.loot_list_slot_locks'::regclass) AS text`))[0].text
 
 let db: PGlite
+let tablesBefore: string[]
 let before: { policies: Record<string, unknown>[]; comment: unknown }
 
 beforeAll(async () => {
@@ -65,6 +67,7 @@ beforeAll(async () => {
   const index = files.indexOf(FILE)
   expect(index).toBeGreaterThan(-1)
   db = await createChainedDb(files.slice(0, index))
+  tablesBefore = (await query<{ tablename: string }>(db, `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`)).map(row => row.tablename)
   before = { policies: await policies(), comment: await lockComment() }
   // The file twice, since it must apply again on top of itself, then any later one.
   for (const file of [FILE, FILE, ...files.slice(index + 1)]) {

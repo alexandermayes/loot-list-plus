@@ -15,6 +15,7 @@ describe('summarizeAddonAttendance', () => {
       start: { guild: '2026-12-01', teams: new Map(), earliest: '2026-12-01' },
       markedRaidIds: new Set(events.map(event => event.id)),
       teams: [{ id: null, raidDays: [], raidsPerWeek: undefined }],
+      vacationWeeks: undefined,
       settings,
       records: [
         { ...plain, raid_event_id: 'ev1' },
@@ -37,5 +38,21 @@ describe('summarizeAddonAttendance', () => {
     ]))
     // 1 + (0.25 + 0.25 late) + 1 benched + 0 excused + 0 override
     expect(calculateAttendanceScore(summary.records, summary.totalRaids, settings as never)).toBeCloseTo(2.5)
+  })
+
+  it('sends a raid missed in a vacation week as one they made, so the game needs to know nothing about them', () => {
+    const summary = (vacationWeeks: string[] | undefined) => summarizeAddonAttendance({
+      events,
+      start: { guild: '2026-12-01', teams: new Map(), earliest: '2026-12-01' },
+      markedRaidIds: new Set(events.map(event => event.id)),
+      teams: [{ id: null, raidDays: [], raidsPerWeek: undefined }],
+      vacationWeeks,
+      settings,
+      records: [],
+    })
+    expect(summary(undefined)).toMatchObject({ records: [], totalRaids: 5 })
+    expect(summary(['2026-12-01'])).toMatchObject({
+      records: Array(5).fill({ signed_up: false, attended: true, no_call_no_show: false }), totalRaids: 5,
+    })
   })
 })

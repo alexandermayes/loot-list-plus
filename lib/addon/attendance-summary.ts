@@ -141,7 +141,7 @@ export function addonAttendanceStart({ guild, settings, guildTeams, today, raidS
  * scored on their best one, or on all of them together in a guild that counts
  * attendance across teams.
  */
-export function summarizeAddonAttendance({ events, start, markedRaidIds, records, teams, memberJoinedAt, settings }: {
+export function summarizeAddonAttendance({ events, start, markedRaidIds, records, teams, memberJoinedAt, vacationWeeks, settings }: {
   /** The guild's raids from `start.earliest` on. */
   events: RaidEvent[]
   start: AddonAttendanceStart
@@ -161,6 +161,8 @@ export function summarizeAddonAttendance({ events, start, markedRaidIds, records
   teams: readonly RaiderTeam[]
   /** The day the raider joined the guild (YYYY-MM-DD), when it is known. */
   memberJoinedAt?: string
+  /** The weeks the raider takes off, from readVacationWeeks. */
+  vacationWeeks: readonly string[] | undefined
   settings: object | null
 }): AddonAttendance {
   const marks = records.map(r => ({
@@ -198,6 +200,7 @@ export function summarizeAddonAttendance({ events, start, markedRaidIds, records
       weeklyCap: raidsPerWeek,
       teamRaidDays: raidsPerWeek,
       oldNightRaidIds,
+      vacationWeeks,
       weekResetDay,
     })
     return { totalRaids, records: sent.map(toAddonRecord) }
@@ -221,6 +224,7 @@ export function summarizeAddonAttendance({ events, start, markedRaidIds, records
       config: (settings ?? {}) as Partial<ScoringConfig>,
       teamRaidDays: raidsPerWeek || undefined,
       oldNightRaidIds,
+      vacationWeeks,
       weekResetDay,
     })
     return {

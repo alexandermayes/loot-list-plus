@@ -44,7 +44,7 @@ import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { useResubmitCount } from '@/app/hooks/useResubmitCount'
 import ItemLink from '@/app/components/ItemLink'
-import { combineRaids, computeScore, computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, guildToday, filterByRaidDay, resolveOwnedEvents, getRoleModifierWithLabel, calculateBadLuckBonus, resolveAttendanceWindow, splitRaidsForTeam, type ItemPriority, type AttendanceResult, type RaiderTeamSchedule, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
+import { combineRaids, computeScore, computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, guildToday, filterByRaidDay, resolveOwnedEvents, getRoleModifierWithLabel, isInVacationWeek, calculateBadLuckBonus, resolveAttendanceWindow, splitRaidsForTeam, type ItemPriority, type AttendanceResult, type RaiderTeamSchedule, type ScoreExplanation, type ScoreInput } from '@/domain/scoring'
 import type { RaidEvent } from '@/domain/types'
 import { calculateDonationsBatch } from '@/lib/donations/batch'
 import { getSpecRoles, getRoleDisplayName, type Role } from '@/domain/loot/spec-role-mapping'
@@ -64,6 +64,7 @@ import type { Tables } from '@/lib/database.types'
 import { countBusiestTeamRaidDays, resolveRaidDays, resolveTeamSchedule } from '@/domain/raid-team/settings'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import { readMarkedRaidIds, readTeamSchedules } from '@/lib/attendance/marked-raids'
+import { readVacationWeeks } from '@/lib/attendance/vacation-weeks'
 import { paginatedSelect, selectAllPagesOrThrow } from '@/utils/supabase/paginate'
 import { buildItemCompetition } from '@/domain/loot/item-competition'
 import { itemIdentityKey, wowheadIdForDisplay } from '@/domain/loot/item-identity'
@@ -1174,6 +1175,12 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
           // Compute attendance via engine (handles windowing, dedup, new member mode, fill-in credit)
           const newMemberMode = (guildSettings.new_member_mode || 'raw') as 'raw' | 'fair' | 'minimum_gate'
           const raidStartDate = (expansionData as { raid_start_date?: string | null } | null)?.raid_start_date || undefined
+          const vacationWeeks = await readVacationWeeks(supabase, activeGuild.id, guildSettings, characterId)
+            .then(weeks => weeks.get(characterId))
+            .catch(error => {
+              console.error('Error loading vacation weeks:', error)
+              return undefined
+            })
           const attendanceInput = {
             records: teamRecords,
             raidEvents: raidEventsData,
@@ -1183,6 +1190,7 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
             asOfDate: todayStr,
             raidStartDate,
             weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
+            vacationWeeks,
           }
           const schedulesOf = (teams: readonly TeamSchedule[], raids: RaidEvent[]) =>
             readTeamSchedules(supabase, baseSettings, teams, raids).catch((error): RaiderTeamSchedule[] => {
@@ -1245,6 +1253,8 @@ export default function DashboardContent({ serverHeading }: DashboardContentProp
               .filter(e => {
                 // A raid with another team made up for it.
                 if (covered.has(e.id)) return false
+                // So did their week off.
+                if (isInVacationWeek(e.raid_date, vacationWeeks)) return false
                 const rec = recordByEvent.get(e.id)
                 if (!rec) return true
                 if (rec.no_call_no_show) return true

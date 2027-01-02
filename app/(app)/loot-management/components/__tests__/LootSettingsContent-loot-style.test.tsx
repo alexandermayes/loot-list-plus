@@ -216,6 +216,21 @@ describe('LootSettingsContent loot style autosave', () => {
     expect(settings.combined_team_attendance).toBe(sent)
   })
 
+  it.each([
+    ['sends the stored vacation week rules back', { vacation_weeks_enabled: true, vacation_weeks_required: 10, vacation_weeks_max_banked: 2 }],
+    ['leaves them out when the database has no such columns', {}],
+  ])('%s with a later edit', async (_name, stored) => {
+    installFetch({ stored: { ...STORED_SETTINGS, ...stored } })
+    const user = userEvent.setup()
+    render(<LootSettingsContent />)
+    await openSettingsModal(user)
+    await user.selectOptions(await screen.findByDisplayValue('Two decimals (e.g., 42.50)'), '1')
+
+    await waitFor(() => expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(1))
+    const settings = requests.find((r) => r.method === 'PUT')!.body!.settings
+    expect(Object.fromEntries(Object.entries(settings).filter(([field]) => field.startsWith('vacation_weeks')))).toEqual(stored)
+  })
+
   it('saves an edit made just before leaving the page', async () => {
     installFetch({ stored: { ...STORED_SETTINGS, ...LOOT_STYLE_PRESETS.officers_decide.knobs, loot_style: 'officers_decide' } })
     const user = userEvent.setup()

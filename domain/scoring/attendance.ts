@@ -174,6 +174,24 @@ function weekKey(dateStr: string, resetDay: number): string {
   return formatDate(startOfWeek)
 }
 
+/** First day (YYYY-MM-DD) of the reset week a date falls in. */
+export function getResetWeekStart(date: string, weekResetDay?: number | null): string {
+  return weekKey(date, weekResetDay ?? DEFAULT_WEEK_RESET_DAY)
+}
+
+/**
+ * Whether a raid is in a week the raider takes off. `vacationWeeks` are the first
+ * days of those weeks (vacation_weeks.week_start). A week is seven days from
+ * there, so moving the guild's reset day never moves a week someone has taken.
+ */
+export function isInVacationWeek(raidDate: string, vacationWeeks: readonly string[] | undefined): boolean {
+  return (vacationWeeks ?? []).some(start => {
+    const end = parseDateLocal(start)
+    end.setDate(end.getDate() + 6)
+    return raidDate >= start && raidDate <= formatDate(end)
+  })
+}
+
 // ─── resolveOwnedEvents ─────────────────────────────────────
 
 /** A raider's record on one raid, in whichever shape the caller read it. */
@@ -351,6 +369,8 @@ interface RaidsToCredit {
   teamRaidDays?: number
   /** See `AttendanceInput.oldNightRaidIds`. */
   oldNightRaidIds?: ReadonlySet<string>
+  /** See `AttendanceInput.vacationWeeks`. */
+  vacationWeeks?: readonly string[]
   weekResetDay?: number | null
 }
 
@@ -389,6 +409,25 @@ const sumPoints = (records: AttendanceRecord[], config: ScoringConfig): number =
   records.reduce((sum, record) => sum + raidPoints(record, config), 0)
 
 /**
+ * The raider's records, with the raids they missed in a week off turned into
+ * raids they made: plain attendance, signed up when that is how they come to the
+ * raids they make. Excusing them instead would not do. An excused raid pays
+ * nothing in points per raid, the same as a missed one, so the week off would
+ * still cost them.
+ */
+function coverVacation({ events, records, vacationWeeks }: RaidsToCredit): AttendanceInput['records'] {
+  if (!vacationWeeks?.length) return records
+  const made = new Map(records.filter(isCredited).map(record => [record.raid_event_id, record]))
+  const missed = events.filter(event => !made.has(event.id) && isInVacationWeek(event.raid_date, vacationWeeks))
+  const missedIds = new Set(missed.map(event => event.id))
+  const signed_up = events.some(event => made.get(event.id)?.signed_up)
+  return [
+    ...records.filter(record => !missedIds.has(record.raid_event_id)),
+    ...missed.map(event => ({ raid_event_id: event.id, signed_up, attended: true, no_call_no_show: false })),
+  ]
+}
+
+/**
  * Turn the raids a raider owes into a score.
  *
  * `weeklyCap` limits how many raids of a week count, best marks first. It
@@ -410,11 +449,14 @@ const sumPoints = (records: AttendanceRecord[], config: ScoringConfig): number =
  * (raiding more than the minimum, or missing a week with fewer raids in it),
  * so a raider keeps the score they have without it when that is better.
  *
+ * A raid missed in a vacation week counts as one they made (coverVacation).
+ *
  * Exported for the addon routes, which send `records` and `totalRaids` to the
  * game instead of a score.
  */
 export function creditRaids(raids: RaidsToCredit): CreditedRaids & { attendedWithoutMinimum: number } {
-  const { records, weeklyCap = Infinity, teamRaidDays = Infinity, oldNightRaidIds } = raids
+  const { weeklyCap = Infinity, teamRaidDays = Infinity, oldNightRaidIds } = raids
+  const records = coverVacation(raids)
   const config = withDefaults(raids.config)
   const weeks = groupByWeek(raids.events, raids.fillIns ?? [], raids.weekResetDay ?? DEFAULT_WEEK_RESET_DAY)
   const recordByEventId = new Map(records.map(r => [r.raid_event_id, r]))
@@ -652,6 +694,7 @@ export function computeAttendance(input: AttendanceInput): AttendanceResult {
     weeklyCap: input.weeklyAttendanceCap || undefined,
     teamRaidDays: input.teamRaidDays || undefined,
     oldNightRaidIds: input.oldNightRaidIds,
+    vacationWeeks: input.vacationWeeks,
     weekResetDay: resetDay,
   })
 

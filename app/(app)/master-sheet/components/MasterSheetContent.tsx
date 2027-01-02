@@ -58,6 +58,7 @@ import { teamIdsByCharacter } from '@/domain/raid-team/membership'
 import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import type { TeamSchedule } from '@/domain/raid-team/types'
 import { readMarkedRaidIds } from '@/lib/attendance/marked-raids'
+import { readVacationWeeks } from '@/lib/attendance/vacation-weeks'
 import { TeamSelector } from '@/app/components/TeamSelector'
 import { TrialMark } from '@/app/components/TrialMark'
 import { countOf } from '@/lib/count-of'
@@ -617,6 +618,8 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
       }
     }
 
+    const vacationWeeks = await readVacationWeeks(supabase, guildId, guildSettings)
+
     // Compute attendance per character using the engine
     const results: Record<string, AttendanceResult> = {}
 
@@ -640,6 +643,7 @@ export default function MasterSheetContent({ serverHeading }: MasterSheetContent
         asOfDate: todayStr,
         raidStartDate: raidStartDate || undefined,
         weekResetDay: (guildSettings as { week_reset_day?: number | null }).week_reset_day ?? undefined,
+        vacationWeeks: vacationWeeks.get(character.id),
       }
       const raiderTeams = guildTeams.filter(t => raiderTeamIds.includes(t.id))
       if (combined ? raiderTeams.length > 0 : !team && raiderTeams.length > 1) {
