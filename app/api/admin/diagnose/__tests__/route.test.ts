@@ -70,6 +70,28 @@ describe('GET /api/admin/diagnose', () => {
   })
 
   it.each([
+    [true, 4],
+    [false, 3],
+  ])('counts a raid missed in a vacation week as made when the setting is %s, for a raider with no marks that week', async (vacation_weeks_enabled, score) => {
+    state.tables = {
+      characters: [{ id: 'char-1', name: 'Aldra', user_id: 'user-1', class: { name: 'Mage' } }],
+      character_guild_memberships: [{ character_id: 'char-1', guild_id: 'guild-1', role: 'Member', is_active: true, joined_at: null }],
+      guild_settings: [{
+        guild_id: 'guild-1', rolling_attendance_weeks: 4, max_attendance_bonus: 4, attendance_type: 'linear', vacation_weeks_enabled,
+        raid_days_per_week: 3, first_raid_day: null, second_raid_day: null, weekly_attendance_minimum: null,
+      }],
+      guilds: [{ id: 'guild-1', active_expansion_id: null }],
+      vacation_weeks: [{ id: 'off-1', guild_id: 'guild-1', character_id: 'char-1', week_start: '2026-12-15' }],
+      raid_events: NIGHTS.flat().map(date => ({ id: date, guild_id: 'guild-1', raid_date: date, is_skipped: false, raid_team_id: null, is_bonus: false })),
+      attendance_records: NIGHTS.filter((_, week) => week !== 2).flat().map(date => ({
+        character_id: 'char-1', raid_event_id: date, attended: true, signed_up: false, no_call_no_show: false, status: 'attended',
+      })),
+    }
+    const res = await GET(new NextRequest('http://localhost/api/admin/diagnose?guild_id=guild-1&character_name=Aldra'))
+    expect((await res.json()).attendance.computed_score.score).toBe(score)
+  })
+
+  it.each([
     ['no team raids more than two days', [{ raid_days_per_week: 2 }, { raid_days_per_week: 1 }], 8],
     ["a team follows the guild's three raid days", [{ raid_days_per_week: 2 }, null], 12],
     ['the guild has no teams', [], 12],

@@ -1045,6 +1045,9 @@ export type Database = {
           trial_penalty_value: number | null
           updated_at: string | null
           use_signups: boolean
+          vacation_weeks_enabled: boolean
+          vacation_weeks_max_banked: number
+          vacation_weeks_required: number
           wcl_guild_url: string | null
           week_reset_day: number
           weekly_attendance_minimum: number | null
@@ -1118,6 +1121,9 @@ export type Database = {
           trial_penalty_value?: number | null
           updated_at?: string | null
           use_signups?: boolean
+          vacation_weeks_enabled?: boolean
+          vacation_weeks_max_banked?: number
+          vacation_weeks_required?: number
           wcl_guild_url?: string | null
           week_reset_day?: number
           weekly_attendance_minimum?: number | null
@@ -1191,6 +1197,9 @@ export type Database = {
           trial_penalty_value?: number | null
           updated_at?: string | null
           use_signups?: boolean
+          vacation_weeks_enabled?: boolean
+          vacation_weeks_max_banked?: number
+          vacation_weeks_required?: number
           wcl_guild_url?: string | null
           week_reset_day?: number
           weekly_attendance_minimum?: number | null
@@ -2480,6 +2489,48 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      vacation_weeks: {
+        Row: {
+          character_id: string
+          created_at: string
+          created_by: string | null
+          guild_id: string
+          id: string
+          week_start: string
+        }
+        Insert: {
+          character_id: string
+          created_at?: string
+          created_by?: string | null
+          guild_id: string
+          id?: string
+          week_start: string
+        }
+        Update: {
+          character_id?: string
+          created_at?: string
+          created_by?: string | null
+          guild_id?: string
+          id?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vacation_weeks_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vacation_weeks_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "guilds"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       wow_classes: {
         Row: {

@@ -30,6 +30,7 @@ import {
 import { trackClientEvent } from '@/utils/analytics/client'
 import { hasFeature } from '@/domain/guild/feature-flags'
 import { Card } from '@/components/ui/card'
+import { parseDate } from '@/utils/date'
 
 interface AuditData {
   status?: string
@@ -41,6 +42,7 @@ interface AuditData {
   filters?: { character_ids?: string[]; character_id?: string } | null
   character_id?: string
   character_ids?: string[]
+  week_start?: string
   record_count?: number
   ids?: string[]
   new_role?: string
@@ -127,7 +129,8 @@ export function getCategory(tableName: string): AuditCategory {
   switch (tableName) {
     case 'loot_submissions': return 'submission'
     case 'loot_history': return 'loot'
-    case 'attendance_records': return 'attendance'
+    case 'attendance_records':
+    case 'vacation_weeks': return 'attendance'
     case 'guild_settings': return 'settings'
     case 'character_guild_memberships':
     case 'guild_members': return 'members' // legacy, kept for historical log entries
@@ -239,6 +242,9 @@ const FIELD_LABELS: Record<string, string> = {
   excused_absence_enabled: 'excused absence credit',
   excused_absence_value: 'excused absence value',
   phase_groups: 'phase groups',
+  vacation_weeks_enabled: 'vacation weeks',
+  vacation_weeks_required: 'weeks in a row to bank a vacation week',
+  vacation_weeks_max_banked: 'most vacation weeks banked at once',
 }
 
 function humanizeFieldName(field: string): string {
@@ -363,6 +369,15 @@ export function describeActivity(log: AuditLog): { summary: string; detail?: str
     if (action === 'DELETE') return {
       summary: 'deleted attendance records',
       detail: charNames || undefined,
+    }
+  }
+
+  if (table_name === 'vacation_weeks') {
+    const week = new_data ?? old_data
+    const name = resolveCharName(log, week?.character_id)
+    return {
+      summary: action === 'DELETE' ? `took back a vacation week from ${name}` : `used a vacation week for ${name}`,
+      detail: week?.week_start ? `Week of ${parseDate(week.week_start).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : undefined,
     }
   }
 
@@ -552,6 +567,7 @@ const TABLE_OPTIONS = [
   { value: 'loot_submissions', label: 'Submissions' },
   { value: 'loot_history', label: 'Loot awards' },
   { value: 'attendance_records', label: 'Attendance' },
+  { value: 'vacation_weeks', label: 'Vacation weeks' },
   { value: 'guild_settings', label: 'Settings' },
   { value: 'loot_submission_items', label: 'List items' },
   { value: 'character_guild_memberships', label: 'Members' },

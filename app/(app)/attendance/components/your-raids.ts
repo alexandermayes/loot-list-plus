@@ -1,11 +1,11 @@
-import { filterByRaidDay, getAttendanceWindowEnd, getAttendanceWindowStart, resolveOwnedEvents, resolveStatus } from '@/domain/scoring'
+import { filterByRaidDay, getAttendanceWindowEnd, getAttendanceWindowStart, isInVacationWeek, resolveOwnedEvents, resolveStatus } from '@/domain/scoring'
 
 /**
  * Answers "which raids counted?" for one raider. Whether a raid counts comes
  * from the scoring engine (`countedEventIds`); this only puts it into words.
  */
 
-export type RaidState = 'attended' | 'late' | 'benched' | 'signed-up' | 'no-show' | 'excused' | 'empty'
+export type RaidState = 'attended' | 'late' | 'benched' | 'signed-up' | 'no-show' | 'excused' | 'vacation' | 'empty'
 
 /** One glyph and one word per state, shared by the grid, its legend and this list. */
 export const RAID_STATES: Record<RaidState, { glyph: string; label: string }> = {
@@ -15,11 +15,14 @@ export const RAID_STATES: Record<RaidState, { glyph: string; label: string }> = 
   'signed-up': { glyph: 'S', label: 'Signed up only' },
   'no-show': { glyph: 'X', label: 'No-show' },
   excused: { glyph: 'E', label: 'Excused' },
+  vacation: { glyph: 'V', label: 'Vacation' },
   empty: { glyph: '-', label: 'No record' },
 }
 
-export function getRaidState(status: Parameters<typeof resolveStatus>[0] | undefined): RaidState {
+/** `weekOff` is whether the raid is in a vacation week of theirs. It covers the raids they missed. */
+export function getRaidState(status: Parameters<typeof resolveStatus>[0] | undefined, weekOff = false): RaidState {
   const resolved = status ? resolveStatus(status) : 'absent'
+  if (weekOff && !['attended', 'late', 'benched'].includes(resolved)) return 'vacation'
   if (resolved === 'signed_up') return 'signed-up'
   if (resolved === 'no_show') return 'no-show'
   if (resolved === 'absent') return 'empty'
@@ -71,6 +74,8 @@ export function describeYourRaids(input: {
   /** Counted raids they missed, that a raid with another team makes up for. */
   coveredEventIds?: readonly string[]
   owedEventIds: ReadonlySet<string>
+  /** The weeks they take off, as the first day of each. */
+  vacationWeeks?: readonly string[]
   today: string
   rollingWeeks: number
   weekResetDay: number | null | undefined
@@ -87,10 +92,10 @@ export function describeYourRaids(input: {
     })
     .map(raid => {
       const counts = counted.has(raid.id)
-      const state = getRaidState(input.attendance.get(raid.id))
+      const state = getRaidState(input.attendance.get(raid.id), isInVacationWeek(raid.raid_date, input.vacationWeeks))
       // An excused raid is in the window, but the score leaves it out of the total.
       const reason = input.coveredEventIds?.includes(raid.id) ? 'Covered by another raid'
-        : counts ? (state === 'excused' ? 'Left out of your credit' : 'Counts')
+        : counts ? (state === 'excused' ? 'Left out of your credit' : state === 'vacation' ? 'Counts as made' : 'Counts')
         : raid.raid_date > end ? 'Counts after the weekly reset'
         : raid.raid_date < start ? 'Too old to count'
         : "Doesn't count"

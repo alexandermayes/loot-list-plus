@@ -9,6 +9,7 @@ import { findOldNightRaids } from '@/domain/raid-team/old-nights'
 import type { RaidTeam, TeamSchedule } from '@/domain/raid-team/types'
 import { readMarkedRaidIds, readTeamSchedules } from '@/lib/attendance/marked-raids'
 import { ATTENDANCE_SETTINGS_COLUMNS } from '@/lib/attendance/settings-columns'
+import { readVacationWeeks } from '@/lib/attendance/vacation-weeks'
 import { toDateString, parseDate } from '@/utils/date'
 
 /**
@@ -213,16 +214,18 @@ export async function GET(request: NextRequest) {
     let computedScore = null
     /** The team the score is from: their only one, or the best of several. */
     let scoredTeam = team
-    if (attendanceRecords?.length && raidEvents?.length) {
+    const vacationWeeks = (await readVacationWeeks(serviceSupabase, guildId, settings, charId)).get(charId)
+    if ((attendanceRecords?.length || vacationWeeks) && raidEvents?.length) {
       const newMemberMode = (settings?.new_member_mode || 'raw') as 'raw' | 'fair' | 'minimum_gate'
       const input = {
-        records: attendanceRecords,
+        records: attendanceRecords ?? [],
         raidEvents,
         config: { ...settings, rolling_attendance_weeks: windowFor(team).rollingWeeks },
         memberJoinedAt: membership.joined_at ? toDateString(new Date(membership.joined_at)) : undefined,
         newMemberMode,
         asOfDate: today,
         raidStartDate: expansionRaidDays?.raid_start_date || undefined,
+        vacationWeeks,
         weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
       }
       if (guildRaidDays && (combined || teams.length > 1)) {

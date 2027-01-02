@@ -2021,6 +2021,39 @@ Shown only while a guild has the new setting on, except for the setting itself a
   - After: For a raider on several teams, that is their score with their best team, unless your guild scores all their teams together.
   - After, new section: Scoring all of a raider's teams together
 
+## Follow-up: vacation weeks (GH 164, finding 91)
+
+New and off by default, so nothing shows until an officer turns it on. The setting itself and the help articles always show.
+
+- `app/(app)/loot-management/components/SettingsModal.tsx` (Loot settings, Attendance card)
+  - Before: nothing
+  - After, label: Vacation weeks
+  - After, choices: Off (the default) / Raiders can bank weeks off
+  - After, help icon: A reward for steady attendance. An officer uses a raider's banked week for them on the Attendance page, and the raids they miss that week count as made.
+  - After, under Off: Every missed raid counts, however long a raider has gone without missing one
+  - After, under the other choice: Making every raid for {N} weeks in a row banks a week off. Weeks already raided this expansion count.
+  - After, two more choices: Weeks in a row to bank one (1 to 26, starts at 8) / Most weeks banked at once (1 to 4, starts at 1)
+- `app/(app)/attendance/components/VacationWeeksCard.tsx` (Attendance, new card)
+  - After, heading and rule: Vacation weeks / Make every raid for {N} weeks in a row to bank a week off. Raids you miss that week count as made.
+  - After, added for raiders: Ask an officer when you want to use one.
+  - After, each raider: **{name}** · {N} of {N} weeks toward one / · {N} week banked / · {N} week banked, {N} of {N} weeks toward the next
+  - After, under a raider: On vacation Jan 5 to Jan 11
+  - After, buttons: Everyone else (or All raiders) / Use a week / Take back
+  - After, when it doesn't load: Couldn't load vacation weeks. Check your connection and try again.
+  - After, dialog: Use a vacation week for {name} / Raids they miss that week count as made. They have {N} week banked. / Week / Choose a week / Weeks they missed a raid / This week and later / {dates} (this week) / Cancel / Use week
+  - After, dialog problems: Couldn't save the vacation week. Try again. / Couldn't save the vacation week. Check your connection and try again. / the server's own answer, below
+  - After, taking one back: Take back vacation week / Take back {name}'s vacation week of {dates}? Any raid they missed that week counts as missed again, and the week goes back in their bank. / Take back week
+  - After, messages: {name} is on vacation {dates} / {name}'s vacation week taken back / Couldn't take back {name}'s vacation week. Check your connection and try again.
+- `app/api/attendance/vacations/route.ts` (shown in that dialog)
+  - After: {name} has no vacation week banked. / {name} already has that week off. / Choose a week {name} missed a raid in, this week, or one in the next 12 weeks. / That raider is not in this guild. / Vacation weeks are off for this guild.
+- `app/(app)/attendance/components/your-raids.ts` (Attendance table, its legend, Which raids counted?, and Overview)
+  - Before: No record, No-show, Excused or Signed up, for a raid they missed
+  - After, in a vacation week: V, Vacation, and "Counts as made"
+- `app/(app)/audit-log/_client.tsx`
+  - After: used a vacation week for {name} / took back a vacation week from {name} / Week of Jan 5, 2027 / filter: Vacation weeks
+- `lib/help-content.ts` (Attendance tracking, The attendance window, Attendance statuses, glossary)
+  - After: a Vacation weeks section, the Vacation status, how officers turn it on, and a glossary entry
+
 ## Follow-up: Battle.net gear sync that kept failing (finding 86)
 
 - `app/components/EditCharacterModal.tsx` and `app/(app)/characters/[id]/edit/_client.tsx` (Battle.net card, linked character with no realm saved)

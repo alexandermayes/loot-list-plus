@@ -2,14 +2,14 @@
 
 import { createClient } from '@/utils/supabase/client'
 import { trackClientEvent } from '@/utils/analytics/client'
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Calendar01Icon, ArrowDown01Icon, ArrowUp01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { AttendanceContentSkeleton } from '@/components/ui/skeletons'
 import { ErrorState } from '@/components/ui/error-state'
 import { Heading } from '@/components/ui/typography'
-import { computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, getRankModifier, getAttendanceWindowEnd, guildToday, resolveAttendanceWindow, splitRaidsForTeam, type AttendanceWindow } from '@/domain/scoring'
+import { computeAttendance, computeBestTeamAttendance, computeCombinedAttendance, getRankModifier, getAttendanceWindowEnd, guildToday, isInVacationWeek, resolveAttendanceWindow, splitRaidsForTeam, type AttendanceWindow } from '@/domain/scoring'
 import { useNotification } from '@/app/contexts/NotificationContext'
 import { useGuildContext } from '@/app/contexts/GuildContext'
 import { getWclReportUrl } from '@/lib/warcraftlogs'
@@ -29,6 +29,8 @@ import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { describeYourRaids, getRaidState, RAID_STATES, raidsOwed, type RaidState, type YourRaid } from './your-raids'
 import { YourRaids } from './YourRaids'
+import { VacationWeeksCard } from './VacationWeeksCard'
+import { readVacationWeeks } from '@/lib/attendance/vacation-weeks'
 import { classTextColor } from '@/lib/class-text-color'
 
 // Guild settings row shape used by the attendance views. Mirrors the guild
@@ -44,6 +46,7 @@ interface GuildSettingsRow {
   raid_days_per_week?: number
   weekly_attendance_minimum?: number | null
   combined_team_attendance?: boolean
+  vacation_weeks_enabled?: boolean
   week_reset_day?: number | null
   new_member_mode?: 'raw' | 'fair' | 'minimum_gate'
   rolling_attendance_weeks?: number
@@ -94,6 +97,8 @@ interface GuildRaider {
   attendance: Map<string, AttendanceStatus>
   /** The raids they are expected at, which is fewer than the grid shows in a guild with teams. */
   owedEventIds: ReadonlySet<string>
+  /** The weeks they take off, as the first day of each. */
+  vacationWeeks: readonly string[] | undefined
   /** How many weeks their score counts: their team's own number, or the guild's. */
   weeks: number
   /** The first raid day of those weeks. */
@@ -127,6 +132,7 @@ const cellStyle: Record<RaidState, string> = {
   'signed-up': 'bg-accent/30 text-accent',
   'no-show': 'bg-destructive/30 text-destructive',
   excused: 'bg-muted text-muted-foreground',
+  vacation: 'bg-accent/30 text-accent',
   empty: 'bg-muted text-foreground-muted',
 }
 
@@ -146,6 +152,8 @@ interface AttendanceContentProps {
 export default function AttendanceContent({ serverHeading }: AttendanceContentProps = {}) {
   // Personal attendance state
   const [reloadKey, setReloadKey] = useState(0)
+  /** Set to read everything again behind the page, without its skeleton in between. */
+  const reloadBehindPage = useRef(false)
   const [yourRaids, setYourRaids] = useState<YourRaid[]>([])
   const [bestTeamId, setBestTeamId] = useState<string | null>(null)
   const [acrossTeams, setAcrossTeams] = useState(false)
@@ -153,7 +161,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
   const [onSelectedTeam, setOnSelectedTeam] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const { user, isOfficer } = useGuildContext()
+  const { user, isOfficer, hasPermission } = useGuildContext()
   const router = useRouter()
   const [activeCharacter, setActiveCharacter] = useState<{
     id: string
@@ -393,7 +401,8 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
 
     const loadData = async () => {
       if (!user) return
-      setLoading(true)
+      if (!reloadBehindPage.current) setLoading(true)
+      reloadBehindPage.current = false
       setError(null)
       // Without the teams this would load every team's raids as one. It runs
       // again once they are known.
@@ -795,7 +804,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
       }
 
       // Build raider list from guild memberships (all active members).
-      const [membersResponse, attendanceRecords, teamMembers, allGuildAttendance] = await Promise.all([
+      const [membersResponse, attendanceRecords, teamMembers, allGuildAttendance, vacationWeeks] = await Promise.all([
         // Query 1: Fetch guild members via API (uses service role to see all members)
         fetch(`/api/guild-members?guild_id=${guildId}`).then(r => r.ok ? r.json() : null),
 
@@ -842,6 +851,9 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                 .range(start, end)
             )
           : Promise.resolve(null as FillInRow[] | null),
+
+        // Query 5: The weeks raiders take off
+        readVacationWeeks(supabase, guildId, settings),
       ])
 
       // Map character → the teams to score them on. Drives both roster filtering
@@ -988,6 +1000,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           asOfDate: todayStr,
           raidStartDate: raidStartDate || undefined,
           weekResetDay: (settings as { week_reset_day?: number | null } | null)?.week_reset_day ?? undefined,
+          vacationWeeks: vacationWeeks.get(characterId),
         }
         const owedTo = (teamId: string | null) =>
           raidsOwed(raidEvents, records, teamId, raidDaysOf(teamId), teamId ? oldNightRaidIds.get(teamId) : undefined)
@@ -1041,6 +1054,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           acrossTeams,
           attendance: attendanceByCharacter[s.character_id] || new Map(),
           owedEventIds: new Set(owedRaids.map(r => r.id)),
+          vacationWeeks: vacationWeeks.get(s.character_id),
           weeks: window.rollingWeeks,
           countsFrom: window.fetchStart,
         }
@@ -1068,6 +1082,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
             countedEventIds: myRaider.countedEventIds,
             coveredEventIds: myRaider.coveredEventIds,
             owedEventIds: myRaider.owedEventIds,
+            vacationWeeks: myRaider.vacationWeeks,
             today: todayStr,
             rollingWeeks: myRaider.weeks,
             weekResetDay: settings?.week_reset_day,
@@ -1216,6 +1231,19 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           </div>
           <YourRaids raids={yourRaids} teams={teams} />
         </>
+      )}
+
+      {guildId && guildSettings?.vacation_weeks_enabled && (
+        <VacationWeeksCard
+          key={guildId}
+          guildId={guildId}
+          characterId={activeCharacter?.id ?? null}
+          canManage={hasPermission('manage_attendance')}
+          onChange={() => {
+            reloadBehindPage.current = true
+            setReloadKey(n => n + 1)
+          }}
+        />
       )}
 
       {/* Guild attendance Table */}
@@ -1367,21 +1395,23 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
                     </td>
                     {raidsByWeek.flatMap(week =>
                       week.raids.map(raid => {
+                        const weekOff = isInVacationWeek(raid.raid_date, raider.vacationWeeks)
                         if (raid.raid_date > todayStr) {
+                          const upcoming = weekOff ? { glyph: RAID_STATES.vacation.glyph, label: `${RAID_STATES.vacation.label}, upcoming` } : UPCOMING
                           return (
                             <td
                               key={raid.id}
                               className="px-2 py-2.5 text-center border-l border-border bg-muted/30"
                             >
-                              <span role="img" aria-label={UPCOMING.label} title={UPCOMING.label} className="inline-flex items-center justify-center w-6 h-6 rounded text-11 font-medium text-muted-foreground">
-                                {UPCOMING.glyph}
+                              <span role="img" aria-label={upcoming.label} title={upcoming.label} className="inline-flex items-center justify-center w-6 h-6 rounded text-11 font-medium text-muted-foreground">
+                                {upcoming.glyph}
                               </span>
                             </td>
                           )
                         }
                         const status = raider.attendance.get(raid.id)
-                        const state = getRaidState(status)
-                        const notOwed = !raider.owedEventIds.has(raid.id) && state === 'empty'
+                        const notOwed = !raider.owedEventIds.has(raid.id) && getRaidState(status) === 'empty'
+                        const state = getRaidState(status, weekOff && !notOwed)
                         const cell = notOwed ? OTHER_TEAM : RAID_STATES[state]
                         const isOutsideWindow = raid.isOutsideWindow || raid.raid_date < raider.countsFrom
                         const cellLabel = isOutsideWindow ? `${cell.label}, outside the scoring window` : cell.label
@@ -1422,7 +1452,7 @@ export default function AttendanceContent({ serverHeading }: AttendanceContentPr
           {/* Legend */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-12">
             <span className="text-foreground-muted">Legend:</span>
-            {(Object.entries(RAID_STATES) as [RaidState, { glyph: string; label: string }][]).map(([state, { glyph, label }]) => (
+            {(Object.entries(RAID_STATES) as [RaidState, { glyph: string; label: string }][]).filter(([state]) => state !== 'vacation' || guildSettings?.vacation_weeks_enabled).map(([state, { glyph, label }]) => (
               <div key={state} className="flex items-center gap-1.5">
                 <span aria-hidden className={`inline-flex items-center justify-center w-5 h-5 rounded text-11 font-medium ${cellStyle[state]}`}>{glyph}</span>
                 <span className="text-muted-foreground">{label}</span>

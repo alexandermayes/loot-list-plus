@@ -1093,8 +1093,8 @@ export const SQL_FUNCTION_READERS: readonly SqlFunctionReader[] = [
   {
     name: 'reset_guild_season',
     dispositions: ['agnostic'],
-    definedIn: '20261217120000',
-    note: 'resets a guild\'s history by guild, carried credit included',
+    definedIn: '20270101210000',
+    note: 'resets a guild\'s history by guild, carried credit and vacation weeks included',
   },
   {
     name: 'save_submission_items',

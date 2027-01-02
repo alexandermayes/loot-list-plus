@@ -925,6 +925,7 @@ Officers mark each raider with one of these statuses per raid:
 - **Excused** - Excused absence (excluded from your score entirely, doesn't count against you)
 - **Signed up** - You signed up but didn't attend
 - **No-show** - Missed without notice
+- **Vacation** - You missed it in a vacation week (counts as made)
 
 Officers can also set a **points override** on any individual attendance record, replacing the calculated value for that raid.
 
@@ -945,6 +946,25 @@ If your guild uses the breakpoint attendance mode, reaching milestones unlocks b
 
 Your Overview page shows how many more raids you need to reach the next tier.
 
+## Vacation weeks
+
+Your guild can reward steady attendance with a week off. Make every raid for a number of weeks in a row and you bank one. Any raid you miss in the week you use it for counts as made.
+
+The **Attendance** page shows what you have banked and how close you are to the next one, under **Vacation weeks**. Ask an officer when you want to use one. It can be:
+
+- a past week you missed a raid in, as long as it still counts toward your score
+- this week
+- any of the next 12 weeks
+
+What counts toward banking one:
+
+- Late and benched raids count as made. An excused raid is left out.
+- If your guild has a weekly minimum, making that many raids is enough.
+- Missing more than that starts the count over. A vacation week doesn't.
+- Once you have as many banked as your guild allows, new weeks don't count until you use one.
+
+Banked weeks start over when your guild moves to a new expansion.
+
 ## New member handling
 
 Guilds can configure how new members are scored:
@@ -956,6 +976,10 @@ Guilds can configure how new members are scored:
 ## For officers
 
 Track attendance from the **Raid Tracking** page in the sidebar. Create raid events, mark attendance for each member and record loot drops.
+
+To let raiders bank weeks off, open **Loot settings** and, under Attendance, set **Vacation weeks** to **Raiders can bank weeks off**. Choose how many weeks in a row bank one, and how many a raider can have at once. Weeks already raided this expansion count.
+
+Then use a raider's banked week for them on the **Attendance** page, or take one back. That needs the Manage attendance permission. If you turn the setting off, raids missed in those weeks count as missed again.
         `,
       },
       {
@@ -1214,6 +1238,8 @@ Some scoring modes (fair and minimum-gate) support **reset weeks**, which restar
 ## Excused absences
 
 An **excused absence** set by an officer is left out of your score entirely, so it doesn't lower your attendance percentage.
+
+A raid you miss in a **vacation week** counts as made instead. See **Attendance tracking**.
         `,
       },
       {
@@ -1229,6 +1255,7 @@ Officers mark each raider with a status per raid, and the status determines how 
 - **Absent**: you missed it. Counts against your attendance percentage.
 - **Bench / Standby**: you were available but not in the active roster. Whether bench counts toward your score (and Bad Luck Protection) is a guild setting.
 - **Excused**: an officer excused you. Excluded from scoring entirely.
+- **Vacation**: you missed it in a vacation week, if your guild uses them. Counts as made.
 
 If a status looks wrong, ask an officer. They can change it, and Loot Scores recalculate automatically.
         `,
@@ -1691,6 +1718,12 @@ export const glossaryTerms: GlossaryTerm[] = [
     term: 'Excused absence',
     definition:
       'Attendance status set by officers. Left out of your score entirely, so it doesn\'t count against your attendance percentage.',
+    articleSlug: 'attendance-tracking',
+  },
+  {
+    term: 'Vacation week',
+    definition:
+      'A week off you bank by making every raid for a number of weeks in a row, if your guild uses them. Raids you miss that week count as made.',
     articleSlug: 'attendance-tracking',
   },
   {
